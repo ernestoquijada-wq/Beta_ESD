@@ -1,0 +1,2502 @@
+<!-- ========================================== -->
+<!-- 🟢 VISTA: DASHBOARD PRINCIPAL (IMPECCABLE) -->
+<!-- ========================================== -->
+<main v-if="view==='dashboard'" class="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-5 bg-gray-50">
+    <div class="w-full max-w-none space-y-3.5 animate-fade">
+        
+        <!-- ========================================== -->
+        <!-- 1. TOP COMMAND BAR & INLINE MICRO-TELEMETRY-->
+        <!-- ========================================== -->
+        <header class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div>
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <h1 class="text-lg sm:text-xl font-bold text-gray-900 tracking-tight">Centro de Control ESD</h1>
+                    <!-- Micro-píldora de Telemetría en Línea (sustituye el contenedor voluminoso) -->
+                    <div v-if="!isInitialLoadingDashboard" class="inline-flex flex-wrap items-center gap-2 px-2.5 py-0.5 rounded-md bg-white border border-gray-200 text-xs text-gray-600 shadow-2xs">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        <span>Próx. ID: <strong class="font-mono text-gray-900 tabular-nums">{{ nextConsecutiveAssetId }}</strong></span>
+                        <template v-if="lastRegisteredAsset">
+                            <span class="text-gray-300">·</span>
+                            <button type="button"
+                                    @click="openAssetDetails(lastRegisteredAsset)"
+                                    class="hover:text-brand transition inline-flex items-center gap-1"
+                                    title="Inspeccionar último activo registrado">
+                                <span>Último: <strong class="font-mono text-brand">{{ lastRegisteredAsset.id_activo }}</strong></span>
+                            </button>
+                        </template>
+                        <span class="text-gray-300">·</span>
+                        <span>Total: <strong class="tabular-nums text-gray-900">{{ kpis.total }}</strong></span>
+                    </div>
+                </div>
+                <p class="text-xs text-gray-500 mt-0.5">Monitoreo normativo ANSI/ESD S20.20 · Haz clic en cualquier tarjeta KPI para filtrar estaciones al instante.</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
+                <!-- Toggle Segmentado de Vista (Gobernado por Feature Flags Granulares) -->
+                <div class="seg-control" role="tablist" aria-label="Modo de visualización del Dashboard">
+                    <button @click="dashboardTab='operativa'; stopAutoTour && stopAutoTour()"
+                            role="tab"
+                            :aria-selected="dashboardTab==='operativa'"
+                            class="seg-btn"
+                            :class="{'active': dashboardTab==='operativa'}">
+                        <i class="fas fa-layer-group text-xs" :class="dashboardTab==='operativa' ? 'text-brand' : 'text-slate-500'"></i>
+                        <span>Visión Operativa</span>
+                    </button>
+                    <button v-if="!isSubFeatureEnabled || isSubFeatureEnabled('dashboard', 'hotspots_live')"
+                            @click="dashboardTab='hotspots'"
+                            role="tab"
+                            :aria-selected="dashboardTab==='hotspots'"
+                            class="seg-btn"
+                            :class="{'active': dashboardTab==='hotspots'}">
+                        <i class="fas fa-bullseye text-xs" :class="dashboardTab==='hotspots' ? 'text-brand' : 'text-slate-500'"></i>
+                        <span>Piso en Vivo (Hotspots)</span>
+                    </button>
+                    <button v-if="!isSubFeatureEnabled || isSubFeatureEnabled('dashboard', 'spatial_cad_2d')"
+                            @click="dashboardTab='mapa'; stopAutoTour && stopAutoTour()"
+                            role="tab"
+                            :aria-selected="dashboardTab==='mapa'"
+                            class="seg-btn"
+                            :class="{'active': dashboardTab==='mapa'}">
+                        <i class="fas fa-map-location-dot text-xs" :class="dashboardTab==='mapa' ? 'text-brand' : 'text-slate-500'"></i>
+                        <span>Plano CAD 2D</span>
+                    </button>
+                    <button v-if="!isSubFeatureEnabled || isSubFeatureEnabled('dashboard', 'bi_analytics')"
+                            @click="dashboardTab='analitica'; stopAutoTour && stopAutoTour()"
+                            role="tab"
+                            :aria-selected="dashboardTab==='analitica'"
+                            class="seg-btn"
+                            :class="{'active': dashboardTab==='analitica'}">
+                        <i class="fas fa-chart-Simple text-xs fa-chart-column" :class="dashboardTab==='analitica' ? 'text-brand' : 'text-slate-500'"></i>
+                        <span>Inteligencia BI</span>
+                    </button>
+                </div>
+
+                <!-- Botón Copiar Deep-Link de la Vista Actual -->
+                <button type="button"
+                        @click="copyDeepLinkUrl"
+                        title="Copiar enlace directo a esta vista y filtros (Deep-Link)"
+                        class="px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-brand hover:border-slate-300 text-xs font-bold inline-flex items-center gap-1.5 transition shadow-xs btn-interactive">
+                    <i class="fas fa-link text-xs text-brand"></i>
+                    <span class="hidden sm:inline">Compartir Vista</span>
+                </button>
+
+                <!-- Botón de Refresco Rápido -->
+                <button @click="loadDashboard(true)"
+                        title="Actualizar indicadores"
+                        class="w-8 h-8 rounded-lg bg-white border border-gray-200 text-gray-600 hover:text-brand hover:border-gray-300 flex items-center justify-center transition shadow-2xs shrink-0 btn-interactive">
+                    <i class="fas fa-rotate-right text-xs" :class="{'fa-spin': submitting}"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- ========================================== -->
+        <!-- SKELETON ESTRUCTURAL COMPACTO (0ms)        -->
+        <!-- ========================================== -->
+        <div v-if="isInitialLoadingDashboard" class="space-y-4 animate-fade kpi-container" aria-busy="true">
+            <div class="kpi-high-density-grid">
+                <div v-for="n in 6" :key="'sk-kpi-'+n" class="bg-white border border-gray-200 rounded-lg px-3 py-2.5 space-y-2">
+                    <div class="flex justify-between items-center">
+                        <div class="skeleton-shimmer h-5 w-24"></div>
+                        <div class="skeleton-shimmer h-7 w-7 rounded-lg"></div>
+                    </div>
+                    <div class="skeleton-shimmer h-3 w-32"></div>
+                </div>
+            </div>
+            <div class="surface-card p-4 flex flex-col sm:flex-row justify-between gap-4">
+                <div class="skeleton-shimmer h-9 w-full sm:w-80"></div>
+                <div class="flex gap-2">
+                    <div v-for="p in 4" :key="'sk-pill-'+p" class="skeleton-shimmer h-8 w-24 rounded-full"></div>
+                </div>
+            </div>
+            <div class="surface-card p-5 space-y-4">
+                <div v-for="r in 4" :key="'sk-row-'+r" class="flex items-center justify-between gap-4 py-2 border-b border-slate-100 last:border-0">
+                    <div class="flex items-center gap-3">
+                        <div class="skeleton-shimmer h-10 w-10 rounded-xl"></div>
+                        <div class="space-y-2">
+                            <div class="skeleton-shimmer h-4 w-32"></div>
+                            <div class="skeleton-shimmer h-3 w-48"></div>
+                        </div>
+                    </div>
+                    <div class="skeleton-shimmer h-6 w-20 rounded-full"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- PESTAÑA 1: VISIÓN OPERATIVA TÁCTICA        -->
+        <!-- ========================================== -->
+        <div v-show="!isInitialLoadingDashboard && dashboardTab === 'operativa'" class="space-y-3.5 animate-fade">
+            
+            <!-- 2. GRID DE ALTA DENSIDAD: MICRO-CARDS KPI HORIZONTALES (4 A 6 POR FILA · MASTER-DETAIL) -->
+            <div class="kpi-container">
+            <section aria-label="Filtros KPI de Alta Densidad" class="kpi-high-density-grid">
+                <button v-for="card in resolvedOperativaCards"
+                        :key="card.card_id"
+                        type="button"
+                        :aria-pressed="card.isActive"
+                        :title="card.isActive ? 'Clic para quitar filtro y volver a vista general' : ('Filtrar estaciones por: ' + (card.shortTitle || card.title))"
+                        @click="handleOperativaCardClick(card)"
+                        class="kpi-micro-card"
+                        :class="[card.accentClass, {'active': card.isActive, 'dimmed': card.isDimmed}]">
+                    <!-- Fila Superior Horizontal: Número grande + Etiqueta concisa (izq) | [×] o Micro-ícono (der) -->
+                    <div class="flex items-center justify-between gap-2 w-full">
+                        <div class="flex items-baseline gap-2 min-w-0">
+                            <span class="text-xl font-bold text-gray-900 tabular-nums leading-none">{{ card.value }}</span>
+                            <span class="text-xs font-bold text-gray-800 truncate">{{ card.shortTitle || card.title }}</span>
+                        </div>
+                        <span v-if="card.isActive"
+                              class="w-7 h-7 rounded-lg bg-brand text-white flex items-center justify-center shrink-0 text-xs font-bold">
+                            ×
+                        </span>
+                        <span v-else
+                              class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                              :class="card.iconBoxClass">
+                            <i class="fas text-xs" :class="card.icon || 'fa-layer-group'"></i>
+                        </span>
+                    </div>
+                    <!-- Fila Inferior Condensada: 1 sola línea contextual -->
+                    <span class="text-xs text-gray-500 truncate mt-1.5 block w-full">{{ card.subtitle }}</span>
+                </button>
+            </section>
+            </div>
+
+            <!-- ====================================================================== -->
+            <!-- 3. MONITOREO DE ESTACIONES (FLAT DESIGN, DIVULGACIÓN ⚙️ & LIST/GRID)   -->
+            <!-- ====================================================================== -->
+            <section class="space-y-3">
+                <!-- Cabecera Minimalista + Chip de Filtro Activo + Disparador ⚙️ + Selector Lista/Cuadrícula -->
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pb-2 border-b border-gray-200">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="w-2 h-2 rounded-full"
+                              :class="filterEstado !== 'TODOS' ? 'bg-brand' : 'bg-emerald-500'"></span>
+                        <h2 class="text-sm font-bold text-gray-900 tracking-tight">
+                            {{ filterEstado === 'TODOS' ? 'Monitoreo Operativo de Estaciones' :
+                               (filterEstado === 'CUMPLE' ? 'Estaciones en Norma' :
+                               (filterEstado === 'POR_VENCER' ? 'Estaciones Próximas a Vencer' :
+                               (filterEstado === 'VENCIDO' ? 'Estaciones Vencidas' :
+                               (filterEstado === 'FALLA' ? 'Estaciones en Falla ESD' :
+                               (filterEstado === 'CAPA_OPEN' ? 'Estaciones con CAPA Abierto' :
+                               (filterEstado === 'SIN_AUDITORIA' ? 'Estaciones Sin Auditar' : 'Filtro: ' + filterEstado)))))) }}
+                        </h2>
+                        <span class="px-2 py-0.5 rounded-md bg-gray-200/80 text-gray-700 text-xs font-semibold tabular-nums">
+                            {{ filteredActivos.length }} de {{ kpis.total }}
+                        </span>
+
+                        <!-- Chip de Deselección Rápida cuando hay una Micro-Card KPI activa -->
+                        <button v-if="filterEstado !== 'TODOS'"
+                                type="button"
+                                @click="filterEstado='TODOS'; currentPage=1"
+                                class="px-2.5 py-0.5 rounded-md bg-brand text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90 transition">
+                            <span>Quitar filtro</span>
+                            <span>×</span>
+                        </button>
+
+                        <button type="button"
+                                @click="showDashboardFilters = !showDashboardFilters"
+                                class="px-2.5 py-1 rounded-lg border text-xs font-medium transition inline-flex items-center gap-1.5"
+                                :class="showDashboardFilters ? 'bg-gray-100 border-gray-300 text-gray-900' : 'bg-white border-gray-200 text-gray-600 hover:text-gray-900'">
+                            <i class="fas fa-cog text-xs transition-transform duration-200" :class="showDashboardFilters ? 'rotate-90' : ''"></i>
+                            <span>Filtros y Exportación</span>
+                        </button>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2 self-start lg:self-auto shrink-0">
+                        <div class="mwg-input-wrap w-full sm:w-64">
+                            <i class="fas fa-magnifying-glass text-gray-400 text-xs pointer-events-none"></i>
+                            <input v-model="search"
+                                   type="text"
+                                   aria-label="Buscar por ID, serie, descripción, ubicación o auditor"
+                                   class="mwg-input-field"
+                                   placeholder="Buscar ID, estación, área...">
+                            <button v-if="search"
+                                    type="button"
+                                    @click="search=''"
+                                    title="Limpiar búsqueda"
+                                    class="text-gray-400 hover:text-gray-600 w-5 h-5 flex items-center justify-center rounded-full">
+                                <i class="fas fa-xmark text-xs"></i>
+                            </button>
+                        </div>
+
+                        <!-- Selector de Vista: Lista (Predeterminada) / Cuadrícula -->
+                        <div class="inline-flex items-center bg-gray-200/70 p-0.5 rounded-lg border border-gray-200" role="group" aria-label="Selector de disposición Dashboard">
+                            <button type="button"
+                                    @click="dashboardLayout='list'"
+                                    class="px-2.5 py-1 rounded-md text-xs font-medium transition inline-flex items-center gap-1.5"
+                                    :class="dashboardLayout !== 'grid' ? 'bg-white text-gray-900 shadow-2xs' : 'text-gray-600 hover:text-gray-900'">
+                                <i class="fas fa-bars text-xs"></i>
+                                <span>Lista</span>
+                            </button>
+                            <button type="button"
+                                    @click="dashboardLayout='grid'"
+                                    class="px-2.5 py-1 rounded-md text-xs font-medium transition inline-flex items-center gap-1.5"
+                                    :class="dashboardLayout === 'grid' ? 'bg-white text-gray-900 shadow-2xs' : 'text-gray-600 hover:text-gray-900'">
+                                <i class="fas fa-th-large text-xs"></i>
+                                <span>Cuadrícula</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Panel Desplegable de Filtros en Cascada y Perfiles ETL (Oculto por defecto via Divulgación Progresiva) -->
+                <div v-if="showDashboardFilters" class="bg-white border border-gray-200 rounded-xl p-4 space-y-3 animate-fade">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <div>
+                            <label class="text-xs font-medium text-gray-500 block mb-1">Planta / Sede</label>
+                            <select v-model="filterPlantaDash" aria-label="Filtrar por planta" class="w-full rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs font-medium text-gray-800 outline-none">
+                                <option value="TODAS">Todas las Plantas ({{ dynamicPlantaOptions.length }})</option>
+                                <option v-for="pl in dynamicPlantaOptions" :key="'f-pl-'+pl" :value="pl">{{ pl }}</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-xs font-medium text-gray-500 block mb-1">Área / Cuadrante EPA</label>
+                            <select v-model="filterAreaDash" aria-label="Filtrar por área" class="w-full rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs font-medium text-gray-800 outline-none">
+                                <option value="TODAS">Todas las Áreas ({{ dynamicAreaOptions.length }})</option>
+                                <option v-for="ar in dynamicAreaOptions" :key="'f-ar-'+ar" :value="ar">{{ ar }}</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-xs font-medium text-gray-500 block mb-1">Protocolo / Tipo</label>
+                            <select v-model="filterProtocoloDash" aria-label="Filtrar por protocolo" class="w-full rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs font-medium text-gray-800 outline-none">
+                                <option value="TODOS">Todos los Protocolos ({{ dynamicProtocoloOptions.length }})</option>
+                                <option v-for="pr in dynamicProtocoloOptions" :key="'f-pr-'+pr" :value="pr">{{ pr }}</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-xs font-medium text-gray-500 block mb-1">Estatus Normativo</label>
+                            <select v-model="filterEstado" aria-label="Filtrar por estatus normativo" class="w-full rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs font-medium text-gray-800 outline-none">
+                                <option value="TODOS">Todos los Estados ({{ kpis.total }})</option>
+                                <option value="CUMPLE">En Cumplimiento ({{ kpis.cumple }})</option>
+                                <option value="POR_VENCER">Por Vencer ({{ kpis.porVencer }})</option>
+                                <option value="URGENTES">Urgentes: Falla + Vencidos ({{ kpis.falla + kpis.vencidos }})</option>
+                                <option value="FALLA">Solo Falla ESD ({{ kpis.falla }})</option>
+                                <option value="VENCIDO">Solo Vencidos ({{ kpis.vencidos }})</option>
+                                <option value="BAJA">Fuera de Servicio / Baja ({{ kpis.baja }})</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-xs font-medium text-gray-500">Perfiles Rápidos DataHub:</span>
+                            <template v-if="getEtlProfilesForModule && getEtlProfilesForModule('dashboard').length > 0">
+                                <button v-for="prf in getEtlProfilesForModule('dashboard')"
+                                        :key="'op-etl-' + prf.profile_id"
+                                        type="button"
+                                        :disabled="submitting"
+                                        @click="executeEtlProfileById(prf.profile_id, { id_planta: filterPlantaDash === 'TODAS' ? 'TODAS' : filterPlantaDash })"
+                                        class="px-2.5 py-1 rounded-lg bg-gray-900 hover:bg-gray-800 text-white text-xs font-medium transition inline-flex items-center gap-1.5"
+                                        :title="'Ejecutar Perfil ETL Guardado: ' + prf.profile_name">
+                                    <i class="fas text-xs" :class="prf.icon || 'fa-file-export'"></i>
+                                    <span>{{ prf.button_label || prf.profile_name }}</span>
+                                </button>
+                            </template>
+                        </div>
+
+                        <button v-if="activeFiltersCount > 0"
+                                type="button"
+                                @click="resetAllDashboardFilters"
+                                class="px-2.5 py-1 rounded-lg border border-gray-200 bg-white text-xs font-medium text-gray-700 hover:bg-gray-50 transition">
+                            Limpiar filtros ({{ activeFiltersCount }})
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Lista / Cuadrícula Plana de Estaciones Monitoreadas (Zero Redundancy: Clic Directo abre Off-Canvas Drawer) -->
+                <div v-if="paginatedActivos.length > 0"
+                     :class="dashboardLayout === 'grid'
+                        ? 'mwg-subgrid-cards'
+                        : 'bg-white border border-gray-200 rounded-xl divide-y divide-gray-200 overflow-hidden'">
+                    <div v-for="a in paginatedActivos"
+                         :key="a.id_activo"
+                         role="button"
+                         tabindex="0"
+                         @click="openAssetDetails(a)"
+                         @keydown.enter.prevent="openAssetDetails(a)"
+                         @keydown.space.prevent="openAssetDetails(a)"
+                         :title="'Abrir expediente técnico y telemetría de ' + a.id_activo"
+                         class="group cursor-pointer focus:outline-none focus:bg-gray-50"
+                         :class="dashboardLayout === 'grid'
+                            ? 'bg-white border border-gray-200 hover:border-gray-300 hover:bg-gray-50/70 rounded-xl overflow-hidden transition-colors mwg-subgrid-item'
+                            : 'bg-white hover:bg-gray-50/80 transition-colors'">
+
+                        <!-- Fila Primaria de Estación (Acción Directa sin Botones Redundantes) -->
+                        <div class="px-4 py-3.5 flex items-center justify-between gap-4">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <span class="w-2.5 h-2.5 rounded-full shrink-0"
+                                      :class="{
+                                          'bg-emerald-500': a.estado_kpi==='CUMPLE',
+                                          'bg-rose-500': a.estado_kpi==='VENCIDO' || a.estado_kpi==='FALLA',
+                                          'bg-amber-500': a.estado_kpi==='POR_VENCER',
+                                          'bg-gray-400': a.estado_kpi==='SIN_AUDITORIA' || a.estado_kpi==='BAJA'
+                                      }"></span>
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <h3 class="text-sm font-semibold text-gray-900 group-hover:text-brand transition-colors truncate">{{ a.descripcion }}</h3>
+                                        <span class="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 font-mono text-xs tabular-nums">{{ a.id_activo }}</span>
+                                        <span v-if="Number(a.tickets_abiertos) > 0"
+                                              class="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold tabular-nums">
+                                            {{ a.tickets_abiertos }} CAPA
+                                        </span>
+                                    </div>
+                                    <p class="text-xs text-gray-500 truncate mt-0.5">
+                                        {{ a.area || 'Sin Área' }} · {{ a.planta || 'Planta Principal' }}
+                                        <span class="hidden md:inline text-gray-400"> · {{ a.protocolo || 'ANSI/ESD S20.20' }}</span>
+                                    </p>
+                                </div>
+                            </div>
+
+                            <!-- Resumen Compacto + Indicador Natural de Apertura de Drawer -->
+                            <div class="flex items-center gap-3 shrink-0">
+                                <div class="hidden sm:block text-right">
+                                    <span class="text-[11px] font-mono text-gray-600 tabular-nums block">
+                                        Vigencia: {{ a.fecha_vencimiento || 'N/A' }}
+                                    </span>
+                                    <span class="text-[11px] text-gray-400 tabular-nums block">
+                                        {{ a.historial?.length || 0 }} registros
+                                    </span>
+                                </div>
+
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold border"
+                                      :class="{
+                                          'bg-emerald-50 text-emerald-700 border-emerald-200': a.estado_kpi==='CUMPLE',
+                                          'bg-rose-50 text-rose-700 border-rose-200': a.estado_kpi==='VENCIDO' || a.estado_kpi==='FALLA',
+                                          'bg-amber-50 text-amber-700 border-amber-200': a.estado_kpi==='POR_VENCER',
+                                          'bg-gray-100 text-gray-600 border-gray-200': a.estado_kpi==='SIN_AUDITORIA' || a.estado_kpi==='BAJA'
+                                      }">
+                                    {{ a.estado_kpi }}
+                                </span>
+
+                                <i class="fas fa-chevron-right text-xs text-gray-300 group-hover:text-gray-600 group-hover:translate-x-0.5 transition-all"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- BARRA DE PAGINACIÓN CON SALTO DE 1 CLIC A PRIMERA Y ÚLTIMA PÁGINA -->
+                <div v-if="filteredActivos.length > 0"
+                     class="px-4 py-3 bg-white border border-gray-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 text-xs text-gray-500">
+                        <span class="tabular-nums">
+                            Mostrando {{ ((currentPage - 1) * pageSize) + 1 }}–{{ Math.min(currentPage * pageSize, filteredActivos.length) }} de {{ filteredActivos.length }} estaciones
+                        </span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-gray-400">Filas:</span>
+                            <select v-model.number="pageSize" @change="currentPage=1" aria-label="Filas por página" class="bg-white border border-gray-200 rounded-lg px-2 py-1 text-xs font-medium text-gray-700 outline-none">
+                                <option :value="10">10</option>
+                                <option :value="25">25</option>
+                                <option :value="50">50</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 self-end sm:self-auto">
+                        <!-- 1 Clic a Primera Página -->
+                        <button type="button"
+                                @click="goToFirstPage"
+                                :disabled="currentPage <= 1"
+                                title="Ir a la primera página (1 clic)"
+                                class="px-2.5 py-1 rounded-lg bg-white border border-gray-200 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40 transition inline-flex items-center gap-1">
+                            <span>Primera</span>
+                        </button>
+                        <button type="button"
+                                @click="goToPrevPage"
+                                :disabled="currentPage <= 1"
+                                title="Página anterior"
+                                class="w-8 h-8 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 transition flex items-center justify-center">
+                            <i class="fas fa-chevron-left text-[10px]"></i>
+                        </button>
+
+                        <span class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-mono font-extrabold tabular-nums">
+                            Pág. {{ currentPage }} / {{ totalPages }}
+                        </span>
+
+                        <button type="button"
+                                @click="goToNextPage"
+                                :disabled="currentPage >= totalPages"
+                                title="Página siguiente"
+                                class="w-8 h-8 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 transition flex items-center justify-center">
+                            <i class="fas fa-chevron-right text-[10px]"></i>
+                        </button>
+                        <!-- 1 Clic a Última Página -->
+                        <button type="button"
+                                @click="goToLastPage"
+                                :disabled="currentPage >= totalPages"
+                                title="Ir a la última página (1 clic)"
+                                class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 transition inline-flex items-center gap-1">
+                            <span>Última</span>
+                            <i class="fas fa-angles-right text-[10px]"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Estado Vacío Educativo (Impeccable Operate Standard) -->
+                <div v-else class="px-6 py-12 text-center">
+                    <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                        <i class="fas fa-magnifying-glass-chart text-lg"></i>
+                    </div>
+                    <h3 class="font-bold text-slate-800 text-sm">No se encontraron estaciones para este filtro</h3>
+                    <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                        Prueba ajustando los filtros en cascada (Planta, Área, Protocolo) o limpia el término de búsqueda para visualizar todo el inventario.
+                    </p>
+                    <button v-if="activeFiltersCount > 0"
+                            @click="resetAllDashboardFilters"
+                            class="mt-4 px-4 py-2 bg-brand text-white text-xs font-bold rounded-xl shadow-sm hover:opacity-95 transition">
+                        Restablecer vista principal ({{ kpis.total }})
+                    </button>
+                </div>
+            </section>
+        </div>
+
+        <!-- ========================================================================= -->
+        <!-- PESTAÑA 1.2: INTERFAZ HOTSPOT DE PISO (MASTER-DETAIL SINCRONIZADO)        -->
+        <!-- ========================================================================= -->
+        <div v-show="!isInitialLoadingDashboard && dashboardTab === 'hotspots'" class="animate-fade">
+            <div class="rounded-2xl overflow-hidden shadow-xl border border-slate-800/80"
+                 :style="{ backgroundColor: uiConfig?.tokens?.colors?.secondary || '#063b47' }">
+
+                <!-- 1. TOP CORPORATE BANNER (IDENTIDAD, NORMATIVAS ISO/IPC Y SELECTOR DE TURNO T1/T2/T3) -->
+                <div class="px-4 sm:px-6 py-3.5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-black/15"
+                     :style="{ backgroundColor: uiConfig?.tokens?.colors?.primary || '#c8102e' }">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="px-2.5 py-0.5 border-2 border-white rounded font-extrabold text-xs sm:text-sm tracking-wider uppercase shrink-0">
+                            {{ uiConfig?.nombre_app || 'PLEXUS' }}
+                        </span>
+                        <span class="text-white/40 font-light">|</span>
+                        <span class="text-xs sm:text-sm font-semibold text-white/95 truncate">
+                            {{ uiConfig?.identity?.subtitulo_corporativo || 'Guadalajara · Piso de Producción Azteca' }}
+                        </span>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span v-for="norma in (uiConfig?.identity?.normativas_header || ['ISO 13485', 'IPC-A-610 CLASE 3'])"
+                              :key="norma"
+                              class="px-2.5 py-1 rounded bg-black/25 border border-white/15 font-mono text-[11px] font-bold tracking-wide text-white/95">
+                            {{ norma }}
+                        </span>
+
+                        <!-- Selector de Turno Operativo (T1 | T2 | T3) -->
+                        <div class="inline-flex items-center bg-black/30 p-0.5 rounded-lg border border-white/15">
+                            <button v-for="shift in (uiConfig?.identity?.turnos_habilitados || ['T1', 'T2', 'T3'])"
+                                    :key="shift"
+                                    type="button"
+                                    @click="activeHotspotShift = shift"
+                                    class="px-2.5 py-1 rounded-md font-mono text-xs font-extrabold transition"
+                                    :class="activeHotspotShift === shift ? 'bg-white text-slate-900 shadow-xs' : 'text-white/75 hover:text-white'">
+                                {{ shift }}
+                            </button>
+                        </div>
+
+                        <!-- Botón Personalizar Puntos / Foto -->
+                        <button type="button"
+                                @click="isEditingHotspots = !isEditingHotspots"
+                                class="px-2.5 py-1 rounded-lg bg-black/25 hover:bg-black/40 border border-white/20 text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition"
+                                title="Personalizar coordenadas de hotspots y fotografía de piso">
+                            <i class="fas fa-sliders text-[10px]"></i>
+                            <span>{{ isEditingHotspots ? 'Cerrar Editor' : 'Editar Puntos' }}</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- PANEL DESPLEGABLE DE EDICIÓN DE HOTSPOTS (SOLO SI ACTIVO) -->
+                <div v-if="isEditingHotspots" class="px-5 py-4 bg-slate-950/90 border-b border-white/10 text-white space-y-3 animate-fade">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                        <div>
+                            <span class="text-xs font-extrabold text-cyan-300 uppercase tracking-wider block">Editor Interactivo de Hotspots ({{ currentHotspotStation.code }} · {{ currentHotspotStation.short_label }})</span>
+                            <p class="text-[11px] text-slate-300">Haz clic directamente sobre la fotografía inferior para reubicar el marcador activo #{{ activeHotspotIndex + 1 }}, o edita sus textos aquí.</p>
+                        </div>
+                        <button type="button"
+                                @click="updateTheme && updateTheme()"
+                                class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold self-start md:self-auto">
+                            <i class="fas fa-floppy-disk mr-1"></i> Guardar Cambios en BD
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div>
+                            <label class="text-[11px] font-bold text-slate-300 block mb-1">Título de Insignia Roja</label>
+                            <input v-model="currentHotspotStation.badge_title" type="text" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white font-mono">
+                        </div>
+                        <div>
+                            <label class="text-[11px] font-bold text-slate-300 block mb-1">Encabezado Principal de Estación</label>
+                            <input v-model="currentHotspotStation.headline" type="text" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white font-bold">
+                        </div>
+                        <div>
+                            <label class="text-[11px] font-bold text-slate-300 block mb-1">URL Fotografía de Piso de Producción</label>
+                            <input v-model="hotspotConfig.background_image_url" type="text" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white font-mono">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. SECCIÓN HERO & PANEL SINCRONIZADO MASTER-DETAIL SUPERIOR -->
+                <div class="p-5 sm:p-7 space-y-6">
+                    <!-- Identidad de Planta (Emblema QA + QUALITY OPERATIONS + Badge AZTECA) -->
+                    <div class="flex flex-col sm:flex-row sm:items-center gap-5">
+                        <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-full border-2 border-dashed border-cyan-300/60 bg-cyan-950/60 flex items-center justify-center shrink-0 shadow-inner relative">
+                            <div class="w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-cyan-100 text-slate-900 flex flex-col items-center justify-center shadow">
+                                <i class="fas fa-microscope text-xl sm:text-2xl text-sky-700"></i>
+                                <span class="text-[9px] font-mono font-extrabold tracking-tighter text-rose-600 mt-0.5">QA · ESD</span>
+                            </div>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <h2 class="text-2xl sm:text-3xl font-black text-white tracking-tight leading-none uppercase">
+                                {{ uiConfig?.identity?.linea_operativa || 'QUALITY OPERATIONS' }}
+                            </h2>
+                            <div>
+                                <span class="inline-block px-3.5 py-1 rounded-lg text-white font-black text-lg sm:text-xl tracking-wide uppercase shadow-sm"
+                                      :style="{ backgroundColor: uiConfig?.tokens?.colors?.accent || '#c8102e' }">
+                                    {{ uiConfig?.identity?.planta_badge || 'AZTECA' }}
+                                </span>
+                            </div>
+                            <p class="text-xs sm:text-sm text-cyan-100/85 max-w-2xl leading-relaxed pt-1">
+                                {{ uiConfig?.identity?.eslogan_operativo || 'Aseguramiento de calidad en piso de producción, trazabilidad y cultura Zero Defects en manufactura médica.' }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- TARJETA MAESTRA SINCRONIZADA CON PESTAÑAS INTERNAS Y STEPPER SECUENCIAL -->
+                    <div class="rounded-xl bg-slate-950/55 border border-cyan-400/20 overflow-hidden shadow-lg backdrop-blur-xs">
+                        <!-- Pestañas Internas del Panel Superior -->
+                        <div class="grid grid-cols-3 border-b border-white/10 bg-black/25 text-xs sm:text-sm font-bold">
+                            <button type="button"
+                                    @click="activeHotspotSectionTab = 'estacion'"
+                                    class="py-3 px-3 text-center transition border-b-2"
+                                    :class="activeHotspotSectionTab === 'estacion' ? 'text-white bg-rose-950/35 border-rose-500 font-extrabold' : 'text-slate-400 hover:text-white border-transparent'">
+                                Estación en Piso (1–{{ hotspotConfig.stations.length }})
+                            </button>
+                            <button type="button"
+                                    @click="activeHotspotSectionTab = 'pilares'"
+                                    class="py-3 px-3 text-center transition border-b-2"
+                                    :class="activeHotspotSectionTab === 'pilares' ? 'text-white bg-rose-950/35 border-rose-500 font-extrabold' : 'text-slate-400 hover:text-white border-transparent'">
+                                Checklist 5 Pilares QA
+                            </button>
+                            <button type="button"
+                                    @click="activeHotspotSectionTab = 'indicadores'"
+                                    class="py-3 px-3 text-center transition border-b-2"
+                                    :class="activeHotspotSectionTab === 'indicadores' ? 'text-white bg-rose-950/35 border-rose-500 font-extrabold' : 'text-slate-400 hover:text-white border-transparent'">
+                                Indicadores de Turno ({{ activeHotspotShift }})
+                            </button>
+                        </div>
+
+                        <!-- CONTENIDO PESTAÑA A: DETALLE SINCRONIZADO DE LA ESTACIÓN ACTIVA -->
+                        <div v-if="activeHotspotSectionTab === 'estacion'" class="p-4 sm:p-5 space-y-3 animate-fade">
+                            <div class="flex items-center justify-between gap-3">
+                                <span class="px-3 py-1 rounded text-white font-mono text-xs font-extrabold tracking-wider uppercase shadow-xs"
+                                      :style="{ backgroundColor: uiConfig?.tokens?.colors?.accent || '#c8102e' }">
+                                    {{ currentHotspotStation.badge_title }}
+                                </span>
+
+                                <!-- Controles Secuenciales Anterior / Siguiente (◀ / ▶) -->
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <button type="button"
+                                            @click="prevHotspotStation(true)"
+                                            title="Estación anterior"
+                                            class="w-8 h-8 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-white/15 text-white flex items-center justify-center transition btn-interactive">
+                                        <i class="fas fa-caret-left text-sm"></i>
+                                    </button>
+                                    <button type="button"
+                                            @click="nextHotspotStation(true)"
+                                            title="Siguiente estación"
+                                            class="w-8 h-8 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-white/15 text-white flex items-center justify-center transition btn-interactive">
+                                        <i class="fas fa-caret-right text-sm"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <h3 class="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+                                {{ currentHotspotStation.headline }}
+                            </h3>
+
+                            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
+                                {{ currentHotspotStation.description }}
+                            </p>
+
+                            <div class="pt-1 flex flex-wrap items-center justify-between gap-3">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span v-for="(tag, tIdx) in (currentHotspotStation.tags || [])"
+                                          :key="tIdx"
+                                          class="px-3 py-1 rounded-md bg-cyan-950/80 border border-cyan-400/30 text-cyan-100 text-xs font-bold">
+                                        {{ tag }}
+                                    </span>
+                                </div>
+
+                                <button type="button"
+                                        @click="openLinkedStationAsset(currentHotspotStation)"
+                                        class="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition">
+                                    <span>Abrir Expediente ESD</span>
+                                    <i class="fas fa-arrow-right text-[10px] text-cyan-300"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- CONTENIDO PESTAÑA B: CHECKLIST 5 PILARES QA -->
+                        <div v-if="activeHotspotSectionTab === 'pilares'" class="p-4 sm:p-5 space-y-2.5 animate-fade">
+                            <div v-for="(st, pIdx) in hotspotConfig.stations"
+                                 :key="'pilar-'+st.code"
+                                 @click="selectHotspotStation(pIdx, true); activeHotspotSectionTab = 'estacion'"
+                                 class="p-3 rounded-lg border transition cursor-pointer flex items-center justify-between gap-3"
+                                 :class="activeHotspotIndex === pIdx ? 'bg-cyan-950/70 border-cyan-400/50 text-white' : 'bg-black/25 border-white/10 text-slate-300 hover:bg-black/40'">
+                                <div class="flex items-center gap-3 min-w-0">
+                                    <span class="w-7 h-7 rounded-full font-mono text-xs font-extrabold flex items-center justify-center shrink-0 text-white"
+                                          :style="{ backgroundColor: activeHotspotIndex === pIdx ? '#0891b2' : (uiConfig?.tokens?.colors?.accent || '#c8102e') }">
+                                        {{ st.order }}
+                                    </span>
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-extrabold text-white truncate">{{ st.badge_title }}</p>
+                                        <p class="text-[11px] text-slate-400 truncate">{{ st.headline }}</p>
+                                    </div>
+                                </div>
+                                <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-extrabold shrink-0">
+                                    VERIFICADO {{ activeHotspotShift }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- CONTENIDO PESTAÑA C: INDICADORES DE TURNO -->
+                        <div v-if="activeHotspotSectionTab === 'indicadores'" class="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 animate-fade">
+                            <div class="p-3.5 rounded-lg bg-black/30 border border-white/10">
+                                <span class="text-[10px] font-mono uppercase text-slate-400 block">TURNO ACTIVO {{ activeHotspotShift }} • CUMPLIMIENTO</span>
+                                <p class="text-2xl font-black text-emerald-400 tabular-nums mt-1">
+                                    {{ kpis.total > 0 ? Math.round((kpis.cumple / kpis.total) * 100) : 0 }}%
+                                </p>
+                                <span class="text-[11px] text-slate-300">Meta Zero Defects (ISO 13485)</span>
+                            </div>
+                            <div class="p-3.5 rounded-lg bg-black/30 border border-white/10">
+                                <span class="text-[10px] font-mono uppercase text-slate-400 block">ESTACIONES AUDITADAS EN LÍNEA</span>
+                                <p class="text-2xl font-black text-cyan-300 tabular-nums mt-1">{{ kpis.cumple }} / {{ kpis.total }}</p>
+                                <span class="text-[11px] text-slate-300">Monitoreo ANSI/ESD S20.20</span>
+                            </div>
+                            <div class="p-3.5 rounded-lg bg-black/30 border border-white/10">
+                                <span class="text-[10px] font-mono uppercase text-slate-400 block">INCIDENTES ANDON / CAPA</span>
+                                <p class="text-2xl font-black tabular-nums mt-1" :class="kpis.falla > 0 ? 'text-rose-400' : 'text-white'">{{ kpis.falla }}</p>
+                                <span class="text-[11px] text-slate-300">Respuesta inmediata QE / QT</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. VISOR DE IMAGEN CON HOTSPOTS INTERACTIVOS (1..5) + DOCK INFERIOR SINCRONIZADO -->
+                <div class="relative w-full h-[460px] sm:h-[540px] bg-slate-950 overflow-hidden select-none border-t border-white/15"
+                     :class="isEditingHotspots ? 'cursor-crosshair' : ''"
+                     @click="onHotspotViewportClick">
+
+                    <!-- Fotografía de Piso de Producción -->
+                    <img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+                         :src="hotspotConfig.background_image_url"
+                         alt="Piso de Producción Industrial"
+                         draggable="false"
+                         class="absolute inset-0 w-full h-full object-cover pointer-events-none select-none" />
+
+                    <!-- Tinte Industrial Petrol para Contraste de Marcadores -->
+                    <div class="absolute inset-0 bg-gradient-to-b from-slate-950/35 via-cyan-950/25 to-slate-950/75 pointer-events-none"></div>
+
+                    <!-- Insignia Flotante Superior Derecha -->
+                    <div class="absolute top-4 right-4 z-10 px-3.5 py-1.5 rounded-full bg-slate-950/85 border border-white/15 text-white text-xs font-bold flex items-center gap-2 shadow-lg backdrop-blur-xs">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                        <span>Piso de Producción {{ uiConfig?.identity?.planta_badge || 'Azteca' }} · Selecciona un punto (1–{{ hotspotConfig.stations.length }})</span>
+                    </div>
+
+                    <!-- MARCADORES INTERACTIVOS (HOTSPOTS NUMERADOS 1 AL 5) -->
+                    <button v-for="(spot, sIdx) in hotspotConfig.stations"
+                            :key="'spot-' + spot.code"
+                            type="button"
+                            @click.stop="selectHotspotStation(sIdx, true)"
+                            class="absolute -translate-x-1/2 -translate-y-1/2 z-20 group focus:outline-none transition-transform duration-200"
+                            :class="activeHotspotIndex === sIdx ? 'scale-110 z-30' : 'hover:scale-105'"
+                            :style="{
+                                left: (spot.coordinates?.x_pct || 50) + '%',
+                                top: (spot.coordinates?.y_pct || 50) + '%'
+                            }"
+                            :title="spot.badge_title">
+
+                        <!-- Halo Exterior Pulsante -->
+                        <span class="absolute -inset-3 rounded-full pointer-events-none hotspot-pulse-ring"
+                              :style="{
+                                  border: activeHotspotIndex === sIdx
+                                      ? '2px solid ' + (uiConfig?.tokens?.colors?.hotspot_active || '#22d3ee')
+                                      : '1.5px solid ' + (uiConfig?.tokens?.colors?.accent || '#c8102e')
+                              }"></span>
+
+                        <!-- Anillo Estático de Contorno -->
+                        <span class="w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center font-extrabold text-sm sm:text-base text-white shadow-xl transition-all duration-200"
+                              :style="{
+                                  backgroundColor: activeHotspotIndex === sIdx
+                                      ? '#083344'
+                                      : (uiConfig?.tokens?.colors?.accent || '#c8102e'),
+                                  border: activeHotspotIndex === sIdx
+                                      ? '3px solid ' + (uiConfig?.tokens?.colors?.hotspot_active || '#22d3ee')
+                                      : '2.5px solid #ffffff',
+                                  boxShadow: activeHotspotIndex === sIdx
+                                      ? '0 0 20px rgba(34, 211, 238, 0.55)'
+                                      : '0 6px 16px rgba(0, 0, 0, 0.45)'
+                              }">
+                            {{ spot.order }}
+                        </span>
+                    </button>
+
+                    <!-- 4. DOCK INFERIOR DE NAVEGACIÓN RÁPIDA Y MODO "RECORRIDO AUTO" -->
+                    <div class="absolute bottom-4 inset-x-4 z-30 p-3 sm:p-4 rounded-xl bg-slate-950/85 border border-cyan-400/20 backdrop-blur-md shadow-2xl flex flex-wrap items-center gap-2">
+                        <button v-for="(spot, dIdx) in hotspotConfig.stations"
+                                :key="'dock-' + spot.code"
+                                type="button"
+                                @click.stop="selectHotspotStation(dIdx, true)"
+                                class="px-3.5 py-2 rounded-lg text-xs font-extrabold transition flex items-center gap-1.5 border btn-interactive"
+                                :style="activeHotspotIndex === dIdx
+                                    ? { backgroundColor: uiConfig?.tokens?.colors?.accent || '#c8102e', borderColor: uiConfig?.tokens?.colors?.accent || '#c8102e', color: '#ffffff' }
+                                    : { backgroundColor: 'rgba(15, 42, 56, 0.75)', borderColor: 'rgba(148, 163, 184, 0.25)', color: '#e2e8f0' }">
+                            <span class="font-mono">{{ spot.code }}</span>
+                            <span>·</span>
+                            <span>{{ spot.short_label }}</span>
+                        </button>
+
+                        <!-- Botón de Recorrido Automático -->
+                        <button type="button"
+                                @click.stop="toggleAutoTour"
+                                class="px-4 py-2 rounded-lg text-xs font-extrabold transition inline-flex items-center gap-2 border btn-interactive ml-auto"
+                                :class="isAutoTourPlaying
+                                    ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300 shadow-sm'
+                                    : 'bg-slate-900/90 border-cyan-500/30 text-slate-200 hover:border-cyan-400 hover:text-white'">
+                            <i class="fas text-[11px] text-cyan-400" :class="isAutoTourPlaying ? 'fa-pause' : 'fa-play'"></i>
+                            <span>{{ isAutoTourPlaying ? 'Pausar Recorrido' : 'Recorrido Auto' }}</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================================================= -->
+        <!-- PESTAÑA 1.5: FLOORPLAN MAPPING SYSTEM DINÁMICO (BLUEPRINT + ZONE BUILDER) -->
+        <!-- ========================================================================= -->
+        <div v-show="!isInitialLoadingDashboard && dashboardTab === 'mapa'" class="space-y-4 animate-fade">
+            
+            <!-- BARRA DE COMANDOS DEL MAPA ESPACIAL (PLANTA + ZOOM + MODO BUILDER CAD) -->
+            <div class="surface-card p-4 sm:p-5 space-y-4 bg-white">
+                <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="font-extrabold text-slate-900 text-base flex items-center gap-2">
+                            <i class="fas fa-map-location-dot text-brand"></i>
+                            <span>Floorplan Mapping System • Layout Dinámico y Detección Autónoma de Zonas</span>
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Arrastra cualquier estación (Drag &amp; Drop a 60 FPS) para actualizar sus coordenadas (X%, Y%). El motor geométrico detecta automáticamente en qué Zona EPA cae el activo.
+                        </p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <!-- Selector de Planta Industrial -->
+                        <div v-if="catalogosDashboard.plantas && catalogosDashboard.plantas.length > 0"
+                             class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                            <i class="fas fa-industry text-slate-400 text-xs"></i>
+                            <select v-model="selectedMapPlantaId" aria-label="Seleccionar planta del mapa" class="bg-transparent text-xs font-bold text-slate-800 outline-none cursor-pointer">
+                                <option v-for="pl in catalogosDashboard.plantas" :key="'map-pl-'+pl.id_planta" :value="pl.id_planta">
+                                    Plano: {{ pl.nombre_planta }}
+                                </option>
+                            </select>
+                        </div>
+
+                        <!-- Controles de Zoom & Paneo -->
+                        <div class="inline-flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200">
+                            <button type="button" @click="zoomOutMap" title="Alejar plano (Zoom Out)" class="w-7 h-7 rounded-lg hover:bg-white text-slate-700 flex items-center justify-center transition">
+                                <i class="fas fa-minus text-[10px]"></i>
+                            </button>
+                            <span class="px-2.5 text-xs font-mono font-extrabold text-slate-800 tabular-nums">{{ Math.round(mapZoom * 100) }}%</span>
+                            <button type="button" @click="zoomInMap" title="Acercar plano (Zoom In)" class="w-7 h-7 rounded-lg hover:bg-white text-slate-700 flex items-center justify-center transition">
+                                <i class="fas fa-plus text-[10px]"></i>
+                            </button>
+                            <button type="button" @click="resetMapViewport" title="Restablecer vista 100%" class="px-2 h-7 rounded-lg hover:bg-white text-[11px] font-bold text-slate-600 transition">
+                                Reset
+                            </button>
+                        </div>
+
+                        <!-- Botón Modo Builder / Editor de Zonas -->
+                        <button type="button"
+                                @click="isBuilderMode = !isBuilderMode; !isBuilderMode && cancelPolygonZoneDrawing()"
+                                class="px-3.5 py-2 rounded-xl text-xs font-extrabold transition inline-flex items-center gap-1.5 border btn-interactive"
+                                :class="isBuilderMode ? 'bg-slate-900 text-white border-slate-900 shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'">
+                            <i class="fas fa-draw-polygon text-xs" :class="isBuilderMode ? 'text-emerald-400' : 'text-brand'"></i>
+                            <span>{{ isBuilderMode ? 'Cerrar Builder de Zonas' : 'Modo Builder / Editor' }}</span>
+                        </button>
+
+                        <!-- Botón Ver JSON Payload -->
+                        <button type="button"
+                                @click="showFloorplanJsonModal = !showFloorplanJsonModal"
+                                class="px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-brand text-xs font-bold transition inline-flex items-center gap-1.5">
+                            <i class="fas fa-code text-xs text-brand"></i>
+                            <span>JSON Schema</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- PANEL DESPLEGABLE: MODO BUILDER / EDITOR DE PLANO BASE Y POLÍGONOS DE ZONAS -->
+                <div v-if="isBuilderMode" class="pt-4 border-t border-slate-200/80 space-y-4 animate-fade">
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                        
+                        <!-- Paso 1: Vincular Plano Base (Blueprint Image URL) -->
+                        <div class="lg:col-span-5 bg-slate-50 p-3.5 rounded-xl border border-slate-200/90 space-y-2.5">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                                    <i class="fas fa-image text-brand"></i>
+                                    <span>1. Plano Base de la Planta (Blueprint URL)</span>
+                                </span>
+                                <button type="button"
+                                        @click="applyDemoCadBlueprint"
+                                        class="text-[11px] font-bold text-brand hover:underline">
+                                    Restaurar Plano CAD Industrial
+                                </button>
+                            </div>
+                            <div class="flex gap-2">
+                                <input v-model="currentFloorplanConfig.blueprint.image_url"
+                                       type="text"
+                                       placeholder="https://... URL de imagen PNG/JPG/SVG del layout de planta"
+                                       class="input-std text-xs bg-white py-1.5 flex-1 font-mono">
+                                <button type="button"
+                                        @click="persistCurrentFloorplan"
+                                        class="px-3 py-1.5 rounded-xl bg-brand text-white text-xs font-bold shrink-0 hover:opacity-95 transition">
+                                    Guardar Plano
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Paso 2: Constructor de Polígonos Interactivos (Zone Builder) -->
+                        <div class="lg:col-span-7 bg-slate-50 p-3.5 rounded-xl border border-slate-200/90 space-y-2.5">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <span class="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                                    <i class="fas fa-vector-square text-brand"></i>
+                                    <span>2. Polígonos de Zonas Lógicas (Autodetección Ray-Casting)</span>
+                                </span>
+                                <button v-if="!isDrawingZone"
+                                        type="button"
+                                        @click="startPolygonZoneDrawing"
+                                        class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold hover:bg-emerald-700 transition inline-flex items-center gap-1.5">
+                                    <i class="fas fa-plus"></i> Trazar Nueva Zona Poligonal
+                                </button>
+                                <div v-else class="flex items-center gap-1.5">
+                                    <span class="text-[11px] font-mono font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-lg tabular-nums">
+                                        {{ draftZoneVertices.length }} vértices marcados en plano
+                                    </span>
+                                    <button type="button" @click="undoDraftVertex" :disabled="draftZoneVertices.length===0" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 disabled:opacity-40">
+                                        Deshacer
+                                    </button>
+                                    <button type="button" @click="commitNewZone" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-extrabold">
+                                        Cerrar y Guardar Zona
+                                    </button>
+                                    <button type="button" @click="cancelPolygonZoneDrawing" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold">
+                                        Cancelar
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Formulario del Polígono en Trazado -->
+                            <div v-if="isDrawingZone" class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 animate-fade">
+                                <input v-model="newZoneDraft.nombre_zona"
+                                       type="text"
+                                       placeholder="Etiqueta (Ej. ZONA SMT LÍNEA 1)"
+                                       class="input-std text-xs bg-white py-1.5 font-bold">
+                                <select v-model="newZoneDraft.id_area"
+                                        aria-label="Vincular con Área del Catálogo"
+                                        class="input-std text-xs bg-white py-1.5 font-semibold">
+                                    <option value="">Vincular con Área del Catálogo...</option>
+                                    <option v-for="ar in catalogosDashboard.areas" :key="'zb-ar-'+ar.id_area" :value="ar.id_area">
+                                        Área: {{ ar.nombre_area }}
+                                    </option>
+                                </select>
+                                <div class="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-1">
+                                    <span class="text-xs font-semibold text-slate-600">Color:</span>
+                                    <input v-model="newZoneDraft.color_hex" type="color" class="w-8 h-6 rounded cursor-pointer border-0 bg-transparent">
+                                    <span class="text-[11px] font-mono text-slate-500">{{ newZoneDraft.color_hex }}</span>
+                                </div>
+                            </div>
+
+                            <!-- Chips de Zonas Activas en esta Planta -->
+                            <div v-else class="flex flex-wrap items-center gap-2 pt-1">
+                                <div v-for="z in currentFloorplanConfig.zones"
+                                     :key="z.id_zona"
+                                     class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs">
+                                    <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: z.color_hex || '#06b6d4' }"></span>
+                                    <span class="font-bold text-slate-800">{{ z.nombre_zona }}</span>
+                                    <span class="text-[10px] font-mono text-slate-400 tabular-nums">({{ countAssetsInZone(z) }} activos)</span>
+                                    <button type="button"
+                                            @click="deleteZoneFromFloorplan(z.id_zona)"
+                                            title="Eliminar zona poligonal"
+                                            class="text-slate-400 hover:text-rose-600 transition ml-1">
+                                        <i class="fas fa-trash-can text-[10px]"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- VISOR DEL JSON PAYLOAD DE LA PLANTA -->
+                <div v-if="showFloorplanJsonModal" class="pt-3 border-t border-slate-200 animate-fade">
+                    <div class="bg-slate-900 text-slate-100 rounded-xl p-4 font-mono text-xs overflow-x-auto max-h-60">
+                        <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-800">
+                            <span class="text-emerald-400 font-bold">JSON Payload • Esquema de Persistencia Espacial (Planta + Polígonos + Coordenadas)</span>
+                            <button type="button" @click="showFloorplanJsonModal=false" class="text-slate-400 hover:text-white text-xs">Cerrar ×</button>
+                        </div>
+                        <pre class="text-[11px] leading-relaxed">{{ floorplanJsonPayloadString }}</pre>
+                    </div>
+                </div>
+            </div>
+
+            <!-- LIENZO INTERACTIVO 2D CON PLANO BASE, ZOOM/PANEO, POLÍGONOS SVG Y DRAG & DROP A 60 FPS -->
+            <div class="surface-card p-3 sm:p-4 bg-white overflow-hidden">
+                <div class="relative w-full h-[500px] sm:h-[600px] rounded-2xl bg-slate-950 overflow-hidden border border-slate-800 select-none"
+                     @wheel.prevent="onMapWheel"
+                     @pointerdown="onStagePointerDown"
+                     @pointermove="onStagePointerMove"
+                     @pointerup="onStagePointerUp"
+                     @pointerleave="onStagePointerUp"
+                     :class="{
+                         'cursor-crosshair ring-2 ring-emerald-500': isDrawingZone,
+                         'cursor-grabbing': isPanningMap || draggingAssetId,
+                         'cursor-grab': !isDrawingZone && !isPanningMap && !draggingAssetId
+                     }">
+
+                    <!-- ESCENARIO TRANSFORMABLE (ZOOM + PANEO + COORDENADAS RELATIVAS X%, Y%) -->
+                    <div id="esd-floorplan-stage"
+                         @click="onFloorplanClick"
+                         class="relative w-full h-full origin-center transition-transform duration-75"
+                         :style="{
+                             transform: 'translate(' + mapPan.x + 'px, ' + mapPan.y + 'px) scale(' + mapZoom + ')'
+                         }">
+
+                        <!-- CAPA 1: PLANO BASE (BLUEPRINT IMAGE / CAD VECTORIAL) -->
+                        <img v-if="currentFloorplanConfig.blueprint?.image_url"
+                             src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+                             :src="currentFloorplanConfig.blueprint.image_url"
+                             alt="Plano Arquitectónico de Planta"
+                             draggable="false"
+                             class="absolute inset-0 w-full h-full object-cover pointer-events-none select-none opacity-90" />
+
+                        <!-- CAPA 2: MOTOR VECTORIAL DE POLÍGONOS DE ZONAS (SVG VIEWBOX 0..100) -->
+                        <svg viewBox="0 0 100 100"
+                             preserveAspectRatio="none"
+                             class="absolute inset-0 w-full h-full pointer-events-none">
+                            <!-- Polígonos de Zonas Guardadas -->
+                            <g v-for="z in currentFloorplanConfig.zones" :key="'svg-z-'+z.id_zona">
+                                <polygon :points="polygonPointsString(z.vertices)"
+                                         :fill="z.color_hex || '#06b6d4'"
+                                         :fill-opacity="hoveredZoneId === z.id_zona ? 0.36 : (z.fill_opacity || 0.16)"
+                                         :stroke="z.color_hex || '#06b6d4'"
+                                         :stroke-width="hoveredZoneId === z.id_zona ? 0.6 : 0.35"
+                                         stroke-dasharray="1.2,0.8" />
+                            </g>
+
+                            <!-- Polígono en Construcción (Modo Zone Builder Activo) -->
+                            <g v-if="isDrawingZone && draftZoneVertices.length > 0">
+                                <polygon :points="polygonPointsString(draftZoneVertices)"
+                                         :fill="newZoneDraft.color_hex || '#10b981'"
+                                         fill-opacity="0.25"
+                                         :stroke="newZoneDraft.color_hex || '#10b981'"
+                                         stroke-width="0.5"
+                                         stroke-dasharray="1,0.6" />
+                                <circle v-for="(v, vIdx) in draftZoneVertices"
+                                        :key="'v-dot-'+vIdx"
+                                        :cx="v.x"
+                                        :cy="v.y"
+                                        r="0.9"
+                                        fill="#ffffff"
+                                        :stroke="newZoneDraft.color_hex || '#10b981'"
+                                        stroke-width="0.35" />
+                            </g>
+                        </svg>
+
+                        <!-- CAPA 3: ETIQUETAS DE ZONAS POSICIONADAS EN EL CENTROIDE DE CADA POLÍGONO -->
+                        <div v-for="z in currentFloorplanConfig.zones"
+                             :key="'lbl-z-'+z.id_zona"
+                             :style="{
+                                 left: getZoneCentroid(z.vertices).x + '%',
+                                 top: (z.vertices && z.vertices[0] ? z.vertices[0].y + 3.5 : 10) + '%'
+                             }"
+                             class="absolute -translate-x-1/2 pointer-events-none z-10">
+                            <div class="px-2.5 py-1 rounded-lg bg-slate-950/85 border backdrop-blur-[2px] text-center shadow-sm"
+                                 :style="{ borderColor: z.color_hex || '#06b6d4' }">
+                                <span class="text-[10px] font-mono font-extrabold uppercase tracking-wider block leading-tight"
+                                      :style="{ color: z.color_hex || '#38bdf8' }">
+                                    {{ z.nombre_zona }}
+                                </span>
+                                <span class="text-[9px] font-mono text-slate-400 block">
+                                    {{ z.normativa }} • {{ countAssetsInZone(z) }} est.
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- CAPA 4: NODOS INTERACTIVOS DE ESTACIONES (DRAG & DROP A 60 FPS + DRILL-DOWN) -->
+                        <button v-for="a in filteredActivos"
+                                :key="'pin-'+a.id_activo"
+                                type="button"
+                                @pointerdown.stop="onAssetPinPointerDown(a, $event)"
+                                :style="{ left: (a.coord_x || 50) + '%', top: (a.coord_y || 50) + '%' }"
+                                class="absolute -translate-x-1/2 -translate-y-1/2 group focus:outline-none z-20 select-none"
+                                :class="draggingAssetId === a.id_activo ? 'scale-125 z-30 cursor-grabbing' : 'cursor-grab transition-transform duration-150'">
+                            <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full shadow-lg border text-xs font-mono font-extrabold tabular-nums group-hover:scale-110 transition-transform"
+                                 :class="{
+                                     'bg-emerald-600 text-white border-emerald-300': a.estado_kpi === 'CUMPLE',
+                                     'bg-amber-500 text-slate-950 border-amber-200': a.estado_kpi === 'POR_VENCER',
+                                     'bg-rose-600 text-white border-rose-300 animate-pulse': a.estado_kpi === 'FALLA' || a.estado_kpi === 'VENCIDO',
+                                     'bg-slate-700 text-slate-200 border-slate-500': a.estado_kpi === 'SIN_AUDITORIA' || a.estado_kpi === 'BAJA',
+                                     'ring-4 ring-white': draggingAssetId === a.id_activo || mapEditAssetId === a.id_activo
+                                 }">
+                                <span class="w-2 h-2 rounded-full bg-white"></span>
+                                <span>{{ a.id_activo }}</span>
+                            </div>
+                            <div class="mt-1 px-2 py-0.5 rounded bg-slate-950/90 text-[10px] font-semibold text-slate-200 whitespace-nowrap opacity-90 group-hover:opacity-100 border border-slate-700">
+                                {{ a.descripcion }} • <span class="text-emerald-300">{{ a.area || 'Planta' }}</span>
+                                <span class="text-slate-400 font-mono ml-1">({{ a.coord_x }}%, {{ a.coord_y }}%)</span>
+                            </div>
+                        </button>
+
+                    </div>
+
+                    <!-- LEYENDA FLOTANTE INFERIOR -->
+                    <div class="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-slate-950/85 border border-slate-800 text-[11px] text-slate-300 backdrop-blur-xs pointer-events-none">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> En Cumplimiento</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Por Vencer</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Falla / Vencido</span>
+                        </div>
+                        <span class="font-mono text-[10px] text-slate-400">
+                            {{ isDrawingZone ? 'MODO TRAZADO: Haz clic en el plano para insertar vértices del polígono' : 'Arrastra un nodo para reubicarlo y autodetectar su Zona EPA • Clic abre Drill-Down' }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================================================= -->
+        <!-- PESTAÑA 2: MÓDULO CONSTRUCTOR DE DASHBOARDS (BI BUILDER DINÁMICO)         -->
+        <!-- ========================================================================= -->
+        <div v-show="dashboardTab === 'analitica'" class="space-y-5 animate-fade-up">
+
+            <!-- SKELETON LOADER ESTRUCTURAL MIENTRAS SE CARGAN REGISTROS DESDE GOOGLE SHEETS -->
+            <div v-if="isInitialLoadingDashboard" class="space-y-5" aria-busy="true">
+                <div class="surface-card p-4 flex items-center justify-between gap-4">
+                    <div class="skeleton-shimmer h-8 w-80"></div>
+                    <div class="skeleton-shimmer h-8 w-64"></div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                    <div v-for="n in 5" :key="'sk-bi-kpi-' + n" class="surface-card p-4 space-y-2.5">
+                        <div class="skeleton-shimmer h-3 w-24"></div>
+                        <div class="skeleton-shimmer h-8 w-16"></div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                    <div class="lg:col-span-6 surface-card p-6 space-y-4">
+                        <div class="skeleton-shimmer h-4 w-56"></div>
+                        <div class="skeleton-shimmer h-52 w-full"></div>
+                    </div>
+                    <div class="lg:col-span-6 surface-card p-6 space-y-4">
+                        <div class="skeleton-shimmer h-4 w-48"></div>
+                        <div class="space-y-3">
+                            <div v-for="r in 4" :key="'sk-bi-row-' + r" class="skeleton-shimmer h-10 w-full"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <template v-else>
+            <!-- 1. STICKY BAR DE CONTROL GLOBAL Y FILTROS MULTI-VARIABLE -->
+            <div class="sticky top-0 z-20 surface-card px-4 py-3 bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-sm space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <!-- Izquierda: Selector Rápido de Período + Píldoras de Planta -->
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <div class="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80 gap-0.5">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 px-2 hidden sm:inline">
+                                <i class="far fa-calendar mr-1"></i>Período:
+                            </span>
+                            <button v-for="per in ['TODO', 'HOY', '7D', '30D', 'MES', 'RANGO']"
+                                    :key="'per-' + per"
+                                    type="button"
+                                    @click="biFilterPeriod = per"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition"
+                                    :class="biFilterPeriod === per ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                                <i v-if="per === 'RANGO'" class="fas fa-calendar-week mr-1 text-[10px]"></i>{{ per }}
+                            </button>
+                        </div>
+
+                        <!-- Píldoras Rápidas de Planta / Celda (TODAS • AZT • MYA) -->
+                        <div class="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80 gap-1">
+                            <button type="button"
+                                    @click="biFilterPlant = 'TODAS'"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition"
+                                    :class="biFilterPlant === 'TODAS' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                                TODAS
+                            </button>
+                            <button v-for="(plCode, pIdx) in biPlantPills"
+                                    :key="'pl-' + plCode"
+                                    type="button"
+                                    @click="biFilterPlant = plCode"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition inline-flex items-center gap-1"
+                                    :class="biFilterPlant === plCode
+                                        ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
+                                        : 'text-slate-600 hover:text-slate-900'">
+                                <span class="w-1.5 h-1.5 rounded-full" :class="pIdx % 2 === 0 ? 'bg-cyan-500' : 'bg-purple-500'"></span>
+                                <span :class="pIdx % 2 === 0 ? 'text-cyan-700' : 'text-purple-700'">{{ plCode }}</span>
+                            </button>
+                        </div>
+
+                        <!-- Selector de Fechas cuando RANGO está activo -->
+                        <div v-if="biFilterPeriod === 'RANGO'" class="flex items-center gap-1.5 animate-fade">
+                            <input v-model="biDateFrom" type="date" class="input-std !py-1 !px-2 text-xs font-mono w-32">
+                            <span class="text-slate-400 text-xs">→</span>
+                            <input v-model="biDateTo" type="date" class="input-std !py-1 !px-2 text-xs font-mono w-32">
+                        </div>
+                    </div>
+
+                    <!-- Derecha: Selectores Dinámicos (Proyectos, Personas) + Exportar + Builder -->
+                    <div class="flex flex-wrap items-center gap-2">
+                        <!-- Selector Todos los Protocolos ESD -->
+                        <div class="relative">
+                            <select v-model="biFilterProject"
+                                    aria-label="Filtrar por protocolo o norma ESD"
+                                    class="bg-white border border-slate-200 hover:border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-700 outline-none cursor-pointer shadow-2xs">
+                                <option value="TODOS">Todos los Protocolos ESD</option>
+                                <option v-for="proy in biProjectOptions" :key="proy" :value="proy">{{ proy }}</option>
+                            </select>
+                        </div>
+
+                        <!-- Selector Todos los Auditores -->
+                        <div class="relative">
+                            <select v-model="biFilterPerson"
+                                    aria-label="Filtrar por responsable o auditor ESD"
+                                    class="bg-white border border-slate-200 hover:border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-700 outline-none cursor-pointer shadow-2xs">
+                                <option value="TODAS">Todos los Auditores</option>
+                                <option v-for="pers in biPersonOptions" :key="pers" :value="pers">{{ pers }}</option>
+                            </select>
+                        </div>
+
+                        <!-- Botones de Acción Rápida generados dinámicamente desde Perfiles ETL Guardados (DataHub Headless) -->
+                        <template v-if="getEtlProfilesForModule && getEtlProfilesForModule('dashboard').length > 0">
+                            <button v-for="prf in getEtlProfilesForModule('dashboard')"
+                                    :key="'bi-etl-' + prf.profile_id"
+                                    type="button"
+                                    :disabled="submitting"
+                                    @click="executeEtlProfileById(prf.profile_id, { period: biFilterPeriod, id_planta: biFilterPlant === 'TODAS' ? 'TODAS' : biFilterPlant, date_from: biDateFrom, date_to: biDateTo })"
+                                    class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs transition inline-flex items-center gap-1.5 btn-interactive"
+                                    :title="'Ejecutar Perfil ETL Guardado: ' + prf.profile_name + ' (' + prf.output_destination + ')'">
+                                <i class="fas text-xs" :class="prf.icon || 'fa-file-export'"></i>
+                                <span>{{ prf.button_label || prf.profile_name }}</span>
+                            </button>
+                        </template>
+                        <button v-else
+                                type="button"
+                                @click="exportBiDashboardCsv"
+                                class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs transition inline-flex items-center gap-1.5 btn-interactive">
+                            <i class="fas fa-file-arrow-down text-xs"></i>
+                            <span>EXPORTAR</span>
+                        </button>
+
+                        <!-- Atajo al Configurador DataHubBuilder -->
+                        <button v-if="!isModuleEnabled || isModuleEnabled('datahub')"
+                                type="button"
+                                @click="navigateToView('datahub')"
+                                title="Configurar Perfiles de Exportación en Motor DataHub ETL"
+                                class="px-2.5 py-1.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-extrabold transition inline-flex items-center gap-1 btn-interactive">
+                            <i class="fas fa-database text-xs text-amber-600"></i>
+                            <span class="hidden xl:inline">DataHub</span>
+                        </button>
+
+                        <!-- Botón Abrir Constructor de Widgets (Admin) -->
+                        <button type="button"
+                                @click="isBiBuilderOpen = !isBiBuilderOpen"
+                                class="px-3 py-1.5 rounded-xl border text-xs font-extrabold transition inline-flex items-center gap-1.5 btn-interactive"
+                                :class="isBiBuilderOpen ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'">
+                            <i class="fas fa-Sliders text-xs fa-sliders" :class="isBiBuilderOpen ? 'text-cyan-400' : 'text-brand'"></i>
+                            <span>{{ isBiBuilderOpen ? 'Cerrar Constructor' : 'Constructor BI' }}</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- PANEL DESPLEGABLE: CONSTRUCTOR DE DASHBOARDS Y DATA BINDING AGNÓSTICO -->
+                <div v-if="isBiBuilderOpen" class="pt-3 border-t border-slate-200 space-y-4 animate-fade">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-900 text-white p-3.5 rounded-xl">
+                        <div>
+                            <span class="text-xs font-extrabold text-cyan-300 uppercase tracking-wider block">
+                                Motor de Plantillas &amp; Data Binding Agnóstico ({{ biDashboardTemplate.name }})
+                            </span>
+                            <p class="text-[11px] text-slate-300">
+                                Agrega nuevos widgets dinámicos, enlaza variables de la base de datos o aplica plantillas estándar con un clic. También configurable en <b>Administración → Plantillas BI</b>.
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                            <button type="button" @click="applyBiTemplatePreset('esd_normativo')" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold">
+                                <i class="fas fa-shield-halved mr-1 text-cyan-300"></i>Plantilla S20.20 EPA
+                            </button>
+                            <button type="button" @click="applyBiTemplatePreset('qa_rechazos')" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold">
+                                Plantilla Desviaciones &amp; Tickets
+                            </button>
+                            <button type="button" @click="showBiJsonModal = !showBiJsonModal" class="px-2.5 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[11px] font-bold">
+                                <i class="fas fa-code mr-1"></i>JSON Payload
+                            </button>
+                            <button type="button" @click="updateTheme && updateTheme()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold">
+                                <i class="fas fa-floppy-disk mr-1"></i>Guardar Plantilla
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Conmutador Rápido de Tarjetas Visibles (Scorecards BI & Tarjetas Operativas) -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">Scorecards en Inteligencia BI (Clic para Encender/Apagar)</span>
+                                <span class="text-[10px] font-mono font-bold text-slate-500">{{ resolvedBiScorecards.length }} visibles</span>
+                            </div>
+                            <div class="flex flex-wrap gap-1.5">
+                                <button v-for="sc in (biDashboardTemplate.scorecards || [])"
+                                        :key="'qtoggle-sc-' + sc.id"
+                                        type="button"
+                                        @click="toggleBiScorecardEnabled(sc.id)"
+                                        class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition inline-flex items-center gap-1.5"
+                                        :class="sc.enabled !== false
+                                            ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                                            : 'bg-white text-slate-400 border-slate-200 line-through'">
+                                    <i class="fas text-[10px]" :class="sc.enabled !== false ? 'fa-eye text-emerald-400' : 'fa-eye-slash text-slate-300'"></i>
+                                    <span>{{ sc.title }}</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">Tarjetas de Estados en Visión Operativa</span>
+                                <label class="inline-flex items-center gap-1.5 text-[10px] font-extrabold text-indigo-700 cursor-pointer">
+                                    <input type="checkbox" v-model="biDashboardTemplate.auto_discover_asset_states" class="rounded border-slate-300">
+                                    <span>Auto-descubrir estados de BD</span>
+                                </label>
+                            </div>
+                            <div class="flex flex-wrap gap-1.5">
+                                <button v-for="oc in (biDashboardTemplate.operativa_cards || [])"
+                                        :key="'qtoggle-oc-' + oc.id"
+                                        type="button"
+                                        @click="toggleOperativaCardEnabled(oc.id)"
+                                        class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition inline-flex items-center gap-1.5"
+                                        :class="oc.enabled !== false
+                                            ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                                            : 'bg-white text-slate-400 border-slate-200 line-through'">
+                                    <i class="fas text-[10px]" :class="oc.enabled !== false ? 'fa-eye text-cyan-400' : 'fa-eye-slash text-slate-300'"></i>
+                                    <span>{{ oc.title }}</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Formulario para Agregar Nuevo Widget con Data Binding -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                        <div>
+                            <label class="lbl">Tipo de Widget</label>
+                            <select v-model="newBiWidgetDraft.type" class="input-std !py-1.5 text-xs font-bold">
+                                <option value="PARETO_MULTI_VIEW">Diagrama de Pareto 80/20 (4 Cortes)</option>
+                                <option value="DYNAMIC_HEATMAP">Mapa de Calor Dinámico (Heatmap)</option>
+                                <option value="DUAL_AXIS_COMBO">Gráfico Eje Dual (Combo)</option>
+                                <option value="LEADERBOARD_RANKING">Leaderboard (Ranking)</option>
+                                <option value="QUALITATIVE_TABLE">Tabla Cualitativa</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="lbl">Pestaña Destino</label>
+                            <select v-model="newBiWidgetDraft.tab_id" class="input-std !py-1.5 text-xs font-bold">
+                                <option v-for="t in biDashboardTemplate.tabs" :key="t.tab_id" :value="t.tab_id">{{ t.title }}</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="lbl">Título del Widget</label>
+                            <input v-model="newBiWidgetDraft.title" type="text" class="input-std !py-1.5 text-xs font-bold" placeholder="Ej. INCIDENCIAS POR PROYECTO">
+                        </div>
+                        <div>
+                            <label class="lbl">Variable Eje X / Agrupación</label>
+                            <select v-model="newBiWidgetDraft.group_by_field" class="input-std !py-1.5 text-xs font-bold">
+                                <option value="persona">Persona / Auditor</option>
+                                <option value="proyecto">Proyecto / Protocolo</option>
+                                <option value="area">Área Operativa</option>
+                                <option value="planta_codigo">Planta (AZT/MYA)</option>
+                                <option value="fecha">Serie Temporal</option>
+                            </select>
+                        </div>
+                        <div class="flex items-end gap-2">
+                            <div class="flex-1">
+                                <label class="lbl">Ancho Grid</label>
+                                <select v-model="newBiWidgetDraft.col_span" class="input-std !py-1.5 text-xs font-bold">
+                                    <option :value="6">50% (6 Cols)</option>
+                                    <option :value="12">100% (12 Cols)</option>
+                                </select>
+                            </div>
+                            <button type="button"
+                                    @click="addBiWidgetToTemplate"
+                                    class="px-3.5 py-2 rounded-xl bg-brand text-white text-xs font-extrabold shadow-xs hover:opacity-95 shrink-0">
+                                + Agregar
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Visor JSON de la Plantilla BI -->
+                    <div v-if="showBiJsonModal" class="bg-slate-950 text-slate-100 rounded-xl p-4 font-mono text-xs overflow-x-auto max-h-60 border border-slate-800">
+                        <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-800">
+                            <span class="text-emerald-400 font-bold">JSON Payload • Configuración de Plantilla de Dashboard (dashboard-template-v1)</span>
+                            <button type="button" @click="showBiJsonModal = false" class="text-slate-400 hover:text-white text-xs">Cerrar ×</button>
+                        </div>
+                        <pre class="text-[11px] leading-relaxed">{{ biTemplateJsonString }}</pre>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. MICRO-CARDS KPI EN INTELIGENCIA BI (HIGH-DENSITY & MASTER-DETAIL) -->
+            <div class="kpi-container">
+            <div class="kpi-high-density-grid">
+                <div v-for="card in resolvedBiScorecards"
+                     :key="card.id"
+                     role="button"
+                     tabindex="0"
+                     :aria-pressed="biScorecardFilter === card.metric_key"
+                     :title="card.tooltip || 'Haz clic para filtrar analítica por este indicador'"
+                     @click="toggleBiScorecardFilter(card.metric_key)"
+                     @keydown.enter.prevent="toggleBiScorecardFilter(card.metric_key)"
+                     @keydown.space.prevent="toggleBiScorecardFilter(card.metric_key)"
+                     class="kpi-micro-card"
+                     :class="{'active': biScorecardFilter === card.metric_key, 'dimmed': biScorecardFilter && biScorecardFilter !== card.metric_key}">
+                    <div class="flex items-center justify-between gap-2 w-full">
+                        <div class="flex items-baseline gap-2 min-w-0">
+                            <span class="text-xl font-bold text-gray-900 tabular-nums leading-none">
+                                {{ getBiScorecardDisplay(card).value }}
+                            </span>
+                            <span class="text-xs font-bold text-gray-800 truncate">{{ card.title }}</span>
+                        </div>
+                        <div class="shrink-0 flex items-center gap-1">
+                            <span v-if="biScorecardFilter === card.metric_key"
+                                  class="w-7 h-7 rounded-lg bg-brand text-white flex items-center justify-center text-xs font-bold">
+                                ×
+                            </span>
+                            <span v-else
+                                  class="w-7 h-7 rounded-lg bg-gray-100 text-gray-700 flex items-center justify-center">
+                                <i class="fas text-xs" :class="card.badge_type === 'icon_check' ? 'fa-circle-check text-emerald-600' : 'fa-chart-simple'"></i>
+                            </span>
+                            <button v-if="isBiBuilderOpen"
+                                    type="button"
+                                    @click.stop="toggleBiScorecardEnabled(card.id)"
+                                    class="w-6 h-6 rounded-md bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600 flex items-center justify-center text-xs"
+                                    title="Ocultar tarjeta de esta vista">
+                                <i class="fas fa-eye-slash"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <span class="text-xs text-gray-500 truncate mt-1.5 block w-full">
+                        {{ getBiScorecardDisplay(card).badgeText }}
+                    </span>
+                </div>
+            </div>
+            </div>
+
+            <!-- 3. NAVEGACIÓN POR PESTAÑAS LÓGICAS (SUB-VISTAS DEL DASHBOARD) -->
+            <div class="surface-card p-1.5 bg-white flex flex-wrap items-center gap-2">
+                <button v-for="tab in biDashboardTemplate.tabs"
+                        :key="tab.tab_id"
+                        type="button"
+                        @click="biActiveSubTab = tab.tab_id"
+                        class="px-4 py-2 rounded-xl text-xs font-extrabold transition inline-flex items-center gap-2 btn-interactive"
+                        :class="biActiveSubTab === tab.tab_id
+                            ? 'bg-rose-700 text-white shadow-sm'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'"
+                        :style="biActiveSubTab === tab.tab_id ? { backgroundColor: uiConfig?.tokens?.colors?.accent || '#c8102e' } : {}">
+                    <i :class="['fas', tab.icon, 'text-xs']"></i>
+                    <span>{{ tab.title }}</span>
+                    <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-black tabular-nums"
+                          :class="biActiveSubTab === tab.tab_id ? 'bg-black/25 text-white' : 'bg-slate-100 text-slate-700'">
+                        {{ getBiTabCounter(tab) }}
+                    </span>
+                </button>
+            </div>
+
+            <!-- 4. GRID DINÁMICO DE WIDGETS (12 COLUMNAS • COMBO DUAL AXIS, LEADERBOARDS & TABLAS CUALITATIVAS) -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div v-for="(widget, wIdx) in biWidgetsForActiveTab"
+                     :key="widget.widget_id"
+                     :class="widget.col_span === 12 ? 'lg:col-span-12' : 'lg:col-span-6'"
+                     class="surface-card p-5 sm:p-6 bg-white flex flex-col justify-between space-y-4">
+
+                    <!-- CABECERA COMÚN DEL WIDGET + CONTROLES INTERNOS AISLADOS -->
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <h3 class="font-extrabold text-slate-900 text-xs sm:text-sm uppercase tracking-wider truncate">
+                                {{ widget.title }}
+                            </h3>
+                            <i class="fas fa-circle-info text-xs text-slate-400 hover:text-slate-600 cursor-help shrink-0" :title="widget.tooltip"></i>
+                        </div>
+
+                        <div class="flex items-center gap-2.5">
+                            <!-- Controles Exclusivos para Gráfico de Eje Dual: Leyenda + Toggle DÍA / SEM / MES -->
+                            <!-- Controles Exclusivos para Diagrama de Pareto Multi-Corte (4 Variantes Industriales) -->
+                            <template v-if="widget.type === 'PARETO_MULTI_VIEW'">
+                                <div class="inline-flex flex-wrap items-center bg-gray-100 p-0.5 rounded-xl border border-gray-200">
+                                    <button v-for="sl in PARETO_SLICE_OPTIONS"
+                                            :key="widget.widget_id + '-pareto-' + sl.key"
+                                            type="button"
+                                            @click="setParetoSlice(widget.widget_id, sl.key)"
+                                            :title="sl.title"
+                                            class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition"
+                                            :class="getParetoSlice(widget.widget_id) === sl.key
+                                                ? 'bg-gray-900 text-white shadow-2xs'
+                                                : 'text-gray-600 hover:text-gray-900'">
+                                        {{ sl.label }}
+                                    </button>
+                                </div>
+                            </template>
+
+                            <!-- Controles Exclusivos para Mapa de Calor Dinámico -->
+                            <template v-if="widget.type === 'DYNAMIC_HEATMAP'">
+                                <div class="inline-flex items-center bg-gray-100 p-0.5 rounded-xl border border-gray-200">
+                                    <button type="button"
+                                            @click="setHeatmapMode(widget.widget_id, 'ZONA_FECHA')"
+                                            class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition"
+                                            :class="getHeatmapMode(widget.widget_id) === 'ZONA_FECHA'
+                                                ? 'bg-gray-900 text-white shadow-2xs'
+                                                : 'text-gray-600 hover:text-gray-900'">
+                                        Zona × Fecha
+                                    </button>
+                                    <button type="button"
+                                            @click="setHeatmapMode(widget.widget_id, 'ZONA_TURNO')"
+                                            class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition"
+                                            :class="getHeatmapMode(widget.widget_id) === 'ZONA_TURNO'
+                                                ? 'bg-gray-900 text-white shadow-2xs'
+                                                : 'text-gray-600 hover:text-gray-900'">
+                                        Zona × Turno
+                                    </button>
+                                </div>
+                            </template>
+
+                            <template v-if="widget.type === 'DUAL_AXIS_COMBO'">
+                                <div class="hidden sm:flex items-center gap-3 text-[10px] font-extrabold uppercase tracking-wider mr-1">
+                                    <span class="text-cyan-600 flex items-center gap-1">
+                                        <span class="w-2.5 h-2.5 rounded-xs bg-cyan-500 inline-block"></span> AUDITORÍAS
+                                    </span>
+                                    <span class="text-rose-600 flex items-center gap-1">
+                                        <span class="w-2.5 h-2.5 rounded-xs bg-rose-500 inline-block"></span> FALLAS ESD
+                                    </span>
+                                    <span class="text-amber-600 flex items-center gap-1">
+                                        <span class="w-3.5 h-0.5 bg-amber-500 inline-block"></span> % DESV.
+                                    </span>
+                                </div>
+
+                                <!-- Toggle de Granularidad Local del Widget (No afecta otros widgets) -->
+                                <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+                                    <button v-for="gran in ['DIA', 'SEM', 'MES']"
+                                            :key="widget.widget_id + '-' + gran"
+                                            type="button"
+                                            @click="setWidgetGranularity(widget.widget_id, gran)"
+                                            class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition"
+                                            :class="getWidgetGranularity(widget.widget_id) === gran
+                                                ? 'bg-slate-900 text-white shadow-2xs'
+                                                : 'text-slate-500 hover:text-slate-800'">
+                                        {{ gran === 'DIA' ? 'DÍA' : gran }}
+                                    </button>
+                                </div>
+                            </template>
+
+                            <!-- Insignia derecha para Leaderboard -->
+                            <template v-if="widget.type === 'LEADERBOARD_RANKING'">
+                                <span class="px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-extrabold tabular-nums">
+                                    {{ getLeaderboardData(widget).length }} registros
+                                </span>
+                            </template>
+
+                            <!-- Controles de Edición de Layout cuando Modo Builder está activo -->
+                            <div v-if="isBiBuilderOpen" class="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200">
+                                <button type="button" @click="moveBiWidgetOrder(widget.widget_id, -1)" class="w-6 h-6 rounded bg-white text-slate-600 hover:text-brand text-[10px]" title="Mover antes">
+                                    <i class="fas fa-arrow-left"></i>
+                                </button>
+                                <button type="button" @click="moveBiWidgetOrder(widget.widget_id, 1)" class="w-6 h-6 rounded bg-white text-slate-600 hover:text-brand text-[10px]" title="Mover después">
+                                    <i class="fas fa-arrow-right"></i>
+                                </button>
+                                <button type="button" @click="toggleBiWidgetWidth(widget)" class="px-1.5 h-6 rounded bg-white text-slate-700 hover:text-brand text-[10px] font-mono font-bold" title="Cambiar ancho 50% / 100%">
+                                    {{ widget.col_span === 12 ? '50%' : '100%' }}
+                                </button>
+                                <button type="button" @click="removeBiWidgetFromTemplate(widget.widget_id)" class="w-6 h-6 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 text-[10px]" title="Eliminar widget">
+                                    <i class="fas fa-trash-can"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- =================================================================== -->
+                    <!-- RENDERIZADOR INDUSTRIAL 1: DIAGRAMA DE PARETO 80/20 (4 CORTES)      -->
+                    <!-- =================================================================== -->
+                    <div v-if="widget.type === 'PARETO_MULTI_VIEW'" class="pt-1 space-y-3">
+                        <template v-if="getParetoChartModel(widget).bars.length > 0">
+                            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <div class="flex items-center gap-2">
+                                    <span class="px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 font-semibold">
+                                        {{ getParetoChartModel(widget).metricBadge }}
+                                    </span>
+                                    <span class="text-gray-400">· Haz clic en una barra para hacer drill-down</span>
+                                </div>
+                                <div class="flex items-center gap-3 text-[10px] font-bold uppercase tracking-wider">
+                                    <span class="text-rose-600 flex items-center gap-1">
+                                        <span class="w-2.5 h-2.5 rounded-xs bg-rose-600 inline-block"></span> 80% Vital
+                                    </span>
+                                    <span class="text-gray-500 flex items-center gap-1">
+                                        <span class="w-2.5 h-2.5 rounded-xs bg-slate-400 inline-block"></span> 20% Trivial
+                                    </span>
+                                    <span class="text-amber-600 flex items-center gap-1">
+                                        <span class="w-3.5 h-0.5 bg-amber-500 inline-block"></span> % Acum.
+                                    </span>
+                                </div>
+                            </div>
+
+                            <!-- Lienzo Pareto: Curva Acumulada 0-100% + Umbral 80% + Barras Interactivas -->
+                            <div class="relative h-56 pt-6 pb-2 border-y border-dashed border-gray-200 flex items-end">
+                                <!-- Línea Horizontal de Corte 80% Pareto -->
+                                <div class="absolute left-0 right-0 border-t border-dashed border-rose-300 pointer-events-none flex justify-end pr-1"
+                                     style="top: 26%;">
+                                    <span class="text-[9px] font-mono font-bold text-rose-600 bg-white px-1 -mt-2">80% Pareto</span>
+                                </div>
+
+                                <!-- Curva SVG de % Acumulado -->
+                                <svg viewBox="0 0 600 180" preserveAspectRatio="none" class="absolute inset-0 w-full h-full pointer-events-none z-20">
+                                    <path :d="getParetoSvgPath(widget)"
+                                          fill="none"
+                                          stroke="#d97706"
+                                          stroke-width="2.5"
+                                          stroke-linecap="round"
+                                          stroke-linejoin="round" />
+                                    <circle v-for="(pt, cIdx) in getParetoSvgPoints(widget)"
+                                            :key="widget.widget_id + '-pdot-' + cIdx"
+                                            :cx="pt.x"
+                                            :cy="pt.y"
+                                            r="4"
+                                            fill="#ffffff"
+                                            stroke="#d97706"
+                                            stroke-width="2.5" />
+                                </svg>
+
+                                <!-- Columnas Interactivas (Drill-Down) -->
+                                <div class="relative z-10 w-full h-full grid items-end gap-2"
+                                     :style="{ gridTemplateColumns: 'repeat(' + getParetoChartModel(widget).bars.length + ', minmax(0, 1fr))' }">
+                                    <button v-for="(bar, pIdx) in getParetoChartModel(widget).bars"
+                                         :key="widget.widget_id + '-pbar-' + bar.bucketKey"
+                                         type="button"
+                                         @click="applyBiParetoDrillDown(widget, bar)"
+                                         :title="bar.label + ' • ' + bar.displayValue + ' (' + bar.cumPct + '% acumulado) — Clic para ver registros'"
+                                         class="h-full flex flex-col items-center justify-end px-1 cursor-pointer group/pbar focus:outline-none">
+                                        <span class="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-mono font-bold tabular-nums mb-1">
+                                            {{ bar.cumPct }}%
+                                        </span>
+                                        <span class="text-[11px] font-bold text-gray-900 tabular-nums mb-1">
+                                            {{ bar.displayValue }}
+                                        </span>
+                                        <div class="w-full max-w-[44px] rounded-t-md mwg-bar-gpu transition-transform duration-200"
+                                             :class="[
+                                                 bar.isVitalFew ? 'bg-rose-600 group-hover/pbar:bg-rose-700' : 'bg-slate-400 group-hover/pbar:bg-slate-500',
+                                                 bar.isSelected ? 'ring-2 ring-offset-2 ring-gray-900 scale-[1.03]' : ''
+                                             ]"
+                                             :style="{ height: bar.barHeightPct + '%' }"></div>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Etiquetas Eje X -->
+                            <div class="grid gap-2 text-center"
+                                 :style="{ gridTemplateColumns: 'repeat(' + getParetoChartModel(widget).bars.length + ', minmax(0, 1fr))' }">
+                                <div v-for="(bar, xIdx) in getParetoChartModel(widget).bars"
+                                     :key="widget.widget_id + '-pxlbl-' + xIdx"
+                                     class="min-w-0">
+                                    <span class="text-[11px] font-bold text-gray-800 truncate block" :title="bar.sublabel || bar.label">
+                                        {{ bar.label }}
+                                    </span>
+                                    <span v-if="bar.sublabel && bar.sublabel !== bar.label"
+                                          class="text-[10px] text-gray-400 truncate block">
+                                        {{ bar.sublabel }}
+                                    </span>
+                                </div>
+                            </div>
+                        </template>
+
+                        <div v-else class="py-10 px-4 text-center rounded-xl bg-gray-50 border border-dashed border-gray-200 space-y-1.5">
+                            <i class="fas fa-chart-bar text-xl text-gray-300"></i>
+                            <p class="text-xs font-semibold text-gray-700">Sin datos para construir el Diagrama de Pareto</p>
+                            <p class="text-[11px] text-gray-500">Ajusta los filtros superiores o registra mediciones en Kiosco.</p>
+                        </div>
+                    </div>
+
+                    <!-- =================================================================== -->
+                    <!-- RENDERIZADOR INDUSTRIAL 2: MAPA DE CALOR DINÁMICO (HEATMAP)         -->
+                    <!-- =================================================================== -->
+                    <div v-else-if="widget.type === 'DYNAMIC_HEATMAP'" class="pt-1 space-y-3">
+                        <template v-if="getDynamicHeatmapMatrix(widget).matrixRows.length > 0 && getDynamicHeatmapMatrix(widget).columns.length > 0">
+                            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <span class="text-gray-500">
+                                    {{ getDynamicHeatmapMatrix(widget).hasFailures ? 'Concentración de fallas ESD por intersección' : 'Densidad de verificaciones certificadas (0 fallas activas)' }}
+                                </span>
+                                <span class="text-gray-400">Clic en celda para filtrar tabla</span>
+                            </div>
+
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-separate border-spacing-1.5">
+                                    <thead>
+                                        <tr>
+                                            <th class="text-[10px] font-bold uppercase tracking-wider text-gray-400 pb-1 pr-2">Zona EPA</th>
+                                            <th v-for="col in getDynamicHeatmapMatrix(widget).columns"
+                                                :key="widget.widget_id + '-hcol-' + col.key"
+                                                class="text-[10px] font-bold uppercase tracking-wider text-gray-500 text-center pb-1 px-1 min-w-[54px]">
+                                                {{ col.label }}
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-for="hRow in getDynamicHeatmapMatrix(widget).matrixRows"
+                                            :key="widget.widget_id + '-hrow-' + hRow.area">
+                                            <td class="text-xs font-semibold text-gray-800 pr-2 py-1 truncate max-w-[140px]" :title="hRow.area">
+                                                {{ hRow.area }}
+                                            </td>
+                                            <td v-for="cell in hRow.cells"
+                                                :key="widget.widget_id + '-hcell-' + hRow.area + '-' + cell.colKey"
+                                                class="p-0">
+                                                <button type="button"
+                                                        @click="applyBiHeatmapDrillDown(widget, hRow.area, cell)"
+                                                        :title="hRow.area + ' × ' + cell.colLabel + ' • ' + cell.severityLabel"
+                                                        class="w-full h-9 rounded-lg border font-mono text-xs font-bold tabular-nums transition flex items-center justify-center"
+                                                        :class="[
+                                                            cell.cellClass,
+                                                            cell.isSelected ? 'ring-2 ring-offset-1 ring-gray-900 scale-[1.03]' : ''
+                                                        ]">
+                                                    <span>{{ cell.displayCount }}</span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <!-- Leyenda Térmica Plana -->
+                            <div class="pt-2 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2 text-[10px] text-gray-500">
+                                <div class="flex flex-wrap items-center gap-2.5">
+                                    <span class="inline-flex items-center gap-1">
+                                        <span class="w-2.5 h-2.5 rounded-xs bg-gray-100 border border-gray-200 inline-block"></span> Sin act.
+                                    </span>
+                                    <span class="inline-flex items-center gap-1">
+                                        <span class="w-2.5 h-2.5 rounded-xs bg-emerald-100 border border-emerald-300 inline-block"></span> En norma
+                                    </span>
+                                    <span class="inline-flex items-center gap-1">
+                                        <span class="w-2.5 h-2.5 rounded-xs bg-amber-100 border border-amber-300 inline-block"></span> 1 falla
+                                    </span>
+                                    <span class="inline-flex items-center gap-1">
+                                        <span class="w-2.5 h-2.5 rounded-xs bg-rose-200 border border-rose-300 inline-block"></span> 2 fallas
+                                    </span>
+                                    <span class="inline-flex items-center gap-1">
+                                        <span class="w-2.5 h-2.5 rounded-xs bg-rose-600 inline-block"></span> 3+ crítico
+                                    </span>
+                                </div>
+                            </div>
+                        </template>
+
+                        <div v-else class="py-10 px-4 text-center rounded-xl bg-gray-50 border border-dashed border-gray-200 space-y-1.5">
+                            <i class="fas fa-table-cells text-xl text-gray-300"></i>
+                            <p class="text-xs font-semibold text-gray-700">Sin intersecciones disponibles en el Mapa de Calor</p>
+                            <p class="text-[11px] text-gray-500">Ajusta el periodo o planta seleccionada.</p>
+                        </div>
+                    </div>
+
+                    <!-- =================================================================== -->
+                    <!-- RENDERIZADOR TIPO A: GRÁFICO DE EJE DUAL (COMBO BAR + SMOOTH LINE)  -->
+                    <!-- =================================================================== -->
+                    <div v-else-if="widget.type === 'DUAL_AXIS_COMBO'" class="pt-2 space-y-3">
+                        <template v-if="getComboChartData(widget).length > 0">
+                            <!-- Fila Superior: Píldoras Flotantes de % Tasa -->
+                            <div class="grid gap-2 pt-1"
+                                 :style="{ gridTemplateColumns: 'repeat(' + getComboChartData(widget).length + ', minmax(0, 1fr))' }">
+                                <div v-for="(pt, pIdx) in getComboChartData(widget)"
+                                     :key="'pill-' + pIdx"
+                                     class="flex justify-center">
+                                    <span class="px-3 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 font-extrabold text-xs tabular-nums shadow-2xs">
+                                        {{ pt.tasaPct }}%
+                                    </span>
+                                </div>
+                            </div>
+
+                            <!-- Lienzo Híbrido SVG (Curva Suavizada Naranja) + Barras Pareadas con Gradiente -->
+                            <div class="relative h-56 pt-6 pb-2 border-y border-dashed border-slate-200 flex items-end">
+                                <!-- Eje Secundario: Curva Suavizada Naranja y Sombreado de Área -->
+                                <svg viewBox="0 0 600 180" preserveAspectRatio="none" class="absolute inset-0 w-full h-full pointer-events-none">
+                                    <defs>
+                                        <linearGradient :id="'amberArea-' + widget.widget_id" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.24" />
+                                            <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.02" />
+                                        </linearGradient>
+                                    </defs>
+                                    <path :d="getComboSmoothLinePath(widget, true)" :fill="'url(#amberArea-' + widget.widget_id + ')'" />
+                                    <path :d="getComboSmoothLinePath(widget, false)" fill="none" stroke="#f59e0b" stroke-width="3.5" stroke-linecap="round" />
+                                </svg>
+
+                                <!-- Eje Primario: Barras Pareadas (Volumen Cian vs Rechazos Rojo Coral) -->
+                                <div class="relative z-10 w-full h-full grid items-end gap-2"
+                                     :style="{ gridTemplateColumns: 'repeat(' + getComboChartData(widget).length + ', minmax(0, 1fr))' }">
+                                    <div v-for="(pt, bIdx) in getComboChartData(widget)"
+                                         :key="'bar-' + bIdx"
+                                         class="h-full flex items-end justify-center gap-2 px-1">
+
+                                        <!-- Barra 1: Volumen Total (Gradiente Cian a Petrol) -->
+                                        <div class="flex flex-col items-center justify-end h-full w-6 sm:w-8 group/bar">
+                                            <span class="text-[11px] font-black text-slate-800 tabular-nums mb-1">{{ pt.volumen }}</span>
+                                            <div class="w-full rounded-t-md mwg-bar-gpu shadow-xs"
+                                                 :style="{
+                                                     height: pt.volHeightPct + '%',
+                                                     background: 'linear-gradient(180deg, #06b6d4 0%, #064e63 100%)'
+                                                 }"
+                                                 :title="pt.label + ' • Volumen: ' + pt.volumen"></div>
+                                        </div>
+
+                                        <!-- Barra 2: Rechazos (Gradiente Coral a Carmesí) -->
+                                        <div v-if="pt.rechazos > 0" class="flex flex-col items-center justify-end h-full w-6 sm:w-8 group/bar">
+                                            <span class="text-[11px] font-black text-rose-700 tabular-nums mb-1">{{ pt.rechazos }}</span>
+                                            <div class="w-full rounded-t-md mwg-bar-gpu shadow-xs"
+                                                 :style="{
+                                                     height: pt.rejHeightPct + '%',
+                                                     background: 'linear-gradient(180deg, #fb7185 0%, #be123c 100%)'
+                                                 }"
+                                                 :title="pt.label + ' • Rechazos: ' + pt.rechazos"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Etiquetas del Eje X -->
+                            <div class="grid gap-2 text-center"
+                                 :style="{ gridTemplateColumns: 'repeat(' + getComboChartData(widget).length + ', minmax(0, 1fr))' }">
+                                <span v-for="(pt, xIdx) in getComboChartData(widget)"
+                                      :key="'xlbl-' + xIdx"
+                                      class="text-xs font-extrabold text-slate-600 truncate">
+                                    {{ pt.label }}
+                                </span>
+                            </div>
+                        </template>
+
+                        <!-- Empty State Real cuando no existen registros en BD para el filtro -->
+                        <div v-else class="py-12 px-4 text-center rounded-xl bg-slate-50 border border-dashed border-slate-200 space-y-2">
+                            <i class="fas fa-chart-column text-2xl text-slate-300"></i>
+                            <p class="text-xs font-extrabold text-slate-700">No hay registros en la base de datos para esta búsqueda</p>
+                            <p class="text-[11px] text-slate-500">Ejecuta una auditoría en el Kiosco o ajusta los filtros superiores.</p>
+                            <button type="button"
+                                    @click="resetBiFilters && resetBiFilters()"
+                                    class="mt-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-bold transition">
+                                Restablecer filtros
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- =================================================================== -->
+                    <!-- RENDERIZADOR TIPO B: LEADERBOARD RANKING CON MICRO-BARRAS           -->
+                    <!-- =================================================================== -->
+                    <div v-else-if="widget.type === 'LEADERBOARD_RANKING'">
+                        <div v-if="getLeaderboardData(widget).length > 0" class="divide-y divide-slate-100">
+                            <div v-for="(row, rIdx) in getLeaderboardData(widget)"
+                                 :key="widget.widget_id + '-row-' + rIdx"
+                                 role="button"
+                                 tabindex="0"
+                                 @click="applyBiLeaderboardDrillDown(widget, row)"
+                                 @keydown.enter.prevent="applyBiLeaderboardDrillDown(widget, row)"
+                                 @keydown.space.prevent="applyBiLeaderboardDrillDown(widget, row)"
+                                 title="Haz clic para filtrar los registros de este elemento en la tabla inferior"
+                                 class="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-4 hover:bg-slate-50 px-2 rounded-xl transition cursor-pointer focus:outline-none">
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-sm font-black text-slate-900 truncate">{{ row.name }}</p>
+                                    <p class="text-xs text-slate-500 truncate mt-0.5" :title="row.frequent_reason">
+                                        <span class="font-semibold text-slate-400">Frecuente:</span>
+                                        <span class="font-bold text-slate-600 ml-1">{{ row.frequent_reason }}</span>
+                                    </p>
+                                </div>
+
+                                <!-- Micro-Visualización: Barra de Progreso Horizontal + Contador -->
+                                <div class="w-36 sm:w-44 shrink-0 flex items-center gap-2.5">
+                                    <div class="flex-1 h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                                        <div class="h-full rounded-full transition-all duration-300"
+                                             :style="{
+                                                 width: row.widthPct + '%',
+                                                 background: 'linear-gradient(90deg, #dc2626 0%, #f97316 100%)'
+                                             }"></div>
+                                    </div>
+                                    <span class="text-xs font-mono font-extrabold text-slate-700 tabular-nums w-7 text-right">
+                                        {{ row.count }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Empty State Real para Leaderboard -->
+                        <div v-else class="py-10 px-4 text-center rounded-xl bg-slate-50 border border-dashed border-slate-200 space-y-2">
+                            <i class="fas fa-ranking-star text-2xl text-slate-300"></i>
+                            <p class="text-xs font-extrabold text-slate-700">No hay registros para clasificar con los filtros actuales</p>
+                            <p class="text-[11px] text-slate-500">Los datos se calcularán automáticamente conforme se registren auditorías en Google Sheets.</p>
+                        </div>
+                    </div>
+
+                    <!-- =================================================================== -->
+                    <!-- RENDERIZADOR TIPO C: TABLA DE DATOS CUALITATIVOS / VERBATIMS        -->
+                    <!-- =================================================================== -->
+                    <div v-else-if="widget.type === 'QUALITATIVE_TABLE'">
+                        <div v-if="getQualitativeTableRows().length > 0" class="space-y-2">
+                            <div v-for="(item, qIdx) in getQualitativeTableRows()"
+                                 :key="widget.widget_id + '-q-' + qIdx"
+                                 role="button"
+                                 tabindex="0"
+                                 @click="openBiRecordAsset(item)"
+                                 @keydown.enter.prevent="openBiRecordAsset(item)"
+                                 @keydown.space.prevent="openBiRecordAsset(item)"
+                                 title="Abrir expediente de esta estación"
+                                 class="p-3.5 rounded-xl bg-slate-50/90 hover:bg-slate-100/80 border border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition cursor-pointer focus:outline-none">
+                                <div class="space-y-1 min-w-0 flex-1">
+                                    <p class="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
+                                        {{ item.motivo }}
+                                    </p>
+                                    <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                                        <span class="font-mono font-bold text-slate-700">{{ item.id }}</span>
+                                        <span>•</span>
+                                        <span class="font-semibold text-brand">{{ item.persona }}</span>
+                                        <span>•</span>
+                                        <span>{{ item.proyecto }}</span>
+                                        <span>•</span>
+                                        <span class="font-mono">{{ item.fecha }}</span>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <span class="px-2.5 py-0.5 rounded-md font-mono text-[10px] font-extrabold uppercase bg-cyan-50 text-cyan-800 border border-cyan-200">
+                                        {{ item.planta_codigo }}
+                                    </span>
+                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border"
+                                          :class="item.dictamen === 'CUMPLE' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'">
+                                        {{ item.dictamen }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Empty State Real para Tabla Cualitativa -->
+                        <div v-else class="py-10 px-4 text-center rounded-xl bg-slate-50 border border-dashed border-slate-200 space-y-2">
+                            <i class="fas fa-clipboard-list text-2xl text-slate-300"></i>
+                            <p class="text-xs font-extrabold text-slate-700">No hay registros para esta búsqueda</p>
+                            <p class="text-[11px] text-slate-500">Aquí aparecerán las lecturas reales de <code class="font-mono">DB_Respuestas</code> y diagnósticos de <code class="font-mono">DB_Tickets</code>.</p>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- 5. TABLA MAESTRA DE TRAZABILIDAD INTERACTIVA (DRILL-DOWN DE PARETO / HEATMAP) -->
+            <div id="bi-drilldown-table-anchor" class="bg-white border border-gray-200 rounded-xl overflow-hidden scroll-mt-6">
+                <div class="px-5 py-3.5 bg-gray-50/70 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5 flex-wrap">
+                        <h3 class="text-sm font-semibold text-gray-900">
+                            Registros de Trazabilidad Analítica (Drill-down)
+                        </h3>
+                        <span class="px-2 py-0.5 rounded-full bg-white border border-gray-200 text-xs font-mono font-semibold text-gray-700 tabular-nums">
+                            {{ biDrillDownTableRows.length }} registros
+                        </span>
+                        <template v-if="biDrillDownContext">
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-900 text-white text-xs font-medium">
+                                <i class="fas fa-filter text-[10px] text-amber-400"></i>
+                                <span>{{ biDrillDownContext.badge }}:</span>
+                                <strong class="font-semibold">{{ biDrillDownContext.label }}</strong>
+                            </span>
+                        </template>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <button v-if="biDrillDownContext"
+                                type="button"
+                                @click="clearBiDrillDown"
+                                class="px-2.5 py-1 rounded-lg border border-gray-200 bg-white hover:bg-gray-100 text-xs font-medium text-gray-700 transition inline-flex items-center gap-1.5">
+                            <span>Quitar filtro de gráfica</span>
+                            <span class="font-bold">×</span>
+                        </button>
+                        <span v-else class="text-xs text-gray-400">
+                            Selecciona cualquier barra del Pareto o celda del Heatmap para aislar sus registros
+                        </span>
+                    </div>
+                </div>
+
+                <div v-if="biDrillDownTableRows.length > 0" class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-gray-200 bg-gray-50/40 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                                <th class="py-2.5 px-4">Estación</th>
+                                <th class="py-2.5 px-4">Zona EPA · Planta</th>
+                                <th class="py-2.5 px-4">Turno · Fecha</th>
+                                <th class="py-2.5 px-4">Auditor · Ciclo</th>
+                                <th class="py-2.5 px-4">Lectura / Diagnóstico</th>
+                                <th class="py-2.5 px-4 text-right">Dictamen</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200 text-xs">
+                            <tr v-for="(rec, dIdx) in biDrillDownTableRows"
+                                :key="'bi-dd-row-' + rec.id + '-' + dIdx"
+                                role="button"
+                                tabindex="0"
+                                @click="openBiRecordAsset(rec)"
+                                @keydown.enter.prevent="openBiRecordAsset(rec)"
+                                @keydown.space.prevent="openBiRecordAsset(rec)"
+                                title="Haz clic para abrir el Off-Canvas Drawer de esta estación"
+                                class="hover:bg-gray-50/90 transition-colors cursor-pointer group focus:outline-none focus:bg-gray-50">
+                                <td class="py-3 px-4 whitespace-nowrap">
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-mono font-bold text-gray-900 group-hover:text-brand tabular-nums">{{ rec.id_activo }}</span>
+                                        <span class="text-gray-500 truncate max-w-[140px]">{{ rec.descripcion_activo }}</span>
+                                    </div>
+                                </td>
+                                <td class="py-3 px-4 whitespace-nowrap">
+                                    <span class="font-medium text-gray-800">{{ rec.area }}</span>
+                                    <span class="text-gray-400 ml-1">({{ rec.planta_codigo }})</span>
+                                </td>
+                                <td class="py-3 px-4 whitespace-nowrap">
+                                    <span class="text-gray-700 font-medium">{{ rec.turno }}</span>
+                                    <span class="font-mono text-gray-400 block text-[11px] tabular-nums">{{ rec.fecha }}</span>
+                                </td>
+                                <td class="py-3 px-4 whitespace-nowrap">
+                                    <span class="text-gray-800 font-medium">{{ rec.persona }}</span>
+                                    <span class="font-mono text-gray-400 block text-[11px] tabular-nums">{{ rec.minutos_ciclo }} min</span>
+                                </td>
+                                <td class="py-3 px-4 max-w-xs">
+                                    <p class="text-gray-700 truncate" :title="rec.motivo">{{ rec.motivo }}</p>
+                                </td>
+                                <td class="py-3 px-4 whitespace-nowrap text-right">
+                                    <div class="inline-flex items-center gap-2">
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                                              :class="rec.dictamen === 'CUMPLE'
+                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                : 'bg-rose-50 text-rose-700 border-rose-200'">
+                                            {{ rec.dictamen }}
+                                        </span>
+                                        <i class="fas fa-chevron-right text-[10px] text-gray-300 group-hover:text-gray-600 transition"></i>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div v-else class="py-10 px-4 text-center text-xs text-gray-500 space-y-2">
+                    <i class="fas fa-magnifying-glass-chart text-xl text-gray-300"></i>
+                    <p class="font-semibold text-gray-700">No hay registros que coincidan con el bloque seleccionado</p>
+                    <button v-if="biDrillDownContext"
+                            type="button"
+                            @click="clearBiDrillDown"
+                            class="px-3 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 font-medium">
+                        Mostrar todos los registros
+                    </button>
+                </div>
+            </div>
+            </template>
+        </div>
+
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- 5. OFF-CANVAS DRILL-DOWN UNIFICADO: GENERAL + LECTURAS + RENDIMIENTO (%) -->
+    <!-- ========================================================================= -->
+    <div v-if="selectedAsset"
+         @click.self="selectedAsset=null"
+         class="fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-[2px] flex justify-end p-0 animate-fade">
+        <div class="bg-white shadow-2xl w-full max-w-3xl h-full flex flex-col border-l border-slate-200 animate-slide-in-right">
+            
+            <!-- 1. CABECERA STICKY DE IDENTIDAD + FLUJO UNIFICADO DE INSPECCIÓN + EXPORTACIÓN SEGMENTADA -->
+            <div class="relative px-6 py-4 bg-gray-50 border-b border-gray-200 flex flex-wrap justify-between items-center gap-3 shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-brand text-white flex items-center justify-center shrink-0">
+                        <i class="fas fa-microchip text-sm"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <h3 class="font-mono font-bold text-gray-900 text-lg tabular-nums truncate">{{ selectedAsset.id_activo }}</h3>
+                            <span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border"
+                                  :class="{
+                                      'bg-emerald-50 text-emerald-700 border-emerald-200': selectedAsset.estado_kpi==='CUMPLE',
+                                      'bg-rose-50 text-rose-700 border-rose-200': selectedAsset.estado_kpi==='VENCIDO' || selectedAsset.estado_kpi==='FALLA',
+                                      'bg-amber-50 text-amber-700 border-amber-200': selectedAsset.estado_kpi==='POR_VENCER',
+                                      'bg-gray-100 text-gray-600 border-gray-200': selectedAsset.estado_kpi==='SIN_AUDITORIA' || selectedAsset.estado_kpi==='BAJA'
+                                  }">
+                                {{ selectedAsset.estado_kpi }}
+                            </span>
+                        </div>
+                        <p class="text-xs text-gray-600 font-medium truncate">
+                            {{ selectedAsset.descripcion }} · <span class="text-brand font-semibold">{{ selectedAsset.area }}</span>
+                            <span v-if="selectedAsset.planta" class="text-gray-400">({{ selectedAsset.planta }})</span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Acciones Primarias del Expediente: Link + Exportación Segmentada + Inspeccionar Unificado -->
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button"
+                            @click="copyDeepLinkUrl"
+                            title="Copiar enlace directo a este activo"
+                            class="w-8 h-8 rounded-lg bg-white border border-gray-200 text-gray-600 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center transition">
+                        <i class="fas fa-link text-xs"></i>
+                    </button>
+
+                    <!-- Botón Motor de Exportación Segmentado -->
+                    <button type="button"
+                            @click="openExportPopover"
+                            :disabled="exportingSegmentedReport"
+                            class="px-3 py-1.5 rounded-lg bg-white border border-gray-200 hover:bg-gray-100 text-gray-800 text-xs font-semibold transition inline-flex items-center gap-1.5 disabled:opacity-50">
+                        <i class="fas text-xs" :class="exportingSegmentedReport ? 'fa-spinner fa-spin text-brand' : 'fa-file-export text-gray-500'"></i>
+                        <span>Exportar</span>
+                        <i class="fas fa-chevron-down text-[10px] text-gray-400"></i>
+                    </button>
+
+                    <!-- Botón Principal Unificado: Inspeccionar (Dispara selector Auditoría vs Verificación) -->
+                    <button type="button"
+                            @click="toggleInspectFlowSelector"
+                            class="px-3.5 py-1.5 rounded-lg bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold transition inline-flex items-center gap-1.5">
+                        <i class="fas fa-clipboard-check text-xs"></i>
+                        <span>Inspeccionar</span>
+                        <i class="fas fa-chevron-down text-[10px] text-gray-300"></i>
+                    </button>
+
+                    <button type="button"
+                            @click="selectedAsset=null"
+                            aria-label="Cerrar panel lateral"
+                            class="w-8 h-8 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-200/60 flex items-center justify-center transition">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+
+                <!-- POPOVER CONTEXTUAL 1: FLUJO UNIFICADO "¿REALIZAR AUDITORÍA O VERIFICACIÓN?" -->
+                <div v-if="showInspectFlowSelector"
+                     class="absolute right-6 top-full mt-2 w-80 sm:w-96 bg-white border border-gray-200 rounded-xl shadow-xl p-4 z-30 space-y-3 animate-fade">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <h4 class="text-sm font-bold text-gray-900">¿Realizar Auditoría o Verificación?</h4>
+                            <p class="text-xs text-gray-500 mt-0.5">Selecciona el protocolo operativo para cargar dinámicamente el formulario en Kiosco.</p>
+                        </div>
+                        <button type="button" @click="showInspectFlowSelector = false" class="text-gray-400 hover:text-gray-700 text-xs p-1">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+
+                    <div class="space-y-2">
+                        <button type="button"
+                                @click="triggerUnifiedInspection('AUDITORIA')"
+                                class="w-full text-left p-3 rounded-xl border border-gray-200 hover:border-gray-900 hover:bg-gray-50 transition flex items-start gap-3 group">
+                            <div class="w-8 h-8 rounded-lg bg-gray-900 text-white flex items-center justify-center shrink-0 mt-0.5">
+                                <i class="fas fa-shield-halved text-xs"></i>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-bold text-gray-900">Auditoría Normativa Completa</span>
+                                    <i class="fas fa-arrow-right text-[10px] text-gray-400 group-hover:text-gray-900 transition"></i>
+                                </div>
+                                <p class="text-[11px] text-gray-500 mt-0.5">Certificación ANSI/ESD S20.20 con lecturas científicas y renovación de vigencia.</p>
+                            </div>
+                        </button>
+
+                        <button type="button"
+                                @click="triggerUnifiedInspection('VERIFICACION')"
+                                class="w-full text-left p-3 rounded-xl border border-gray-200 hover:border-brand hover:bg-gray-50 transition flex items-start gap-3 group">
+                            <div class="w-8 h-8 rounded-lg bg-gray-100 text-gray-800 flex items-center justify-center shrink-0 mt-0.5">
+                                <i class="fas fa-bolt text-xs text-amber-600"></i>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-bold text-gray-900">Verificación Rápida de Turno</span>
+                                    <i class="fas fa-arrow-right text-[10px] text-gray-400 group-hover:text-brand transition"></i>
+                                </div>
+                                <p class="text-[11px] text-gray-500 mt-0.5">Inspección ágil en piso EPA sin alterar el calendario maestro de calibración.</p>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- POPOVER CONTEXTUAL 2: MOTOR DE EXPORTACIÓN SEGMENTADO (PDF / EXCEL .XLSX) -->
+                <div v-if="showExportPopover"
+                     class="absolute right-6 top-full mt-2 w-80 sm:w-96 bg-white border border-gray-200 rounded-xl shadow-xl p-4 z-30 space-y-3.5 animate-fade">
+                    <div class="flex items-start justify-between gap-2 pb-2 border-b border-gray-100">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h4 class="text-xs font-bold uppercase tracking-wider text-gray-900">Expediente Segmentado</h4>
+                                <span class="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 text-[10px] font-medium">
+                                    {{ activeReportPolicy.allow_user_override_in_drawer !== false ? 'Personalizable' : 'Política Fija Admin' }}
+                                </span>
+                            </div>
+                            <p class="text-[11px] text-gray-500 mt-0.5">Gobernado desde Administración · Límite {{ activeReportPolicy.max_records_per_section }} reg/sección.</p>
+                        </div>
+                        <button type="button" @click="showExportPopover = false" class="text-gray-400 hover:text-gray-700 text-xs p-1">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+
+                    <!-- Alcance Histórico -->
+                    <div>
+                        <label class="block text-[11px] font-semibold text-gray-700 mb-1">Alcance Histórico</label>
+                        <select v-model="drawerExportOverride.time_scope"
+                                :disabled="activeReportPolicy.allow_user_override_in_drawer === false"
+                                class="w-full bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-800 outline-none disabled:bg-gray-50 disabled:text-gray-400">
+                            <option value="LAST_30_DAYS">Últimos 30 días</option>
+                            <option value="LAST_90_DAYS">Últimos 90 días (Trimestral)</option>
+                            <option value="LAST_10_AUDITS">Últimas 10 auditorías</option>
+                            <option value="LAST_12_MONTHS">Últimos 12 meses (Anual)</option>
+                            <option value="ALL_HISTORY">Historial completo</option>
+                        </select>
+                    </div>
+
+                    <!-- Segmentos de Trazabilidad -->
+                    <div class="space-y-1.5">
+                        <span class="block text-[11px] font-semibold text-gray-700">Segmentos incluidos</span>
+                        <label class="flex items-center justify-between p-2 rounded-lg border border-gray-200 bg-gray-50/60 text-xs cursor-pointer">
+                            <span class="font-medium text-gray-800">1. Información General y Vigencia</span>
+                            <input type="checkbox"
+                                   v-model="drawerExportOverride.general_info"
+                                   :disabled="activeReportPolicy.allow_user_override_in_drawer === false"
+                                   class="rounded border-gray-300 text-gray-900">
+                        </label>
+                        <label class="flex items-center justify-between p-2 rounded-lg border border-gray-200 bg-gray-50/60 text-xs cursor-pointer">
+                            <span class="font-medium text-gray-800">2. Lecturas Técnicas (Magnitudes)</span>
+                            <input type="checkbox"
+                                   v-model="drawerExportOverride.technical_readings"
+                                   :disabled="activeReportPolicy.allow_user_override_in_drawer === false"
+                                   class="rounded border-gray-300 text-gray-900">
+                        </label>
+                        <label class="flex items-center justify-between p-2 rounded-lg border border-gray-200 bg-gray-50/60 text-xs cursor-pointer">
+                            <span class="font-medium text-gray-800">3. Historial de Resoluciones CAPA</span>
+                            <input type="checkbox"
+                                   v-model="drawerExportOverride.capa_resolutions"
+                                   :disabled="activeReportPolicy.allow_user_override_in_drawer === false"
+                                   class="rounded border-gray-300 text-gray-900">
+                        </label>
+                    </div>
+
+                    <!-- Botones de Descarga Directa -->
+                    <div class="grid grid-cols-2 gap-2 pt-1">
+                        <button type="button"
+                                @click="exportStationSegmented('PDF')"
+                                :disabled="exportingSegmentedReport"
+                                class="px-3 py-2 rounded-lg bg-gray-900 hover:bg-gray-800 text-white text-xs font-semibold transition inline-flex items-center justify-center gap-1.5 disabled:opacity-50">
+                            <i class="fas fa-file-pdf text-rose-400"></i>
+                            <span>Descargar PDF</span>
+                        </button>
+                        <button type="button"
+                                @click="exportStationSegmented('XLSX')"
+                                :disabled="exportingSegmentedReport"
+                                class="px-3 py-2 rounded-lg bg-white border border-gray-200 hover:bg-gray-50 text-gray-800 text-xs font-semibold transition inline-flex items-center justify-center gap-1.5 disabled:opacity-50">
+                            <i class="fas fa-file-excel text-emerald-600"></i>
+                            <span>Excel (.xlsx)</span>
+                        </button>
+                    </div>
+
+                    <div class="pt-2 border-t border-gray-100 flex items-center justify-between">
+                        <span class="text-[11px] text-gray-400">Plantilla oficial en la nube</span>
+                        <button type="button"
+                                @click="showExportPopover = false; emitStationCertificate(selectedAsset)"
+                                :disabled="generatingCert"
+                                class="text-[11px] font-semibold text-brand hover:underline inline-flex items-center gap-1">
+                            <i class="fas fa-award text-[10px]"></i>
+                            <span>Emitir Certificado S20.20</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. BANNER FIJO DE MÉTRICAS DE RENDIMIENTO (% CUMPLIMIENTO HISTÓRICO & ÚLTIMO ESTATUS) -->
+            <div class="px-6 py-3.5 bg-white border-b border-slate-200 shrink-0">
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+                    <!-- Indicador Principal: Porcentaje de Cumplimiento (%) -->
+                    <div class="sm:col-span-5 bg-slate-50 rounded-xl p-3 border border-slate-200/80">
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Cumplimiento Histórico (%)</span>
+                            <span class="font-mono font-extrabold text-base tabular-nums"
+                                  :class="selectedAssetMetrics.total === 0 ? 'text-slate-500' : (selectedAssetMetrics.compliancePercent >= 85 ? 'text-emerald-700' : (selectedAssetMetrics.compliancePercent >= 65 ? 'text-amber-700' : 'text-rose-700'))">
+                                {{ selectedAssetMetrics.total > 0 ? (selectedAssetMetrics.compliancePercent + '%') : 'S/D' }}
+                            </span>
+                        </div>
+                        <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                            <div class="h-full rounded-full transition-all duration-300"
+                                 :class="selectedAssetMetrics.compliancePercent >= 85 ? 'bg-emerald-600' : (selectedAssetMetrics.compliancePercent >= 65 ? 'bg-amber-500' : 'bg-rose-600')"
+                                 :style="{ width: (selectedAssetMetrics.total > 0 ? selectedAssetMetrics.compliancePercent : 0) + '%' }"></div>
+                        </div>
+                    </div>
+
+                    <!-- Resumen de Verificaciones, Último Estatus y Vigencia -->
+                    <div class="sm:col-span-7 grid grid-cols-3 gap-2 text-center sm:text-left">
+                        <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200/80">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Verificaciones</span>
+                            <span class="font-mono font-extrabold text-sm text-slate-900 tabular-nums">
+                                {{ selectedAssetMetrics.aprobadas }}/{{ selectedAssetMetrics.total }} OK
+                            </span>
+                        </div>
+                        <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200/80">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Último Dictamen</span>
+                            <span class="font-extrabold text-xs truncate block"
+                                  :class="selectedAssetMetrics.ultimoEvento ? (isSuccess(selectedAssetMetrics.ultimoEvento.dictamen) ? 'text-emerald-700' : 'text-rose-700') : 'text-slate-500'">
+                                {{ selectedAssetMetrics.ultimoEvento ? selectedAssetMetrics.ultimoEvento.dictamen : 'SIN AUDITORÍA' }}
+                            </span>
+                        </div>
+                        <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200/80">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Vigencia Norma</span>
+                            <span class="font-mono font-bold text-xs text-slate-800 tabular-nums block">{{ selectedAsset.fecha_vencimiento }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. NAVEGACIÓN INTERNA SEGMENTADA DEL DRILL-DOWN -->
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <div class="seg-control w-full sm:w-auto">
+                        <button type="button" @click="drillDownTab='lecturas'" class="seg-btn flex-1 sm:flex-initial justify-center" :class="{'active': drillDownTab==='lecturas'}">
+                            <i class="fas fa-gauge-high text-xs" :class="drillDownTab==='lecturas' ? 'text-brand' : 'text-slate-500'"></i>
+                            <span>Lecturas Técnicas</span>
+                        </button>
+                        <button type="button" @click="drillDownTab='general'" class="seg-btn flex-1 sm:flex-initial justify-center" :class="{'active': drillDownTab==='general'}">
+                            <i class="fas fa-pen-to-square text-xs" :class="drillDownTab==='general' ? 'text-brand' : 'text-slate-500'"></i>
+                            <span>Información General</span>
+                        </button>
+                        <button type="button" @click="drillDownTab='historial'" class="seg-btn flex-1 sm:flex-initial justify-center" :class="{'active': drillDownTab==='historial'}">
+                            <i class="fas fa-clock-rotate-left text-xs" :class="drillDownTab==='historial' ? 'text-brand' : 'text-slate-500'"></i>
+                            <span>Historial ({{ selectedAssetMetrics.total }})</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- CUERPO DEL DRILL-DOWN -->
+            <div class="p-6 overflow-y-auto flex-1 bg-slate-50/70 space-y-5">
+
+                <!-- =============================================================== -->
+                <!-- PESTAÑA A: LECTURAS TÉCNICAS (PARÁMETROS DE LA ÚLTIMA AUDITORÍA)-->
+                <!-- =============================================================== -->
+                <div v-if="drillDownTab==='lecturas'" class="space-y-4 animate-fade">
+                    <div class="surface-card p-4 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h4 class="font-extrabold text-slate-900 text-sm">Últimas Lecturas Técnicas de Parámetros ESD</h4>
+                            <p class="text-xs text-slate-500 mt-0.5">
+                                <template v-if="selectedAssetMetrics.ultimoEvento">
+                                    Registrado el <span class="font-mono font-bold text-slate-700">{{ new Date(selectedAssetMetrics.ultimoEvento.fecha).toLocaleString() }}</span>
+                                    por <span class="font-bold text-slate-700">{{ selectedAssetMetrics.ultimoEvento.auditor }}</span>
+                                    ({{ selectedAssetMetrics.ultimoEvento.modo_ejecucion }})
+                                </template>
+                                <template v-else>
+                                    Aún no se han capturado mediciones para este activo.
+                                </template>
+                            </p>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 shrink-0 self-start sm:self-auto">
+                            Protocolo: {{ selectedAsset.protocolo || 'Estándar ESD' }}
+                        </span>
+                    </div>
+
+                    <div v-if="selectedAssetMetrics.ultimasLecturas.length > 0" class="space-y-3">
+                        <div v-for="(grupo, gIdx) in selectedAssetMetrics.ultimasLecturas"
+                             :key="'ult-lec-'+gIdx"
+                             class="surface-card p-4 bg-white space-y-2.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <p class="font-extrabold text-slate-900 text-sm flex items-center gap-2">
+                                    <i class="fas fa-wave-square text-brand text-xs"></i>
+                                    <span>{{ grupo.pregunta }}</span>
+                                </p>
+                                <span class="text-[11px] font-bold text-slate-500 tabular-nums">{{ grupo.lecturas.length }} muestra(s)</span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                <div v-for="(lec, lIdx) in grupo.lecturas"
+                                     :key="'lec-item-'+lIdx"
+                                     class="px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-2"
+                                     :class="isSuccess(lec.resultado) ? 'bg-emerald-50/40 border-emerald-200' : 'bg-rose-50/40 border-rose-200'">
+                                    <div>
+                                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Muestra #{{ lec.iteracion }}</span>
+                                        <span class="font-mono font-extrabold text-sm text-slate-900 tabular-nums">{{ lec.valor }}</span>
+                                    </div>
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-extrabold"
+                                          :class="isSuccess(lec.resultado) ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'">
+                                        <i class="fas text-[10px]" :class="isSuccess(lec.resultado) ? 'fa-check' : 'fa-xmark'"></i>
+                                        {{ isSuccess(lec.resultado) ? 'PASS' : 'FAIL' }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div v-else class="surface-card p-8 text-center bg-white">
+                        <i class="fas fa-flask text-2xl text-slate-400 mb-2"></i>
+                        <p class="font-bold text-slate-800 text-sm">Sin lecturas técnicas registradas</p>
+                        <p class="text-xs text-slate-500 mt-1">Ejecuta una evaluación desde el Modo Kiosco o revisa el historial completo.</p>
+                    </div>
+                </div>
+
+                <!-- =============================================================== -->
+                <!-- PESTAÑA B: INFORMACIÓN GENERAL (CAMPOS EDITABLES DEL ACTIVO)    -->
+                <!-- =============================================================== -->
+                <div v-if="drillDownTab==='general'" class="space-y-4 animate-fade">
+                    <div class="surface-card p-5 bg-white space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <div>
+                                <h4 class="font-extrabold text-slate-900 text-sm">Ficha Técnica y Ubicación del Activo</h4>
+                                <p class="text-xs text-slate-500">Edita los atributos operativos directamente con actualización instantánea (Optimistic UI).</p>
+                            </div>
+                            <span class="font-mono text-xs font-extrabold text-brand bg-slate-100 px-2.5 py-1 rounded-lg tabular-nums">
+                                {{ assetFormDraft.id_activo }}
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div class="sm:col-span-2">
+                                <label class="lbl">Descripción / Nombre de la Estación <span class="text-rose-600">*</span></label>
+                                <input v-model="assetFormDraft.descripcion" type="text" class="input-std font-semibold" placeholder="Ej. Estación de Soldadura SMT #04">
+                            </div>
+
+                            <div>
+                                <label class="lbl">Planta Industrial</label>
+                                <select v-model="assetFormDraft.id_planta" class="input-std font-semibold">
+                                    <option value="">Seleccionar planta...</option>
+                                    <option v-for="p in catalogosDashboard.plantas" :key="'dr-pl-'+p.id_planta" :value="p.id_planta">
+                                        {{ p.nombre_planta }}
+                                    </option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="lbl">Área / Cuadrante Operativo</label>
+                                <select v-model="assetFormDraft.id_area" class="input-std font-semibold">
+                                    <option value="">Seleccionar área...</option>
+                                    <option v-for="ar in areasForAssetDraft" :key="'dr-ar-'+ar.id_area" :value="ar.id_area">
+                                        {{ ar.nombre_area }}
+                                    </option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="lbl">Protocolo / Checklist Asignado</label>
+                                <select v-model="assetFormDraft.id_formulario_default" class="input-std font-semibold">
+                                    <option value="">Seleccionar protocolo...</option>
+                                    <option v-for="f in catalogosDashboard.formularios" :key="'dr-fm-'+f.id_formulario" :value="f.id_formulario">
+                                        {{ f.nombre_formulario }}
+                                    </option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="lbl">Estado Operativo</label>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <button type="button"
+                                            @click="assetFormDraft.estado = 'ACTIVO'"
+                                            class="py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                                            :class="assetFormDraft.estado === 'ACTIVO' ? 'bg-emerald-50 border-emerald-500 text-emerald-800' : 'bg-white border-slate-200 text-slate-600'">
+                                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span> ACTIVO
+                                    </button>
+                                    <button type="button"
+                                            @click="assetFormDraft.estado = 'BAJA'"
+                                            class="py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                                            :class="assetFormDraft.estado !== 'ACTIVO' ? 'bg-rose-50 border-rose-500 text-rose-800' : 'bg-white border-slate-200 text-slate-600'">
+                                        <span class="w-2 h-2 rounded-full bg-rose-500"></span> BAJA
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="lbl">Coordenada Espacial X (%)</label>
+                                <input v-model.number="assetFormDraft.coord_x" type="number" min="4" max="96" class="input-std font-mono text-xs tabular-nums">
+                            </div>
+
+                            <div>
+                                <label class="lbl">Coordenada Espacial Y (%)</label>
+                                <input v-model.number="assetFormDraft.coord_y" type="number" min="6" max="94" class="input-std font-mono text-xs tabular-nums">
+                            </div>
+                        </div>
+
+                        <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
+                            <button type="button"
+                                    @click="saveAssetFromDrillDown"
+                                    class="px-5 py-2.5 rounded-xl bg-brand text-white text-xs font-extrabold shadow-sm hover:opacity-95 transition inline-flex items-center gap-2 btn-interactive">
+                                <i class="fas fa-check"></i> Guardar Cambios del Activo
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- =============================================================== -->
+                <!-- PESTAÑA C: HISTORIAL COMPLETO DE VERIFICACIÓN Y CUMPLIMIENTO    -->
+                <!-- =============================================================== -->
+                <div v-if="drillDownTab==='historial'" class="space-y-4 animate-fade">
+                    <div class="flex flex-wrap items-center justify-between gap-2 bg-white p-3.5 rounded-xl border border-slate-200/90">
+                        <span class="text-xs font-extrabold text-slate-800">Filtrar Eventos por Origen:</span>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button v-for="modo in ['TODOS', 'AUDITORIA', 'VERIFICACION', 'RESOLUCION CAPA']"
+                                    :key="'hm-'+modo"
+                                    type="button"
+                                    @click="historyModeFilter = modo"
+                                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition"
+                                    :class="historyModeFilter === modo ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'">
+                                {{ modo }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div v-if="filteredAssetHistory.length > 0"
+                         class="space-y-4 relative before:absolute before:inset-0 before:ml-4 before:-translate-x-px before:h-full before:w-0.5 before:bg-slate-200">
+                        
+                        <div v-for="(aud, idx) in filteredAssetHistory" :key="idx" class="relative flex items-start gap-3.5 group">
+                            
+                            <!-- Nodo de Estado -->
+                            <div class="flex items-center justify-center w-8 h-8 rounded-full border-2 border-white shrink-0 shadow-sm z-10 mt-1"
+                                 :class="isSuccess(aud.dictamen) ? 'bg-emerald-600' : 'bg-rose-600'">
+                                <i class="fas text-white text-[10px]" :class="isSuccess(aud.dictamen) ? 'fa-check' : 'fa-xmark'"></i>
+                            </div>
+                            
+                            <!-- Tarjeta del Evento -->
+                            <div class="flex-1 bg-white p-4 rounded-xl border border-slate-200/90 shadow-sm cursor-pointer hover:border-slate-300 transition-all"
+                                 @click="toggleAuditDetails(aud.id_auditoria)">
+                                <div class="flex flex-wrap justify-between items-center gap-2 mb-1.5">
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-extrabold text-xs" :class="isSuccess(aud.dictamen) ? 'text-emerald-700' : 'text-rose-700'">
+                                            {{ aud.dictamen }}
+                                        </span>
+                                        
+                                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border"
+                                              :class="{
+                                                  'bg-cyan-50 text-cyan-700 border-cyan-200': aud.modo_ejecucion === 'AUDITORIA',
+                                                  'bg-slate-100 text-slate-700 border-slate-200': aud.modo_ejecucion === 'VERIFICACION',
+                                                  'bg-amber-50 text-amber-800 border-amber-200': aud.modo_ejecucion === 'RESOLUCION CAPA'
+                                              }">
+                                            <i class="fas mr-1" :class="{'fa-clipboard-check': aud.modo_ejecucion === 'AUDITORIA', 'fa-bolt': aud.modo_ejecucion === 'VERIFICACION', 'fa-screwdriver-wrench': aud.modo_ejecucion === 'RESOLUCION CAPA'}"></i>
+                                            {{ aud.modo_ejecucion }}
+                                        </span>
+                                    </div>
+                                    <span class="text-xs text-slate-500 font-mono tabular-nums">{{ new Date(aud.fecha).toLocaleDateString() }}</span>
+                                </div>
+
+                                <div class="flex items-center justify-between text-xs text-slate-600">
+                                    <span><i class="fas fa-user text-slate-400 mr-1.5"></i>{{ aud.auditor }}</span>
+                                    <span class="text-[11px] font-semibold text-brand flex items-center gap-1">
+                                        {{ expandedAudit === aud.id_auditoria ? 'Ocultar lecturas' : 'Ver lecturas' }}
+                                        <i class="fas text-[10px]" :class="expandedAudit === aud.id_auditoria ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+                                    </span>
+                                </div>
+                                
+                                <!-- Acordeón de Lecturas -->
+                                <div v-if="expandedAudit === aud.id_auditoria" class="mt-3.5 pt-3.5 border-t border-slate-100 animate-fade">
+                                    <div class="space-y-3">
+                                        <div v-for="(grupo, i) in aud.detalles" :key="i" class="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+                                            <p class="font-bold text-slate-800 text-xs mb-2">{{ grupo.pregunta }}</p>
+                                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                <div v-for="(lec, j) in grupo.lecturas" :key="j"
+                                                     class="bg-white px-3 py-2 rounded-lg border flex justify-between items-center"
+                                                     :class="isSuccess(lec.resultado) ? 'border-emerald-200/80' : 'border-rose-200/80'">
+                                                    <span class="text-[11px] font-semibold text-slate-500">Lectura {{ lec.iteracion }}</span>
+                                                    <div class="flex items-center gap-2">
+                                                        <span class="font-mono font-bold text-slate-800 text-xs tabular-nums">{{ lec.valor }}</span>
+                                                        <i class="fas text-xs" :class="isSuccess(lec.resultado) ? 'fa-circle-check text-emerald-600' : 'fa-circle-xmark text-rose-600'"></i>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div v-if="aud.detalles.length === 0" class="text-center text-xs text-slate-500 py-2">
+                                            Sin lecturas individuales registradas.
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div v-else class="text-center p-8 bg-white rounded-xl border border-slate-200">
+                        <i class="fas fa-clock-rotate-left text-2xl text-slate-400 mb-2"></i>
+                        <p class="text-slate-700 font-bold text-sm">Sin registros para este filtro</p>
+                        <p class="text-xs text-slate-500 mt-0.5">Cambia el filtro de origen o realiza una nueva verificación en Kiosco.</p>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</main>

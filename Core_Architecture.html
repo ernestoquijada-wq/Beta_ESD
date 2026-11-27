@@ -1,0 +1,570 @@
+<script>
+/**
+ * ============================================================================
+ * 🏛️ ARQUITECTURA ENTERPRISE: TRANSPORTE AGNÓSTICO, REPOSITORIOS Y SSO AUTH
+ * ============================================================================
+ * Este módulo desacopla al 100% los componentes visuales y composables del
+ * motor Google Apps Script. Para migrar de Fase Beta (GAS) a Producción Cloud
+ * (AWS / Azure / GCP), basta con cambiar ENV_CONFIG.provider a 'CLOUD_REST'.
+ */
+const ENV_CONFIG = {
+    provider: 'GAS_BETA', // 'GAS_BETA' | 'CLOUD_REST'
+    ssoProvider: 'GOOGLE_WORKSPACE_SSO', // 'GOOGLE_WORKSPACE_SSO' | 'MICROSOFT_ENTRA_OIDC'
+    apiBaseUrl: 'https:' + '//api.esd-control.enterprise.internal/v1',
+    cacheTtlMs: 20000,
+    deltaPollingIntervalMs: 30000
+};
+
+/**
+ * 0. MOTOR GLOBAL DE NOTIFICACIONES INTERACTIVAS (ESTÁNDAR SONNER / ACTIONABLE TOASTS)
+ * Gestiona estado mutable (Promise Toasts), botones de acción (Undo, Deep-Link, Retry)
+ * y confirmaciones operativas no bloqueantes.
+ */
+const GLOBAL_NOTIFICATION_ENGINE = (() => {
+    let toasts = [];
+    const listeners = new Set();
+    const timers = new Map();
+
+    const emit = () => {
+        const snapshot = toasts.map(t => ({ ...t }));
+        listeners.forEach(fn => {
+            try { fn(snapshot); } catch (e) {}
+        });
+    };
+
+    const clearTimer = (id) => {
+        if (timers.has(id)) {
+            clearTimeout(timers.get(id));
+            timers.delete(id);
+        }
+    };
+
+    const scheduleAutoDismiss = (id, duration) => {
+        clearTimer(id);
+        if (!duration || !(duration > 0) || !isFinite(duration)) return;
+        const timer = setTimeout(() => {
+            dismiss(id);
+        }, duration);
+        timers.set(id, timer);
+    };
+
+    const upsertToast = (payload) => {
+        const id = payload.id || ('tst_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
+        const existingIdx = toasts.findIndex(t => t.id === id);
+        const defaultDur = payload.variant === 'loading' || payload.variant === 'confirm'
+            ? 0
+            : (payload.action ? 5500 : 3800);
+        const duration = payload.duration !== undefined ? payload.duration : defaultDur;
+
+        const toastObj = {
+            id,
+            variant: payload.variant || 'info',
+            title: String(payload.title || 'Notificación del Sistema'),
+            description: payload.description ? String(payload.description) : '',
+            duration,
+            createdAt: existingIdx !== -1 ? toasts[existingIdx].createdAt : Date.now(),
+            action: payload.action || null,
+            cancel: payload.cancel || null,
+            onConfirmResolve: payload.onConfirmResolve || null
+        };
+
+        if (existingIdx !== -1) {
+            toasts[existingIdx] = toastObj;
+        } else {
+            toasts = [toastObj, ...toasts].slice(0, 5);
+        }
+
+        scheduleAutoDismiss(id, duration);
+        emit();
+        return id;
+    };
+
+    const dismiss = (id) => {
+        if (!id) {
+            toasts.forEach(t => {
+                if (t.onConfirmResolve) t.onConfirmResolve({ isConfirmed: false });
+                clearTimer(t.id);
+            });
+            toasts = [];
+            emit();
+            return;
+        }
+        const target = toasts.find(t => t.id === id);
+        if (target && target.onConfirmResolve) {
+            target.onConfirmResolve({ isConfirmed: false });
+        }
+        clearTimer(id);
+        toasts = toasts.filter(t => t.id !== id);
+        emit();
+    };
+
+    const pause = (id) => clearTimer(id);
+
+    const resume = (id) => {
+        const target = toasts.find(t => t.id === id);
+        if (target && target.duration > 0) {
+            scheduleAutoDismiss(id, 2600);
+        }
+    };
+
+    const triggerAction = async (toast) => {
+        if (!toast) return;
+        clearTimer(toast.id);
+        const act = toast.action;
+        const resolveFn = toast.onConfirmResolve;
+        toasts = toasts.filter(t => t.id !== toast.id);
+        emit();
+        if (resolveFn) resolveFn({ isConfirmed: true });
+        if (act && typeof act.onClick === 'function') {
+            await act.onClick();
+        }
+    };
+
+    const triggerCancel = async (toast) => {
+        if (!toast) return;
+        clearTimer(toast.id);
+        const cancelAct = toast.cancel;
+        const resolveFn = toast.onConfirmResolve;
+        toasts = toasts.filter(t => t.id !== toast.id);
+        emit();
+        if (resolveFn) resolveFn({ isConfirmed: false });
+        if (cancelAct && typeof cancelAct.onClick === 'function') {
+            await cancelAct.onClick();
+        }
+    };
+
+    const api = {
+        subscribe: (fn) => {
+            listeners.add(fn);
+            fn(toasts.map(t => ({ ...t })));
+            return () => listeners.delete(fn);
+        },
+        success: (title, opts = {}) => upsertToast({ ...opts, title, variant: 'success' }),
+        error: (title, opts = {}) => upsertToast({ ...opts, title, variant: 'error', duration: opts.duration || 6000 }),
+        warning: (title, opts = {}) => upsertToast({ ...opts, title, variant: 'warning', duration: opts.duration || 4800 }),
+        info: (title, opts = {}) => upsertToast({ ...opts, title, variant: 'info' }),
+        loading: (title, opts = {}) => upsertToast({ ...opts, title, variant: 'loading', duration: 0 }),
+        action: (title, opts = {}) => upsertToast({ ...opts, title, variant: opts.variant || 'info', duration: opts.duration || 5500 }),
+        confirm: (title, opts = {}) => new Promise((resolve) => {
+            upsertToast({
+                id: opts.id,
+                variant: opts.variant || 'warning',
+                title,
+                description: opts.description || '',
+                duration: 0,
+                action: {
+                    label: opts.confirmLabel || 'Confirmar',
+                    onClick: opts.onConfirm || null
+                },
+                cancel: {
+                    label: opts.cancelLabel || 'Cancelar',
+                    onClick: opts.onCancel || null
+                },
+                onConfirmResolve: resolve
+            });
+        }),
+        promise: async (promiseOrFn, messages = {}) => {
+            const loadingCfg = typeof messages.loading === 'object'
+                ? messages.loading
+                : { title: messages.loading || 'Procesando operación...' };
+            const toastId = upsertToast({
+                id: messages.id,
+                variant: 'loading',
+                title: loadingCfg.title,
+                description: loadingCfg.description || 'Sincronizando con Google Workspace...',
+                duration: 0
+            });
+            try {
+                const fn = typeof promiseOrFn === 'function' ? promiseOrFn : () => promiseOrFn;
+                const result = await fn();
+                if (result && typeof result === 'object' && result.success === false) {
+                    throw new Error(result.error || 'Operación rechazada por el servidor.');
+                }
+                const successCfg = typeof messages.success === 'function'
+                    ? messages.success(result)
+                    : (typeof messages.success === 'object' ? messages.success : { title: messages.success || 'Operación completada con éxito' });
+                upsertToast({
+                    id: toastId,
+                    variant: 'success',
+                    title: successCfg.title || 'Operación completada',
+                    description: successCfg.description || '',
+                    action: successCfg.action || null,
+                    duration: successCfg.action ? 6000 : 3800
+                });
+                return result;
+            } catch (err) {
+                err.__toastHandled = true;
+                const errCfg = typeof messages.error === 'function'
+                    ? messages.error(err)
+                    : (typeof messages.error === 'object' ? messages.error : { title: messages.error || 'Error en la operación', description: err.message });
+                upsertToast({
+                    id: toastId,
+                    variant: 'error',
+                    title: errCfg.title || 'Error de Sincronización',
+                    description: errCfg.description !== undefined ? errCfg.description : (err.message || ''),
+                    action: errCfg.action || (typeof promiseOrFn === 'function' ? {
+                        label: 'Reintentar',
+                        onClick: () => api.promise(promiseOrFn, messages)
+                    } : null),
+                    duration: 6500
+                });
+                throw err;
+            }
+        },
+        dismiss,
+        pause,
+        resume,
+        triggerAction,
+        triggerCancel
+    };
+
+    return api;
+})();
+
+function useNotification() {
+    return GLOBAL_NOTIFICATION_ENGINE;
+}
+
+/**
+ * 1. CLIENTES DE TRANSPORTE CON INTERCEPTOR GLOBAL DE ERRORES Y REINTENTO INTELIGENTE
+ * Único punto en todo el sistema que conoce google.script.run o fetch REST.
+ */
+class GasTransportClient {
+    constructor(onPendingChange) {
+        this.onPendingChange = onPendingChange;
+        this.silentOperations = new Set([
+            'processCopilotMessage',
+            'getCopilotAnalytics',
+            'getAPIConfig',
+            'getSyncDelta'
+        ]);
+    }
+
+    async invoke(operation, args = [], options = {}) {
+        const isSilent = options.silent || this.silentOperations.has(operation);
+        if (!isSilent && this.onPendingChange) this.onPendingChange(1);
+
+        try {
+            const response = await new Promise((resolve, reject) => {
+                if (typeof google === 'undefined' || !google.script || !google.script.run) {
+                    return reject(new Error('Contenedor Google Apps Script no disponible.'));
+                }
+                google.script.run
+                    .withSuccessHandler(resolve)
+                    .withFailureHandler(reject)
+                    [operation](...args);
+            });
+
+            // Interceptor Global de Errores Lógicos del Backend ({ success: false, error: '...' })
+            if (!isSilent && !options.skipInterceptor && response && response.success === false) {
+                GLOBAL_NOTIFICATION_ENGINE.error('Error en operación (' + operation + ')', {
+                    description: response.error || 'El servidor reportó una incidencia al procesar la solicitud.',
+                    action: {
+                        label: 'Reintentar',
+                        onClick: () => this.invoke(operation, args, options)
+                    }
+                });
+                response.__intercepted = true;
+            }
+            return response;
+        } catch (err) {
+            if (!isSilent && !options.skipInterceptor && !err.__toastHandled) {
+                err.__intercepted = true;
+                GLOBAL_NOTIFICATION_ENGINE.error('Fallo de conexión con el servidor', {
+                    description: err.message || ('No fue posible ejecutar ' + operation),
+                    action: {
+                        label: 'Reintentar',
+                        onClick: () => this.invoke(operation, args, options)
+                    }
+                });
+            }
+            throw err;
+        } finally {
+            if (!isSilent && this.onPendingChange) this.onPendingChange(-1);
+        }
+    }
+}
+
+class HttpRestTransportClient {
+    constructor(baseUrl, authServiceRef, onPendingChange) {
+        this.baseUrl = baseUrl;
+        this.authServiceRef = authServiceRef;
+        this.onPendingChange = onPendingChange;
+    }
+
+    async invoke(operation, args = [], options = {}) {
+        if (!options.silent && this.onPendingChange) this.onPendingChange(1);
+        try {
+            const token = this.authServiceRef ? await this.authServiceRef.getAccessToken() : null;
+            const tenantId = this.authServiceRef ? this.authServiceRef.getTenantId() : 'TNT-PLEXUS-01';
+            const headersObj = {
+                'Content-Type': 'application/json',
+                'X-Tenant-ID': tenantId
+            };
+            if (token) {
+                headersObj['Authorization'] = 'Bearer ' + token;
+            }
+            const res = await fetch(this.baseUrl + '/' + operation, {
+                method: 'POST',
+                headers: headersObj,
+                body: JSON.stringify({
+                    operation: operation,
+                    arguments: args,
+                    tenantId: tenantId,
+                    jwtToken: token
+                })
+            });
+            if (!res.ok) throw new Error('HTTP Error ' + res.status);
+            const data = await res.json();
+            if (!options.silent && !options.skipInterceptor && data && data.success === false) {
+                GLOBAL_NOTIFICATION_ENGINE.error('Error de API (' + operation + ')', {
+                    description: data.error || 'Respuesta inválida del servidor.',
+                    action: {
+                        label: 'Reintentar',
+                        onClick: () => this.invoke(operation, args, options)
+                    }
+                });
+            }
+            return data;
+        } catch (err) {
+            if (!options.silent && !options.skipInterceptor && !err.__toastHandled) {
+                GLOBAL_NOTIFICATION_ENGINE.error('Error de Red HTTP', {
+                    description: err.message,
+                    action: {
+                        label: 'Reintentar',
+                        onClick: () => this.invoke(operation, args, options)
+                    }
+                });
+            }
+            throw err;
+        } finally {
+            if (!options.silent && this.onPendingChange) this.onPendingChange(-1);
+        }
+    }
+}
+
+/**
+ * 2. SERVICIO DE AUTENTICACIÓN CORPORATIVA E IDENTITY BROKER (OIDC / SAML 2.0 + JWT Claims)
+ * Decodifica el JWT emitido por el Identity Broker (AWS Cognito / Auth0 / GAS Bridge)
+ * y resuelve custom:tenant_id, custom:rol_asignado y custom:id_planta.
+ */
+class EnterpriseAuthService {
+    constructor() {
+        this.jwtToken = null;
+        this.jwtClaims = null;
+        this.ssoFederation = null;
+        this.ssoProvider = ENV_CONFIG.ssoProvider;
+    }
+
+    parseJwtPayload(rawToken) {
+        if (!rawToken || typeof rawToken !== 'string') return null;
+        try {
+            const parts = rawToken.split('.');
+            if (!parts || !parts[1]) return null;
+            const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+            const padLen = (4 - (base64.length % 4)) % 4;
+            const padded = base64 + '='.repeat(padLen);
+            const rawJson = atob(padded);
+            return JSON.parse(rawJson);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    hydrateFromSessionResponse(sessionObj) {
+        if (!sessionObj) return;
+        if (sessionObj.jwt_token) {
+            this.jwtToken = sessionObj.jwt_token;
+            this.jwtClaims = sessionObj.jwt_claims || this.parseJwtPayload(sessionObj.jwt_token);
+        }
+        if (sessionObj.sso_federation) {
+            this.ssoFederation = sessionObj.sso_federation;
+            this.ssoProvider = sessionObj.sso_federation.provider_id || this.ssoProvider;
+        }
+    }
+
+    setJwtToken(token) {
+        this.jwtToken = token;
+        this.jwtClaims = this.parseJwtPayload(token);
+    }
+
+    async getAccessToken() {
+        return this.jwtToken;
+    }
+
+    getTenantId(userSessionObj) {
+        if (this.jwtClaims && this.jwtClaims['custom:tenant_id']) {
+            return this.jwtClaims['custom:tenant_id'];
+        }
+        if (userSessionObj && userSessionObj.tenant_id) return userSessionObj.tenant_id;
+        if (userSessionObj && userSessionObj.id_cliente) return userSessionObj.id_cliente;
+        return 'TNT-PLEXUS-01';
+    }
+
+    getClaimsSnapshot(userSessionObj) {
+        if (this.jwtClaims) return this.jwtClaims;
+        const u = userSessionObj || {};
+        return {
+            iss: 'urn:esd-control:identity:cognito-bridge',
+            sub: u.email || 'operador@corporativo.com',
+            aud: 'esd-control-react-spa',
+            idp: this.ssoProvider,
+            'custom:tenant_id': this.getTenantId(u),
+            'custom:rol_asignado': u.rol || 'AUDITOR',
+            'custom:id_planta': u.id_planta || 'GLOBAL',
+            'custom:modulos_permitidos': u.modulos_permitidos || ['dashboard', 'kiosco']
+        };
+    }
+
+    discoverRealmByEmail(email) {
+        const clean = String(email || '').trim().toLowerCase();
+        const domain = clean.includes('@') ? clean.split('@')[1] : 'corporativo.com';
+        const isGoogle = domain === 'gmail.com' || domain === 'google.com' || domain.endsWith('.google.com');
+        return {
+            domain: domain,
+            idp: isGoogle ? 'GOOGLE_WORKSPACE_OIDC' : 'MICROSOFT_ENTRA_OIDC',
+            protocol: 'OIDC_PKCE_SAML2'
+        };
+    }
+
+    canAccessModule(moduleId, userSessionObj) {
+        const u = userSessionObj || {};
+        const claimRole = (this.jwtClaims && this.jwtClaims['custom:rol_asignado']) ? this.jwtClaims['custom:rol_asignado'] : '';
+        const rol = String(claimRole || u.rol || '').toUpperCase();
+        if (moduleId === 'billing') {
+            return rol === 'SAAS_OWNER' || rol === 'CLIENT_ADMIN' || rol === 'ADMIN';
+        }
+        if (rol === 'SAAS_OWNER' || rol === 'CLIENT_ADMIN' || rol === 'ADMIN') return true;
+        const claimMods = (this.jwtClaims && Array.isArray(this.jwtClaims['custom:modulos_permitidos']))
+            ? this.jwtClaims['custom:modulos_permitidos']
+            : null;
+        const allowed = claimMods || u.modulos_permitidos || ['dashboard', 'kiosco'];
+        if (moduleId === 'datahub' && (rol === 'SUPERVISOR' || allowed.includes('admin') || allowed.includes('calidad'))) {
+            return true;
+        }
+        return allowed.includes(moduleId);
+    }
+
+    hasPermission(permissionCode, userSessionObj) {
+        const u = userSessionObj || {};
+        const claimPerms = (this.jwtClaims && Array.isArray(this.jwtClaims['custom:permisos']))
+            ? this.jwtClaims['custom:permisos']
+            : null;
+        const perms = claimPerms || u.permisos || [];
+        return perms.includes('*') || perms.includes(permissionCode);
+    }
+
+    getRoleLabel(roleCode) {
+        const labels = {
+            'SAAS_OWNER': 'SaaS Owner (Control Plane)',
+            'CLIENT_ADMIN': 'Administrador del Cliente',
+            'ADMIN': 'Administrador Global',
+            'SUPERVISOR': 'Supervisor de Ingeniería',
+            'TECNICO_CAPA': 'Especialista CAPA',
+            'AUDITOR': 'Auditor de Piso'
+        };
+        return labels[roleCode] || roleCode || 'Auditor Operativo';
+    }
+}
+
+/**
+ * 3. CAPA DE REPOSITORIOS POR DOMINIO (API-First Contracts & Adapter Pattern)
+ */
+function createEnterpriseContainer(onPendingChange) {
+    const authService = new EnterpriseAuthService();
+    const gasAdapter = new GasTransportClient(onPendingChange);
+    const cloudRestAdapter = new HttpRestTransportClient(ENV_CONFIG.apiBaseUrl, authService, onPendingChange);
+
+    const getActiveAdapter = () => (
+        ENV_CONFIG.provider === 'CLOUD_REST' ? cloudRestAdapter : gasAdapter
+    );
+
+    const invokeAdapter = async (operation, args = [], options = {}) => {
+        const res = await getActiveAdapter().invoke(operation, args, options);
+        if (res && res.jwt_token) {
+            authService.hydrateFromSessionResponse(res);
+        } else if (res && res.userSession && res.userSession.jwt_token) {
+            authService.hydrateFromSessionResponse(res.userSession);
+        }
+        return res;
+    };
+
+    const repositories = {
+        auth: {
+            getSession: (updateLastAccess = true, preferredIdp = '') => invokeAdapter('getUserSession', [updateLastAccess, preferredIdp]),
+            refreshSsoToken: (preferredIdp = '') => invokeAdapter('refreshCorporateSsoToken', [preferredIdp]),
+            verifyJwt: (rawToken) => invokeAdapter('verifyCorporateJwtToken', [rawToken], { silent: true })
+        },
+        dashboard: {
+            getInitialWorkspacePayload: (options = {}) => invokeAdapter('getInitialWorkspacePayload', [options], { silent: Boolean(options && options.silent) }),
+            getSnapshot: (forceRefresh = false) => invokeAdapter('getDashboardData', [Boolean(forceRefresh)]),
+            getOverview: (forceRefresh = false) => invokeAdapter('getDashboardData', [Boolean(forceRefresh)]),
+            getSyncDelta: (ver) => invokeAdapter('getSyncDelta', [ver], { silent: true })
+        },
+        assets: {
+            getTopology: () => invokeAdapter('getEstructuraData'),
+            saveEntity: (tabla, item, idField) => invokeAdapter('saveEstructuraItem', [tabla, item, idField]),
+            deleteEntity: (tabla, idValue) => invokeAdapter('deleteEstructuraItem', [tabla, idValue]),
+            saveCoordinates: (idActivo, coordX, coordY, detectedAreaId) => invokeAdapter('saveStationCoordinates', [idActivo, coordX, coordY, detectedAreaId]),
+            saveFloorplanConfig: (idPlanta, configObj) => invokeAdapter('saveFloorplanConfig', [idPlanta, configObj])
+        },
+        quality: {
+            getCatalog: () => invokeAdapter('getCalidadData'),
+            saveMetric: (metric) => invokeAdapter('savePregunta', [metric]),
+            deleteMetric: (id) => invokeAdapter('deletePregunta', [id]),
+            saveProtocol: (protocol) => invokeAdapter('saveFormulario', [protocol])
+        },
+        capa: {
+            getTickets: () => invokeAdapter('getTicketsData'),
+            resolveTicket: (payload) => invokeAdapter('resolveTicket', [payload])
+        },
+        datahub: {
+            getPreview: (etlConfig) => invokeAdapter('getEtlPreviewData', [etlConfig]),
+            exportReport: (etlConfig) => invokeAdapter('exportFlatReport', [etlConfig])
+        },
+        admin: {
+            getDirectory: () => invokeAdapter('getAdminData'),
+            saveUser: (usr) => invokeAdapter('saveUser', [usr]),
+            getBranding: () => invokeAdapter('getBrandingTheme'),
+            saveBranding: (payload) => invokeAdapter('saveBrandingTheme', [payload]),
+            exportEtl: (etlConfig) => invokeAdapter('exportFlatReport', [etlConfig]),
+            generateCertificate: (assetPayload) => invokeAdapter('generateStationCertificate', [assetPayload]),
+            getAiConfig: () => invokeAdapter('getAPIConfig', [], { silent: true }),
+            saveAiKey: (key) => invokeAdapter('saveAPIConfig', [key]),
+            getAiAnalytics: () => invokeAdapter('getCopilotAnalytics', [], { silent: true })
+        },
+        kiosk: {
+            getStation: (code) => invokeAdapter('getAssetForKiosk', [code]),
+            submitAudit: (payload) => invokeAdapter('saveKioskAudit', [payload])
+        },
+        copilot: {
+            sendMessage: (msg, ctx, meta) => invokeAdapter('processCopilotMessage', [msg, ctx, meta || {}], { silent: true })
+        },
+        billing: {
+            getPlansCatalog: () => invokeAdapter('getCommercialPlansCatalog', [], { silent: true }),
+            signupTrialTenant: (payload) => invokeAdapter('provisionCommercialTrialSignup', [payload]),
+            completeCheckout: (payload) => invokeAdapter('completeCommercialCheckout', [payload]),
+            getTenantBillingOverview: () => invokeAdapter('getTenantBillingOverview', [], { silent: true }),
+            updateSubscriptionState: (payload) => invokeAdapter('updateTenantSubscriptionState', [payload])
+        }
+    };
+
+    // Bridge de compatibilidad para llamadas genéricas a través del puerto de transporte
+    const executeOperation = (operation, ...args) => invokeAdapter(operation, args);
+
+    return {
+        env: ENV_CONFIG,
+        authService,
+        repositories,
+        executeOperation,
+        notify: GLOBAL_NOTIFICATION_ENGINE
+    };
+}
+
+if (typeof window !== 'undefined') {
+    window.ENV_CONFIG = ENV_CONFIG;
+    window.GLOBAL_NOTIFICATION_ENGINE = GLOBAL_NOTIFICATION_ENGINE;
+    window.useNotification = useNotification;
+    window.createEnterpriseContainer = createEnterpriseContainer;
+}
+</script>

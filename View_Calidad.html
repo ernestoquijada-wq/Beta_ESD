@@ -1,0 +1,1436 @@
+<!-- ========================================== -->
+<!-- 🟢 VISTA: MÓDULO MOTOR DE CALIDAD          -->
+<!-- ========================================== -->
+<main v-if="view==='calidad'" class="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-5 bg-gray-50">
+    <div class="w-full max-w-none space-y-3.5 animate-fade">
+        
+        <!-- CABECERA COMPACTA CON MICRO-PÍLDORA DE UNIVERSO -->
+        <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <h1 class="text-lg sm:text-xl font-bold text-gray-900 tracking-tight">Motor de Calidad y Protocolos ESD</h1>
+                    <span v-if="!isInitialLoadingCalidad" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-white border border-gray-200 text-xs text-gray-600 shadow-2xs">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        <span>Banco: <strong class="tabular-nums text-gray-900">{{ calidadKpis.totalPreguntas }}</strong> métricas</span>
+                    </span>
+                </div>
+                <p class="text-xs text-gray-500 mt-0.5">Haz clic en cualquier Micro-Card KPI para filtrar parámetros científicos, candados lógicos o checklists.</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3">
+                <div class="seg-control" role="tablist">
+                    <button @click="calidadTab='preguntas'" class="seg-btn" :class="{'active': calidadTab==='preguntas'}">
+                        <i class="fas fa-list-check text-xs" :class="calidadTab==='preguntas' ? 'text-brand' : 'text-slate-500'"></i>
+                        <span>Banco de Preguntas</span>
+                        <span class="text-[11px] px-1.5 py-0.2 rounded-full bg-slate-200/70 text-slate-700 tabular-nums">{{ preguntas.length }}</span>
+                    </button>
+                    <button @click="calidadTab='formularios'" class="seg-btn" :class="{'active': calidadTab==='formularios'}">
+                        <i class="fas fa-clipboard-check text-xs" :class="calidadTab==='formularios' ? 'text-brand' : 'text-slate-500'"></i>
+                        <span>Checklists</span>
+                        <span class="text-[11px] px-1.5 py-0.2 rounded-full bg-slate-200/70 text-slate-700 tabular-nums">{{ formularios.length }}</span>
+                    </button>
+                </div>
+
+                <button v-if="calidadTab==='preguntas'" @click="openPreguntaModal()" class="bg-brand text-white px-4 py-2.5 rounded-xl font-bold text-xs shadow-sm hover:opacity-95 transition flex items-center gap-2 btn-interactive">
+                    <i class="fas fa-plus"></i> Nueva Pregunta
+                </button>
+                <button v-if="calidadTab==='formularios'" @click="openFormularioModal()" class="bg-brand text-white px-4 py-2.5 rounded-xl font-bold text-xs shadow-sm hover:opacity-95 transition flex items-center gap-2 btn-interactive">
+                    <i class="fas fa-plus"></i> Nuevo Checklist
+                </button>
+            </div>
+        </header>
+
+        <!-- SKELETON ESTRUCTURAL MOTOR DE CALIDAD COMPACTO -->
+        <div v-if="isInitialLoadingCalidad" class="space-y-4 animate-fade kpi-container" aria-busy="true">
+            <div class="kpi-high-density-grid">
+                <div v-for="n in 5" :key="'sk-cal-kpi-'+n" class="bg-white border border-gray-200 rounded-lg px-3 py-2.5 space-y-2">
+                    <div class="flex justify-between items-center">
+                        <div class="skeleton-shimmer h-5 w-24"></div>
+                        <div class="skeleton-shimmer h-7 w-7 rounded-lg"></div>
+                    </div>
+                    <div class="skeleton-shimmer h-3 w-32"></div>
+                </div>
+            </div>
+            <div v-for="n in 3" :key="'sk-cal-'+n" class="surface-card p-4 flex items-center justify-between gap-4">
+                <div class="space-y-2 flex-1">
+                    <div class="skeleton-shimmer h-3.5 w-24"></div>
+                    <div class="skeleton-shimmer h-4 w-64"></div>
+                </div>
+                <div class="skeleton-shimmer h-7 w-24 rounded-full"></div>
+            </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- 5 MICRO-CARDS KPI DE ALTA DENSIDAD: MOTOR DE CALIDAD            -->
+        <!-- =============================================================== -->
+        <div v-if="!isInitialLoadingCalidad" class="kpi-container animate-fade">
+        <section aria-label="Filtros KPI Calidad" class="kpi-high-density-grid">
+            <!-- 1. Notación Científica & Numéricas -->
+            <button type="button"
+                    @click="toggleCalidadKpi('CUANTITATIVAS')"
+                    :aria-pressed="calidadTab==='preguntas' && calidadFilter==='CUANTITATIVAS'"
+                    class="kpi-micro-card"
+                    :class="{'active': calidadTab==='preguntas' && calidadFilter==='CUANTITATIVAS', 'dimmed': (calidadTab!=='preguntas' || calidadFilter!=='TODAS') && !(calidadTab==='preguntas' && calidadFilter==='CUANTITATIVAS')}">
+                <div class="flex items-center justify-between gap-2 w-full">
+                    <div class="flex items-baseline gap-2 min-w-0">
+                        <span class="text-xl font-bold text-gray-900 tabular-nums leading-none">{{ calidadKpis.cuantitativas }}</span>
+                        <span class="text-xs font-bold text-gray-800 truncate">Científicas / Num.</span>
+                    </div>
+                    <span v-if="calidadTab==='preguntas' && calidadFilter==='CUANTITATIVAS'" class="w-7 h-7 rounded-lg bg-brand text-white flex items-center justify-center shrink-0 text-xs font-bold">×</span>
+                    <span v-else class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0"><i class="fas fa-wave-square text-xs"></i></span>
+                </div>
+                <span class="text-xs text-gray-500 truncate mt-1.5 block w-full">Notación 10^n y magnitudes</span>
+            </button>
+
+            <!-- 2. Inspección Visual / Lista -->
+            <button type="button"
+                    @click="toggleCalidadKpi('CUALITATIVAS')"
+                    :aria-pressed="calidadTab==='preguntas' && calidadFilter==='CUALITATIVAS'"
+                    class="kpi-micro-card"
+                    :class="{'active': calidadTab==='preguntas' && calidadFilter==='CUALITATIVAS', 'dimmed': (calidadTab!=='preguntas' || calidadFilter!=='TODAS') && !(calidadTab==='preguntas' && calidadFilter==='CUALITATIVAS')}">
+                <div class="flex items-center justify-between gap-2 w-full">
+                    <div class="flex items-baseline gap-2 min-w-0">
+                        <span class="text-xl font-bold text-gray-900 tabular-nums leading-none">{{ calidadKpis.cualitativas }}</span>
+                        <span class="text-xs font-bold text-gray-800 truncate">Visuales / Lista</span>
+                    </div>
+                    <span v-if="calidadTab==='preguntas' && calidadFilter==='CUALITATIVAS'" class="w-7 h-7 rounded-lg bg-brand text-white flex items-center justify-center shrink-0 text-xs font-bold">×</span>
+                    <span v-else class="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0"><i class="fas fa-list-check text-xs"></i></span>
+                </div>
+                <span class="text-xs text-gray-500 truncate mt-1.5 block w-full">Evaluación Pasa / Falla</span>
+            </button>
+
+            <!-- 3. Con Candados Activos -->
+            <button type="button"
+                    @click="toggleCalidadKpi('CON_CANDADO')"
+                    :aria-pressed="calidadTab==='preguntas' && calidadFilter==='CON_CANDADO'"
+                    class="kpi-micro-card"
+                    :class="{'active': calidadTab==='preguntas' && calidadFilter==='CON_CANDADO', 'dimmed': (calidadTab!=='preguntas' || calidadFilter!=='TODAS') && !(calidadTab==='preguntas' && calidadFilter==='CON_CANDADO')}">
+                <div class="flex items-center justify-between gap-2 w-full">
+                    <div class="flex items-baseline gap-2 min-w-0">
+                        <span class="text-xl font-bold text-gray-900 tabular-nums leading-none">{{ calidadKpis.conCandado }}</span>
+                        <span class="text-xs font-bold text-gray-800 truncate">Con Candado</span>
+                    </div>
+                    <span v-if="calidadTab==='preguntas' && calidadFilter==='CON_CANDADO'" class="w-7 h-7 rounded-lg bg-brand text-white flex items-center justify-center shrink-0 text-xs font-bold">×</span>
+                    <span v-else class="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0"><i class="fas fa-shield-halved text-xs"></i></span>
+                </div>
+                <span class="text-xs text-gray-500 truncate mt-1.5 block w-full">Reglas lógicas apiladas</span>
+            </button>
+
+            <!-- 4. Bloqueo Estricto -->
+            <button type="button"
+                    @click="toggleCalidadKpi('STRICT_BLOCK')"
+                    :aria-pressed="calidadTab==='preguntas' && calidadFilter==='STRICT_BLOCK'"
+                    class="kpi-micro-card"
+                    :class="{'active': calidadTab==='preguntas' && calidadFilter==='STRICT_BLOCK', 'dimmed': (calidadTab!=='preguntas' || calidadFilter!=='TODAS') && !(calidadTab==='preguntas' && calidadFilter==='STRICT_BLOCK')}">
+                <div class="flex items-center justify-between gap-2 w-full">
+                    <div class="flex items-baseline gap-2 min-w-0">
+                        <span class="text-xl font-bold text-gray-900 tabular-nums leading-none">{{ calidadKpis.strictBlock }}</span>
+                        <span class="text-xs font-bold text-gray-800 truncate">Bloqueo Estricto</span>
+                    </div>
+                    <span v-if="calidadTab==='preguntas' && calidadFilter==='STRICT_BLOCK'" class="w-7 h-7 rounded-lg bg-brand text-white flex items-center justify-center shrink-0 text-xs font-bold">×</span>
+                    <span v-else class="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0"><i class="fas fa-lock text-xs"></i></span>
+                </div>
+                <span class="text-xs text-gray-500 truncate mt-1.5 block w-full">Impiden envío fuera de norma</span>
+            </button>
+
+            <!-- 5. Checklists Kiosco -->
+            <button type="button"
+                    @click="toggleCalidadKpi('FORMULARIOS')"
+                    :aria-pressed="calidadTab==='formularios'"
+                    class="kpi-micro-card"
+                    :class="{'active': calidadTab==='formularios', 'dimmed': (calidadTab!=='preguntas' || calidadFilter!=='TODAS') && calidadTab!=='formularios'}">
+                <div class="flex items-center justify-between gap-2 w-full">
+                    <div class="flex items-baseline gap-2 min-w-0">
+                        <span class="text-xl font-bold text-gray-900 tabular-nums leading-none">{{ calidadKpis.totalFormularios }}</span>
+                        <span class="text-xs font-bold text-gray-800 truncate">Checklists</span>
+                    </div>
+                    <span v-if="calidadTab==='formularios'" class="w-7 h-7 rounded-lg bg-brand text-white flex items-center justify-center shrink-0 text-xs font-bold">×</span>
+                    <span v-else class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0"><i class="fas fa-clipboard-check text-xs"></i></span>
+                </div>
+                <span class="text-xs text-gray-500 truncate mt-1.5 block w-full">Protocolos listos en Kiosco</span>
+            </button>
+        </section>
+        </div>
+
+        <!-- SUBMÓDULO 1: BANCO DE PREGUNTAS (FLAT DESIGN & DIVULGACIÓN PROGRESIVA ⚙️) -->
+        <section v-if="!isInitialLoadingCalidad && calidadTab==='preguntas'" class="animate-fade space-y-3">
+            <div v-if="preguntas.length > 0" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2 border-b border-gray-200">
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="w-2 h-2 rounded-full" :class="calidadFilter !== 'TODAS' ? 'bg-brand' : 'bg-emerald-500'"></span>
+                        <h2 class="text-sm font-bold text-gray-900 tracking-tight">
+                            {{ calidadFilter === 'TODAS' ? 'Catálogo de Parámetros Normativos' :
+                               (calidadFilter === 'CUANTITATIVAS' ? 'Parámetros en Notación Científica y Numéricos' :
+                               (calidadFilter === 'CUALITATIVAS' ? 'Parámetros de Inspección Visual / Lista' :
+                               (calidadFilter === 'CON_CANDADO' ? 'Métricas con Candados Activos' : 'Métricas con Bloqueo Estricto'))) }}
+                        </h2>
+                        <span class="px-2 py-0.5 rounded-md text-xs font-semibold bg-gray-200/80 text-gray-700 tabular-nums">
+                            {{ filteredPreguntas.length }} de {{ preguntas.length }}
+                        </span>
+                        <button v-if="calidadFilter !== 'TODAS'"
+                                type="button"
+                                @click="calidadFilter='TODAS'"
+                                class="px-2.5 py-0.5 rounded-md bg-brand text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90 transition">
+                            <span>Quitar filtro</span>
+                            <span>×</span>
+                        </button>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-0.5">
+                        Haz clic en el engranaje de cualquier parámetro para desplegar sus límites científicos y reglas de validación.
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+                    <div class="mwg-input-wrap w-full sm:w-56">
+                        <i class="fas fa-magnifying-glass text-gray-400 text-xs pointer-events-none"></i>
+                        <input v-model="searchCalidad"
+                               type="text"
+                               placeholder="Filtrar parámetro o ID..."
+                               class="mwg-input-field">
+                        <button v-if="searchCalidad"
+                                type="button"
+                                @click="searchCalidad=''"
+                                title="Limpiar búsqueda"
+                                class="text-gray-400 hover:text-gray-600 w-5 h-5 flex items-center justify-center rounded-full">
+                            <i class="fas fa-xmark text-xs"></i>
+                        </button>
+                    </div>
+
+                    <!-- Conmutador de Vista: Lista (Predeterminada) / Cuadrícula -->
+                    <div class="inline-flex items-center bg-gray-200/70 p-0.5 rounded-lg border border-gray-200" role="group" aria-label="Selector de disposición Calidad">
+                        <button type="button"
+                                @click="calidadLayout='list'"
+                                class="px-2.5 py-1 rounded-md text-xs font-medium transition inline-flex items-center gap-1.5"
+                                :class="calidadLayout !== 'grid' ? 'bg-white text-gray-900 shadow-2xs' : 'text-gray-600 hover:text-gray-900'">
+                            <i class="fas fa-bars text-xs"></i>
+                            <span>Lista</span>
+                        </button>
+                        <button type="button"
+                                @click="calidadLayout='grid'"
+                                class="px-2.5 py-1 rounded-md text-xs font-medium transition inline-flex items-center gap-1.5"
+                                :class="calidadLayout === 'grid' ? 'bg-white text-gray-900 shadow-2xs' : 'text-gray-600 hover:text-gray-900'">
+                            <i class="fas fa-th-large text-xs"></i>
+                            <span>Cuadrícula</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="filteredPreguntas.length > 0"
+                 :class="calidadLayout === 'grid'
+                    ? 'mwg-subgrid-cards'
+                    : 'bg-white border border-gray-200 rounded-xl divide-y divide-gray-200 overflow-hidden'">
+                <div v-for="p in filteredPreguntas"
+                     :key="p.id_pregunta"
+                     role="button"
+                     tabindex="0"
+                     @click="openPreguntaModal(p)"
+                     @keydown.enter.prevent="openPreguntaModal(p)"
+                     @keydown.space.prevent="openPreguntaModal(p)"
+                     :class="calidadLayout === 'grid'
+                        ? 'bg-white hover:bg-gray-50/90 border border-gray-200 hover:border-gray-300 rounded-xl overflow-hidden transition-colors mwg-subgrid-item cursor-pointer group'
+                        : 'bg-white hover:bg-gray-50/90 transition-colors cursor-pointer group'">
+                    <!-- FILA DE ACCIÓN DIRECTA DEL PARÁMETRO (ZERO REDUNDANCY UI) -->
+                    <div class="px-4 py-3.5 flex items-center justify-between gap-4">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-9 h-9 rounded-lg bg-gray-100 text-gray-700 flex items-center justify-center shrink-0">
+                                <i class="fas text-xs" :class="getTipoMeta(p.tipo_respuesta).icon"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h3 class="text-sm font-medium text-gray-900 group-hover:text-brand transition truncate">{{ p.enunciado }}</h3>
+                                    <span class="px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 font-mono text-xs tabular-nums">{{ p.id_pregunta }}</span>
+                                </div>
+                                <p class="text-xs text-gray-500 truncate mt-0.5">
+                                    {{ getTipoMeta(p.tipo_respuesta).label }}
+                                    <span v-if="p.requerido"> · Obligatoria</span>
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2.5 shrink-0">
+                            <span v-if="p.config?.validacion?.activa"
+                                  class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 font-mono text-xs">
+                                <template v-if="['CIENTIFICA', 'NUMERICA'].includes(p.tipo_respuesta)">
+                                    {{ formatRuleRangeSummary((p.config.validacion.reglas && p.config.validacion.reglas[0]) || p.config.validacion, p.tipo_respuesta, p.config?.unidad) }}
+                                </template>
+                                <template v-else>Candado activo</template>
+                            </span>
+                            <i class="fas fa-chevron-right text-xs text-gray-300 group-hover:text-gray-900 group-hover:translate-x-0.5 transition"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div v-else class="bg-white border border-gray-200 rounded-xl p-12 text-center">
+                <i class="fas fa-list-check text-xl text-gray-400 mb-2"></i>
+                <p class="font-semibold text-gray-900 text-sm">Banco de preguntas vacío</p>
+                <p class="text-xs text-gray-500 mt-1">Crea las métricas numéricas, científicas, de selección o evidencia que conformarán tus auditorías.</p>
+            </div>
+        </section>
+
+        <!-- SUBMÓDULO 2: FORMULARIOS / CHECKLISTS (FLAT DESIGN) -->
+        <section v-if="!isInitialLoadingCalidad && calidadTab==='formularios'" class="animate-fade space-y-4">
+            <div v-if="formularios.length > 0" class="bg-white border border-gray-200 rounded-xl divide-y divide-gray-200 overflow-hidden">
+                <div v-for="f in formularios" :key="f.id_formulario"
+                     role="button"
+                     tabindex="0"
+                     @click="editFormulario(f)"
+                     @keydown.enter.prevent="editFormulario(f)"
+                     @keydown.space.prevent="editFormulario(f)"
+                     class="px-4 py-3.5 flex items-center justify-between gap-4 bg-white hover:bg-gray-50/90 transition cursor-pointer group">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-9 h-9 rounded-lg bg-gray-100 text-gray-700 flex items-center justify-center shrink-0">
+                            <i class="fas fa-clipboard-check text-xs"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h3 class="text-sm font-medium text-gray-900 group-hover:text-brand transition truncate">{{ f.nombre_formulario }}</h3>
+                                <span class="px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 font-mono text-xs tabular-nums">{{ f.id_formulario }}</span>
+                            </div>
+                            <p class="text-xs text-gray-500 truncate mt-0.5">{{ f.descripcion || 'Protocolo de inspección ESD' }}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3 shrink-0">
+                        <span class="text-xs font-medium text-gray-500 tabular-nums">
+                            {{ countPreguntasInForm(f.id_formulario) }} métricas
+                        </span>
+                        <i class="fas fa-chevron-right text-xs text-gray-300 group-hover:text-gray-900 group-hover:translate-x-0.5 transition"></i>
+                    </div>
+                </div>
+            </div>
+            <div v-else class="bg-white border border-gray-200 rounded-xl p-12 text-center">
+                <i class="fas fa-clipboard-check text-xl text-gray-400 mb-2"></i>
+                <p class="font-semibold text-gray-900 text-sm">No hay checklists configurados</p>
+                <p class="text-xs text-slate-500 mt-1">Agrupa preguntas y define sus límites inferiores y superiores para el Modo Kiosco.</p>
+            </div>
+        </section>
+
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- OFF-CANVAS DRAWER: DYNAMIC FORM BUILDER & SMART THRESHOLDS (IMPECCABLE) -->
+    <!-- ===================================================================== -->
+    <div v-if="currentPregunta" @click.self="currentPregunta=null" class="fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-[2px] flex justify-end p-0 animate-fade">
+        <div class="bg-white shadow-2xl w-full max-w-3xl h-full flex flex-col border-l border-slate-200 overflow-hidden animate-slide-in-right">
+            
+            <!-- CABECERA DEL OFF-CANVAS DRAWER -->
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-brand text-white flex items-center justify-center shrink-0 shadow-xs">
+                        <i class="fas text-sm" :class="getTipoMeta(currentPregunta.tipo_respuesta).icon"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="font-extrabold text-slate-900 text-base leading-tight">Configurar Parámetro Normativo</h3>
+                        <p class="text-xs text-slate-500 truncate">{{ getTipoMeta(currentPregunta.tipo_respuesta).label }}</p>
+                    </div>
+                </div>
+                <button @click="currentPregunta=null" aria-label="Cerrar panel lateral" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 flex items-center justify-center transition">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <!-- CUERPO DEL DRAWER CON MUTACIÓN CONDICIONAL (CONDITIONAL UI) -->
+            <div class="p-6 overflow-y-auto flex-1 space-y-5">
+                
+                <!-- ZONA 1: NÚCLEO FIJO (ENUNCIADO Y SELECTOR VISUAL DE TARJETAS) -->
+                <div class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+                        <div :class="['NUMERICA', 'CIENTIFICA'].includes(currentPregunta.tipo_respuesta) ? 'sm:col-span-8' : 'sm:col-span-12'">
+                            <label class="lbl">Pregunta o Parámetro a Evaluar <span class="text-rose-600">*</span></label>
+                            <input v-model="currentPregunta.enunciado"
+                                   class="input-std font-semibold text-base"
+                                   placeholder="Ej. ¿Cuál es la Resistencia de la superficie (Rtt)?">
+                        </div>
+
+                        <!-- Unidad de Medida (Condicional solo para formatos numéricos) -->
+                        <div v-if="['NUMERICA', 'CIENTIFICA'].includes(currentPregunta.tipo_respuesta)" class="sm:col-span-4 animate-fade">
+                            <label class="lbl">Unidad de Medida</label>
+                            <input v-model="currentPregunta.config.unidad"
+                                   class="input-std font-mono text-sm"
+                                   placeholder="Ej. Ohms (Ω), V, %">
+                        </div>
+                    </div>
+
+                    <!-- SELECTOR VISUAL DE FORMATO (GRID DE TARJETAS IMPECCABLE) -->
+                    <div>
+                        <label class="lbl">Selecciona el Formato de Captura</label>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 mt-1">
+                            <button type="button" @click="setTipoRespuesta('CIENTIFICA')"
+                                    class="visual-card-option" :class="{'selected': currentPregunta.tipo_respuesta === 'CIENTIFICA'}">
+                                <i class="fas fa-superscript text-xs mt-0.5 text-brand"></i>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-extrabold text-slate-900 truncate">Notación Científica</p>
+                                    <p class="text-[10px] text-slate-500 truncate">Mantisa × 10^Exp</p>
+                                </div>
+                            </button>
+
+                            <button type="button" @click="setTipoRespuesta('NUMERICA')"
+                                    class="visual-card-option" :class="{'selected': currentPregunta.tipo_respuesta === 'NUMERICA'}">
+                                <i class="fas fa-hashtag text-xs mt-0.5 text-brand"></i>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-extrabold text-slate-900 truncate">Numérico Simple</p>
+                                    <p class="text-[10px] text-slate-500 truncate">Voltaje, Temp, humedad</p>
+                                </div>
+                            </button>
+
+                            <button type="button" @click="setTipoRespuesta('SELECCION_UNICA')"
+                                    class="visual-card-option" :class="{'selected': currentPregunta.tipo_respuesta === 'SELECCION_UNICA'}">
+                                <i class="fas fa-circle-dot text-xs mt-0.5 text-brand"></i>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-extrabold text-slate-900 truncate">Opción Múltiple</p>
+                                    <p class="text-[10px] text-slate-500 truncate">Selección única (Radio)</p>
+                                </div>
+                            </button>
+
+                            <button type="button" @click="setTipoRespuesta('CASILLAS')"
+                                    class="visual-card-option" :class="{'selected': currentPregunta.tipo_respuesta === 'CASILLAS'}">
+                                <i class="fas fa-square-check text-xs mt-0.5 text-brand"></i>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-extrabold text-slate-900 truncate">Casillas Múltiples</p>
+                                    <p class="text-[10px] text-slate-500 truncate">Varios criterios (Check)</p>
+                                </div>
+                            </button>
+
+                            <button type="button" @click="setTipoRespuesta('DESPLEGABLE')"
+                                    class="visual-card-option" :class="{'selected': currentPregunta.tipo_respuesta === 'DESPLEGABLE'}">
+                                <i class="fas fa-caret-down text-xs mt-0.5 text-brand"></i>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-extrabold text-slate-900 truncate">Lista Desplegable</p>
+                                    <p class="text-[10px] text-slate-500 truncate">Menú compacto</p>
+                                </div>
+                            </button>
+
+                            <button type="button" @click="setTipoRespuesta('BOOLEANA')"
+                                    class="visual-card-option" :class="{'selected': currentPregunta.tipo_respuesta === 'BOOLEANA'}">
+                                <i class="fas fa-toggle-on text-xs mt-0.5 text-brand"></i>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-extrabold text-slate-900 truncate">Pasa / No Pasa</p>
+                                    <p class="text-[10px] text-slate-500 truncate">Inspección visual rápida</p>
+                                </div>
+                            </button>
+
+                            <button type="button" @click="setTipoRespuesta('TEXTO_CORTO')"
+                                    class="visual-card-option" :class="{'selected': currentPregunta.tipo_respuesta === 'TEXTO_CORTO'}">
+                                <i class="fas fa-font text-xs mt-0.5 text-brand"></i>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-extrabold text-slate-900 truncate">Respuesta Corta</p>
+                                    <p class="text-[10px] text-slate-500 truncate">Texto / Código con candado</p>
+                                </div>
+                            </button>
+
+                            <button type="button" @click="setTipoRespuesta('PARRAFO')"
+                                    class="visual-card-option" :class="{'selected': currentPregunta.tipo_respuesta === 'PARRAFO'}">
+                                <i class="fas fa-align-left text-xs mt-0.5 text-brand"></i>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-extrabold text-slate-900 truncate">Párrafo Extendido</p>
+                                    <p class="text-[10px] text-slate-500 truncate">Observaciones detalladas</p>
+                                </div>
+                            </button>
+
+                            <button type="button" @click="setTipoRespuesta('ESCALA_LINEAL')"
+                                    class="visual-card-option" :class="{'selected': currentPregunta.tipo_respuesta === 'ESCALA_LINEAL'}">
+                                <i class="fas fa-sliders text-xs mt-0.5 text-brand"></i>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-extrabold text-slate-900 truncate">Escala Lineal</p>
+                                    <p class="text-[10px] text-slate-500 truncate">Calificación (Ej. 1 al 5)</p>
+                                </div>
+                            </button>
+
+                            <button type="button" @click="setTipoRespuesta('CUADRICULA')"
+                                    class="visual-card-option" :class="{'selected': currentPregunta.tipo_respuesta === 'CUADRICULA'}">
+                                <i class="fas fa-table-cells text-xs mt-0.5 text-brand"></i>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-extrabold text-slate-900 truncate">Cuadrícula / Matriz</p>
+                                    <p class="text-[10px] text-slate-500 truncate">Filas × Columnas</p>
+                                </div>
+                            </button>
+
+                            <button type="button" @click="setTipoRespuesta('FECHA')"
+                                    class="visual-card-option" :class="['FECHA', 'HORA'].includes(currentPregunta.tipo_respuesta) ? 'selected' : ''">
+                                <i class="fas fa-calendar-day text-xs mt-0.5 text-brand"></i>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-extrabold text-slate-900 truncate">Fecha / Hora</p>
+                                    <p class="text-[10px] text-slate-500 truncate">Registro temporal nativo</p>
+                                </div>
+                            </button>
+
+                            <button type="button" @click="setTipoRespuesta('ARCHIVO_EVIDENCIA')"
+                                    class="visual-card-option" :class="{'selected': currentPregunta.tipo_respuesta === 'ARCHIVO_EVIDENCIA'}">
+                                <i class="fas fa-cloud-arrow-up text-xs mt-0.5 text-brand"></i>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-extrabold text-slate-900 truncate">Evidencia Híbrida</p>
+                                    <p class="text-[10px] text-slate-500 truncate">Cámara local + Drive</p>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============================================================== -->
+                <!-- ZONA 2: BLOQUES CONDICIONALES SEGÚN EL FORMATO SELECCIONADO    -->
+                <!-- ============================================================== -->
+
+                <!-- 2.0A CONDICIONAL: RANGO Y LÍMITES NORMATIVOS DIRECTOS (NOTACIÓN CIENTÍFICA 10ⁿ Y NUMÉRICO) -->
+                <div v-if="['CIENTIFICA', 'NUMERICA'].includes(currentPregunta.tipo_respuesta) && currentPregunta.config?.validacion?.reglas?.length"
+                     class="p-4 sm:p-5 rounded-2xl bg-cyan-50/50 border border-cyan-200/90 space-y-4 animate-fade-up">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h4 class="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                                <i class="fas text-brand" :class="currentPregunta.tipo_respuesta === 'CIENTIFICA' ? 'fa-superscript' : 'fa-sliders'"></i>
+                                <span>{{ currentPregunta.tipo_respuesta === 'CIENTIFICA' ? 'Límites / Rango Normativo en Notación Científica (Número × 10ⁿ)' : 'Límites / Rango Numérico Permitido' }}</span>
+                            </h4>
+                            <p class="text-[11px] text-slate-600 mt-0.5">
+                                {{ currentPregunta.tipo_respuesta === 'CIENTIFICA'
+                                    ? 'Define el límite inferior y superior indicando el número base (mantisa) y su potencia exponencial (10ⁿ).'
+                                    : 'Define el valor mínimo y máximo aceptable para aprobar la lectura en Kiosco.' }}
+                            </p>
+                        </div>
+                        <span class="px-3 py-1 rounded-full bg-white border border-cyan-200 text-[11px] font-mono font-extrabold text-cyan-900 shadow-2xs tabular-nums">
+                            {{ formatRuleRangeSummary(currentPregunta.config.validacion.reglas[0], currentPregunta.tipo_respuesta, currentPregunta.config.unidad) }}
+                        </span>
+                    </div>
+
+                    <!-- Plantillas Rápidas ANSI/ESD S20.20 para Notación Científica -->
+                    <div v-if="currentPregunta.tipo_respuesta === 'CIENTIFICA'" class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mr-1">Rangos rápidos S20.20:</span>
+                        <button type="button" @click="applyScientificPreset('SUPERFICIE')"
+                                class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-brand text-[11px] font-bold text-slate-700 hover:text-brand transition">
+                            Superficie / Mesa (1×10⁴ a 1×10⁹)
+                        </button>
+                        <button type="button" @click="applyScientificPreset('CALZADO')"
+                                class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-brand text-[11px] font-bold text-slate-700 hover:text-brand transition">
+                            Calzado / Talonera (1×10⁵ a 3.5×10⁷)
+                        </button>
+                        <button type="button" @click="applyScientificPreset('MUNEQUERA')"
+                                class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-brand text-[11px] font-bold text-slate-700 hover:text-brand transition">
+                            Muñequera (8×10⁵ a 3.5×10⁷)
+                        </button>
+                    </div>
+
+                    <!-- Cajas de Límite Inferior y Límite Superior (Número + Exponencial) -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <!-- LÍMITE INFERIOR (MÍNIMO) -->
+                        <div class="p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-2.5">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                                    <i class="fas fa-arrow-down-short-wide text-brand text-[11px]"></i> Límite Inferior (Mínimo)
+                                </span>
+                                <span v-if="currentPregunta.tipo_respuesta === 'CIENTIFICA'" class="text-[11px] font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md tabular-nums">
+                                    {{ currentPregunta.config.validacion.reglas[0].valor_min.mantisa }} × 10^{{ currentPregunta.config.validacion.reglas[0].valor_min.exponente }}
+                                </span>
+                            </div>
+
+                            <div v-if="currentPregunta.tipo_respuesta === 'CIENTIFICA'" class="grid grid-cols-12 gap-2 items-end">
+                                <div class="col-span-6">
+                                    <label class="lbl !text-[11px]">Número (Base)</label>
+                                    <input type="number" step="any"
+                                           v-model.number="currentPregunta.config.validacion.reglas[0].valor_min.mantisa"
+                                           @input="currentPregunta.config.validacion.activa = true"
+                                           class="input-std font-mono font-extrabold text-center tabular-nums !py-2"
+                                           placeholder="1.0">
+                                </div>
+                                <div class="col-span-2 flex items-center justify-center pb-2">
+                                    <span class="font-mono font-black text-xs text-slate-600 bg-slate-100 px-2 py-1.5 rounded-lg border border-slate-200">× 10^</span>
+                                </div>
+                                <div class="col-span-4">
+                                    <label class="lbl !text-[11px]">Exponencial</label>
+                                    <input type="number"
+                                           v-model.number="currentPregunta.config.validacion.reglas[0].valor_min.exponente"
+                                           @input="currentPregunta.config.validacion.activa = true"
+                                           class="input-std font-mono font-extrabold text-center tabular-nums !py-2"
+                                           placeholder="4">
+                                </div>
+                            </div>
+                            <div v-else>
+                                <label class="lbl !text-[11px]">Valor Mínimo Permitido ({{ currentPregunta.config.unidad || 'Unidades' }})</label>
+                                <input type="number" step="any"
+                                       v-model.number="currentPregunta.config.validacion.reglas[0].valor_min.simple"
+                                       @input="currentPregunta.config.validacion.activa = true"
+                                       class="input-std font-mono font-extrabold tabular-nums !py-2"
+                                       placeholder="Ej. 10.0">
+                            </div>
+                        </div>
+
+                        <!-- LÍMITE SUPERIOR (MÁXIMO) -->
+                        <div class="p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-2.5">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                                    <i class="fas fa-arrow-up-wide-short text-brand text-[11px]"></i> Límite Superior (Máximo)
+                                </span>
+                                <span v-if="currentPregunta.tipo_respuesta === 'CIENTIFICA'" class="text-[11px] font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md tabular-nums">
+                                    {{ currentPregunta.config.validacion.reglas[0].valor_max.mantisa }} × 10^{{ currentPregunta.config.validacion.reglas[0].valor_max.exponente }}
+                                </span>
+                            </div>
+
+                            <div v-if="currentPregunta.tipo_respuesta === 'CIENTIFICA'" class="grid grid-cols-12 gap-2 items-end">
+                                <div class="col-span-6">
+                                    <label class="lbl !text-[11px]">Número (Base)</label>
+                                    <input type="number" step="any"
+                                           v-model.number="currentPregunta.config.validacion.reglas[0].valor_max.mantisa"
+                                           @input="currentPregunta.config.validacion.activa = true"
+                                           class="input-std font-mono font-extrabold text-center tabular-nums !py-2"
+                                           placeholder="1.0">
+                                </div>
+                                <div class="col-span-2 flex items-center justify-center pb-2">
+                                    <span class="font-mono font-black text-xs text-slate-600 bg-slate-100 px-2 py-1.5 rounded-lg border border-slate-200">× 10^</span>
+                                </div>
+                                <div class="col-span-4">
+                                    <label class="lbl !text-[11px]">Exponencial</label>
+                                    <input type="number"
+                                           v-model.number="currentPregunta.config.validacion.reglas[0].valor_max.exponente"
+                                           @input="currentPregunta.config.validacion.activa = true"
+                                           class="input-std font-mono font-extrabold text-center tabular-nums !py-2"
+                                           placeholder="9">
+                                </div>
+                            </div>
+                            <div v-else>
+                                <label class="lbl !text-[11px]">Valor Máximo Permitido ({{ currentPregunta.config.unidad || 'Unidades' }})</label>
+                                <input type="number" step="any"
+                                       v-model.number="currentPregunta.config.validacion.reglas[0].valor_max.simple"
+                                       @input="currentPregunta.config.validacion.activa = true"
+                                       class="input-std font-mono font-extrabold tabular-nums !py-2"
+                                       placeholder="Ej. 100.0">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2.0B CONDICIONAL: BOTONES TÁCTILES PASA / FALLA EDITABLES + AGREGAR OPCIONES -->
+                <div v-if="currentPregunta.tipo_respuesta === 'BOOLEANA'"
+                     class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-4 animate-fade-up">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h4 class="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                                <i class="fas fa-toggle-on text-brand"></i> Configuración de Botones Táctiles (Pasa / Falla / Extra)
+                            </h4>
+                            <p class="text-[11px] text-slate-500 mt-0.5">
+                                Edita el texto de cada botón o agrega otra opción para que se dibuje automáticamente el botón en el Kiosco.
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" @click="loadPresetOpciones('BOOL_2')"
+                                    class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-[11px] font-bold text-slate-700 transition">
+                                2 Botones (Pasa / Falla)
+                            </button>
+                            <button type="button" @click="loadPresetOpciones('BOOL_3')"
+                                    class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-[11px] font-bold text-slate-700 transition">
+                                3 Botones (+ N/A)
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Lista Editable de Botones -->
+                    <div class="space-y-2">
+                        <div v-for="(op, idx) in currentPregunta.config.opciones" :key="idx"
+                             class="flex items-center gap-2.5 bg-white p-2.5 rounded-xl border border-slate-200/90 shadow-2xs">
+                            <span class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 font-mono font-extrabold text-[10px] shrink-0 tabular-nums">
+                                Botón #{{ idx + 1 }}
+                            </span>
+
+                            <input v-model="op.label"
+                                   class="flex-1 text-xs font-bold text-slate-900 bg-transparent border-b border-slate-200 focus:border-brand outline-none px-2 py-1"
+                                   placeholder="Texto del botón (Ej. Cumple / Pasa)">
+
+                            <!-- Toggle Semántico de Evaluación y Color del Botón (PASS / FAIL / NEUTRAL) -->
+                            <button type="button"
+                                    @click="cycleEvaluacionOpcion(op)"
+                                    title="Haz clic para cambiar el color y dictamen de este botón"
+                                    class="px-3 py-1 rounded-full text-[10px] font-extrabold border transition shrink-0"
+                                    :class="{
+                                        'bg-emerald-50 text-emerald-700 border-emerald-200': op.evaluacion === 'PASS',
+                                        'bg-rose-50 text-rose-700 border-rose-200': op.evaluacion === 'FAIL',
+                                        'bg-slate-100 text-slate-700 border-slate-300': op.evaluacion === 'NEUTRAL'
+                                    }">
+                                <i class="fas mr-1" :class="{
+                                    'fa-circle-check': op.evaluacion === 'PASS',
+                                    'fa-circle-xmark': op.evaluacion === 'FAIL',
+                                    'fa-circle-minus': op.evaluacion === 'NEUTRAL'
+                                }"></i>
+                                {{ op.evaluacion === 'PASS' ? 'Botón Verde (Aprueba)' : (op.evaluacion === 'FAIL' ? 'Botón Rojo (Falla)' : 'Botón Neutro (N/A)') }}
+                            </button>
+
+                            <button type="button" @click="removeOpcionPregunta(idx)"
+                                    title="Eliminar botón"
+                                    class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition shrink-0">
+                                <i class="fas fa-times text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between pt-1">
+                        <button type="button" @click="addOpcionPregunta"
+                                class="px-3.5 py-2 rounded-xl border border-dashed border-brand bg-brand/5 hover:bg-brand/10 text-xs font-extrabold text-brand inline-flex items-center gap-1.5 transition">
+                            <i class="fas fa-plus-circle"></i> + Agregar otra opción / botón
+                        </button>
+                        <span class="text-[11px] font-semibold text-slate-500">
+                            {{ currentPregunta.config.opciones.length }} botón(es) activos
+                        </span>
+                    </div>
+
+                    <!-- VISTA PREVIA EN VIVO DE CÓMO SE DIBUJAN LOS BOTONES EN KIOSCO -->
+                    <div class="pt-3 border-t border-slate-200/80 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                                <i class="fas fa-eye mr-1 text-brand"></i> Vista Previa en Vivo (Así se dibujan los botones en Kiosco)
+                            </span>
+                        </div>
+                        <div class="grid gap-3"
+                             :class="currentPregunta.config.opciones.length === 2 ? 'grid-cols-1 sm:grid-cols-2' : (currentPregunta.config.opciones.length === 3 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3')">
+                            <div v-for="(op, bIdx) in currentPregunta.config.opciones" :key="'prev-btn-' + bIdx"
+                                 class="p-3.5 rounded-2xl border-2 flex flex-col items-center justify-center gap-1.5 text-center transition select-none"
+                                 :class="{
+                                     'border-emerald-200 bg-emerald-50/60 text-emerald-800': op.evaluacion === 'PASS',
+                                     'border-rose-200 bg-rose-50/60 text-rose-800': op.evaluacion === 'FAIL',
+                                     'border-slate-300 bg-white text-slate-700': op.evaluacion === 'NEUTRAL'
+                                 }">
+                                <i class="fas text-xl" :class="{
+                                    'fa-circle-check text-emerald-600': op.evaluacion === 'PASS',
+                                    'fa-circle-xmark text-rose-600': op.evaluacion === 'FAIL',
+                                    'fa-circle-minus text-slate-500': op.evaluacion === 'NEUTRAL'
+                                }"></i>
+                                <span class="text-xs font-extrabold leading-tight">{{ op.label || ('Botón ' + (bIdx + 1)) }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2A. CONDICIONAL: TEXTO CORTO / PÁRRAFO -->
+                <div v-if="['TEXTO_CORTO', 'PARRAFO', 'TEXTO'].includes(currentPregunta.tipo_respuesta)"
+                     class="p-4 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-3 animate-fade-up">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                            <i class="fas fa-align-left text-brand"></i> Configuración de Entrada de Texto
+                        </span>
+                        <span class="text-[11px] font-semibold text-slate-500">
+                            {{ currentPregunta.tipo_respuesta === 'TEXTO_CORTO' ? 'Línea simple' : 'Múltiples líneas' }}
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="sm:col-span-2">
+                            <label class="lbl">Texto guía (Placeholder)</label>
+                            <input v-model="currentPregunta.config.placeholder" class="input-std !py-1.5 text-xs" placeholder="Ej. Ingresa el número de serie del multímetro...">
+                        </div>
+                        <div>
+                            <label class="lbl">Máx. caracteres</label>
+                            <input type="number" v-model="currentPregunta.config.max_length" min="10" max="2000" class="input-std !py-1.5 text-xs font-mono tabular-nums text-center">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2B. CONDICIONAL: CONSTRUCTOR DINÁMICO KEY-VALUE (RADIO, CHECKBOX, SELECT) -->
+                <div v-if="['SELECCION_UNICA', 'CASILLAS', 'DESPLEGABLE'].includes(currentPregunta.tipo_respuesta)"
+                     class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-3.5 animate-fade-up">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h4 class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                                <i class="fas fa-list-check text-brand"></i> Opciones de Selección (Key-Value)
+                            </h4>
+                            <p class="text-[11px] text-slate-500">Haz clic en el badge de estado de cada opción para definir si aprueba o reprueba la estación.</p>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" @click="loadPresetOpciones('ESD')"
+                                    class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-[11px] font-bold text-slate-700 transition">
+                                Plantilla Pasa / Falla / N/A
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <div v-for="(op, idx) in currentPregunta.config.opciones" :key="idx"
+                             class="flex items-center gap-2 bg-white p-2 rounded-xl border border-slate-200/80">
+                            <span class="w-6 text-center text-slate-400 text-xs shrink-0">
+                                <i v-if="currentPregunta.tipo_respuesta === 'SELECCION_UNICA'" class="far fa-circle"></i>
+                                <i v-else-if="currentPregunta.tipo_respuesta === 'CASILLAS'" class="far fa-square"></i>
+                                <span v-else class="font-mono font-bold text-[11px] tabular-nums">{{ idx + 1 }}.</span>
+                            </span>
+
+                            <input v-model="op.label"
+                                   class="flex-1 text-xs font-semibold text-slate-800 bg-transparent border-b border-transparent focus:border-brand outline-none px-1.5 py-1"
+                                   placeholder="Etiqueta de la opción (Ej. Pasa)">
+
+                            <!-- Toggle Semántico de Evaluación (PASS / FAIL / NEUTRAL) -->
+                            <button type="button"
+                                    @click="cycleEvaluacionOpcion(op)"
+                                    title="Cambiar dictamen al elegir esta opción"
+                                    class="px-2.5 py-1 rounded-full text-[10px] font-extrabold border transition shrink-0"
+                                    :class="{
+                                        'bg-emerald-50 text-emerald-700 border-emerald-200': op.evaluacion === 'PASS',
+                                        'bg-rose-50 text-rose-700 border-rose-200': op.evaluacion === 'FAIL',
+                                        'bg-slate-100 text-slate-600 border-slate-200': op.evaluacion === 'NEUTRAL'
+                                    }">
+                                <i class="fas mr-1" :class="{
+                                    'fa-check': op.evaluacion === 'PASS',
+                                    'fa-xmark': op.evaluacion === 'FAIL',
+                                    'fa-minus': op.evaluacion === 'NEUTRAL'
+                                }"></i>
+                                {{ op.evaluacion === 'PASS' ? 'Aprueba' : (op.evaluacion === 'FAIL' ? 'Falla ESD' : 'Informativo') }}
+                            </button>
+
+                            <button type="button" @click="removeOpcionPregunta(idx)"
+                                    title="Eliminar opción"
+                                    class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition shrink-0">
+                                <i class="fas fa-times text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="button" @click="addOpcionPregunta"
+                            class="text-xs font-bold text-brand hover:underline inline-flex items-center gap-1.5 pt-1">
+                        <i class="fas fa-plus-circle"></i> Añadir opción
+                    </button>
+                </div>
+
+                <!-- 2C. CONDICIONAL: ESCALA LINEAL -->
+                <div v-if="currentPregunta.tipo_respuesta === 'ESCALA_LINEAL'"
+                     class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-4 animate-fade-up">
+                    <div class="flex items-center justify-between">
+                        <h4 class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                            <i class="fas fa-sliders text-brand"></i> Parámetros de Escala Lineal
+                        </h4>
+                        <span class="text-[11px] font-mono font-bold text-slate-600 tabular-nums">
+                            {{ currentPregunta.config.escala.min }} a {{ currentPregunta.config.escala.max }}
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div>
+                            <label class="lbl">Valor Inicial</label>
+                            <select v-model.number="currentPregunta.config.escala.min" class="input-std !py-1.5 text-xs font-bold tabular-nums">
+                                <option :value="0">0</option>
+                                <option :value="1">1</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="lbl">Valor Final</label>
+                            <select v-model.number="currentPregunta.config.escala.max" class="input-std !py-1.5 text-xs font-bold tabular-nums">
+                                <option :value="3">3</option>
+                                <option :value="5">5</option>
+                                <option :value="7">7</option>
+                                <option :value="10">10</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="lbl">Etiqueta Mínimo</label>
+                            <input v-model="currentPregunta.config.escala.label_min" class="input-std !py-1.5 text-xs" placeholder="Ej. Deficiente">
+                        </div>
+                        <div>
+                            <label class="lbl">Etiqueta Máximo</label>
+                            <input v-model="currentPregunta.config.escala.label_max" class="input-std !py-1.5 text-xs" placeholder="Ej. Óptimo">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2D. CONDICIONAL: CUADRÍCULA DE EVALUACIÓN -->
+                <div v-if="currentPregunta.tipo_respuesta === 'CUADRICULA'"
+                     class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-4 animate-fade-up">
+                    <h4 class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                        <i class="fas fa-table-cells text-brand"></i> Estructura de Cuadrícula (Filas × Columnas)
+                    </h4>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <!-- Filas -->
+                        <div class="space-y-2">
+                            <label class="lbl">Filas (Puntos a inspeccionar)</label>
+                            <div v-for="(fila, fIdx) in currentPregunta.config.cuadricula.filas" :key="'f-'+fIdx"
+                                 class="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-xl border border-slate-200">
+                                <span class="text-[11px] font-mono font-bold text-slate-400 tabular-nums">{{ fIdx + 1 }}.</span>
+                                <input v-model="currentPregunta.config.cuadricula.filas[fIdx]"
+                                       class="flex-1 text-xs font-semibold text-slate-800 outline-none bg-transparent">
+                                <button type="button" @click="removeFilaCuadricula(fIdx)" class="text-slate-400 hover:text-rose-600 text-xs px-1">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                            <button type="button" @click="addFilaCuadricula" class="text-xs font-bold text-brand hover:underline inline-flex items-center gap-1">
+                                <i class="fas fa-plus"></i> Agregar fila
+                            </button>
+                        </div>
+
+                        <!-- Columnas -->
+                        <div class="space-y-2">
+                            <label class="lbl">Columnas (Criterios)</label>
+                            <div v-for="(col, cIdx) in currentPregunta.config.cuadricula.columnas" :key="'c-'+cIdx"
+                                 class="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-xl border border-slate-200">
+                                <i class="far fa-circle-dot text-[11px] text-slate-400"></i>
+                                <input v-model="currentPregunta.config.cuadricula.columnas[cIdx]"
+                                       class="flex-1 text-xs font-semibold text-slate-800 outline-none bg-transparent">
+                                <button type="button" @click="removeColumnaCuadricula(cIdx)" class="text-slate-400 hover:text-rose-600 text-xs px-1">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                            <button type="button" @click="addColumnaCuadricula" class="text-xs font-bold text-brand hover:underline inline-flex items-center gap-1">
+                                <i class="fas fa-plus"></i> Agregar columna
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2E. CONDICIONAL: FECHA Y HORA NATIVOS -->
+                <div v-if="['FECHA', 'HORA'].includes(currentPregunta.tipo_respuesta)"
+                     class="p-4 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-3 animate-fade-up">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-extrabold text-slate-800">Modalidad Temporal</span>
+                        <div class="seg-control">
+                            <button type="button" @click="currentPregunta.tipo_respuesta = 'FECHA'" class="seg-btn !py-1 !px-3" :class="{'active': currentPregunta.tipo_respuesta === 'FECHA'}">
+                                <i class="fas fa-calendar-day text-xs"></i> Fecha
+                            </button>
+                            <button type="button" @click="currentPregunta.tipo_respuesta = 'HORA'" class="seg-btn !py-1 !px-3" :class="{'active': currentPregunta.tipo_respuesta === 'HORA'}">
+                                <i class="fas fa-clock text-xs"></i> Hora
+                            </button>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between gap-4 pt-2 border-t border-slate-200/70">
+                        <div>
+                            <p class="text-xs font-bold text-slate-800">Autocompletar al abrir en Kiosco</p>
+                            <p class="text-[11px] text-slate-500">Pre-llena con la fecha u hora actual del dispositivo.</p>
+                        </div>
+                        <button type="button"
+                                @click="currentPregunta.config.tiempo.default_now = !currentPregunta.config.tiempo.default_now"
+                                class="tag-toggle"
+                                :class="currentPregunta.config.tiempo.default_now ? '!bg-emerald-600 !border-emerald-600 !text-white' : ''">
+                            <i class="fas" :class="currentPregunta.config.tiempo.default_now ? 'fa-check' : 'fa-minus'"></i>
+                            <span>{{ currentPregunta.config.tiempo.default_now ? 'Automático' : 'Manual' }}</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 2F. CONDICIONAL: SUBIDA DE EVIDENCIA HÍBRIDA (LOCAL + GOOGLE DRIVE PICKER) -->
+                <div v-if="currentPregunta.tipo_respuesta === 'ARCHIVO_EVIDENCIA'"
+                     class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-4 animate-fade-up">
+                    <div>
+                        <h4 class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                            <i class="fas fa-cloud-arrow-up text-brand"></i> Integración Híbrida de Evidencias
+                        </h4>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Selecciona los orígenes permitidos para adjuntar certificados, fotos o reportes.</p>
+                    </div>
+
+                    <!-- Fuentes Habilitadas -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button type="button"
+                                @click="currentPregunta.config.evidencia.fuentes.local_upload = !currentPregunta.config.evidencia.fuentes.local_upload"
+                                :class="currentPregunta.config.evidencia.fuentes.local_upload ? 'bg-white border-brand text-slate-900 ring-1 ring-brand' : 'bg-white/60 border-slate-200 text-slate-500'"
+                                class="p-3 rounded-xl border text-left flex items-center justify-between transition">
+                            <div class="flex items-center gap-2.5">
+                                <i class="fas fa-camera text-brand"></i>
+                                <div>
+                                    <p class="text-xs font-bold">Carga Local / Cámara</p>
+                                    <p class="text-[10px] text-slate-500">Subida directa desde dispositivo</p>
+                                </div>
+                            </div>
+                            <i class="fas" :class="currentPregunta.config.evidencia.fuentes.local_upload ? 'fa-circle-check text-emerald-600' : 'fa-circle text-slate-300'"></i>
+                        </button>
+
+                        <button type="button"
+                                @click="currentPregunta.config.evidencia.fuentes.drive_picker = !currentPregunta.config.evidencia.fuentes.drive_picker"
+                                :class="currentPregunta.config.evidencia.fuentes.drive_picker ? 'bg-white border-brand text-slate-900 ring-1 ring-brand' : 'bg-white/60 border-slate-200 text-slate-500'"
+                                class="p-3 rounded-xl border text-left flex items-center justify-between transition">
+                            <div class="flex items-center gap-2.5">
+                                <i class="fab fa-google-drive text-brand"></i>
+                                <div>
+                                    <p class="text-xs font-bold">Google Drive Picker</p>
+                                    <p class="text-[10px] text-slate-500">Vincular desde unidad corporativa</p>
+                                </div>
+                            </div>
+                            <i class="fas" :class="currentPregunta.config.evidencia.fuentes.drive_picker ? 'fa-circle-check text-emerald-600' : 'fa-circle text-slate-300'"></i>
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                        <div>
+                            <label class="lbl">Formatos aceptados</label>
+                            <select v-model="currentPregunta.config.evidencia.tipos_permitidos" class="input-std !py-1.5 text-xs font-semibold">
+                                <option value="IMAGE_Only">Solo Fotografías (JPG, PNG, WEBP)</option>
+                                <option value="IMAGE_PDF">Fotografías y Documentos PDF</option>
+                                <option value="ALL">Cualquier archivo de evidencia</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="lbl">Límite de archivos por lectura</label>
+                            <select v-model.number="currentPregunta.config.evidencia.max_archivos" class="input-std !py-1.5 text-xs font-bold tabular-nums">
+                                <option :value="1">Máximo 1 archivo</option>
+                                <option :value="3">Máximo 3 archivos</option>
+                                <option :value="5">Máximo 5 archivos</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============================================================== -->
+                <!-- ZONA 3: MOTOR DE REGLAS Y CANDADOS APILABLES (1..N CONDICIONES)-->
+                <!-- (Soporta Umbrales Numéricos/Científicos y Candados de Texto)   -->
+                <!-- ============================================================== -->
+                <div v-if="['NUMERICA', 'CIENTIFICA', 'TEXTO_CORTO', 'PARRAFO', 'TEXTO'].includes(currentPregunta.tipo_respuesta)"
+                     class="rounded-2xl border transition-all overflow-hidden animate-fade-up"
+                     :class="currentPregunta.config.validacion.activa ? 'border-brand/40 bg-slate-50/90 shadow-xs' : 'border-slate-200 bg-slate-50/50'">
+                    
+                    <!-- Cabecera Colapsable (Accordion Trigger) -->
+                    <button type="button"
+                            @click="currentPregunta.config.validacion.activa = !currentPregunta.config.validacion.activa"
+                            class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-slate-100/70 transition">
+                        <div class="flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-lg flex items-center justify-center transition-colors"
+                                 :class="currentPregunta.config.validacion.activa ? 'bg-brand text-white' : 'bg-slate-200/80 text-slate-600'">
+                                <i class="fas fa-lock text-xs"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs font-extrabold text-slate-900">Motor de Reglas y Candados de Validación Apilables</p>
+                                <p class="text-[11px] text-slate-500">
+                                    {{ currentPregunta.config.validacion.activa
+                                        ? `Validación activa (${currentPregunta.config.validacion.reglas?.length || 1} candado(s) simultáneos en modo AND)`
+                                        : 'Opcional: Apila múltiples reglas o candados simultáneos (umbrales numéricos, longitud, prefijos o patrones).' }}
+                                </p>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider shrink-0"
+                              :class="currentPregunta.config.validacion.activa ? 'bg-brand text-white' : 'bg-slate-200 text-slate-600'">
+                            {{ currentPregunta.config.validacion.activa ? ((currentPregunta.config.validacion.reglas?.length || 1) + ' Candado(s)') : 'Opcional' }}
+                        </span>
+                    </button>
+
+                    <!-- Cuerpo del Constructor de Candados Apilables -->
+                    <div v-if="currentPregunta.config.validacion.activa" class="p-4 sm:p-5 border-t border-slate-200/80 space-y-4 bg-white animate-fade">
+                        
+                        <div v-for="(regla, rIdx) in currentPregunta.config.validacion.reglas"
+                             :key="regla.id_regla || rIdx"
+                             class="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/90 space-y-3.5 relative">
+                            
+                            <!-- Encabezado del Candado #N -->
+                            <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+                                <div class="flex items-center gap-2">
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-brand text-white text-[11px] font-extrabold tabular-nums">
+                                        <i class="fas fa-lock text-[10px]"></i> Candado #{{ rIdx + 1 }}
+                                    </span>
+                                    <span v-if="rIdx > 0" class="text-[10px] font-extrabold bg-cyan-50 text-cyan-800 border border-cyan-200 px-2 py-0.5 rounded-full">
+                                        CONDICIÓN SIMULTÁNEA (Y / AND)
+                                    </span>
+                                </div>
+                                <button v-if="currentPregunta.config.validacion.reglas.length > 1"
+                                        type="button"
+                                        @click="removeValidationRule(rIdx)"
+                                        title="Eliminar este candado"
+                                        class="px-2 py-1 rounded-lg text-[11px] font-bold text-rose-600 hover:bg-rose-50 transition inline-flex items-center gap-1">
+                                    <i class="fas fa-trash-can text-[10px]"></i> Quitar candado
+                                </button>
+                            </div>
+
+                            <!-- 1A. SELECTOR DE OPERADOR PARA FORMATOS NUMÉRICOS / CIENTÍFICOS -->
+                            <div v-if="['NUMERICA', 'CIENTIFICA'].includes(currentPregunta.tipo_respuesta)">
+                                <label class="lbl">Condición Numérica del Candado #{{ rIdx + 1 }}</label>
+                                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 mt-1">
+                                    <button type="button" @click="regla.operador = 'BETWEEN'"
+                                            class="visual-card-option !p-2" :class="{'selected': regla.operador === 'BETWEEN'}">
+                                        <span class="font-mono font-extrabold text-xs text-brand">[Mín,Máx]</span>
+                                        <span class="text-[11px] font-bold text-slate-800 truncate">Entre rango</span>
+                                    </button>
+                                    <button type="button" @click="regla.operador = 'OUTSIDE'"
+                                            class="visual-card-option !p-2" :class="{'selected': regla.operador === 'OUTSIDE'}">
+                                        <span class="font-mono font-extrabold text-xs text-brand">]&lt; &gt;[</span>
+                                        <span class="text-[11px] font-bold text-slate-800 truncate">Fuera rango</span>
+                                    </button>
+                                    <button type="button" @click="regla.operador = 'GT'"
+                                            class="visual-card-option !p-2" :class="{'selected': regla.operador === 'GT'}">
+                                        <span class="font-mono font-extrabold text-xs text-brand">&gt;</span>
+                                        <span class="text-[11px] font-bold text-slate-800 truncate">Mayor que</span>
+                                    </button>
+                                    <button type="button" @click="regla.operador = 'GTE'"
+                                            class="visual-card-option !p-2" :class="{'selected': regla.operador === 'GTE'}">
+                                        <span class="font-mono font-extrabold text-xs text-brand">≥</span>
+                                        <span class="text-[11px] font-bold text-slate-800 truncate">Mayor/igual</span>
+                                    </button>
+                                    <button type="button" @click="regla.operador = 'LT'"
+                                            class="visual-card-option !p-2" :class="{'selected': regla.operador === 'LT'}">
+                                        <span class="font-mono font-extrabold text-xs text-brand">&lt;</span>
+                                        <span class="text-[11px] font-bold text-slate-800 truncate">Menor que</span>
+                                    </button>
+                                    <button type="button" @click="regla.operador = 'LTE'"
+                                            class="visual-card-option !p-2" :class="{'selected': regla.operador === 'LTE'}">
+                                        <span class="font-mono font-extrabold text-xs text-brand">≤</span>
+                                        <span class="text-[11px] font-bold text-slate-800 truncate">Menor/igual</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- 1B. SELECTOR DE OPERADOR PARA FORMATOS DE TEXTO / CÓDIGO -->
+                            <div v-else>
+                                <label class="lbl">Condición de Texto / Patrón del Candado #{{ rIdx + 1 }}</label>
+                                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1">
+                                    <button type="button" @click="regla.operador = 'EXACT_LENGTH'"
+                                            class="visual-card-option !p-2.5" :class="{'selected': regla.operador === 'EXACT_LENGTH'}">
+                                        <i class="fas fa-ruler-horizontal text-xs text-brand mt-0.5"></i>
+                                        <div class="min-w-0">
+                                            <p class="text-xs font-extrabold text-slate-900 truncate">Longitud Exacta</p>
+                                            <p class="text-[10px] text-slate-500 truncate">Ej. Exactamente 10 caract.</p>
+                                        </div>
+                                    </button>
+                                    <button type="button" @click="regla.operador = 'MIN_LENGTH'"
+                                            class="visual-card-option !p-2.5" :class="{'selected': regla.operador === 'MIN_LENGTH'}">
+                                        <i class="fas fa-arrow-up-short-wide text-xs text-brand mt-0.5"></i>
+                                        <div class="min-w-0">
+                                            <p class="text-xs font-extrabold text-slate-900 truncate">Longitud Mínima</p>
+                                            <p class="text-[10px] text-slate-500 truncate">Al menos N caracteres</p>
+                                        </div>
+                                    </button>
+                                    <button type="button" @click="regla.operador = 'STARTS_WITH'"
+                                            class="visual-card-option !p-2.5" :class="{'selected': regla.operador === 'STARTS_WITH'}">
+                                        <i class="fas fa-indent text-xs text-brand mt-0.5"></i>
+                                        <div class="min-w-0">
+                                            <p class="text-xs font-extrabold text-slate-900 truncate">Inicia con Prefijo</p>
+                                            <p class="text-[10px] text-slate-500 truncate">Ej. Inicia con "PLX-"</p>
+                                        </div>
+                                    </button>
+                                    <button type="button" @click="regla.operador = 'ENDS_WITH'"
+                                            class="visual-card-option !p-2.5" :class="{'selected': regla.operador === 'ENDS_WITH'}">
+                                        <i class="fas fa-outdent text-xs text-brand mt-0.5"></i>
+                                        <div class="min-w-0">
+                                            <p class="text-xs font-extrabold text-slate-900 truncate">Termina con Sufijo</p>
+                                            <p class="text-[10px] text-slate-500 truncate">Ej. Termina en "-MX"</p>
+                                        </div>
+                                    </button>
+                                    <button type="button" @click="regla.operador = 'CONTAINS'"
+                                            class="visual-card-option !p-2.5" :class="{'selected': regla.operador === 'CONTAINS'}">
+                                        <i class="fas fa-magnifying-glass text-xs text-brand mt-0.5"></i>
+                                        <div class="min-w-0">
+                                            <p class="text-xs font-extrabold text-slate-900 truncate">Contiene Subcadena</p>
+                                            <p class="text-[10px] text-slate-500 truncate">Texto obligatorio</p>
+                                        </div>
+                                    </button>
+                                    <button type="button" @click="regla.operador = 'REGEX'"
+                                            class="visual-card-option !p-2.5" :class="{'selected': regla.operador === 'REGEX'}">
+                                        <i class="fas fa-code text-xs text-brand mt-0.5"></i>
+                                        <div class="min-w-0">
+                                            <p class="text-xs font-extrabold text-slate-900 truncate">Expresión Regular</p>
+                                            <p class="text-[10px] text-slate-500 truncate">Patrón avanzado RegEx</p>
+                                        </div>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- 2A. INPUTS PARA NUMÉRICO / CIENTÍFICO -->
+                            <template v-if="['NUMERICA', 'CIENTIFICA'].includes(currentPregunta.tipo_respuesta)">
+                                <div v-if="['BETWEEN', 'OUTSIDE'].includes(regla.operador)"
+                                     class="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-fade">
+                                    <!-- Límite Mínimo -->
+                                    <div class="p-3 rounded-xl bg-white border border-slate-200">
+                                        <label class="lbl text-slate-700">Valor Mínimo de Referencia</label>
+                                        <div v-if="currentPregunta.tipo_respuesta === 'CIENTIFICA'" class="flex items-center gap-2 mt-1">
+                                            <input type="number" step="any" v-model.number="regla.valor_min.mantisa"
+                                                   class="input-std font-mono font-bold text-center tabular-nums !py-1.5" placeholder="1.0">
+                                            <span class="font-mono font-extrabold text-xs text-slate-500 shrink-0">× 10^</span>
+                                            <input type="number" v-model.number="regla.valor_min.exponente"
+                                                   class="input-std font-mono font-bold text-center tabular-nums !py-1.5 w-20" placeholder="4">
+                                        </div>
+                                        <div v-else class="mt-1">
+                                            <input type="number" step="any" v-model.number="regla.valor_min.simple"
+                                                   class="input-std font-mono font-bold tabular-nums !py-1.5" placeholder="Ej. 10.0">
+                                        </div>
+                                    </div>
+
+                                    <!-- Límite Máximo -->
+                                    <div class="p-3 rounded-xl bg-white border border-slate-200">
+                                        <label class="lbl text-slate-700">Valor Máximo de Referencia</label>
+                                        <div v-if="currentPregunta.tipo_respuesta === 'CIENTIFICA'" class="flex items-center gap-2 mt-1">
+                                            <input type="number" step="any" v-model.number="regla.valor_max.mantisa"
+                                                   class="input-std font-mono font-bold text-center tabular-nums !py-1.5" placeholder="1.0">
+                                            <span class="font-mono font-extrabold text-xs text-slate-500 shrink-0">× 10^</span>
+                                            <input type="number" v-model.number="regla.valor_max.exponente"
+                                                   class="input-std font-mono font-bold text-center tabular-nums !py-1.5 w-20" placeholder="9">
+                                        </div>
+                                        <div v-else class="mt-1">
+                                            <input type="number" step="any" v-model.number="regla.valor_max.simple"
+                                                   class="input-std font-mono font-bold tabular-nums !py-1.5" placeholder="Ej. 100.0">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div v-else class="p-3 rounded-xl bg-white border border-slate-200 animate-fade">
+                                    <label class="lbl text-slate-700">Valor de Referencia ({{ getOperadorLabel(regla.operador) }})</label>
+                                    <div v-if="currentPregunta.tipo_respuesta === 'CIENTIFICA'" class="flex items-center gap-2.5 max-w-xs mt-1">
+                                        <input type="number" step="any" v-model.number="regla.valor_ref.mantisa"
+                                               class="input-std font-mono font-bold text-center tabular-nums !py-1.5" placeholder="1.0">
+                                        <span class="font-mono font-extrabold text-xs text-slate-500 shrink-0">× 10^</span>
+                                        <input type="number" v-model.number="regla.valor_ref.exponente"
+                                               class="input-std font-mono font-bold text-center tabular-nums !py-1.5 w-24" placeholder="6">
+                                    </div>
+                                    <div v-else class="max-w-xs mt-1">
+                                        <input type="number" step="any" v-model.number="regla.valor_ref.simple"
+                                               class="input-std font-mono font-bold tabular-nums !py-1.5" placeholder="Valor umbral...">
+                                    </div>
+                                </div>
+                            </template>
+
+                            <!-- 2B. INPUT PARA REGLAS DE TEXTO / PATRÓN -->
+                            <div v-else class="p-3 rounded-xl bg-white border border-slate-200 animate-fade">
+                                <label class="lbl text-slate-700">
+                                    {{ ['EXACT_LENGTH', 'MIN_LENGTH'].includes(regla.operador)
+                                        ? 'Número de Caracteres Requeridos'
+                                        : 'Valor / Patrón Requerido (' + getOperadorLabel(regla.operador) + ')' }}
+                                </label>
+                                <input v-model="regla.valor_texto"
+                                       :type="['EXACT_LENGTH', 'MIN_LENGTH'].includes(regla.operador) ? 'number' : 'text'"
+                                       class="input-std font-mono font-bold !py-1.5 mt-1"
+                                       :placeholder="['EXACT_LENGTH', 'MIN_LENGTH'].includes(regla.operador) ? 'Ej. 10' : 'Ej. PLX-'">
+                            </div>
+
+                            <!-- 3. ACCIÓN AL INCUMPLIR Y MENSAJE DEL CANDADO -->
+                            <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                                <div class="md:col-span-5">
+                                    <label class="lbl">Severidad del Candado</label>
+                                    <div class="grid grid-cols-2 gap-1.5">
+                                        <button type="button"
+                                                @click="regla.modo_incumplimiento = 'SOFT_WARNING'"
+                                                :class="regla.modo_incumplimiento === 'SOFT_WARNING'
+                                                    ? 'bg-amber-50 border-amber-500 text-amber-900 ring-1 ring-amber-500'
+                                                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'"
+                                                class="px-2.5 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+                                            <i class="fas fa-triangle-exclamation text-amber-600"></i> Alerta Soft
+                                        </button>
+                                        <button type="button"
+                                                @click="regla.modo_incumplimiento = 'STRICT_BLOCK'"
+                                                :class="regla.modo_incumplimiento === 'STRICT_BLOCK'
+                                                    ? 'bg-rose-50 border-rose-600 text-rose-900 ring-1 ring-rose-600'
+                                                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'"
+                                                class="px-2.5 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+                                            <i class="fas fa-ban text-rose-600"></i> Bloqueo Strict
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="md:col-span-7">
+                                    <label class="lbl">Mensaje de Retroalimentación al Incumplir</label>
+                                    <input v-model="regla.mensaje_incumplimiento"
+                                           class="input-std !py-2 text-xs font-semibold bg-white"
+                                           placeholder="Ej. El código debe iniciar con PLX- y tener 10 caracteres.">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- BOTÓN DINÁMICO: + AGREGAR OTRO CANDADO -->
+                        <div class="pt-1 flex items-center justify-between gap-3">
+                            <button type="button"
+                                    @click="addValidationRule"
+                                    class="px-4 py-2.5 rounded-xl border border-dashed border-brand bg-brand/5 hover:bg-brand/10 text-brand text-xs font-extrabold transition inline-flex items-center gap-2">
+                                <i class="fas fa-plus-circle"></i> + Agregar otro candado
+                            </button>
+                            <span class="text-[11px] font-semibold text-slate-500">
+                                El Kiosco validará que se cumplan <strong>todos los candados apilados</strong> simultáneamente.
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============================================================== -->
+                <!-- ZONA 4: PIE DE CONFIGURACIÓN OPERATIVA                         -->
+                <!-- ============================================================== -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5 pt-1 border-t border-slate-100">
+                    <div class="sm:col-span-7">
+                        <label class="lbl">Instrucción o Ayuda Visual (Opcional)</label>
+                        <input v-model="currentPregunta.ayuda_visual"
+                               class="input-std"
+                               placeholder="Ej. Colocar electrodos a 25 cm de distancia">
+                    </div>
+
+                    <div class="sm:col-span-5 flex flex-col justify-end">
+                        <button type="button"
+                                @click="currentPregunta.requerido = !currentPregunta.requerido"
+                                :class="currentPregunta.requerido ? 'bg-emerald-50 border-emerald-500 text-emerald-900' : 'bg-slate-50 border-slate-200 text-slate-600'"
+                                class="w-full h-[38px] px-3.5 rounded-xl border flex items-center justify-between transition">
+                            <span class="flex items-center gap-2 text-xs font-bold">
+                                <i class="fas" :class="currentPregunta.requerido ? 'fa-toggle-on text-base text-emerald-600' : 'fa-toggle-off text-base text-slate-400'"></i>
+                                <span>Obligatoria en Kiosco</span>
+                            </span>
+                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full"
+                                  :class="currentPregunta.requerido ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'">
+                                {{ currentPregunta.requerido ? 'SÍ' : 'NO' }}
+                            </span>
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+            
+            <!-- PIE DE ACCIONES DEL MODAL -->
+            <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
+                <div>
+                    <button v-if="currentPregunta.id_pregunta"
+                            type="button"
+                            @click="deletePregunta(currentPregunta.id_pregunta); currentPregunta=null"
+                            class="px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition inline-flex items-center gap-1.5">
+                        <i class="fas fa-trash-can text-xs"></i>
+                        <span>Eliminar parámetro</span>
+                    </button>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button @click="currentPregunta=null" class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200/70 rounded-xl transition">
+                        Cancelar
+                    </button>
+                    <button @click="savePreguntaLocal" :disabled="submitting" class="px-5 py-2.5 bg-brand text-white text-xs font-extrabold rounded-xl shadow-sm hover:opacity-95 transition flex items-center gap-2 btn-interactive">
+                        <i class="fas fa-check"></i> Guardar Métrica
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL CONFIGURACIÓN FORMULARIO -->
+    <div v-if="currentFormulario" @click.self="currentFormulario=null" class="fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-sm flex justify-end p-0 animate-fade">
+        <div class="bg-white shadow-2xl w-full max-w-4xl h-full flex flex-col border-l border-slate-200">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+                <h3 class="font-extrabold text-slate-900 text-base"><i class="fas fa-clipboard-list text-brand mr-2"></i> Constructor de Checklist</h3>
+                <button @click="currentFormulario=null" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 flex items-center justify-center"><i class="fas fa-times"></i></button>
+            </div>
+            
+            <div class="p-6 overflow-y-auto flex-1 bg-slate-50/60 space-y-5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white p-4 rounded-2xl border border-slate-200">
+                    <div>
+                        <label class="lbl">Nombre del Checklist</label>
+                        <input v-model="currentFormulario.nombre_formulario" class="input-std font-bold" placeholder="Ej. Auditoría Normativa Mesas ESD">
+                    </div>
+                    <div>
+                        <label class="lbl">Descripción / Alcance</label>
+                        <input v-model="currentFormulario.descripcion" class="input-std" placeholder="Ej. Norma ANSI/ESD S20.20 Estaciones SMT">
+                    </div>
+                </div>
+  
+                <div>
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-3">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <h4 class="font-extrabold text-sm text-slate-800">Métricas y Reglas de Evaluación ({{ currentRelaciones.length }})</h4>
+                            <div v-if="currentRelaciones.length > 0" class="flex items-center gap-1.5">
+                                <button type="button" @click="setAllRelacionesCollapsed(false)"
+                                        class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-600 hover:text-slate-900 transition inline-flex items-center gap-1">
+                                    <i class="fas fa-expand text-[10px]"></i> Expandir
+                                </button>
+                                <button type="button" @click="setAllRelacionesCollapsed(true)"
+                                        class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-600 hover:text-slate-900 transition inline-flex items-center gap-1">
+                                    <i class="fas fa-compress text-[10px]"></i> Minimizar todas
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="w-full sm:w-auto">
+                            <select @change="$event.target.value && (addPreguntaToForm($event.target.value), $event.target.value='')"
+                                    class="bg-brand text-white text-xs font-bold rounded-xl px-3.5 py-2.5 outline-none cursor-pointer shadow-sm w-full">
+                                <option value="" class="bg-white text-slate-800">+ Agregar pregunta al checklist...</option>
+                                <option v-for="p in preguntas" :key="p.id_pregunta" :value="p.id_pregunta" class="bg-white text-slate-800">
+                                    {{ p.enunciado }} ({{ p.tipo_respuesta }})
+                                </option>
+                            </select>
+                        </div>
+                    </div> 
+  
+                    <!-- LISTA DE PREGUNTAS EN EL FORMULARIO (TARJETAS COLAPSABLES) -->
+                    <div class="space-y-3">
+                        <div v-for="(rel, idx) in currentRelaciones" :key="idx" class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs relative transition">
+                            <!-- ENCABEZADO DE LA TARJETA (SIEMPRE VISIBLE Y MINIMIZABLE) -->
+                            <div class="flex items-center justify-between gap-3"
+                                 :class="!isRelacionCollapsed(idx) ? 'border-b border-slate-100 pb-3 mb-4' : ''">
+                                <div class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer select-none"
+                                     @click="toggleRelacionCollapse(idx)">
+                                    <button type="button"
+                                            class="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition shrink-0">
+                                        <i class="fas text-[10px]" :class="isRelacionCollapsed(idx) ? 'fa-chevron-right' : 'fa-chevron-down'"></i>
+                                    </button>
+                                    <span class="bg-brand/10 text-brand w-6 h-6 inline-flex items-center justify-center rounded-lg text-xs font-extrabold tabular-nums shrink-0">{{ idx + 1 }}</span>
+                                    <p class="font-bold text-slate-900 text-sm truncate">{{ getPreguntaName(rel.id_pregunta) }}</p>
+                                    <span v-if="isRelacionCollapsed(idx)" class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full shrink-0 tabular-nums">
+                                        Iter: {{ rel.num_iteraciones }} • [{{ rel.limite_inferior ?? '—' }}, {{ rel.limite_superior ?? '—' }}]
+                                    </span>
+                                </div>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <button type="button" @click="toggleRelacionCollapse(idx)"
+                                            :title="isRelacionCollapsed(idx) ? 'Maximizar configuración' : 'Minimizar tarjeta'"
+                                            class="w-7 h-7 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-lg text-xs flex items-center justify-center transition">
+                                        <i class="fas" :class="isRelacionCollapsed(idx) ? 'fa-expand' : 'fa-compress'"></i>
+                                    </button>
+                                    <button @click="removePreguntaFromForm(idx)" title="Quitar métrica" class="w-7 h-7 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white rounded-lg text-xs flex items-center justify-center transition">
+                                        <i class="fas fa-trash-can"></i>
+                                    </button>
+                                </div>
+                            </div>
+  
+                            <!-- CUERPO COLAPSABLE DE LA TARJETA -->
+                            <div v-if="!isRelacionCollapsed(idx)" class="animate-fade">
+                                <!-- GRID: LÍMITES E ITERACIONES -->
+                                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5">
+                                    <div>
+                                        <label class="lbl">Iteraciones (Auditoría)</label>
+                                        <input type="number" v-model="rel.num_iteraciones" min="1" class="input-std font-bold text-center tabular-nums">
+                                    </div>
+                                    <div>
+                                        <label class="lbl">Límite Inferior</label>
+                                        <input type="text" v-model="rel.limite_inferior" class="input-std font-mono text-sm tabular-nums" placeholder="Ej. 1E4">
+                                    </div>
+                                    <div>
+                                        <label class="lbl">Límite Superior</label>
+                                        <input type="text" v-model="rel.limite_superior" class="input-std font-mono text-sm tabular-nums" placeholder="Ej. 1E9">
+                                    </div>
+                                    <div>
+                                        <label class="lbl">Factor Tolerancia</label>
+                                        <input type="number" step="0.1" v-model="rel.tolerancia" class="input-std text-center font-bold tabular-nums" placeholder="Ej. 0.8">
+                                    </div>
+                                </div>
+
+                                <!-- TOGGLES DE ETIQUETAS INTERACTIVOS PARA MODOS DE OPERACIÓN -->
+                                <div class="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                                    <span class="text-xs font-bold text-slate-600">Modos habilitados:</span>
+                                    <div class="flex flex-wrap gap-2">
+                                        <button type="button"
+                                                @click="rel.aplica_auditoria = !rel.aplica_auditoria"
+                                                class="tag-toggle"
+                                                :class="rel.aplica_auditoria ? '!bg-cyan-700 !border-cyan-700 !text-white' : ''">
+                                            <i class="fas" :class="rel.aplica_auditoria ? 'fa-circle-check' : 'fa-circle'"></i>
+                                            <span>Auditoría Completa</span>
+                                        </button>
+                                        <button type="button"
+                                                @click="rel.aplica_verificacion = !rel.aplica_verificacion"
+                                                class="tag-toggle"
+                                                :class="rel.aplica_verificacion ? '!bg-purple-700 !border-purple-700 !text-white' : ''">
+                                            <i class="fas" :class="rel.aplica_verificacion ? 'fa-bolt' : 'fa-circle'"></i>
+                                            <span>Verificación Rápida (1 lectura)</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- TEXTOS DE EVALUACIÓN KIOSCO -->
+                                <div class="mt-4 pt-3.5 border-t border-slate-100">
+                                    <p class="text-xs font-bold text-slate-600 mb-2.5">Mensajes de retroalimentación en Kiosco</p>
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                        <div class="relative">
+                                            <i class="fas fa-check text-emerald-600 absolute left-3 top-2.5 text-xs"></i>
+                                            <input v-model="rel.alerta_ok" class="input-std pl-8 !py-1.5 !text-xs font-semibold" placeholder="Mensaje en rango aceptable">
+                                        </div>
+                                        <div class="relative">
+                                            <i class="fas fa-triangle-exclamation text-amber-600 absolute left-3 top-2.5 text-xs"></i>
+                                            <input v-model="rel.alerta_risk" class="input-std pl-8 !py-1.5 !text-xs font-semibold" placeholder="Mensaje en umbral de riesgo">
+                                        </div>
+                                        <div class="relative">
+                                            <i class="fas fa-arrow-up text-rose-600 absolute left-3 top-2.5 text-xs"></i>
+                                            <input v-model="rel.alerta_fail_up" class="input-std pl-8 !py-1.5 !text-xs font-semibold" placeholder="Mensaje por exceso de límite superior">
+                                        </div>
+                                        <div class="relative">
+                                            <i class="fas fa-arrow-down text-rose-600 absolute left-3 top-2.5 text-xs"></i>
+                                            <input v-model="rel.alerta_fail_down" class="input-std pl-8 !py-1.5 !text-xs font-semibold" placeholder="Mensaje debajo de límite inferior">
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+                        
+                        <div v-if="currentRelaciones.length === 0" class="text-center p-10 border border-dashed border-slate-300 rounded-2xl bg-white">
+                            <i class="fas fa-clipboard-list text-2xl text-slate-400 mb-2"></i>
+                            <p class="text-slate-700 font-bold text-sm">Checklist sin métricas asignadas</p>
+                            <p class="text-xs text-slate-500 mt-0.5">Selecciona una pregunta del menú desplegable superior para comenzar.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="px-6 py-4 bg-white border-t border-slate-200 flex justify-end gap-3">
+                <button @click="currentFormulario=null" class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition">Cerrar</button>
+                <button @click="saveFormularioLocal" :disabled="submitting" class="px-6 py-2.5 bg-brand text-white text-xs font-extrabold rounded-xl shadow-sm hover:opacity-95 transition flex items-center gap-2 disabled:opacity-50">
+                    <i class="fas" :class="submitting ? 'fa-spinner fa-spin' : 'fa-check'"></i> {{ submitting ? 'Guardando...' : 'Guardar Checklist' }}
+                </button>
+            </div>
+        </div>
+    </div>
+
+</main>

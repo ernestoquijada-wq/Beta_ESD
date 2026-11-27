@@ -1,0 +1,70 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --token-brand-primary: #1e40af;
+  --token-brand-primary-hover: #1e3a8a;
+  --token-brand-accent: #f59e0b;
+
+  --token-surface-canvas: #f8fafc;
+  --token-surface-card: #ffffff;
+  --token-surface-dark: #020617;
+  --token-surface-dark-elevated: #0f172a;
+
+  --token-border-subtle: #e2e8f0;
+  --token-border-dark: rgba(148, 163, 184, 0.16);
+
+  --token-text-primary: #0f172a;
+  --token-text-secondary: #475569;
+  --token-text-muted: #64748b;
+
+  --token-status-success: #059669;
+  --token-status-warning: #d97706;
+  --token-status-danger: #dc2626;
+
+  --token-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .engineering-grid-dark {
+    background-image:
+      linear-gradient(to right, rgba(148, 163, 184, 0.07) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(148, 163, 184, 0.07) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  .engineering-grid-light {
+    background-image:
+      linear-gradient(to right, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(15, 23, 42, 0.035) 1px, transparent 1px);
+    background-size: 36px 36px;
+  }
+}
+
+.landing-card-hover {
+  transition:
+    transform 220ms var(--token-ease-out),
+    border-color 220ms var(--token-ease-out),
+    box-shadow 220ms var(--token-ease-out);
+}
+
+.landing-card-hover:hover {
+  transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

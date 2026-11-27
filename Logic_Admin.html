@@ -1,0 +1,1761 @@
+<script>
+/**
+ * 🟢 COMPOSABLE: LÓGICA DE ADMINISTRACIÓN, DATAHUB Y CRM IA
+ */
+function useAdmin(globalConfig, vueHooks = {}) {
+    const { ref, computed, onMounted } = Vue;
+    // Rescatamos nextTick y watch del contexto principal para animar el gráfico
+    const { nextTick, watch } = vueHooks; 
+    const { runGAS, submitting } = globalConfig;
+    const notify = globalConfig.notify || useNotification();
+
+    const adminTab = ref('feature_flags'); 
+    
+    // Variables de Usuarios, Roles, Audit Trail y Catálogo DataHub ETL
+    const usuarios = ref([]);
+    const roles = ref([]);
+    const plantasGlobales = ref([]); 
+    const auditLogs = ref([]);
+    const auditFilterModule = ref('TODOS');
+    const auditFilterSearch = ref('');
+    const currentUser = ref(null);
+
+    const etlCatalog = ref({
+        dynamicQuestions: [],
+        entities: [],
+        stats: { auditorias: 0, respuestas: 0, activos: 0, tickets: 0, preguntas: 0, audit_logs: 0 }
+    });
+    const etlPreviewData = ref({
+        headers: [],
+        rows: [],
+        totalRows: 0,
+        totalCols: 0,
+        loadedAt: ''
+    });
+    const isLoadingEtlPreview = ref(false);
+
+    const getColumnsForDataset = (datasetId) => {
+        const ds = String(datasetId || 'MASTER_EAV_PIVOT').toUpperCase();
+        if (ds === 'MASTER_EAV_PIVOT' || ds === 'DB_AUDITORIAS') {
+            return [
+                { key: 'id_auditoria', label: 'ID Auditoría', alias: 'ID Auditoría', enabled: true },
+                { key: 'id_activo', label: 'ID Activo', alias: 'ID Activo', enabled: true },
+                { key: 'descripcion_activo', label: 'Descripción Estación', alias: 'Descripción Estación', enabled: true },
+                { key: 'planta', label: 'Planta', alias: 'Planta', enabled: true },
+                { key: 'area', label: 'Área / Celda EPA', alias: 'Área / Celda EPA', enabled: true },
+                { key: 'id_formulario', label: 'Protocolo ESD', alias: 'Protocolo ESD', enabled: true },
+                { key: 'fecha', label: 'Fecha Auditoría', alias: 'Fecha Auditoría', enabled: true },
+                { key: 'modo_ejecucion', label: 'Modalidad', alias: 'Modalidad', enabled: true },
+                { key: 'auditor', label: 'Auditor / Especialista', alias: 'Auditor / Especialista', enabled: true },
+                { key: 'dictamen', label: 'Dictamen Final', alias: 'Dictamen Final', enabled: true },
+                { key: 'segundos_kiosco', label: 'Segundos Kiosco', alias: 'Segundos Kiosco', enabled: true },
+                { key: 'id_ticket_capa', label: 'Folio Ticket CAPA', alias: 'Folio Ticket CAPA', enabled: true },
+                { key: 'estado_capa', label: 'Estado CAPA', alias: 'Estado CAPA', enabled: true },
+                { key: 'diagnostico_capa', label: 'Diagnóstico / Acción CAPA', alias: 'Diagnóstico / Acción CAPA', enabled: true }
+            ];
+        }
+        if (ds === 'ASSETS_INVENTORY' || ds === 'DB_ACTIVOS') {
+            return [
+                { key: 'id_activo', label: 'ID Activo', alias: 'ID Activo', enabled: true },
+                { key: 'descripcion_activo', label: 'Descripción Estación', alias: 'Descripción Estación', enabled: true },
+                { key: 'planta', label: 'Planta', alias: 'Planta', enabled: true },
+                { key: 'area', label: 'Área / Celda EPA', alias: 'Área / Celda EPA', enabled: true },
+                { key: 'id_formulario', label: 'Protocolo Asignado', alias: 'Protocolo Asignado', enabled: true },
+                { key: 'estado_bd', label: 'Estado Operativo', alias: 'Estado Operativo', enabled: true },
+                { key: 'tickets_abiertos', label: 'Tickets CAPA Abiertos', alias: 'Tickets CAPA Abiertos', enabled: true },
+                { key: 'tickets_totales', label: 'Total Tickets Históricos', alias: 'Total Tickets Históricos', enabled: true }
+            ];
+        }
+        if (ds === 'CAPA_TICKETS' || ds === 'DB_TICKETS') {
+            return [
+                { key: 'id_ticket', label: 'ID Ticket CAPA', alias: 'ID Ticket CAPA', enabled: true },
+                { key: 'id_activo', label: 'ID Activo', alias: 'ID Activo', enabled: true },
+                { key: 'descripcion_activo', label: 'Descripción Estación', alias: 'Descripción Estación', enabled: true },
+                { key: 'planta', label: 'Planta', alias: 'Planta', enabled: true },
+                { key: 'area', label: 'Área / Celda EPA', alias: 'Área / Celda EPA', enabled: true },
+                { key: 'id_auditoria', label: 'ID Auditoría Origen', alias: 'ID Auditoría Origen', enabled: true },
+                { key: 'fecha', label: 'Fecha Apertura', alias: 'Fecha Apertura', enabled: true },
+                { key: 'estado_capa', label: 'Estado CAPA', alias: 'Estado CAPA', enabled: true },
+                { key: 'notas', label: 'Síntoma / Hallazgo', alias: 'Síntoma / Hallazgo', enabled: true },
+                { key: 'causa_raiz', label: 'Causa Raíz (RCA)', alias: 'Causa Raíz (RCA)', enabled: true },
+                { key: 'acciones', label: 'Acción Correctiva', alias: 'Acción Correctiva', enabled: true }
+            ];
+        }
+        if (ds === 'AUDIT_TRAIL_ISO' || ds === 'DB_AUDIT_TRAIL') {
+            return [
+                { key: 'id_log', label: 'ID Evento', alias: 'ID Evento', enabled: true },
+                { key: 'fecha', label: 'Fecha / Hora', alias: 'Fecha / Hora', enabled: true },
+                { key: 'usuario', label: 'Usuario Actor', alias: 'Usuario Actor', enabled: true },
+                { key: 'modulo', label: 'Módulo', alias: 'Módulo', enabled: true },
+                { key: 'accion', label: 'Acción Ejecutada', alias: 'Acción Ejecutada', enabled: true },
+                { key: 'detalle', label: 'Detalle JSON', alias: 'Detalle JSON', enabled: true }
+            ];
+        }
+        // Cualquier tabla descubierta dinámicamente en la base de datos (Cross-Module)
+        const foundEntity = (etlCatalog.value.entities || []).find(
+            e => String(e.entity_id).toUpperCase() === ds
+        );
+        if (foundEntity && Array.isArray(foundEntity.columns)) {
+            return JSON.parse(JSON.stringify(foundEntity.columns));
+        }
+        return [];
+    };
+
+    const createDefaultEtlBaseColumns = () => getColumnsForDataset('MASTER_EAV_PIVOT');
+
+    const createDefaultEtlProfiles = () => ([
+        {
+            profile_id: 'prf_s2020_master',
+            profile_name: 'Sábana Normativa ANSI/ESD S20.20 (Notación Científica 10^n)',
+            button_label: 'Exportar S20.20 (Sheets)',
+            icon: 'fa-shield-halved',
+            badge_color: 'emerald',
+            quick_action_targets: ['dashboard', 'calidad'],
+            report_prefix: 'S2020_Normativo_ESD',
+            active_dataset: 'MASTER_EAV_PIVOT',
+            output_destination: 'GOOGLE_SHEET',
+            csv_delimiter: ',',
+            scientific_format: 'HUMAN_POW',
+            null_placeholder: 'N/A',
+            date_format: 'ISO_LOCAL',
+            sheet_header_color: '#005565',
+            auto_include_all_questions: true,
+            selected_question_ids: [],
+            filters: { period: 'TODO', date_from: '', date_to: '', id_planta: 'TODAS', dictamen: 'TODOS' },
+            joins: { include_asset_metadata: true, include_capa_summary: true, include_evaluation_result: true },
+            base_columns: getColumnsForDataset('MASTER_EAV_PIVOT')
+        },
+        {
+            profile_id: 'prf_powerbi_looker',
+            profile_name: 'Exportar PowerBI / Looker Studio (Decimal Expandido)',
+            button_label: 'Exportar PowerBI / Looker',
+            icon: 'fa-chart-simple',
+            badge_color: 'amber',
+            quick_action_targets: ['dashboard', 'calidad'],
+            report_prefix: 'PowerBI_ESD_Dataset',
+            active_dataset: 'MASTER_EAV_PIVOT',
+            output_destination: 'CSV_DOWNLOAD',
+            csv_delimiter: ',',
+            scientific_format: 'DECIMAL_NUMBER',
+            null_placeholder: '',
+            date_format: 'ISO_LOCAL',
+            sheet_header_color: '#0f172a',
+            auto_include_all_questions: true,
+            selected_question_ids: [],
+            filters: { period: 'TODO', date_from: '', date_to: '', id_planta: 'TODAS', dictamen: 'TODOS' },
+            joins: { include_asset_metadata: true, include_capa_summary: true, include_evaluation_result: true },
+            base_columns: getColumnsForDataset('MASTER_EAV_PIVOT').map(c => ({
+                ...c,
+                alias: c.key.toUpperCase()
+            }))
+        },
+        {
+            profile_id: 'prf_censo_activos',
+            profile_name: 'Censo Maestro de Estaciones ESD y Vigencia',
+            button_label: 'Exportar Censo Activos',
+            icon: 'fa-boxes-stacked',
+            badge_color: 'cyan',
+            quick_action_targets: ['dashboard', 'estructura'],
+            report_prefix: 'Censo_Activos_ESD',
+            active_dataset: 'ASSETS_INVENTORY',
+            output_destination: 'CSV_DOWNLOAD',
+            csv_delimiter: ',',
+            scientific_format: 'SCIENTIFIC_E',
+            null_placeholder: 'N/A',
+            date_format: 'DATE_ONLY',
+            sheet_header_color: '#005565',
+            auto_include_all_questions: false,
+            selected_question_ids: [],
+            filters: { period: 'TODO', date_from: '', date_to: '', id_planta: 'TODAS', dictamen: 'TODOS' },
+            joins: { include_asset_metadata: true, include_capa_summary: true, include_evaluation_result: false },
+            base_columns: getColumnsForDataset('ASSETS_INVENTORY')
+        },
+        {
+            profile_id: 'prf_capa_tickets',
+            profile_name: 'Trazabilidad de Hallazgos y Tickets CAPA',
+            button_label: 'Exportar Reporte CAPA',
+            icon: 'fa-screwdriver-wrench',
+            badge_color: 'rose',
+            quick_action_targets: ['dashboard', 'capa'],
+            report_prefix: 'Reporte_Tickets_CAPA',
+            active_dataset: 'CAPA_TICKETS',
+            output_destination: 'GOOGLE_SHEET',
+            csv_delimiter: ',',
+            scientific_format: 'SCIENTIFIC_E',
+            null_placeholder: 'SIN_REGISTRO',
+            date_format: 'ISO_LOCAL',
+            sheet_header_color: '#be123c',
+            auto_include_all_questions: false,
+            selected_question_ids: [],
+            filters: { period: 'TODO', date_from: '', date_to: '', id_planta: 'TODAS', dictamen: 'TODOS' },
+            joins: { include_asset_metadata: true, include_capa_summary: true, include_evaluation_result: false },
+            base_columns: getColumnsForDataset('CAPA_TICKETS')
+        }
+    ]);
+
+    const etlProfiles = ref(createDefaultEtlProfiles());
+    const activeEtlProfileId = ref('prf_s2020_master');
+
+    const createDefaultEtlConfig = () => JSON.parse(JSON.stringify(createDefaultEtlProfiles()[0]));
+
+    const datahubEtlConfig = ref(createDefaultEtlConfig());
+    
+    // Variables de Theme Engine & TenantContext (Feature Flags + Design Tokens SaaS)
+    const themeColor = ref('#005565');
+    const showThemeJsonModal = ref(false);
+    const defaultMenu = [
+        { id: 'dashboard', label: 'Dashboard', icon: 'fa-chart-pie' },
+        { id: 'kiosco', label: 'Modo Auditorías y Verificación', icon: 'fa-bolt' },
+        { id: 'capa', label: 'Módulo Gestión de Fallas', icon: 'fa-tools' },
+        { id: 'estructura', label: 'Inventario Activos', icon: 'fa-boxes' },
+        { id: 'calidad', label: 'Motor de Calidad', icon: 'fa-clipboard-check' },
+        { id: 'datahub', label: 'Motor DataHub ETL', icon: 'fa-database' },
+        { id: 'admin', label: 'Administración', icon: 'fa-cogs' }
+    ];
+
+    const createDefaultFeatureFlags = () => ({
+        plan_tier: 'ENTERPRISE_S2020',
+        modules: {
+            dashboard: {
+                enabled: true,
+                locked: true,
+                label: 'Centro de Control ESD (Dashboard)',
+                desc: 'Visión Operativa, Piso en Vivo (Hotspots), Plano CAD 2D e Inteligencia BI',
+                icon: 'fa-chart-pie',
+                sub_features: {
+                    operativa: { enabled: true, label: 'Visión Operativa' },
+                    hotspots_live: { enabled: true, label: 'Piso en Vivo (Hotspots)' },
+                    spatial_cad_2d: { enabled: true, label: 'Plano CAD 2D' },
+                    bi_analytics: { enabled: true, label: 'Inteligencia BI' }
+                }
+            },
+            kiosco: {
+                enabled: true,
+                locked: false,
+                label: 'Modo Auditorías y Verificación (Kiosco)',
+                desc: 'Evaluación en piso de producción EPA, captura científica y veredicto inmediato',
+                icon: 'fa-bolt',
+                sub_features: {
+                    modo_auditoria: { enabled: true, label: 'Auditorías Normativas' },
+                    modo_verificacion: { enabled: true, label: 'Verificaciones Rápidas' },
+                    evidencia_camara: { enabled: true, label: 'Cámara y Drive Híbrido' }
+                }
+            },
+            capa: {
+                enabled: true,
+                locked: false,
+                label: 'Módulo Gestión de Fallas (CAPA)',
+                desc: 'Tickets correctivos, análisis de causa raíz (RCA) y validación de cierre',
+                icon: 'fa-tools',
+                sub_features: {
+                    rca_5_porques: { enabled: true, label: 'Análisis Causa Raíz' },
+                    evidencia_cierre: { enabled: true, label: 'Evidencia Fotográfica Obligatoria' }
+                }
+            },
+            estructura: {
+                enabled: true,
+                locked: false,
+                label: 'Inventario de Activos y Zonas',
+                desc: 'Gestión de plantas, áreas EPA, alta de estaciones ESD y generador QR',
+                icon: 'fa-boxes',
+                sub_features: {
+                    alta_activos: { enabled: true, label: 'ABM de Activos y Áreas' },
+                    generador_qr: { enabled: true, label: 'Etiquetas QR Imprimibles' }
+                }
+            },
+            calidad: {
+                enabled: true,
+                locked: false,
+                label: 'Motor de Calidad y Protocolos',
+                desc: 'Banco de parámetros normativos ANSI/ESD S20.20 y constructor de checklists',
+                icon: 'fa-clipboard-check',
+                sub_features: {
+                    reglas_cientificas: { enabled: true, label: 'Notación Científica (10^n)' },
+                    candados_apilables: { enabled: true, label: 'Motor de Candados Apilables' }
+                }
+            },
+            datahub: {
+                enabled: true,
+                locked: false,
+                label: 'Motor DataHub & Perfiles ETL',
+                desc: 'Constructor independiente (DataHubBuilder) de perfiles de exportación y mapeo EAV',
+                icon: 'fa-database',
+                sub_features: {
+                    quick_export_buttons: { enabled: true, label: 'Botones Rápidos en Módulos' },
+                    cross_module_mapper: { enabled: true, label: 'Mapeador Multi-Tabla' }
+                }
+            },
+            copiloto_ia: {
+                enabled: true,
+                locked: false,
+                label: 'Copiloto Técnico IA (Gemini)',
+                desc: 'Asistente conversacional flotante y telemetría de sentimiento por planta',
+                icon: 'fa-robot',
+                sub_features: {
+                    floating_widget: { enabled: true, label: 'Widget Flotante en Piso' },
+                    sentiment_crm: { enabled: true, label: 'Analítica de Sentimiento' }
+                }
+            }
+        }
+    });
+
+    // Las estaciones Hotspot se pueblan dinámicamente desde DB_Activos; 0 estaciones hardcodeadas
+    const defaultHotspotStations = [];
+
+    const createDefaultReportExportPolicy = () => ({
+        schema_version: '1.0',
+        formats_enabled: ['PDF', 'XLSX'],
+        default_time_scope: 'LAST_90_DAYS',
+        max_records_per_section: 50,
+        allow_user_override_in_drawer: true,
+        formatting: {
+            scientific_notation: 'SCIENTIFIC_10N',
+            include_normative_thresholds: true,
+            include_digital_qr_verification: true
+        },
+        sections: {
+            general_info: {
+                enabled: true,
+                order: 1,
+                label: '1. Información General y Vigencia Normativa'
+            },
+            technical_readings: {
+                enabled: true,
+                order: 2,
+                label: '2. Lecturas Técnicas y Telemetría Científica',
+                only_out_of_spec: false
+            },
+            capa_resolutions: {
+                enabled: true,
+                order: 3,
+                label: '3. Historial de Resoluciones / Tickets CAPA',
+                include_root_cause_rca: true,
+                include_mttr_metrics: true,
+                include_evidence_links: true
+            }
+        }
+    });
+
+    const createDefaultUiConfig = () => ({
+        schema_version: 'enterprise-theme-v3',
+        nombre_app: 'PLEXUS',
+        feature_flags: createDefaultFeatureFlags(),
+        report_export_policy: createDefaultReportExportPolicy(),
+        etl_profiles: createDefaultEtlProfiles(),
+        identity: {
+            nombre_app: 'PLEXUS',
+            subtitulo_corporativo: 'Guadalajara · Piso de Producción Azteca',
+            linea_operativa: 'QUALITY OPERATIONS',
+            planta_badge: 'AZTECA',
+            eslogan_operativo: 'Aseguramiento de calidad en piso de producción, trazabilidad y cultura Zero Defects en manufactura médica.',
+            logo_url: '',
+            normativas_header: ['ISO 13485', 'IPC-A-610 CLASE 3'],
+            turnos_habilitados: ['T1', 'T2', 'T3']
+        },
+        tokens: {
+            colors: {
+                primary: '#c8102e',
+                secondary: '#063b47',
+                accent: '#c8102e',
+                hotspot_active: '#22d3ee'
+            },
+            geometry: {
+                border_radius_preset: 'modern',
+                radius_card_px: 16
+            },
+            preferences: {
+                color_mode: 'hybrid_industrial',
+                density: 'comfortable'
+            }
+        },
+        hotspot_showcase: {
+            enabled: true,
+            auto_tour_interval_ms: 4000,
+            background_image_url: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=1600&q=80',
+            stations: JSON.parse(JSON.stringify(defaultHotspotStations))
+        },
+        menu: JSON.parse(JSON.stringify(defaultMenu))
+    });
+
+    const uiConfig = ref(createDefaultUiConfig());
+
+    const THEME_PRESETS = [
+        {
+            id: 'azteca_medical',
+            name: 'Plexus Azteca (Referencia)',
+            desc: 'Rojo Carmesí + Petrol Profundo + Foco Cian',
+            primary: '#c8102e',
+            secondary: '#063b47',
+            accent: '#c8102e',
+            hotspot_active: '#22d3ee',
+            radius_px: 14,
+            mode: 'hybrid_industrial'
+        },
+        {
+            id: 'esd_teal',
+            name: 'ESD Industrial Teal',
+            desc: 'Teal S20.20 + Pizarra Oscuro + Esmeralda',
+            primary: '#005565',
+            secondary: '#052e38',
+            accent: '#e11d48',
+            hotspot_active: '#22d3ee',
+            radius_px: 16,
+            mode: 'light'
+        },
+        {
+            id: 'aerospace_slate',
+            name: 'Aerospace Dark Ops',
+            desc: 'Cobalto Oscuro + Bordes Técnicos + Cian',
+            primary: '#0f172a',
+            secondary: '#1e293b',
+            accent: '#e11d48',
+            hotspot_active: '#38bdf8',
+            radius_px: 8,
+            mode: 'dark'
+        },
+        {
+            id: 'cleanroom_emerald',
+            name: 'Cleanroom Bio-Med',
+            desc: 'Verde Quirúrgico + Blanco Puro + Cian',
+            primary: '#065f46',
+            secondary: '#064e3b',
+            accent: '#0284c7',
+            hotspot_active: '#34d399',
+            radius_px: 20,
+            mode: 'light'
+        }
+    ];
+
+    // Variables para el Copiloto IA (CRM)
+    const apiKeyIA = ref('');
+    const hasKeyIA = ref(false);
+    const maskedKeyIA = ref('');
+    const iaLogs = ref([]);
+    let heatmapChart = null;
+    const isInitialLoadingAdmin = ref(false);
+    const hasLoadedAdmin = ref(false);
+    let lastFetchAt = 0;
+    let themeDebounceTimer = null;
+
+    // ==========================================
+    // 🛡️ MÉTODOS DE SEGURIDAD Y USUARIOS
+    // ==========================================
+    const loadAdmin = async (force = false) => {
+        const now = Date.now();
+        if (!force && hasLoadedAdmin.value && (now - lastFetchAt < 20000)) {
+            return;
+        }
+        if (!hasLoadedAdmin.value) {
+            isInitialLoadingAdmin.value = true;
+        }
+        submitting.value = true;
+        try {
+            const res = await runGAS('getAdminData');
+            if (res.success) {
+                usuarios.value = res.usuarios;
+                roles.value = res.roles;
+                plantasGlobales.value = res.plantas;
+                auditLogs.value = res.auditLogs || [];
+                if (res.etlCatalog) {
+                    etlCatalog.value = res.etlCatalog;
+                    // Si auto_include_all_questions está activo y selected_question_ids está vacío, sincronizar IDs
+                    if (datahubEtlConfig.value.auto_include_all_questions && Array.isArray(res.etlCatalog.dynamicQuestions)) {
+                        datahubEtlConfig.value.selected_question_ids = res.etlCatalog.dynamicQuestions.map(q => q.id_pregunta);
+                    }
+                }
+                hasLoadedAdmin.value = true;
+                lastFetchAt = Date.now();
+            } else throw new Error(res.error);
+        } catch (e) {
+            if (!e?._toastIntercepted) notify.error('Error al cargar administración', { description: e.message });
+        }
+        finally {
+            isInitialLoadingAdmin.value = false;
+            submitting.value = false;
+        }
+    };
+
+    const openUserModal = (usr = null) => {
+        if (usr) currentUser.value = JSON.parse(JSON.stringify(usr));
+        else currentUser.value = { email: '', id_cliente: 'GLOBAL', id_planta: '', rol_asignado: usuarios.value.length === 0 ? 'ADMIN' : 'SUPERVISOR' };
+    };
+
+    const saveUserLocal = async () => {
+        if (!currentUser.value.email.includes('@')) {
+            return notify.warning('Correo inválido', {
+                description: 'Ingresa un correo corporativo válido con @.'
+            });
+        }
+        const draft = JSON.parse(JSON.stringify(currentUser.value));
+        const snapshot = JSON.parse(JSON.stringify(usuarios.value));
+
+        // ⚡ OPTIMISTIC UI: Actualizamos en 0ms y cerramos modal
+        const cleanEmail = String(draft.email).trim().toLowerCase();
+        const idx = usuarios.value.findIndex(u => String(u.email).trim().toLowerCase() === cleanEmail);
+        if (idx !== -1) usuarios.value.splice(idx, 1, draft);
+        else usuarios.value.push(draft);
+
+        currentUser.value = null;
+
+        submitting.value = true;
+        try {
+            const res = await notify.promise(
+                () => runGAS('saveUser', draft),
+                {
+                    loading: 'Sincronizando permisos de usuario...',
+                    loadingDescription: cleanEmail + ' (' + draft.rol_asignado + ')',
+                    success: () => ({
+                        title: 'Usuario guardado con éxito',
+                        description: cleanEmail + ' asignado al rol ' + draft.rol_asignado + '.'
+                    }),
+                    error: (err) => ({
+                        title: 'Error al guardar usuario',
+                        description: err.message
+                    })
+                }
+            );
+            if (res && res.success) {
+                lastFetchAt = Date.now();
+            }
+        } catch (e) {
+            usuarios.value = snapshot;
+        } finally { submitting.value = false; }
+    };
+
+    const getPlantaName = (id) => {
+        if (!id || id === 'GLOBAL') return 'Global (Todas)';
+        const planta = plantasGlobales.value.find(p => p.id_planta === id);
+        return planta ? planta.nombre_planta : id;
+    };
+
+    // ==========================================
+    // 🎨 MÉTODOS DE BRANDING Y THEME ENGINE (DESIGN TOKENS EN TIEMPO REAL)
+    // ==========================================
+    const applyAllThemeTokens = () => {
+        const root = document.documentElement;
+        const cfg = uiConfig.value || {};
+        const colors = cfg.tokens?.colors || {};
+        const geom = cfg.tokens?.geometry || {};
+        const prefs = cfg.tokens?.preferences || {};
+
+        const primary = colors.primary || themeColor.value || '#005565';
+        const secondary = colors.secondary || '#063b47';
+        const accent = colors.accent || '#c8102e';
+        const hotspotActive = colors.hotspot_active || '#22d3ee';
+        const radiusPx = Number(geom.radius_card_px) || 16;
+
+        themeColor.value = primary;
+        root.style.setProperty('--brand-color', primary);
+        root.style.setProperty('--brand-secondary', secondary);
+        root.style.setProperty('--brand-accent', accent);
+        root.style.setProperty('--hotspot-active', hotspotActive);
+        root.style.setProperty('--radius-card', radiusPx + 'px');
+
+        if (prefs.color_mode === 'dark') {
+            root.setAttribute('data-theme-mode', 'dark');
+        } else {
+            root.removeAttribute('data-theme-mode');
+        }
+
+        if (prefs.density === 'compact') {
+            root.setAttribute('data-density', 'compact');
+        } else {
+            root.removeAttribute('data-density');
+        }
+    };
+
+    const applyThemeCss = (colorHex) => {
+        themeColor.value = colorHex;
+        if (uiConfig.value?.tokens?.colors) {
+            uiConfig.value.tokens.colors.primary = colorHex;
+        }
+        applyAllThemeTokens();
+    };
+
+    const applyThemePreset = (preset) => {
+        if (!preset) return;
+        const cfg = uiConfig.value;
+        if (!cfg.tokens) cfg.tokens = { colors: {}, geometry: {}, preferences: {} };
+        cfg.tokens.colors = {
+            primary: preset.primary,
+            secondary: preset.secondary,
+            accent: preset.accent,
+            hotspot_active: preset.hotspot_active
+        };
+        cfg.tokens.geometry = {
+            border_radius_preset: preset.radius_px <= 10 ? 'sharp' : (preset.radius_px >= 18 ? 'soft' : 'modern'),
+            radius_card_px: preset.radius_px
+        };
+        cfg.tokens.preferences = {
+            ...(cfg.tokens.preferences || {}),
+            color_mode: preset.mode || 'hybrid_industrial'
+        };
+        themeColor.value = preset.primary;
+        applyAllThemeTokens();
+        notify.info('Preset aplicado en vivo: ' + preset.name, {
+            description: preset.desc || 'Variables CSS actualizadas en tiempo real.'
+        });
+    };
+
+    const normalizeUiConfig = (rawUi, primaryColorFallback) => {
+        const base = createDefaultUiConfig();
+        if (!rawUi || typeof rawUi !== 'object') {
+            if (primaryColorFallback) base.tokens.colors.primary = primaryColorFallback;
+            return base;
+        }
+        let menuArr = base.menu;
+        if (Array.isArray(rawUi.menu) && rawUi.menu.length > 0) {
+            menuArr = rawUi.menu.slice();
+            if (!menuArr.some(m => m.id === 'datahub')) {
+                const adminIdx = menuArr.findIndex(m => m.id === 'admin');
+                const dhItem = { id: 'datahub', label: 'Motor DataHub ETL', icon: 'fa-database' };
+                if (adminIdx !== -1) menuArr.splice(adminIdx, 0, dhItem);
+                else menuArr.push(dhItem);
+            }
+        } else if (rawUi.menu && typeof rawUi.menu === 'object') {
+            const old = rawUi.menu;
+            menuArr = [
+                { id: 'dashboard', label: old.dashboard || 'Dashboard', icon: 'fa-chart-pie' },
+                { id: 'kiosco', label: old.kiosco || 'Modo Auditorías y Verificación', icon: 'fa-bolt' },
+                { id: 'capa', label: old.capa || 'Módulo Gestión de Fallas', icon: 'fa-tools' },
+                { id: 'estructura', label: old.estructura || 'Inventario Activos', icon: 'fa-boxes' },
+                { id: 'calidad', label: old.calidad || 'Motor de Calidad', icon: 'fa-clipboard-check' },
+                { id: 'datahub', label: 'Motor DataHub ETL', icon: 'fa-database' },
+                { id: 'admin', label: old.admin || 'Administración', icon: 'fa-cogs' }
+            ];
+        }
+
+        const defFlags = createDefaultFeatureFlags();
+        const mergedModulesFlags = {};
+        Object.keys(defFlags.modules).forEach(mKey => {
+            const rawMod = rawUi.feature_flags?.modules?.[mKey] || {};
+            const defMod = defFlags.modules[mKey];
+            const mergedSubs = {};
+            if (defMod.sub_features) {
+                Object.keys(defMod.sub_features).forEach(sKey => {
+                    const rawSub = rawMod.sub_features?.[sKey];
+                    mergedSubs[sKey] = {
+                        ...defMod.sub_features[sKey],
+                        enabled: rawSub !== undefined
+                            ? (typeof rawSub === 'boolean' ? rawSub : rawSub.enabled !== false)
+                            : defMod.sub_features[sKey].enabled
+                    };
+                });
+            }
+            mergedModulesFlags[mKey] = {
+                ...defMod,
+                enabled: defMod.locked ? true : (rawMod.enabled !== undefined ? rawMod.enabled !== false : defMod.enabled),
+                sub_features: mergedSubs
+            };
+        });
+
+        const mergedProfiles = (Array.isArray(rawUi.etl_profiles) && rawUi.etl_profiles.length > 0)
+            ? rawUi.etl_profiles
+            : createDefaultEtlProfiles();
+
+        const mergedIdentity = {
+            ...base.identity,
+            ...(rawUi.identity || {}),
+            nombre_app: rawUi.nombre_app || rawUi.identity?.nombre_app || base.nombre_app
+        };
+
+        const mergedColors = {
+            ...base.tokens.colors,
+            ...(rawUi.tokens?.colors || {})
+        };
+        if (primaryColorFallback && !rawUi.tokens?.colors?.primary) {
+            mergedColors.primary = primaryColorFallback;
+        }
+
+        const mergedShowcase = {
+            ...base.hotspot_showcase,
+            ...(rawUi.hotspot_showcase || {}),
+            stations: (Array.isArray(rawUi.hotspot_showcase?.stations) && rawUi.hotspot_showcase.stations.length > 0)
+                ? rawUi.hotspot_showcase.stations
+                : base.hotspot_showcase.stations
+        };
+
+        const defExportPolicy = createDefaultReportExportPolicy();
+        const rawExportPolicy = (rawUi.report_export_policy && typeof rawUi.report_export_policy === 'object')
+            ? rawUi.report_export_policy
+            : {};
+        const mergedReportExportPolicy = {
+            ...defExportPolicy,
+            ...rawExportPolicy,
+            formatting: { ...defExportPolicy.formatting, ...(rawExportPolicy.formatting || {}) },
+            sections: {
+                general_info: {
+                    ...defExportPolicy.sections.general_info,
+                    ...(rawExportPolicy.sections?.general_info || {}),
+                    enabled: rawExportPolicy.sections?.general_info?.enabled !== false
+                },
+                technical_readings: {
+                    ...defExportPolicy.sections.technical_readings,
+                    ...(rawExportPolicy.sections?.technical_readings || {}),
+                    enabled: rawExportPolicy.sections?.technical_readings?.enabled !== false
+                },
+                capa_resolutions: {
+                    ...defExportPolicy.sections.capa_resolutions,
+                    ...(rawExportPolicy.sections?.capa_resolutions || {}),
+                    enabled: rawExportPolicy.sections?.capa_resolutions?.enabled !== false
+                }
+            }
+        };
+
+        return {
+            schema_version: 'enterprise-theme-v3',
+            nombre_app: mergedIdentity.nombre_app,
+            feature_flags: {
+                plan_tier: rawUi.feature_flags?.plan_tier || defFlags.plan_tier,
+                modules: mergedModulesFlags
+            },
+            report_export_policy: mergedReportExportPolicy,
+            etl_profiles: mergedProfiles,
+            identity: mergedIdentity,
+            tokens: {
+                colors: mergedColors,
+                geometry: { ...base.tokens.geometry, ...(rawUi.tokens?.geometry || {}) },
+                preferences: { ...base.tokens.preferences, ...(rawUi.tokens?.preferences || {}) }
+            },
+            hotspot_showcase: mergedShowcase,
+            menu: menuArr,
+            alertas: rawUi.alertas || undefined,
+            bi_dashboard_template: rawUi.bi_dashboard_template || undefined,
+            datahub_etl_config: rawUi.datahub_etl_config || undefined
+        };
+    };
+
+    const applyBrandingObject = (colorPrimario, uiObj) => {
+        const normalized = normalizeUiConfig(uiObj, colorPrimario);
+        uiConfig.value = normalized;
+        themeColor.value = normalized.tokens.colors.primary || colorPrimario || '#005565';
+        etlProfiles.value = JSON.parse(JSON.stringify(normalized.etl_profiles || createDefaultEtlProfiles()));
+        if (uiObj && uiObj.datahub_etl_config && typeof uiObj.datahub_etl_config === 'object') {
+            const defEtl = createDefaultEtlConfig();
+            datahubEtlConfig.value = {
+                ...defEtl,
+                ...uiObj.datahub_etl_config,
+                filters: { ...defEtl.filters, ...(uiObj.datahub_etl_config.filters || {}) },
+                joins: { ...defEtl.joins, ...(uiObj.datahub_etl_config.joins || {}) },
+                base_columns: Array.isArray(uiObj.datahub_etl_config.base_columns) && uiObj.datahub_etl_config.base_columns.length > 0
+                    ? uiObj.datahub_etl_config.base_columns
+                    : defEtl.base_columns
+            };
+            if (datahubEtlConfig.value.profile_id) {
+                activeEtlProfileId.value = datahubEtlConfig.value.profile_id;
+            }
+        } else if (etlProfiles.value.length > 0) {
+            datahubEtlConfig.value = JSON.parse(JSON.stringify(etlProfiles.value[0]));
+            activeEtlProfileId.value = etlProfiles.value[0].profile_id;
+        }
+        applyAllThemeTokens();
+    };
+
+    const themeJsonSchemaString = computed(() => {
+        return JSON.stringify(uiConfig.value, null, 2);
+    });
+
+    globalConfig.syncBranding = (tema) => {
+        if (!tema) return;
+        applyBrandingObject(tema.primario || tema.color_primario, tema.ui);
+    };
+
+    const loadTheme = async () => {
+        try {
+            const res = await runGAS('getBrandingTheme');
+            if (res.success) {
+                applyBrandingObject(res.color_primario, res.ui);
+            }
+        } catch(e) { console.error(e); }
+    };
+
+    const updateTheme = async () => {
+        if (uiConfig.value.identity) {
+            uiConfig.value.identity.nombre_app = uiConfig.value.nombre_app || 'PLEXUS';
+        }
+        if (globalConfig.getHotspotConfig && globalConfig.getHotspotConfig()) {
+            uiConfig.value.hotspot_showcase = JSON.parse(JSON.stringify(globalConfig.getHotspotConfig()));
+        }
+        if (globalConfig.getBiDashboardTemplate && globalConfig.getBiDashboardTemplate()) {
+            uiConfig.value.bi_dashboard_template = JSON.parse(JSON.stringify(globalConfig.getBiDashboardTemplate()));
+        }
+        if (datahubEtlConfig.value) {
+            uiConfig.value.datahub_etl_config = JSON.parse(JSON.stringify(datahubEtlConfig.value));
+        }
+        if (Array.isArray(etlProfiles.value)) {
+            uiConfig.value.etl_profiles = JSON.parse(JSON.stringify(etlProfiles.value));
+        }
+        applyAllThemeTokens();
+        submitting.value = true;
+        const primaryToSave = uiConfig.value.tokens?.colors?.primary || themeColor.value || '#005565';
+        const payload = { color: primaryToSave, ui: uiConfig.value }; 
+        try {
+            await notify.promise(
+                () => runGAS('saveBrandingTheme', payload),
+                {
+                    loading: 'Guardando Design Tokens y Plantillas BI...',
+                    loadingDescription: 'Persistiendo configuración corporativa en Sys_Config.',
+                    success: () => ({
+                        title: 'Tema corporativo y plantillas guardados',
+                        description: 'Tokens visuales y layout sincronizados en base de datos.'
+                    }),
+                    error: (err) => ({
+                        title: 'Error al guardar configuración visual',
+                        description: err.message
+                    })
+                }
+            );
+        } catch(e) { 
+            // El interceptor / notify.promise maneja la notificación y el botón de Reintentar
+        } finally { 
+            submitting.value = false; 
+        }
+    };
+
+    const moveMenu = (index, direction) => {
+        const arr = uiConfig.value.menu;
+        if (direction === -1 && index > 0) {
+            [arr[index], arr[index - 1]] = [arr[index - 1], arr[index]];
+        } else if (direction === 1 && index < arr.length - 1) {
+            [arr[index], arr[index + 1]] = [arr[index + 1], arr[index]];
+        }
+        // ⚡ DEBOUNCING (450ms): Agrupa múltiples reordenamientos rápidos en una sola llamada de fondo
+        if (themeDebounceTimer) clearTimeout(themeDebounceTimer);
+        themeDebounceTimer = setTimeout(() => {
+            updateTheme();
+        }, 450);
+    };
+
+    // ==========================================
+    // 🔍 NORMALIZACIÓN Y FILTRADO DE AUDIT TRAIL
+    // ==========================================
+    const normalizedAuditLogs = computed(() => {
+        return (auditLogs.value || []).map((raw, idx) => {
+            const idLog = raw.id_evento || raw.id_log || ('TRL-' + (idx + 1));
+            const rawTs = raw.timestamp || raw.fecha || '';
+            let formattedDate = '—';
+            if (rawTs) {
+                const d = new Date(rawTs);
+                formattedDate = !isNaN(d.getTime()) ? d.toLocaleString() : String(rawTs);
+            }
+
+            let det = raw.detalle_obj || {};
+            if ((!det || Object.keys(det).length === 0) && raw.detalle) {
+                try { det = JSON.parse(raw.detalle); } catch (err) { det = { nota: raw.detalle }; }
+            }
+
+            const actorEmail = raw.actor_email || raw.usuario || det.usuario || det.email_objetivo || 'sistema@corporativo.com';
+            const modulo = raw.modulo || 'SISTEMA';
+            const accion = raw.accion || 'EVENTO';
+            const entidadId = raw.entidad_id ||
+                det.id_activo ||
+                det.id_ticket ||
+                det.id_auditoria ||
+                det.id ||
+                det.id_pregunta ||
+                det.id_formulario ||
+                det.folio ||
+                det.email_objetivo ||
+                det.id_planta ||
+                det.tabla ||
+                det.dataset ||
+                idLog;
+
+            let resumen = raw.resumen_cambio || '';
+            if (!resumen) {
+                const pairs = Object.keys(det)
+                    .filter(k => k !== 'url')
+                    .map(k => k + ': ' + (typeof det[k] === 'object' ? JSON.stringify(det[k]) : det[k]));
+                resumen = pairs.length > 0 ? pairs.join(' • ') : (raw.detalle || 'Registro de integridad normativa');
+            }
+
+            return {
+                id_evento: idLog,
+                timestamp: rawTs,
+                fecha_legible: formattedDate,
+                actor_email: actorEmail,
+                modulo: modulo,
+                accion: accion,
+                entidad_id: entidadId,
+                resumen_cambio: resumen,
+                url_recurso: raw.url_recurso || det.url || ''
+            };
+        });
+    });
+
+    const auditModulesList = computed(() => {
+        const set = new Set();
+        normalizedAuditLogs.value.forEach(ev => {
+            if (ev.modulo) set.add(ev.modulo);
+        });
+        return Array.from(set).sort();
+    });
+
+    const filteredAuditLogs = computed(() => {
+        const mod = auditFilterModule.value;
+        const q = String(auditFilterSearch.value || '').trim().toLowerCase();
+        return normalizedAuditLogs.value.filter(ev => {
+            if (mod !== 'TODOS' && ev.modulo !== mod) return false;
+            if (!q) return true;
+            const hay = [ev.id_evento, ev.actor_email, ev.modulo, ev.accion, ev.entidad_id, ev.resumen_cambio]
+                .join(' ')
+                .toLowerCase();
+            return hay.includes(q);
+        });
+    });
+
+    const exportAuditTrailCsv = () => {
+        const rows = filteredAuditLogs.value;
+        if (!rows.length) {
+            return notify.warning('Sin registros para exportar', { description: 'No hay eventos en la bitácora con el filtro actual.' });
+        }
+        const headers = ['ID Evento', 'Fecha / Hora', 'Usuario Actor', 'Módulo', 'Acción', 'Entidad ID', 'Resumen de Cambio'];
+        const escapeCell = (val) => '"' + String(val ?? '').replace(/"/g, '""') + '"';
+        const csvLines = [
+            headers.map(escapeCell).join(','),
+            ...rows.map(r => [r.id_evento, r.fecha_legible, r.actor_email, r.modulo, r.accion, r.entidad_id, r.resumen_cambio].map(escapeCell).join(','))
+        ];
+        const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'Audit_Trail_ISO_ESD_' + new Date().toISOString().slice(0, 10) + '.csv';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        notify.success('Bitácora Audit Trail exportada a CSV', {
+            description: rows.length + ' eventos normativos descargados.'
+        });
+    };
+
+    // ==========================================
+    // 🚩 TENANT CONTEXT: FEATURE FLAGS & ROUTE GUARD (FLAT DESIGN & PROGRESSIVE DISCLOSURE)
+    // ==========================================
+    const featureFlagsLayout = ref('list');
+    const featureFlagsFilter = ref('TODOS'); // 'TODOS' | 'ACTIVOS' | 'INACTIVOS'
+    const expandedFeatureFlagModules = ref({});
+
+    const toggleAdminKpi = (target) => {
+        if (target === 'FF_ACTIVOS' || target === 'FF_INACTIVOS') {
+            const nextKey = target === 'FF_ACTIVOS' ? 'ACTIVOS' : 'INACTIVOS';
+            if (adminTab.value === 'feature_flags' && featureFlagsFilter.value === nextKey) {
+                featureFlagsFilter.value = 'TODOS';
+            } else {
+                adminTab.value = 'feature_flags';
+                featureFlagsFilter.value = nextKey;
+            }
+            return;
+        }
+        if (target === 'USUARIOS') {
+            adminTab.value = adminTab.value === 'usuarios' ? 'feature_flags' : 'usuarios';
+            featureFlagsFilter.value = 'TODOS';
+            return;
+        }
+        if (target === 'AUDIT') {
+            if (adminTab.value === 'audit') {
+                adminTab.value = 'feature_flags';
+            } else {
+                adminTab.value = 'audit';
+                if (typeof loadAuditTrail === 'function') loadAuditTrail();
+            }
+            featureFlagsFilter.value = 'TODOS';
+            return;
+        }
+        if (target === 'IA') {
+            adminTab.value = adminTab.value === 'ia' ? 'feature_flags' : 'ia';
+            featureFlagsFilter.value = 'TODOS';
+            return;
+        }
+        if (target === 'REPORT_POLICY') {
+            adminTab.value = adminTab.value === 'report_policy' ? 'feature_flags' : 'report_policy';
+            featureFlagsFilter.value = 'TODOS';
+        }
+    };
+
+    const enabledExportSectionsCount = computed(() => {
+        const secs = uiConfig.value?.report_export_policy?.sections || {};
+        return ['general_info', 'technical_readings', 'capa_resolutions'].filter(k => secs[k]?.enabled !== false).length;
+    });
+
+    const reportExportPolicyJsonString = computed(() => {
+        return JSON.stringify({
+            report_export_policy: uiConfig.value?.report_export_policy || createDefaultReportExportPolicy()
+        }, null, 2);
+    });
+
+    const toggleReportExportSection = (sectionKey) => {
+        if (!uiConfig.value.report_export_policy) {
+            uiConfig.value.report_export_policy = createDefaultReportExportPolicy();
+        }
+        const secs = uiConfig.value.report_export_policy.sections;
+        if (!secs || !secs[sectionKey]) return;
+        const nextVal = secs[sectionKey].enabled === false ? true : false;
+        if (!nextVal && enabledExportSectionsCount.value <= 1) {
+            notify.warning('Sección mínima requerida', {
+                description: 'Al menos un bloque lógico debe permanecer habilitado en la política de exportación.'
+            });
+            return;
+        }
+        secs[sectionKey].enabled = nextVal;
+    };
+
+    const tenantModulesList = computed(() => {
+        const mods = uiConfig.value?.feature_flags?.modules || {};
+        return Object.keys(mods).map(k => {
+            const rawMod = mods[k] || {};
+            const isEnabled = rawMod.enabled !== false;
+            const isLocked = Boolean(rawMod.locked || rawMod.locked_core);
+            const rawSubs = rawMod.sub_features || {};
+            const subFeaturesList = Object.keys(rawSubs).map(sfKey => {
+                const sfVal = rawSubs[sfKey];
+                const sfEnabled = (typeof sfVal === 'object' && sfVal !== null)
+                    ? sfVal.enabled !== false
+                    : sfVal !== false;
+                const sfLabel = (typeof sfVal === 'object' && sfVal !== null && sfVal.label)
+                    ? sfVal.label
+                    : sfKey;
+                return {
+                    key: sfKey,
+                    label: sfLabel,
+                    enabled: sfEnabled
+                };
+            });
+            const activeSubFeaturesCount = subFeaturesList.filter(s => s.enabled).length;
+            return {
+                id: k,
+                ...rawMod,
+                label: rawMod.label || k,
+                description: rawMod.desc || rawMod.description || '',
+                icon: rawMod.icon || 'fa-cube',
+                enabled: isEnabled,
+                locked: isLocked,
+                expanded: Boolean(expandedFeatureFlagModules.value[k]) && isEnabled,
+                subFeaturesList: subFeaturesList,
+                activeSubFeaturesCount: activeSubFeaturesCount,
+                totalSubFeaturesCount: subFeaturesList.length
+            };
+        });
+    });
+
+    const enabledTenantModulesCount = computed(() => {
+        return tenantModulesList.value.filter(m => m.enabled !== false).length;
+    });
+
+    const isModuleEnabled = (moduleId) => {
+        if (!moduleId || moduleId === 'admin' || moduleId === 'dashboard') return true;
+        const mod = uiConfig.value?.feature_flags?.modules?.[moduleId];
+        if (!mod) return true;
+        return mod.enabled !== false;
+    };
+
+    const isSubFeatureEnabled = (moduleId, subKey) => {
+        if (!isModuleEnabled(moduleId)) return false;
+        const sub = uiConfig.value?.feature_flags?.modules?.[moduleId]?.sub_features?.[subKey];
+        if (sub === undefined || sub === null) return true;
+        if (typeof sub === 'object') return sub.enabled !== false;
+        return sub !== false;
+    };
+
+    const toggleFeatureFlagAccordion = (moduleId) => {
+        const mod = uiConfig.value?.feature_flags?.modules?.[moduleId];
+        if (!mod || mod.enabled === false) return;
+        expandedFeatureFlagModules.value[moduleId] = !expandedFeatureFlagModules.value[moduleId];
+    };
+
+    const toggleTenantModuleFlag = (moduleId) => {
+        const mod = uiConfig.value?.feature_flags?.modules?.[moduleId];
+        if (!mod || mod.locked || mod.locked_core) return;
+        mod.enabled = mod.enabled === false ? true : false;
+        if (!mod.enabled) {
+            expandedFeatureFlagModules.value[moduleId] = false;
+        }
+        notify.info(
+            mod.enabled ? ('Módulo habilitado: ' + mod.label) : ('Módulo desactivado: ' + mod.label),
+            {
+                description: mod.enabled
+                    ? 'El enlace ya está disponible en la navegación lateral.'
+                    : 'El módulo se ocultó del menú lateral y su ruta quedó bloqueada.'
+            }
+        );
+    };
+
+    const toggleTenantSubFeature = (moduleId, subKey) => {
+        const mod = uiConfig.value?.feature_flags?.modules?.[moduleId];
+        if (!mod || mod.enabled === false || !mod.sub_features) return;
+        const sub = mod.sub_features[subKey];
+        if (sub === undefined) return;
+        if (typeof sub === 'object' && sub !== null) {
+            sub.enabled = sub.enabled === false ? true : false;
+        } else {
+            mod.sub_features[subKey] = sub === false ? true : false;
+        }
+    };
+
+    // ==========================================
+    // 📊 MÉTODOS DE DATAHUB, PERFILES ETL Y EJECUCIÓN HEADLESS
+    // ==========================================
+    const etlActiveBaseColsCount = computed(() => {
+        return (datahubEtlConfig.value.base_columns || []).filter(c => c.enabled !== false).length;
+    });
+
+    const etlActiveQuestionsCount = computed(() => {
+        if (datahubEtlConfig.value.active_dataset !== 'MASTER_EAV_PIVOT' && datahubEtlConfig.value.active_dataset !== 'DB_Auditorias') {
+            return 0;
+        }
+        const allQ = etlCatalog.value.dynamicQuestions || [];
+        if (datahubEtlConfig.value.auto_include_all_questions) return allQ.length;
+        return (datahubEtlConfig.value.selected_question_ids || []).length;
+    });
+
+    const selectEtlProfile = (profileId) => {
+        const found = (etlProfiles.value || []).find(p => p.profile_id === profileId);
+        if (!found) return;
+        activeEtlProfileId.value = found.profile_id;
+        datahubEtlConfig.value = JSON.parse(JSON.stringify(found));
+        refreshEtlPreview();
+    };
+
+    const onEtlDatasetChanged = () => {
+        const ds = datahubEtlConfig.value.active_dataset;
+        datahubEtlConfig.value.base_columns = getColumnsForDataset(ds);
+        refreshEtlPreview();
+    };
+
+    const saveCurrentEtlProfile = async () => {
+        const current = JSON.parse(JSON.stringify(datahubEtlConfig.value));
+        if (!current.profile_id) {
+            current.profile_id = 'prf_' + Date.now();
+        }
+        if (!current.button_label) {
+            current.button_label = current.profile_name || 'Exportar Perfil';
+        }
+        const idx = etlProfiles.value.findIndex(p => p.profile_id === current.profile_id);
+        if (idx !== -1) {
+            etlProfiles.value.splice(idx, 1, current);
+        } else {
+            etlProfiles.value.push(current);
+        }
+        activeEtlProfileId.value = current.profile_id;
+        await updateTheme();
+    };
+
+    const createNewEtlProfile = () => {
+        const newId = 'prf_custom_' + Math.floor(1000 + Math.random() * 9000);
+        const draft = {
+            profile_id: newId,
+            profile_name: 'Nuevo Perfil de Exportación Personalizado',
+            button_label: 'Exportar Personalizado',
+            icon: 'fa-file-export',
+            badge_color: 'indigo',
+            quick_action_targets: ['dashboard'],
+            report_prefix: 'Reporte_Personalizado',
+            active_dataset: 'MASTER_EAV_PIVOT',
+            output_destination: 'GOOGLE_SHEET',
+            csv_delimiter: ',',
+            scientific_format: 'SCIENTIFIC_E',
+            null_placeholder: 'N/A',
+            date_format: 'ISO_LOCAL',
+            sheet_header_color: '#005565',
+            auto_include_all_questions: true,
+            selected_question_ids: [],
+            filters: { period: 'TODO', date_from: '', date_to: '', id_planta: 'TODAS', dictamen: 'TODOS' },
+            joins: { include_asset_metadata: true, include_capa_summary: true, include_evaluation_result: false },
+            base_columns: getColumnsForDataset('MASTER_EAV_PIVOT')
+        };
+        etlProfiles.value.push(draft);
+        activeEtlProfileId.value = newId;
+        datahubEtlConfig.value = JSON.parse(JSON.stringify(draft));
+        notify.info('Nuevo perfil ETL creado en borrador', {
+            description: 'Configura sus columnas, alias y pantallas destino, y haz clic en "Guardar Perfil ETL en BD".'
+        });
+        refreshEtlPreview();
+    };
+
+    const deleteEtlProfile = (profileId) => {
+        if ((etlProfiles.value || []).length <= 1) {
+            return notify.warning('Acción bloqueada', { description: 'Debe existir al menos un perfil ETL en el sistema.' });
+        }
+        const idx = etlProfiles.value.findIndex(p => p.profile_id === profileId);
+        if (idx === -1) return;
+        const removed = etlProfiles.value.splice(idx, 1)[0];
+        if (activeEtlProfileId.value === profileId && etlProfiles.value.length > 0) {
+            selectEtlProfile(etlProfiles.value[0].profile_id);
+        }
+        notify.action('Perfil ETL eliminado: ' + (removed.button_label || removed.profile_name), {
+            description: 'Puedes deshacer esta acción antes de guardar en BD.',
+            actionLabel: 'Deshacer',
+            onAction: () => {
+                etlProfiles.value.splice(idx, 0, removed);
+                selectEtlProfile(removed.profile_id);
+            }
+        });
+    };
+
+    const toggleEtlQuickTarget = (moduleTarget) => {
+        if (!Array.isArray(datahubEtlConfig.value.quick_action_targets)) {
+            datahubEtlConfig.value.quick_action_targets = ['dashboard'];
+        }
+        const arr = datahubEtlConfig.value.quick_action_targets;
+        const pos = arr.indexOf(moduleTarget);
+        if (pos === -1) arr.push(moduleTarget);
+        else arr.splice(pos, 1);
+        // Sincronizar también en la lista en memoria para reflejo inmediato en botones rápidos
+        const pIdx = etlProfiles.value.findIndex(p => p.profile_id === datahubEtlConfig.value.profile_id);
+        if (pIdx !== -1) {
+            etlProfiles.value[pIdx].quick_action_targets = arr.slice();
+        }
+    };
+
+    const getEtlProfilesForModule = (moduleId) => {
+        if (!isModuleEnabled('datahub') || !isSubFeatureEnabled('datahub', 'quick_export_buttons')) {
+            return [];
+        }
+        return (etlProfiles.value || []).filter(p => {
+            const targets = Array.isArray(p.quick_action_targets) ? p.quick_action_targets : ['dashboard'];
+            return targets.includes(moduleId);
+        });
+    };
+
+    const applyEtlPreset = (presetKey) => {
+        const mapId = {
+            'iso_audit_sheet': 'prf_s2020_master',
+            'powerbi_master': 'prf_powerbi_looker',
+            'censo_activos': 'prf_censo_activos',
+            'capa_incidencias': 'prf_capa_tickets'
+        };
+        const targetId = mapId[presetKey] || presetKey;
+        const existing = (etlProfiles.value || []).find(p => p.profile_id === targetId);
+        if (existing) {
+            selectEtlProfile(existing.profile_id);
+            notify.info('Perfil cargado en editor: ' + (existing.button_label || existing.profile_name), {
+                description: existing.profile_name
+            });
+            return;
+        }
+    };
+
+    const toggleEtlBaseColumn = (colKey) => {
+        const cols = datahubEtlConfig.value.base_columns || [];
+        const target = cols.find(c => c.key === colKey);
+        if (target) target.enabled = target.enabled === false ? true : false;
+    };
+
+    const moveEtlBaseColumn = (idx, dir) => {
+        const cols = datahubEtlConfig.value.base_columns || [];
+        const nextIdx = idx + dir;
+        if (nextIdx < 0 || nextIdx >= cols.length) return;
+        const temp = cols[idx];
+        cols.splice(idx, 1);
+        cols.splice(nextIdx, 0, temp);
+    };
+
+    const toggleEtlQuestionId = (qId) => {
+        const cfg = datahubEtlConfig.value;
+        cfg.auto_include_all_questions = false;
+        if (!Array.isArray(cfg.selected_question_ids)) cfg.selected_question_ids = [];
+        const pos = cfg.selected_question_ids.indexOf(qId);
+        if (pos === -1) cfg.selected_question_ids.push(qId);
+        else cfg.selected_question_ids.splice(pos, 1);
+    };
+
+    const refreshEtlPreview = async () => {
+        isLoadingEtlPreview.value = true;
+        try {
+            const payload = JSON.parse(JSON.stringify(datahubEtlConfig.value));
+            payload.mode = 'PREVIEW';
+            const res = await runGAS('exportFlatReport', payload);
+            if (res && res.success) {
+                etlPreviewData.value = {
+                    headers: res.headers || [],
+                    rows: res.rows || [],
+                    totalRows: res.totalRows || 0,
+                    totalCols: res.totalCols || 0,
+                    loadedAt: new Date().toLocaleTimeString()
+                };
+            } else if (res && res.error) {
+                notify.warning('Vista previa sin coincidencias', { description: res.error });
+            }
+        } catch (e) {
+            console.warn('Error en vista previa ETL:', e);
+        } finally {
+            isLoadingEtlPreview.value = false;
+        }
+    };
+
+    const downloadClientFile = (content, filename, mimeType) => {
+        const blob = new Blob([content], { type: mimeType });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    };
+
+    /**
+     * ⚡ EJECUTOR HEADLESS DE PERFILES ETL (Invocado desde Botones de Acción Rápida en Dashboard/Módulos
+     * o desde el botón principal de DataHubBuilder)
+     */
+    const executeEtlPayload = async (rawProfileConfig, runtimeFilters = {}) => {
+        submitting.value = true;
+        const payload = JSON.parse(JSON.stringify(rawProfileConfig || datahubEtlConfig.value));
+        if (runtimeFilters && typeof runtimeFilters === 'object') {
+            payload.filters = {
+                ...(payload.filters || {}),
+                ...runtimeFilters
+            };
+        }
+        const dest = String(payload.output_destination || 'GOOGLE_SHEET').toUpperCase();
+        const dateTag = new Date().toISOString().slice(0, 10);
+        const safePrefix = String(payload.report_prefix || 'Reporte_ESD_DataHub').replace(/[^a-zA-Z0-9_-]/g, '_');
+
+        try {
+            const res = await notify.promise(
+                () => runGAS('exportFlatReport', payload),
+                {
+                    loading: dest === 'GOOGLE_SHEET'
+                        ? ('Ejecutando Perfil ETL en Google Sheets: ' + (payload.button_label || payload.profile_name))
+                        : ('Generando archivo de exportación: ' + (payload.button_label || payload.profile_name)),
+                    loadingDescription: payload.profile_name || 'Aplicando mapeo de columnas, alias y formato científico.',
+                    success: (data) => ({
+                        title: dest === 'GOOGLE_SHEET' ? 'Reporte ETL creado en Google Sheets' : 'Exportación completada con éxito',
+                        description: (data?.totalRows ?? 0) + ' registros × ' + (data?.totalCols ?? 0) + ' columnas (' + (payload.button_label || payload.active_dataset) + ').',
+                        action: data?.url ? {
+                            label: 'Abrir Google Sheet',
+                            onClick: () => window.open(data.url, '_blank', 'noopener')
+                        } : null
+                    }),
+                    error: (err) => ({
+                        title: 'Error al ejecutar perfil ETL',
+                        description: err.message
+                    })
+                }
+            );
+
+            if (res && res.success) {
+                etlPreviewData.value = {
+                    headers: res.headers || [],
+                    rows: (res.rows || []).slice(0, 15),
+                    totalRows: res.totalRows || 0,
+                    totalCols: res.totalCols || 0,
+                    loadedAt: new Date().toLocaleTimeString()
+                };
+
+                if (dest === 'GOOGLE_SHEET' && res.url) {
+                    window.open(res.url, '_blank', 'noopener');
+                } else if (dest === 'CSV_DOWNLOAD') {
+                    const delim = payload.csv_delimiter === ';' ? ';' : (payload.csv_delimiter === '\\t' ? '\t' : ',');
+                    const escapeCsv = (val) => '"' + String(val ?? '').replace(/"/g, '""') + '"';
+                    const csvLines = [
+                        (res.headers || []).map(escapeCsv).join(delim),
+                        ...(res.rows || []).map(r => r.map(escapeCsv).join(delim))
+                    ];
+                    downloadClientFile('\uFEFF' + csvLines.join('\r\n'), `${safePrefix}_${payload.active_dataset}_${dateTag}.csv`, 'text/csv;charset=utf-8;');
+                } else if (dest === 'JSON_DOWNLOAD') {
+                    const headers = res.headers || [];
+                    const jsonObjects = (res.rows || []).map(row => {
+                        const obj = {};
+                        headers.forEach((h, i) => { obj[h] = row[i]; });
+                        return obj;
+                    });
+                    const jsonPayload = {
+                        metadata: {
+                            profile_id: payload.profile_id,
+                            profile_name: payload.profile_name,
+                            dataset: payload.active_dataset,
+                            exported_at: new Date().toISOString(),
+                            total_records: jsonObjects.length
+                        },
+                        records: jsonObjects
+                    };
+                    downloadClientFile(JSON.stringify(jsonPayload, null, 2), `${safePrefix}_${payload.active_dataset}_${dateTag}.json`, 'application/json;charset=utf-8;');
+                }
+            }
+        } catch (e) {
+            // El interceptor / notify.promise muestra el error y botón de Reintentar
+        } finally {
+            submitting.value = false;
+        }
+    };
+
+    const executeEtlProfileById = async (profileId, runtimeFilters = {}) => {
+        const found = (etlProfiles.value || []).find(p => p.profile_id === profileId);
+        const targetProfile = found || datahubEtlConfig.value;
+        await executeEtlPayload(targetProfile, runtimeFilters);
+    };
+
+    const generateETLReport = async () => {
+        await executeEtlPayload(datahubEtlConfig.value);
+    };
+
+    // ==========================================
+    // 🤖 MÉTODOS DE INTELIGENCIA ARTIFICIAL
+    // ==========================================
+    const processHeatmapData = (logs) => {
+        const tagCounts = {};
+        logs.forEach(log => {
+            if(log.tags) {
+                const tags = log.tags.split(',');
+                tags.forEach(t => {
+                    const cleanTag = t.trim().toUpperCase();
+                    if(cleanTag && cleanTag !== 'GENERAL' && cleanTag !== 'NO TAGS') {
+                        tagCounts[cleanTag] = (tagCounts[cleanTag] || 0) + 1;
+                    }
+                });
+            }
+        });
+        return Object.keys(tagCounts).map(k => ({ x: k, y: tagCounts[k] })).sort((a, b) => b.y - a.y);
+    };
+
+    const renderHeatmap = (seriesData) => {
+        const chartElement = document.querySelector("#ai-heatmap");
+        if(!chartElement) return;
+        
+        if(heatmapChart) heatmapChart.destroy();
+        if(seriesData.length === 0) return;
+
+        const options = {
+            series: [{ data: seriesData }],
+            chart: { height: 280, type: 'treemap', toolbar: { show: false }, fontFamily: 'Segoe UI, system-ui, sans-serif' },
+            title: { text: 'Mapa de Calor (Pain Points Detectados)', style: { fontSize: '14px', fontWeight: '900', color: '#334155' } },
+            plotOptions: {
+                treemap: {
+                    enableShades: true, shadeIntensity: 0.5, distributed: true,
+                    colorScale: { ranges: [
+                        { from: 1, to: 2, color: '#94a3b8' }, 
+                        { from: 3, to: 5, color: '#f59e0b' }, 
+                        { from: 6, to: 100, color: '#f43f5e' }
+                    ]}
+                }
+            }
+        };
+        heatmapChart = new ApexCharts(chartElement, options);
+        heatmapChart.render();
+    };
+
+    const loadIAConfig = async () => {
+        try {
+            const resConfig = await runGAS('getAPIConfig');
+            if (resConfig.success) {
+                hasKeyIA.value = !!resConfig.hasKey;
+                maskedKeyIA.value = resConfig.maskedKey || '';
+                apiKeyIA.value = '';
+            }
+
+            const resLogs = await runGAS('getCopilotAnalytics');
+            if (resLogs.success) {
+                iaLogs.value = resLogs.logs;
+                if(adminTab.value === 'ia' && nextTick) {
+                    nextTick(() => { renderHeatmap(processHeatmapData(resLogs.logs)); });
+                }
+            }
+        } catch(e) { console.error(e); }
+    };
+
+    const saveIAConfigLocal = async () => {
+        const keyToSave = apiKeyIA.value.trim();
+        if (!keyToSave) {
+            return notify.warning('Llave API vacía', {
+                description: 'Ingresa una nueva llave API para actualizar la bóveda cifrada.'
+            });
+        }
+        submitting.value = true;
+        try {
+            const res = await notify.promise(
+                () => runGAS('saveAPIConfig', keyToSave),
+                {
+                    loading: 'Protegiendo llave API en ScriptProperties...',
+                    loadingDescription: 'Almacenando credencial en bóveda aislada del servidor.',
+                    success: () => ({
+                        title: 'Llave API protegida con éxito',
+                        description: 'Credencial cifrada en ScriptProperties.'
+                    }),
+                    error: (err) => ({
+                        title: 'Error al guardar llave API',
+                        description: err.message
+                    })
+                }
+            );
+            if (res && res.success) {
+                hasKeyIA.value = !!res.hasKey;
+                maskedKeyIA.value = res.maskedKey || '';
+                apiKeyIA.value = '';
+            }
+        } catch(e) { 
+            // El interceptor / notify.promise maneja el error
+        } finally { 
+            submitting.value = false; 
+        }
+    };
+
+    // MATRIZ DE LEAD SCORING (USUARIOS)
+    const leadScoringMatrix = computed(() => {
+        const userStats = {};
+        
+        iaLogs.value.forEach(log => {
+            const email = log.usuario;
+            if(!userStats[email]) {
+                userStats[email] = { email: email, interacciones: 0, frustraciones: 0, score: 0, ultimo_sentimiento: 'Neutral' };
+            }
+            
+            userStats[email].interacciones += 1;
+            userStats[email].ultimo_sentimiento = log.sentimiento;
+            
+            const sent = String(log.sentimiento).toUpperCase();
+            if(sent.includes('FRUSTRADO') || sent.includes('URGENTE') || sent.includes('NEGATIVO')) {
+                userStats[email].frustraciones += 1;
+                userStats[email].score += 3; 
+            } else if (sent.includes('POSITIVO')) {
+                userStats[email].score += 0.5;
+            } else {
+                userStats[email].score += 1; 
+            }
+        });
+
+        return Object.values(userStats).map(u => {
+            let status = 'FRÍO';
+            let color = 'bg-slate-100 text-slate-500 border-slate-200';
+            
+            if(u.score >= 5) {
+                status = 'HOT LEAD (URGENTE)';
+                color = 'bg-rose-100 text-rose-600 border-rose-200 font-black';
+            } else if(u.score >= 3) {
+                status = 'TIBIO (ATENCIÓN)';
+                color = 'bg-amber-100 text-amber-600 border-amber-200';
+            }
+            return { ...u, status, color };
+        }).sort((a, b) => b.score - a.score);
+    });
+
+    // MAPEO GLOBAL POR PLANTA (MACRO-GESTIÓN B2B)
+    const globalPlantMatrix = computed(() => {
+        const plantStats = {};
+        
+        plantasGlobales.value.forEach(p => {
+            plantStats[p.id_planta] = { 
+                id: p.id_planta, 
+                nombre: p.nombre_planta, 
+                interacciones: 0, 
+                frustraciones: 0, 
+                score: 0, 
+                usuarios_afectados: new Set() 
+            };
+        });
+        
+        plantStats['GLOBAL'] = { 
+            id: 'GLOBAL', nombre: 'Corporativo / Sin Asignar', interacciones: 0, frustraciones: 0, score: 0, usuarios_afectados: new Set() 
+        };
+
+        iaLogs.value.forEach(log => {
+            const email = log.usuario;
+            const usr = usuarios.value.find(u => u.email === email);
+            const plantId = (usr && usr.id_planta) ? usr.id_planta : 'GLOBAL';
+
+            if(!plantStats[plantId]) return;
+
+            plantStats[plantId].interacciones += 1;
+            plantStats[plantId].usuarios_afectados.add(email);
+
+            const sent = String(log.sentimiento).toUpperCase();
+            if(sent.includes('FRUSTRADO') || sent.includes('URGENTE') || sent.includes('NEGATIVO')) {
+                plantStats[plantId].frustraciones += 1;
+                plantStats[plantId].score += 5;
+            } else if (sent.includes('POSITIVO')) {
+                plantStats[plantId].score += 0.5;
+            } else {
+                plantStats[plantId].score += 1;
+            }
+        });
+
+        return Object.values(plantStats)
+            .filter(p => p.interacciones > 0)
+            .map(p => {
+                let status = 'ESTABLE (OK)';
+                let color = 'bg-emerald-100 text-emerald-600 border-emerald-200';
+
+                if(p.score >= 15 || p.frustraciones >= 3) {
+                    status = 'CRÍTICO (RIESGO DE CUENTA)';
+                    color = 'bg-rose-500 text-white border-rose-600 shadow-md font-black animate-pulse';
+                } else if(p.score >= 5 || p.frustraciones >= 1) {
+                    status = 'EN RIESGO (SUPERVISAR)';
+                    color = 'bg-amber-100 text-amber-600 border-amber-200 font-bold';
+                }
+                return { ...p, affected_count: p.usuarios_afectados.size, status, color };
+            }).sort((a, b) => b.score - a.score);
+    });
+
+    if(watch && nextTick) {
+        watch(adminTab, (newVal) => {
+            if(newVal === 'ia') {
+                nextTick(() => {
+                    const data = processHeatmapData(iaLogs.value);
+                    if(data.length > 0) renderHeatmap(data);
+                });
+            } else if (newVal === 'datahub' && etlPreviewData.value.headers.length === 0) {
+                refreshEtlPreview();
+            } else if (newVal === 'billing') {
+                loadBillingOverview();
+            }
+        });
+    }
+
+    // ============================================================================
+    // 💳 SUSCRIPCIÓN Y FACTURACIÓN (EXCLUSIVO CLIENT_ADMIN EN TENANT PLANE)
+    // ============================================================================
+    const billingOverview = ref({
+        subscription: null,
+        invoices: [],
+        clickwrap: null,
+        plans: []
+    });
+    const isLoadingBilling = ref(false);
+    const billingActionPending = ref(false);
+
+    const loadBillingOverview = async () => {
+        if (isLoadingBilling.value) return;
+        isLoadingBilling.value = true;
+        try {
+            const res = globalConfig.repositories?.billing?.getTenantBillingOverview
+                ? await globalConfig.repositories.billing.getTenantBillingOverview()
+                : await runGAS('getTenantBillingOverview');
+            if (res && res.success) {
+                billingOverview.value = {
+                    subscription: res.subscription || null,
+                    invoices: Array.isArray(res.invoices) ? res.invoices : [],
+                    clickwrap: res.clickwrap || null,
+                    plans: Array.isArray(res.plans) ? res.plans : []
+                };
+                if (res.subscription && typeof globalConfig.syncTenantEntitlements === 'function') {
+                    globalConfig.syncTenantEntitlements(res.subscription);
+                }
+            } else if (res && res.error) {
+                notify.warning('Facturación restringida', { description: res.error });
+            }
+        } catch (e) {
+            console.error('Error al cargar resumen de facturación:', e);
+        } finally {
+            isLoadingBilling.value = false;
+        }
+    };
+
+    const switchSubscriptionStateDemo = async (nextEstado) => {
+        if (billingActionPending.value || !nextEstado) return;
+        billingActionPending.value = true;
+        try {
+            const tenantId = billingOverview.value?.subscription?.tenant_id || 'TNT-PLEXUS-01';
+            const res = globalConfig.repositories?.billing?.updateSubscriptionState
+                ? await globalConfig.repositories.billing.updateSubscriptionState({
+                    tenant_id: tenantId,
+                    estado_suscripcion: nextEstado
+                })
+                : await runGAS('updateTenantSubscriptionState', { tenant_id: tenantId, estado_suscripcion: nextEstado });
+            if (res && res.success) {
+                if (res.entitlements && typeof globalConfig.syncTenantEntitlements === 'function') {
+                    globalConfig.syncTenantEntitlements(res.entitlements);
+                }
+                await loadBillingOverview();
+                notify.info('Estado de suscripción actualizado', {
+                    description: 'Estado actual: ' + nextEstado + (res.entitlements?.read_only_mode ? ' (Modo Solo Lectura activado en servidor)' : ' (Escritura habilitada)')
+                });
+            } else {
+                notify.error('No se pudo cambiar el estado', {
+                    description: (res && res.error) || 'Operación reservada para SaaS Owner (Control Plane).'
+                });
+            }
+        } catch (e) {
+            notify.error('Error al actualizar estado', { description: e.message });
+        } finally {
+            billingActionPending.value = false;
+        }
+    };
+
+    // El tema y branding se sincronizan automáticamente en la carga inicial unificada (getDashboardData)
+    const loadAuditTrail = () => loadAdmin(false);
+
+    // ============================================================================
+    // 🔐 GOBIERNO DE SEGURIDAD CORPORATIVA (IDENTITY BROKER SSO OIDC/SAML & JWT)
+    // ============================================================================
+    const corporateSsoState = ref({
+        activeAdapter: (typeof ENV_CONFIG !== 'undefined' && ENV_CONFIG.provider) ? ENV_CONFIG.provider : 'GAS_BETA',
+        idpProvider: 'MICROSOFT_ENTRA_OIDC',
+        federatedDomain: 'plexus.com',
+        jwtToken: '',
+        jwtClaims: null,
+        showJwtInspector: false
+    });
+
+    const syncSsoStateFromAuthService = () => {
+        if (globalConfig.authService) {
+            if (globalConfig.authService.jwtToken) {
+                corporateSsoState.value.jwtToken = globalConfig.authService.jwtToken;
+            }
+            if (globalConfig.authService.jwtClaims) {
+                corporateSsoState.value.jwtClaims = globalConfig.authService.jwtClaims;
+                corporateSsoState.value.idpProvider = globalConfig.authService.jwtClaims.idp || corporateSsoState.value.idpProvider;
+                corporateSsoState.value.federatedDomain = globalConfig.authService.jwtClaims.federated_domain || corporateSsoState.value.federatedDomain;
+            }
+        }
+    };
+
+    const refreshSsoJwtSession = async (preferredIdp = '') => {
+        const targetIdp = preferredIdp || corporateSsoState.value.idpProvider || 'MICROSOFT_ENTRA_OIDC';
+        await notify.promise(
+            async () => {
+                const res = globalConfig.repositories?.auth?.refreshSsoToken
+                    ? await globalConfig.repositories.auth.refreshSsoToken(targetIdp)
+                    : await runGAS('refreshCorporateSsoToken', targetIdp);
+                if (!res || res.success === false) {
+                    throw new Error(res?.error || 'No se pudo emitir el JWT corporativo.');
+                }
+                corporateSsoState.value.jwtToken = res.jwt_token || '';
+                corporateSsoState.value.jwtClaims = res.jwt_claims || null;
+                corporateSsoState.value.idpProvider = res.sso_federation?.provider_id || targetIdp;
+                corporateSsoState.value.federatedDomain = res.sso_federation?.domain || 'plexus.com';
+                return res;
+            },
+            {
+                loading: {
+                    title: 'Sincronizando Identity Broker (' + targetIdp + ')...',
+                    description: 'Ejecutando Pre-Token Generation Hook y firmando Custom Claims JWT (HS256)...'
+                },
+                success: (res) => ({
+                    title: 'Token OIDC / SAML 2.0 Emitido',
+                    description: 'Tenant: ' + ((res.jwt_claims && res.jwt_claims['custom:tenant_id']) || 'TNT-PLEXUS-01') + ' • Rol: ' + ((res.jwt_claims && res.jwt_claims['custom:rol_asignado']) || res.rol)
+                })
+            }
+        );
+    };
+
+    onMounted(() => {
+        setTimeout(syncSsoStateFromAuthService, 1200);
+    });
+
+    const selectDatahubKpiDataset = (dsId) => {
+        if (!dsId) return;
+        if (datahubEtlConfig.value.active_dataset === dsId && dsId !== 'MASTER_EAV_PIVOT') {
+            datahubEtlConfig.value.active_dataset = 'MASTER_EAV_PIVOT';
+        } else {
+            datahubEtlConfig.value.active_dataset = dsId;
+        }
+        if (typeof onEtlDatasetChanged === 'function') onEtlDatasetChanged();
+    };
+
+    return {
+        adminTab, usuarios, roles, plantasGlobales, auditLogs,
+        corporateSsoState, syncSsoStateFromAuthService, refreshSsoJwtSession,
+        featureFlagsLayout, featureFlagsFilter, toggleAdminKpi, selectDatahubKpiDataset, expandedFeatureFlagModules, toggleFeatureFlagAccordion,
+        enabledExportSectionsCount, reportExportPolicyJsonString, toggleReportExportSection,
+        tenantModulesList, enabledTenantModulesCount, isModuleEnabled, isSubFeatureEnabled, toggleTenantModuleFlag, toggleTenantSubFeature,
+        auditFilterModule, auditFilterSearch, normalizedAuditLogs, auditModulesList, filteredAuditLogs, exportAuditTrailCsv,
+        etlCatalog, etlProfiles, activeEtlProfileId, datahubEtlConfig, etlPreviewData, isLoadingEtlPreview, etlActiveBaseColsCount, etlActiveQuestionsCount,
+        selectEtlProfile, onEtlDatasetChanged, saveCurrentEtlProfile, createNewEtlProfile, deleteEtlProfile, toggleEtlQuickTarget,
+        getEtlProfilesForModule, executeEtlProfileById,
+        applyEtlPreset, toggleEtlBaseColumn, moveEtlBaseColumn, toggleEtlQuestionId, refreshEtlPreview,
+        currentUser, themeColor, uiConfig,
+        THEME_PRESETS, showThemeJsonModal, themeJsonSchemaString, applyAllThemeTokens, applyThemePreset,
+        apiKeyIA, hasKeyIA, maskedKeyIA, iaLogs, leadScoringMatrix, globalPlantMatrix, loadIAConfig, saveIAConfigLocal, 
+        isInitialLoadingAdmin, loadAdmin, loadAuditTrail, openUserModal, saveUserLocal, generateETLReport, getPlantaName,
+        billingOverview, isLoadingBilling, billingActionPending, loadBillingOverview, switchSubscriptionStateDemo,
+        applyThemeCss, updateTheme, loadTheme, moveMenu
+    };
+}
+</script>

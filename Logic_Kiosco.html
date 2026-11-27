@@ -1,0 +1,533 @@
+<script>
+function useKiosco(globalConfig) {
+    const { ref, computed, nextTick } = Vue; 
+    const { runGAS, submitting, navigateToView } = globalConfig;
+    const notify = globalConfig.notify || useNotification();
+
+    const scanInput = ref('');
+    const kioscoState = ref('SCAN');
+    const activoActual = ref(null);
+    const rawChecklist = ref([]);
+    const modoEjecucion = ref('AUDITORIA'); 
+    const stepsQueue = ref([]);
+    const currentStepIndex = ref(0);
+    const fechaInicio = ref(null);
+
+    const currentAnswer = ref({ val1: null, val2: null, selectedMulti: [], gridAnswers: {}, files: [], driveUrl: '' });
+
+    const currentStep = computed(() => stepsQueue.value[currentStepIndex.value] || null);
+    const isLastStep = computed(() => currentStepIndex.value === stepsQueue.value.length - 1);
+    const progressPct = computed(() => {
+        if (stepsQueue.value.length === 0) return 0;
+        return Math.round(((currentStepIndex.value + 1) / stepsQueue.value.length) * 100);
+    });
+
+    const resetStepAnswer = (step) => {
+        let defaultVal1 = null;
+        if (step && step.config?.tiempo?.default_now) {
+            const now = new Date();
+            if (step.tipo_respuesta === 'FECHA') {
+                defaultVal1 = now.toISOString().split('T')[0];
+            } else if (step.tipo_respuesta === 'HORA') {
+                defaultVal1 = now.toTimeString().slice(0, 5);
+            }
+        }
+        currentAnswer.value = { val1: defaultVal1, val2: null, selectedMulti: [], gridAnswers: {}, files: [], driveUrl: '' };
+    };
+
+    const enfocarInput = () => {
+        nextTick(() => {
+            setTimeout(() => {
+                try {
+                    const els = document.querySelectorAll('.focus-target');
+                    if (els.length > 0) els[0].focus({ preventScroll: true });
+                } catch (e) {}
+            }, 100);
+        });
+    };
+
+    // Evaluador de Reglas Apilables (Candados 1..N en modo AND) + Límites de Checklist
+    const evaluateSingleNumericRule = (rule, numVal, tipo) => {
+        const op = rule.operador || 'BETWEEN';
+        const getAbs = (vObj) => {
+            if (!vObj) return null;
+            if (vObj.valor_absoluto !== undefined && vObj.valor_absoluto !== null) return Number(vObj.valor_absoluto);
+            if (tipo === 'CIENTIFICA') return Number(vObj.mantisa || 0) * Math.pow(10, Number(vObj.exponente || 0));
+            return Number(vObj.simple || 0);
+        };
+        const refVal = getAbs(rule.valor_ref);
+        const minVal = getAbs(rule.valor_min);
+        const maxVal = getAbs(rule.valor_max);
+
+        if (op === 'GT' && refVal !== null) return numVal > refVal;
+        if (op === 'GTE' && refVal !== null) return numVal >= refVal;
+        if (op === 'LT' && refVal !== null) return numVal < refVal;
+        if (op === 'LTE' && refVal !== null) return numVal <= refVal;
+        if (op === 'EQ' && refVal !== null) return Math.abs(numVal - refVal) < 1e-9;
+        if (op === 'BETWEEN') {
+            if (minVal !== null && numVal < minVal) return false;
+            if (maxVal !== null && numVal > maxVal) return false;
+            return true;
+        }
+        if (op === 'OUTSIDE') {
+            return (minVal !== null && numVal < minVal) || (maxVal !== null && numVal > maxVal);
+        }
+        return true;
+    };
+
+    const evaluateSingleTextRule = (rule, strVal) => {
+        const op = rule.operador || 'EXACT_LENGTH';
+        const target = String(rule.valor_texto ?? '');
+        const text = String(strVal ?? '');
+
+        if (op === 'EXACT_LENGTH') {
+            const len = Number(target);
+            return !isNaN(len) ? text.length === len : true;
+        }
+        if (op === 'MIN_LENGTH') {
+            const len = Number(target);
+            return !isNaN(len) ? text.length >= len : true;
+        }
+        if (op === 'STARTS_WITH') {
+            return text.toUpperCase().startsWith(target.toUpperCase());
+        }
+        if (op === 'ENDS_WITH') {
+            return text.toUpperCase().endsWith(target.toUpperCase());
+        }
+        if (op === 'CONTAINS') {
+            return text.toUpperCase().includes(target.toUpperCase());
+        }
+        if (op === 'REGEX') {
+            try {
+                const rx = new RegExp(target);
+                return rx.test(text);
+            } catch (e) {
+                return true;
+            }
+        }
+        return true;
+    };
+
+    const evaluateStackedLocks = (step, rawValue) => {
+        const valCfg = step.config?.validacion;
+        const tipo = step.tipo_respuesta;
+        const isNumericType = tipo === 'NUMERICA' || tipo === 'CIENTIFICA';
+
+        if (valCfg && valCfg.activa) {
+            const reglas = Array.isArray(valCfg.reglas) && valCfg.reglas.length > 0
+                ? valCfg.reglas
+                : [valCfg];
+
+            const failedRules = [];
+            reglas.forEach((rule, idx) => {
+                const passed = isNumericType
+                    ? evaluateSingleNumericRule(rule, Number(rawValue), tipo)
+                    : evaluateSingleTextRule(rule, String(rawValue ?? ''));
+                if (!passed) {
+                    failedRules.push({
+                        idx: idx + 1,
+                        strict: rule.modo_incumplimiento === 'STRICT_BLOCK',
+                        msg: rule.mensaje_incumplimiento || `Incumple Candado #${idx + 1}`
+                    });
+                }
+            });
+
+            if (failedRules.length > 0) {
+                const hasStrict = failedRules.some(f => f.strict);
+                const combinedMsg = failedRules.map(f => `[Candado #${f.idx}] ${f.msg}`).join(' • ');
+                return {
+                    passed: false,
+                    strictBlock: hasStrict,
+                    text: combinedMsg,
+                    classes: hasStrict ? 'text-rose-800 bg-rose-100 border-rose-300' : 'text-amber-800 bg-amber-100 border-amber-300',
+                    icon: hasStrict ? 'fa-ban' : 'fa-triangle-exclamation'
+                };
+            }
+
+            if (!isNumericType) {
+                return {
+                    passed: true,
+                    strictBlock: false,
+                    text: `VÁLIDO: Cumple ${reglas.length} candado(s) simultáneos`,
+                    classes: 'text-emerald-700 bg-emerald-100 border-emerald-300',
+                    icon: 'fa-lock-open'
+                };
+            }
+        }
+
+        if (!isNumericType) return null;
+
+        const numVal = Number(rawValue);
+        // Evaluación estándar de límites del Checklist (Rel_Form_Preguntas)
+        const limSup = step.limite_superior !== null && step.limite_superior !== "" ? Number(step.limite_superior) : null;
+        const limInf = step.limite_inferior !== null && step.limite_inferior !== "" ? Number(step.limite_inferior) : null;
+        const tol = step.tolerancia ? Number(step.tolerancia) : null;
+
+        if (limSup !== null && numVal > limSup) {
+            return { passed: false, strictBlock: false, text: step.alerta_fail_up || 'EXCEDE LÍMITE SUPERIOR', classes: 'text-rose-700 bg-rose-100 border-rose-300', icon: 'fa-arrow-up' };
+        }
+        if (limInf !== null && numVal < limInf) {
+            return { passed: false, strictBlock: false, text: step.alerta_fail_down || 'DEBAJO DEL LÍMITE INFERIOR', classes: 'text-rose-700 bg-rose-100 border-rose-300', icon: 'fa-arrow-down' };
+        }
+        if (tol && limSup !== null && numVal >= (limSup * tol)) {
+            return { passed: true, strictBlock: false, text: step.alerta_risk || 'ALERTA: CERCA DEL LÍMITE', classes: 'text-amber-700 bg-amber-100 border-amber-300', icon: 'fa-exclamation-triangle' };
+        }
+
+        return { passed: true, strictBlock: false, text: step.alerta_ok || 'RANGO ACEPTABLE (OK)', classes: 'text-emerald-700 bg-emerald-100 border-emerald-300', icon: 'fa-check' };
+    };
+
+    // 🔥 EVALUACIÓN EN TIEMPO REAL (ALERTAS DE CANDADOS APILABLES Y LÍMITES)
+    const liveEvaluation = computed(() => {
+        const step = currentStep.value;
+        if (!step) return null;
+        const tipo = step.tipo_respuesta;
+        if (!['NUMERICA', 'CIENTIFICA', 'TEXTO_CORTO', 'PARRAFO', 'TEXTO'].includes(tipo)) return null;
+        
+        if (currentAnswer.value.val1 === null || currentAnswer.value.val1 === '') return null;
+        
+        if (tipo === 'CIENTIFICA') {
+            const exp = (currentAnswer.value.val2 === null || currentAnswer.value.val2 === '') ? 0 : Number(currentAnswer.value.val2);
+            const numVal = Number(currentAnswer.value.val1) * Math.pow(10, exp);
+            return evaluateStackedLocks(step, numVal);
+        } else if (tipo === 'NUMERICA') {
+            return evaluateStackedLocks(step, Number(currentAnswer.value.val1));
+        } else {
+            return evaluateStackedLocks(step, String(currentAnswer.value.val1));
+        }
+    });
+
+    const searchAsset = async () => {
+        if (!scanInput.value.trim()) return;
+        const scannedId = scanInput.value.trim();
+        submitting.value = true;
+        try {
+            const res = await notify.promise(
+                () => runGAS('getAssetForKiosk', scannedId),
+                {
+                    loading: 'Consultando estación ' + scannedId + '...',
+                    loadingDescription: 'Descargando protocolo de calidad aplicable.',
+                    success: (data) => ({
+                        title: 'Estación ' + (data?.activo?.id_activo || scannedId) + ' identificada',
+                        description: data?.activo?.descripcion || 'Lista para iniciar evaluación.'
+                    }),
+                    error: (err) => ({
+                        title: 'Estación no localizada',
+                        description: err.message
+                    })
+                }
+            );
+            if (res && res.success) {
+                activoActual.value = res.activo;
+                rawChecklist.value = res.checklist;
+                kioscoState.value = 'SELECT_MODE'; 
+            }
+        } catch (e) {
+            // El interceptor / notify.promise ya informa al operador con opción de reintento
+        } finally {
+            submitting.value = false;
+            scanInput.value = '';
+        }
+    };
+
+    const iniciarEvaluacion = (modo) => {
+        modoEjecucion.value = modo;
+        
+        let filteredChecklist = [];
+        if (modo === 'AUDITORIA') {
+            filteredChecklist = rawChecklist.value.filter(p => p.aplica_auditoria !== false);
+        } else {
+            filteredChecklist = rawChecklist.value.filter(p => p.aplica_verificacion === true);
+        }
+
+        if (filteredChecklist.length === 0) {
+            return notify.warning('Sin métricas configuradas', {
+                description: `Este equipo no tiene métricas asignadas para el modo ${modo}.`,
+                action: {
+                    label: 'Ir a Motor de Calidad',
+                    onClick: () => { if (navigateToView) navigateToView('calidad'); }
+                }
+            });
+        }
+
+        const queue = [];
+        filteredChecklist.forEach(preg => {
+            const iterCount = modo === 'VERIFICACION' ? 1 : (preg.num_iteraciones || 1);
+            for (let i = 1; i <= iterCount; i++) {
+                queue.push({
+                    ...preg,
+                    num_iteraciones: iterCount,
+                    num_iteracion: i,
+                    respuesta: null,
+                    resultado: null
+                });
+            }
+        });
+
+        stepsQueue.value = queue;
+        currentStepIndex.value = 0;
+        resetStepAnswer(queue[0]);
+        fechaInicio.value = new Date().toISOString();
+        kioscoState.value = 'AUDITING';
+        
+        enfocarInput();
+    };
+
+    // Flujo Directo desde Off-Canvas Drawer: Carga el activo y arranca AUDITORIA o VERIFICACION en 1 paso
+    const launchDirectInspection = async (idActivo, modo = 'AUDITORIA') => {
+        const cleanId = String(idActivo || '').trim();
+        if (!cleanId) return;
+        submitting.value = true;
+        try {
+            const res = await notify.promise(
+                () => runGAS('getAssetForKiosk', cleanId),
+                {
+                    loading: 'Preparando ' + (modo === 'VERIFICACION' ? 'Verificación Rápida' : 'Auditoría Normativa') + '...',
+                    loadingDescription: 'Cargando protocolo de la estación ' + cleanId + '.',
+                    success: (data) => ({
+                        title: (modo === 'VERIFICACION' ? 'Verificación iniciada: ' : 'Auditoría iniciada: ') + cleanId,
+                        description: data?.activo?.descripcion || 'Formulario cargado dinámicamente.'
+                    }),
+                    error: (err) => ({
+                        title: 'No se pudo iniciar la inspección',
+                        description: err.message
+                    })
+                }
+            );
+            if (res && res.success) {
+                activoActual.value = res.activo;
+                rawChecklist.value = res.checklist || [];
+                kioscoState.value = 'SELECT_MODE';
+                iniciarEvaluacion(modo);
+            }
+        } catch (e) {
+            // Manejado por notify.promise
+        } finally {
+            submitting.value = false;
+        }
+    };
+
+    const evalCurrentAnswer = () => {
+        const step = currentStep.value;
+        if (!step) return null;
+        const tipo = step.tipo_respuesta;
+
+        // Preparar serialización para Casillas, Cuadrícula y Evidencia
+        if (tipo === 'CASILLAS') {
+            currentAnswer.value.val1 = (currentAnswer.value.selectedMulti || []).join(', ');
+        } else if (tipo === 'CUADRICULA') {
+            const entries = Object.entries(currentAnswer.value.gridAnswers || {});
+            currentAnswer.value.val1 = entries.map(([k, v]) => `${k}: ${v}`).join(' | ');
+        } else if (tipo === 'ARCHIVO_EVIDENCIA') {
+            const parts = [];
+            if (currentAnswer.value.files?.length) parts.push(`${currentAnswer.value.files.length} archivo(s) locales`);
+            if (currentAnswer.value.driveUrl?.trim()) parts.push(`Drive: ${currentAnswer.value.driveUrl.trim()}`);
+            currentAnswer.value.val1 = parts.join(' + ');
+        }
+
+        if (step.requerido && tipo === 'CIENTIFICA') {
+            if (currentAnswer.value.val1 === null || currentAnswer.value.val1 === '' || currentAnswer.value.val2 === null || currentAnswer.value.val2 === '') {
+                return { status: 'FALTAN_DATOS' };
+            }
+        }
+        if (step.requerido && tipo !== 'CIENTIFICA' && (currentAnswer.value.val1 === null || currentAnswer.value.val1 === '')) {
+            return { status: 'FALTAN_DATOS' };
+        }
+
+        // Evaluación Numérica, Científica y de Texto con Candados Apilables (1..N en modo AND)
+        if (['CIENTIFICA', 'NUMERICA', 'TEXTO_CORTO', 'PARRAFO', 'TEXTO'].includes(tipo)) {
+            if (currentAnswer.value.val1 === null || currentAnswer.value.val1 === '') return { status: 'PASS' };
+            const rawVal = tipo === 'CIENTIFICA'
+                ? Number(currentAnswer.value.val1) * Math.pow(10, Number(currentAnswer.value.val2 || 0))
+                : (tipo === 'NUMERICA' ? Number(currentAnswer.value.val1) : String(currentAnswer.value.val1));
+
+            const evalRes = evaluateStackedLocks(step, rawVal);
+            if (evalRes && !evalRes.passed) {
+                if (evalRes.strictBlock) {
+                    return { status: 'STRICT_BLOCK', message: evalRes.text };
+                }
+                return { status: 'FAIL' };
+            }
+            return { status: 'PASS' };
+        }
+
+        if (tipo === 'BOOLEANA') {
+            if (currentAnswer.value.val2 === 'FAIL' || currentAnswer.value.val1 === 'FAIL') {
+                return { status: 'FAIL' };
+            }
+            if (Array.isArray(step.config?.opciones)) {
+                const chosen = step.config.opciones.find(o => o.label === currentAnswer.value.val1 || o.key === currentAnswer.value.val1);
+                if (chosen && chosen.evaluacion === 'FAIL') return { status: 'FAIL' };
+            }
+            return { status: 'PASS' };
+        }
+
+        if (['SELECCION_UNICA', 'DESPLEGABLE'].includes(tipo) && step.config?.opciones) {
+            const chosen = step.config.opciones.find(o => o.label === currentAnswer.value.val1 || o.key === currentAnswer.value.val1);
+            if (chosen && chosen.evaluacion === 'FAIL') return { status: 'FAIL' };
+            return { status: 'PASS' };
+        }
+
+        if (tipo === 'CASILLAS' && step.config?.opciones) {
+            const selected = currentAnswer.value.selectedMulti || [];
+            const hasFail = step.config.opciones.some(o => selected.includes(o.label) && o.evaluacion === 'FAIL');
+            return { status: hasFail ? 'FAIL' : 'PASS' };
+        }
+
+        return { status: 'PASS' };
+    };
+
+    const nextStep = () => {
+        const evalResult = evalCurrentAnswer();
+        
+        if (evalResult.status === 'FALTAN_DATOS') {
+            notify.warning('Lectura requerida', {
+                description: 'Por favor completa el valor requerido antes de continuar.'
+            });
+            enfocarInput();
+            return;
+        }
+
+        if (evalResult.status === 'STRICT_BLOCK') {
+            notify.error('Lectura bloqueada por regla normativa', {
+                description: evalResult.message || 'El valor ingresado incumple la regla de validación estricta configurada para esta métrica.',
+                duration: 6000
+            });
+            enfocarInput();
+            return;
+        }
+
+        stepsQueue.value[currentStepIndex.value].respuesta = { ...currentAnswer.value };
+        stepsQueue.value[currentStepIndex.value].resultado = evalResult.status;
+
+        if (isLastStep.value) {
+            submitAudit();
+        } else {
+            currentStepIndex.value++;
+            resetStepAnswer(stepsQueue.value[currentStepIndex.value]);
+            enfocarInput();
+        }
+    };
+
+    const submitAudit = async () => {
+        submitting.value = true;
+        const failedSteps = stepsQueue.value.filter(s => s.resultado === 'FAIL');
+        const dictamen = failedSteps.length > 0 ? 'NO CUMPLE' : 'CUMPLE';
+        const targetAssetId = activoActual.value.id_activo;
+
+        const payload = {
+            id_activo: targetAssetId,
+            fecha_inicio: fechaInicio.value,
+            modo_ejecucion: modoEjecucion.value,
+            dictamen_final: dictamen,
+            respuestas: stepsQueue.value.map(s => ({
+                id_pregunta: s.id_pregunta,
+                enunciado: s.enunciado,
+                num_iteracion: s.num_iteracion,
+                valor_principal: s.respuesta.val1,
+                valor_secundario: s.respuesta.val2,
+                resultado_evaluacion: s.resultado
+            }))
+        };
+
+        try {
+            const res = await notify.promise(
+                () => runGAS('saveKioskAudit', payload),
+                {
+                    loading: 'Certificando auditoría en base de datos...',
+                    loadingDescription: 'Estación ' + targetAssetId + ' (' + dictamen + ')',
+                    success: () => ({
+                        title: dictamen === 'CUMPLE'
+                            ? 'Auditoría completada con éxito'
+                            : 'Auditoría registrada (Ticket CAPA generado)',
+                        description: 'Estación ' + targetAssetId + ' dictaminada como ' + dictamen + '.',
+                        action: {
+                            label: dictamen === 'CUMPLE' ? 'Ver resultados' : 'Ver Ticket CAPA',
+                            onClick: () => {
+                                if (navigateToView) {
+                                    navigateToView(dictamen === 'CUMPLE' ? 'dashboard' : 'capa');
+                                }
+                            }
+                        }
+                    }),
+                    error: (err) => ({
+                        title: 'Error al registrar auditoría',
+                        description: err.message
+                    })
+                }
+            );
+            if (res && res.success) {
+                if (globalConfig.onStructureMutated) globalConfig.onStructureMutated();
+                kioscoState.value = 'SUCCESS';
+                setTimeout(() => { resetKiosco(); }, 2500);
+            }
+        } catch (e) {
+            // El interceptor / notify.promise muestra el botón de Reintentar
+        } finally {
+            submitting.value = false;
+        }
+    };
+
+    const resetKiosco = () => {
+        kioscoState.value = 'SCAN';
+        activoActual.value = null;
+        rawChecklist.value = [];
+        stepsQueue.value = [];
+        scanInput.value = '';
+        
+        nextTick(() => {
+            try {
+                const mainScan = document.getElementById('mainScanInput');
+                if (mainScan) mainScan.focus({ preventScroll: true });
+            } catch (e) {}
+        });
+    };
+
+    const getBooleanButtons = (step) => {
+        if (step && Array.isArray(step.config?.opciones) && step.config.opciones.length > 0) {
+            return step.config.opciones;
+        }
+        return [
+            { key: 'PASA', label: 'Cumple / Pasa', evaluacion: 'PASS' },
+            { key: 'FALLA', label: 'Falla / No Cumple', evaluacion: 'FAIL' }
+        ];
+    };
+
+    const getStepRangeReference = (step) => {
+        if (!step) return '';
+        const tipo = step.tipo_respuesta;
+        const unidad = step.config?.unidad ? (' ' + step.config.unidad) : '';
+        const r = step.config?.validacion?.reglas?.[0] || step.config?.validacion;
+        if (step.config?.validacion?.activa && r) {
+            if (tipo === 'CIENTIFICA') {
+                const minM = r.valor_min?.mantisa ?? 1.0;
+                const minE = r.valor_min?.exponente ?? 4;
+                const maxM = r.valor_max?.mantisa ?? 1.0;
+                const maxE = r.valor_max?.exponente ?? 9;
+                if (r.operador === 'BETWEEN') return `Rango normativo: ${minM} × 10^${minE}  a  ${maxM} × 10^${maxE}${unidad}`;
+            } else if (tipo === 'NUMERICA' && r.operador === 'BETWEEN') {
+                return `Rango normativo: ${r.valor_min?.simple ?? 0}  a  ${r.valor_max?.simple ?? 100}${unidad}`;
+            }
+        }
+        if (step.limite_inferior !== null && step.limite_inferior !== '' && step.limite_superior !== null && step.limite_superior !== '') {
+            return `Límites: ${step.limite_inferior}  a  ${step.limite_superior}${unidad}`;
+        }
+        return '';
+    };
+
+    const setBoolean = (op) => {
+        if (op && typeof op === 'object') {
+            currentAnswer.value.val1 = op.label || op.key || 'PASS';
+            currentAnswer.value.val2 = op.evaluacion || 'PASS';
+        } else {
+            currentAnswer.value.val1 = op;
+            currentAnswer.value.val2 = op === 'FAIL' ? 'FAIL' : 'PASS';
+        }
+        nextStep(); 
+    };
+
+    return {
+        scanInput, kioscoState, activoActual, modoEjecucion, currentStep, currentStepIndex, progressPct, currentAnswer, isLastStep, stepsQueue, liveEvaluation,
+        searchAsset, iniciarEvaluacion, launchDirectInspection, nextStep, resetKiosco, setBoolean, getBooleanButtons, getStepRangeReference
+    };
+}
+</script>

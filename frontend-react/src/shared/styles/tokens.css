@@ -1,0 +1,633 @@
+/**
+ * ============================================================================
+ * 🎨 ENTERPRISE DESIGN TOKENS & BASELINE CSS ARCHITECTURE (MWG STANDARD)
+ * ============================================================================
+ * White-Label ready (`[data-brand]`), Light/Dark zero-reload (`[data-theme-mode]`),
+ * `@container module-pane`, `subgrid`, Top-Layer `<dialog>` + `[popover]`,
+ * `@starting-style`, `interpolate-size: allow-keywords` y GPU-only 60FPS motion.
+ */
+
+:root {
+  color-scheme: light;
+  interpolate-size: allow-keywords;
+
+  /* ── Surface & Canvas ── */
+  --token-surface-canvas: #f8fafc;
+  --token-surface-card: #ffffff;
+  --token-surface-subtle: #f1f5f9;
+  --token-surface-hover: #f8fafc;
+  --token-surface-elevated: #ffffff;
+  --token-surface-inverse: #0f172a;
+
+  /* ── Borders ── */
+  --token-border-subtle: #e2e8f0;
+  --token-border-strong: #cbd5e1;
+  --token-border-focus: var(--token-brand-primary);
+
+  /* ── Typography ── */
+  --token-text-primary: #0f172a;
+  --token-text-secondary: #475569;
+  --token-text-muted: #64748b;
+  --token-text-inverse: #ffffff;
+
+  /* ── Brand White-Label Engine (Default: EPA Cobalt + Grounding Accent) ── */
+  --token-brand-primary: #1e40af;
+  --token-brand-primary-hover: #1e3a8a;
+  --token-brand-primary-fg: #ffffff;
+  --token-brand-mark-accent: #f59e0b;
+  --token-surface-active: #eff4f6;
+  --token-brand-tint: color-mix(in oklch, var(--token-brand-primary) 10%, transparent);
+  --token-brand-ring: color-mix(in oklch, var(--token-brand-primary) 18%, transparent);
+  --token-brand-border: color-mix(in oklch, var(--token-brand-primary) 24%, transparent);
+
+  /* ── Semantic Status (Exclusively Operational KPIs & Alerts) ── */
+  --token-status-success: #059669;
+  --token-status-success-bg: #ecfdf5;
+  --token-status-success-border: #a7f3d0;
+  --token-status-warning: #d97706;
+  --token-status-warning-bg: #fffbeb;
+  --token-status-warning-border: #fde68a;
+  --token-status-danger: #dc2626;
+  --token-status-danger-bg: #fef2f2;
+  --token-status-danger-border: #fecaca;
+  --token-status-info: #0284c7;
+  --token-status-info-bg: #f0f9ff;
+  --token-status-info-border: #bae6fd;
+
+  /* ── Radii & Elevation (Enterprise 6px-8px Standard) ── */
+  --token-radius-sm: 6px;
+  --token-radius-md: 8px;
+  --token-radius-lg: 10px;
+  --token-radius-xl: 12px;
+  --token-radius-pill: 9999px;
+  --token-shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04);
+  --token-shadow-popover: 0 14px 32px -8px rgb(15 23 42 / 0.16), 0 4px 10px -4px rgb(15 23 42 / 0.06);
+  --token-shadow-drawer: -16px 0 40px -12px rgb(15 23 42 / 0.22);
+
+  /* ── Shell Dimensions & Motion ── */
+  --token-sidebar-width: 240px;
+  --token-sidebar-collapsed: 64px;
+  --token-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --token-ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --token-motion-fast: 150ms;
+  --token-motion-base: 240ms;
+  --token-motion-slow: 320ms;
+}
+
+/* White-Label Presets (Approved ESD Corporate Themes) */
+[data-brand='epa-cobalt'],
+[data-brand='cobalt-aero'] {
+  --token-brand-primary: #1e40af;
+  --token-brand-primary-hover: #1e3a8a;
+  --token-brand-primary-fg: #ffffff;
+  --token-brand-mark-accent: #f59e0b;
+}
+
+[data-brand='cleanroom-petrol'],
+[data-brand='emerald-industrial'] {
+  --token-brand-primary: #0f4c5c;
+  --token-brand-primary-hover: #0b3a47;
+  --token-brand-primary-fg: #ffffff;
+  --token-brand-mark-accent: #38bdf8;
+}
+
+[data-brand='ansi-graphite'] {
+  --token-brand-primary: #0f172a;
+  --token-brand-primary-hover: #1e293b;
+  --token-brand-primary-fg: #ffffff;
+  --token-brand-mark-accent: #f59e0b;
+  --token-surface-active: #f1f5f9;
+}
+
+[data-brand='crimson-corporate'] {
+  --token-brand-primary: #0f4c5c;
+  --token-brand-primary-hover: #0b3a47;
+  --token-brand-primary-fg: #ffffff;
+}
+
+/* Dark Theme Zero-Reload */
+[data-theme-mode='dark'] {
+  color-scheme: dark;
+  --token-surface-canvas: #0b1120;
+  --token-surface-card: #111827;
+  --token-surface-subtle: #1e293b;
+  --token-surface-hover: #172033;
+  --token-surface-elevated: #162032;
+  --token-surface-inverse: #f8fafc;
+
+  --token-border-subtle: #1e293b;
+  --token-border-strong: #334155;
+
+  --token-text-primary: #f8fafc;
+  --token-text-secondary: #cbd5e1;
+  --token-text-muted: #94a3b8;
+  --token-text-inverse: #0f172a;
+
+  --token-brand-primary: #38bdf8;
+  --token-brand-primary-fg: #0f172a;
+  --token-shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.35);
+  --token-shadow-popover: 0 16px 32px -6px rgb(0 0 0 / 0.5);
+  --token-shadow-drawer: -16px 0 40px -12px rgb(0 0 0 / 0.6);
+}
+
+/* ── Reduced Motion Accessibility ── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ── Module Container Query Context ── */
+.mwg-module-scope {
+  container-type: inline-size;
+  container-name: module-pane;
+  color: var(--token-text-primary);
+}
+
+/* ── Flat Surface Card ── */
+.mwg-card {
+  background-color: var(--token-surface-card);
+  border: 1px solid var(--token-border-subtle);
+  border-radius: var(--token-radius-lg);
+  box-shadow: var(--token-shadow-card);
+  color: var(--token-text-primary);
+}
+
+/* ── High-Density KPI Grid powered by @container ── */
+.mwg-kpi-grid {
+  display: grid;
+  gap: 0.625rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container module-pane (min-width: 580px) {
+  .mwg-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container module-pane (min-width: 840px) {
+  .mwg-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container module-pane (min-width: 1120px) {
+  .mwg-kpi-grid[data-cols='5'] {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .mwg-kpi-grid[data-cols='6'] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.mwg-kpi-card {
+  background-color: var(--token-surface-card);
+  border: 1px solid var(--token-border-subtle);
+  border-radius: var(--token-radius-lg);
+  padding: 0.75rem 0.875rem;
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition:
+    transform var(--token-motion-fast) var(--token-ease-out),
+    border-color var(--token-motion-fast) ease,
+    background-color var(--token-motion-fast) ease,
+    opacity var(--token-motion-fast) ease;
+}
+
+.mwg-kpi-card:hover {
+  border-color: var(--token-border-strong);
+  background-color: var(--token-surface-hover);
+}
+
+.mwg-kpi-card:focus-visible {
+  outline: 2px solid var(--token-border-focus);
+  outline-offset: 2px;
+}
+
+.mwg-kpi-card[data-active='true'] {
+  border-color: var(--token-brand-primary);
+  box-shadow: 0 0 0 1px var(--token-brand-primary);
+}
+
+.mwg-kpi-card[data-dimmed='true'] {
+  opacity: 0.62;
+}
+
+.mwg-kpi-card[data-dimmed='true']:hover {
+  opacity: 1;
+}
+
+/* ── Modern Subgrid Card Grid (Eliminates uneven card rows & fixed heights) ── */
+.mwg-subgrid-cards {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container module-pane (min-width: 680px) {
+  .mwg-subgrid-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container module-pane (min-width: 1080px) {
+  .mwg-subgrid-cards[data-cols='3'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.mwg-subgrid-item {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 0.5rem;
+  background-color: var(--token-surface-card);
+  border: 1px solid var(--token-border-subtle);
+  border-radius: var(--token-radius-lg);
+  padding: 0.875rem 1rem;
+  position: relative;
+  transition: border-color var(--token-motion-fast) ease, background-color var(--token-motion-fast) ease;
+}
+
+.mwg-subgrid-item:hover {
+  border-color: var(--token-border-strong);
+  background-color: var(--token-surface-hover);
+}
+
+/* Fallback if subgrid unsupported */
+@supports not (grid-template-rows: subgrid) {
+  .mwg-subgrid-item {
+    grid-row: auto;
+    grid-template-rows: auto 1fr auto;
+  }
+}
+
+/* ── Stretched Accessible Card Action (Eliminates nested interactive controls) ── */
+.mwg-stretched-trigger {
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.mwg-stretched-trigger:focus-visible {
+  outline: none;
+}
+
+.mwg-stretched-trigger:focus-visible::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 2px solid var(--token-border-focus);
+  pointer-events: none;
+}
+
+.mwg-stretched-trigger::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+}
+
+.mwg-interactive-sibling {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Search Input Grid (Replaces position:absolute top-1/2 -translate-y-1/2) ── */
+.mwg-input-grid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  background-color: var(--token-surface-card);
+  border: 1px solid var(--token-border-subtle);
+  border-radius: var(--token-radius-md);
+  padding: 0.375rem 0.625rem;
+  transition: border-color var(--token-motion-fast) ease, box-shadow var(--token-motion-fast) ease;
+}
+
+.mwg-input-grid:focus-within {
+  border-color: var(--token-border-focus);
+  box-shadow: 0 0 0 3px var(--token-brand-ring);
+}
+
+.mwg-input-grid > input {
+  background: transparent;
+  border: 0;
+  outline: none;
+  font-size: 0.75rem;
+  color: var(--token-text-primary);
+  width: 100%;
+  min-width: 0;
+}
+
+.mwg-input-grid > input::placeholder {
+  color: var(--token-text-muted);
+}
+
+/* ── Native GPU iOS Toggle Switch ── */
+.mwg-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 2.25rem;
+  height: 1.25rem;
+  padding: 0.125rem;
+  border-radius: var(--token-radius-pill);
+  border: 0;
+  cursor: pointer;
+  background-color: var(--token-border-strong);
+  transition: background-color var(--token-motion-fast) ease;
+}
+
+.mwg-switch[aria-checked='true'] {
+  background-color: var(--token-brand-primary);
+}
+
+.mwg-switch[data-variant='emerald'][aria-checked='true'] {
+  background-color: var(--token-status-success);
+}
+
+.mwg-switch:focus-visible {
+  outline: 2px solid var(--token-border-focus);
+  outline-offset: 2px;
+}
+
+.mwg-switch-thumb {
+  width: 1rem;
+  height: 1rem;
+  border-radius: var(--token-radius-pill);
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.25);
+  transform: translate3d(0, 0, 0);
+  transition: transform var(--token-motion-fast) var(--token-ease-out);
+  will-change: transform;
+}
+
+.mwg-switch[aria-checked='true'] .mwg-switch-thumb {
+  transform: translate3d(1rem, 0, 0);
+}
+
+/* ── Smooth 60FPS Progressive Disclosure (CSS Grid 0fr -> 1fr + interpolate-size) ── */
+.mwg-disclosure {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--token-motion-base) var(--token-ease-out),
+    opacity var(--token-motion-fast) ease,
+    visibility var(--token-motion-base) allow-discrete;
+}
+
+.mwg-disclosure[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+}
+
+.mwg-disclosure-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* ── Native Top-Layer Off-Canvas <dialog> Drawer (@starting-style + GPU translate3d) ── */
+dialog.mwg-dialog-drawer {
+  position: fixed;
+  inset: 0;
+  inset-inline-start: auto;
+  margin: 0;
+  width: min(100vw, 44rem);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  border: 0;
+  border-inline-start: 1px solid var(--token-border-subtle);
+  padding: 0;
+  background-color: var(--token-surface-card);
+  color: var(--token-text-primary);
+  box-shadow: var(--token-shadow-drawer);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform: translate3d(100%, 0, 0);
+  opacity: 0;
+  transition:
+    transform var(--token-motion-slow) var(--token-ease-out),
+    opacity var(--token-motion-fast) ease,
+    overlay var(--token-motion-slow) allow-discrete,
+    display var(--token-motion-slow) allow-discrete;
+  will-change: transform, opacity;
+}
+
+dialog.mwg-dialog-drawer:not([open]) {
+  display: none;
+}
+
+dialog.mwg-dialog-drawer[open] {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.mwg-dialog-drawer[open] {
+    transform: translate3d(100%, 0, 0);
+    opacity: 0;
+  }
+}
+
+dialog.mwg-dialog-drawer::backdrop {
+  background-color: rgb(15 23 42 / 0);
+  backdrop-filter: blur(2px);
+  transition:
+    background-color var(--token-motion-base) ease,
+    overlay var(--token-motion-base) allow-discrete,
+    display var(--token-motion-base) allow-discrete;
+}
+
+dialog.mwg-dialog-drawer[open]::backdrop {
+  background-color: rgb(15 23 42 / 0.45);
+}
+
+@starting-style {
+  dialog.mwg-dialog-drawer[open]::backdrop {
+    background-color: rgb(15 23 42 / 0);
+  }
+}
+
+/* ── Native Top-Layer Popover API + CSS Anchor Positioning ── */
+[popover].mwg-popover {
+  margin: 0;
+  padding: 0.75rem;
+  border-radius: var(--token-radius-lg);
+  border: 1px solid var(--token-border-subtle);
+  background-color: var(--token-surface-elevated);
+  color: var(--token-text-primary);
+  box-shadow: var(--token-shadow-popover);
+  width: min(92vw, 20rem);
+  opacity: 0;
+  transform: translate3d(0, -6px, 0) scale(0.98);
+  transition:
+    opacity var(--token-motion-fast) ease,
+    transform var(--token-motion-fast) var(--token-ease-out),
+    overlay var(--token-motion-fast) allow-discrete,
+    display var(--token-motion-fast) allow-discrete;
+}
+
+[popover].mwg-popover:popover-open {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+@starting-style {
+  [popover].mwg-popover:popover-open {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.98);
+  }
+}
+
+@supports (anchor-name: --test) {
+  [popover].mwg-popover[data-anchored='true'] {
+    inset: auto;
+    top: calc(anchor(bottom) + 0.5rem);
+    right: anchor(right);
+    position-try-fallbacks: flip-block, flip-inline;
+  }
+}
+
+/* Fallback centering / viewport anchor when CSS Anchor Positioning isn't supported */
+@supports not (anchor-name: --test) {
+  [popover].mwg-popover[data-anchored='true'] {
+    position: fixed;
+    inset-block-start: var(--popover-fallback-top, 4.25rem);
+    inset-inline-end: var(--popover-fallback-right, 1.5rem);
+  }
+}
+
+/* ── GPU Chart Bars (Pareto / Combo without height transitions) ── */
+.mwg-bar-track {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  height: 100%;
+}
+
+.mwg-bar-gpu {
+  width: 100%;
+  height: 100%;
+  transform-origin: bottom center;
+  transform: scaleY(var(--bar-ratio, 0));
+  transition: transform 320ms var(--token-ease-out), background-color 150ms ease;
+  will-change: transform;
+}
+
+/* ── Enterprise Docked Collapsible Shell (Linear / Stripe / Vercel Pattern) ── */
+.mwg-app-shell {
+  display: grid;
+  grid-template-columns: var(--token-sidebar-width) minmax(0, 1fr);
+  min-height: 100dvh;
+  width: 100%;
+  background-color: var(--token-surface-canvas);
+  color: var(--token-text-primary);
+  transition: grid-template-columns 260ms var(--token-ease-out);
+}
+
+.mwg-app-shell[data-collapsed='true'] {
+  grid-template-columns: var(--token-sidebar-collapsed) minmax(0, 1fr);
+}
+
+.mwg-docked-sidebar {
+  background-color: var(--token-surface-elevated);
+  border-right: 1px solid var(--token-border-subtle);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  z-index: 30;
+}
+
+.mwg-nav-item {
+  position: relative;
+  width: 100%;
+  height: 36px;
+  padding: 0 9px;
+  border-radius: var(--token-radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--token-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease,
+    transform 120ms ease;
+}
+
+.mwg-nav-item:hover {
+  background-color: var(--token-surface-subtle);
+  color: var(--token-text-primary);
+}
+
+.mwg-nav-item:active {
+  transform: scale(0.985);
+}
+
+.mwg-nav-item[data-active='true'] {
+  background-color: var(--token-surface-active);
+  border-color: var(--token-brand-border);
+  color: var(--token-text-primary);
+  font-weight: 600;
+}
+
+.mwg-nav-item[data-active='true']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background-color: var(--token-brand-primary);
+}
+
+@media (max-width: 767px) {
+  .mwg-app-shell,
+  .mwg-app-shell[data-collapsed='true'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mwg-docked-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: var(--token-sidebar-width);
+    transform: translateX(-100%);
+    transition: transform 260ms var(--token-ease-out);
+  }
+  .mwg-app-shell[data-mobile-open='true'] .mwg-docked-sidebar {
+    transform: translateX(0);
+    box-shadow: var(--token-shadow-drawer);
+  }
+}

@@ -1,0 +1,377 @@
+<!-- ========================================================================= -->
+<!-- 💳 SUPERFICIE COMERCIAL / ONBOARDING DESACOPLADA (GOOGLE APPS SCRIPT)     -->
+<!-- Rutas lógicas: /pricing, /signup, /checkout fuera del Tenant App Shell    -->
+<!-- ========================================================================= -->
+<div v-if="commercialSurfaceRoute"
+     class="fixed inset-0 z-50 overflow-y-auto bg-slate-950 text-slate-100 animate-fade">
+    <!-- Topbar Comercial Desacoplada -->
+    <header class="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-[#1e40af] border border-blue-400/30 flex items-center justify-center shrink-0 shadow-lg shadow-blue-950/50">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                        <path d="M12 2.5L4.5 6v5.5c0 4.9 3.2 9.4 7.5 10.5 4.3-1.1 7.5-5.6 7.5-10.5V6L12 2.5Z" stroke="white" stroke-width="1.8" stroke-linejoin="round"></path>
+                        <path d="M12 7v6M8.5 13h7M10 15.5h4M11.2 18h1.6" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round"></path>
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm font-extrabold tracking-tight text-white truncate">ESD Control SaaS</span>
+                        <span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-[10px] font-bold text-amber-300 uppercase tracking-wider shrink-0">ANSI/ESD S20.20</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 truncate">Superficie Comercial &amp; Onboarding Multi-Tenant (Desacoplada)</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap justify-end">
+                <nav class="hidden sm:flex items-center gap-1 p-1 rounded-xl bg-slate-900 border border-slate-800">
+                    <button type="button"
+                            @click="openCommercialSurface('pricing')"
+                            class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer"
+                            :class="commercialSurfaceRoute === 'pricing' ? 'bg-[#1e40af] text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'">
+                        1. Planes (/pricing)
+                    </button>
+                    <button type="button"
+                            @click="openCommercialSurface('signup')"
+                            class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer"
+                            :class="commercialSurfaceRoute === 'signup' ? 'bg-[#1e40af] text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'">
+                        2. Trial 14d (/signup)
+                    </button>
+                    <button type="button"
+                            @click="openCommercialSurface('checkout')"
+                            class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer"
+                            :class="commercialSurfaceRoute === 'checkout' ? 'bg-[#1e40af] text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'">
+                        3. Checkout (/checkout)
+                    </button>
+                </nav>
+
+                <button type="button"
+                        @click="closeCommercialSurface()"
+                        class="px-3.5 py-2 rounded-xl bg-white text-slate-950 hover:bg-slate-100 text-xs font-extrabold transition inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                    <i class="fas fa-arrow-left text-[11px]"></i>
+                    <span>Ir al Workspace (/)</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+        <!-- Navegación móvil de pasos -->
+        <div class="sm:hidden grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800">
+            <button type="button" @click="openCommercialSurface('pricing')" class="py-2 rounded-lg text-[11px] font-bold" :class="commercialSurfaceRoute === 'pricing' ? 'bg-[#1e40af] text-white' : 'text-slate-400'">1. Planes</button>
+            <button type="button" @click="openCommercialSurface('signup')" class="py-2 rounded-lg text-[11px] font-bold" :class="commercialSurfaceRoute === 'signup' ? 'bg-[#1e40af] text-white' : 'text-slate-400'">2. Trial 14d</button>
+            <button type="button" @click="openCommercialSurface('checkout')" class="py-2 rounded-lg text-[11px] font-bold" :class="commercialSurfaceRoute === 'checkout' ? 'bg-[#1e40af] text-white' : 'text-slate-400'">3. Checkout</button>
+        </div>
+
+        <!-- Controles Globales de Moneda y Ciclo (Compartidos en /pricing, /signup, /checkout) -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-2xl bg-slate-900/90 border border-slate-800">
+            <div>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400">Facturación Multi-Moneda &amp; Ciclo</span>
+                <p class="text-xs text-slate-400 mt-0.5">Selecciona tu divisa y modalidad; los precios anuales aplican 20% de descuento automático.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+                    <button v-for="curr in ['USD', 'MXN', 'EUR']"
+                            :key="'curr-' + curr"
+                            type="button"
+                            @click="commercialState.currency = curr"
+                            class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer"
+                            :class="commercialState.currency === curr ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'">
+                        {{ curr }}
+                    </button>
+                </div>
+                <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+                    <button type="button"
+                            @click="commercialState.billingCycle = 'MONTHLY'"
+                            class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer"
+                            :class="commercialState.billingCycle === 'MONTHLY' ? 'bg-[#1e40af] text-white' : 'text-slate-300 hover:text-white'">
+                        Mensual
+                    </button>
+                    <button type="button"
+                            @click="commercialState.billingCycle = 'ANNUAL'"
+                            class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-1.5"
+                            :class="commercialState.billingCycle === 'ANNUAL' ? 'bg-[#1e40af] text-white' : 'text-slate-300 hover:text-white'">
+                        <span>Anual</span>
+                        <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px]">-20%</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ======================================================= -->
+        <!-- RUTA 1: /pricing (CATÁLOGO DE PLANES)                   -->
+        <!-- ======================================================= -->
+        <section v-if="commercialSurfaceRoute === 'pricing'" class="space-y-6 animate-fade">
+            <div class="text-center max-w-2xl mx-auto space-y-2">
+                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Control Normativo ESD Listo para Auditorías</h1>
+                <p class="text-sm text-slate-400">Inicia una prueba gratuita de 14 días sin fricción operativa para tus plantas y líneas EPA.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <article v-for="plan in commercialPlansResolved"
+                         :key="'plan-' + plan.plan_codigo"
+                         class="rounded-2xl border p-6 flex flex-col justify-between transition"
+                         :class="commercialState.selectedPlanCode === plan.plan_codigo
+                             ? 'bg-slate-900 border-amber-400/70 shadow-xl shadow-blue-950/40 ring-1 ring-amber-400/30'
+                             : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'">
+                    <div class="space-y-4">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">{{ plan.plan_codigo }}</span>
+                                <h2 class="text-lg font-extrabold text-white mt-0.5">{{ plan.nombre_comercial }}</h2>
+                            </div>
+                            <span v-if="plan.destacado" class="px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-extrabold uppercase">Recomendado</span>
+                        </div>
+
+                        <p class="text-xs text-slate-400 leading-relaxed">{{ plan.descripcion }}</p>
+
+                        <div class="pt-2 border-t border-slate-800">
+                            <div class="flex items-baseline gap-1.5">
+                                <span class="text-3xl font-extrabold text-white tabular-nums">{{ formatCommercialPlanPrice(plan) }}</span>
+                                <span class="text-xs text-slate-400">/ {{ commercialState.billingCycle === 'ANNUAL' ? 'año' : 'mes' }}</span>
+                            </div>
+                            <p class="text-[11px] text-slate-500 mt-1">
+                                Incluye {{ plan.trial_days || 14 }} días gratis · {{ plan.max_plants === 999 ? 'Plantas ilimitadas' : (plan.max_plants + ' planta(s)') }} · {{ plan.max_assets === 99999 ? 'Activos ilimitados' : ('Hasta ' + plan.max_assets + ' activos') }}
+                            </p>
+                        </div>
+
+                        <ul class="space-y-2 pt-2 text-xs text-slate-300">
+                            <li v-for="(feat, fIdx) in (plan.features || [])" :key="plan.plan_codigo + '-f-' + fIdx" class="flex items-start gap-2">
+                                <i class="fas fa-circle-check text-emerald-400 mt-0.5 text-xs shrink-0"></i>
+                                <span>{{ feat }}</span>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="pt-6 mt-6 border-t border-slate-800 space-y-2">
+                        <button type="button"
+                                @click="selectPlanAndGoTo(plan.plan_codigo, 'signup')"
+                                class="w-full py-2.5 px-4 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center justify-center gap-2"
+                                :class="plan.destacado ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-[#1e40af] hover:bg-blue-600 text-white'">
+                            <span>Iniciar Trial 14 días</span>
+                            <i class="fas fa-arrow-right text-[11px]"></i>
+                        </button>
+                        <button type="button"
+                                @click="selectPlanAndGoTo(plan.plan_codigo, 'checkout')"
+                                class="w-full py-2 px-4 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-200 text-xs font-bold transition cursor-pointer">
+                            Contratar Directo (/checkout)
+                        </button>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <!-- ======================================================= -->
+        <!-- RUTA 2: /signup (ALTA DE TENANT TRIAL + CLICKWRAP)      -->
+        <!-- ======================================================= -->
+        <section v-if="commercialSurfaceRoute === 'signup'" class="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-fade">
+            <form @submit.prevent="submitCommercialSignup" class="lg:col-span-7 rounded-2xl bg-slate-900 border border-slate-800 p-6 space-y-5">
+                <div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-4">
+                    <div>
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400">Paso 1 · Aprovisionamiento Control Plane</span>
+                        <h2 class="text-xl font-extrabold text-white mt-0.5">Crear Organización en Trial (14 días)</h2>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-300">
+                        {{ commercialState.selectedPlanCode }}
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-bold text-slate-300 mb-1.5">Razón Social / Empresa *</label>
+                        <input v-model="commercialState.signupForm.company_name"
+                               type="text" required
+                               placeholder="Ej. Manufactura Electrónica del Norte S.A."
+                               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-300 mb-1.5">Correo del Administrador (CLIENT_ADMIN) *</label>
+                        <input v-model="commercialState.signupForm.admin_email"
+                               type="email" required
+                               placeholder="admin@empresa.com"
+                               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-300 mb-1.5">Nombre del Firmante Legal *</label>
+                        <input v-model="commercialState.signupForm.signer_name"
+                               type="text" required
+                               placeholder="Nombre y Apellidos"
+                               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 outline-none">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-bold text-slate-300 mb-1.5">Nombre de Planta Inicial (EPA)</label>
+                        <input v-model="commercialState.signupForm.plant_name"
+                               type="text"
+                               placeholder="Ej. Planta Monterrey 01"
+                               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 outline-none">
+                    </div>
+                </div>
+
+                <!-- Evidencia Legal Clickwrap Obligatoria -->
+                <div class="p-4 rounded-xl bg-slate-950/90 border border-slate-800 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-extrabold text-white flex items-center gap-2">
+                            <i class="fas fa-file-signature text-amber-400"></i>
+                            <span>Aceptación Legal Inmutable (Clickwrap SHA-256)</span>
+                        </span>
+                        <span class="text-[10px] font-mono text-slate-400">v2026.11</span>
+                    </div>
+
+                    <label class="flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer">
+                        <input v-model="commercialState.signupForm.accepted_terms" type="checkbox" class="mt-0.5 rounded accent-amber-500">
+                        <span>Acepto los <strong>Términos y Condiciones de Servicio SaaS</strong> (<code class="font-mono text-[11px] text-amber-300">terms_v2026.11</code>).</span>
+                    </label>
+                    <label class="flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer">
+                        <input v-model="commercialState.signupForm.accepted_privacy" type="checkbox" class="mt-0.5 rounded accent-amber-500">
+                        <span>Acepto el <strong>Aviso de Privacidad</strong> y tratamiento de telemetría operativa (<code class="font-mono text-[11px] text-amber-300">privacy_v2026.11</code>).</span>
+                    </label>
+                    <label class="flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer">
+                        <input v-model="commercialState.signupForm.accepted_dpa" type="checkbox" class="mt-0.5 rounded accent-amber-500">
+                        <span>Acepto el <strong>Anexo de Procesamiento de Datos (DPA)</strong> y aislamiento por Tenant (<code class="font-mono text-[11px] text-amber-300">dpa_v2026.11</code>).</span>
+                    </label>
+                </div>
+
+                <div v-if="commercialState.lastProvisioned"
+                     class="p-4 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-xs space-y-2">
+                    <p class="font-extrabold text-emerald-300 flex items-center gap-2">
+                        <i class="fas fa-circle-check"></i>
+                        <span>Tenant Trial Aprovisionado ({{ commercialState.lastProvisioned.tenant_id }})</span>
+                    </p>
+                    <p class="text-emerald-100 font-mono text-[11px] break-all">
+                        Clickwrap SHA-256: {{ commercialState.lastProvisioned.clickwrap?.consent_digest_sha256 }}
+                    </p>
+                    <div class="flex flex-wrap gap-2 pt-1">
+                        <button type="button" @click="closeCommercialSurface()" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-extrabold cursor-pointer">Entrar al Workspace (/)</button>
+                        <button type="button" @click="openCommercialSurface('checkout')" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white font-bold cursor-pointer">Activar Plan en Checkout</button>
+                    </div>
+                </div>
+
+                <button type="submit"
+                        :disabled="commercialState.submitting || !canSubmitCommercialSignup"
+                        class="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 text-xs font-extrabold transition cursor-pointer flex items-center justify-center gap-2">
+                    <i class="fas" :class="commercialState.submitting ? 'fa-spinner fa-spin' : 'fa-rocket'"></i>
+                    <span>Aprovisionar Trial 14 días y Registrar Clickwrap</span>
+                </button>
+            </form>
+
+            <!-- Resumen Económico Lateral -->
+            <aside class="lg:col-span-5 rounded-2xl bg-slate-900 border border-slate-800 p-6 space-y-4 h-fit">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Resumen del Plan Seleccionado</span>
+                <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-extrabold text-white">{{ selectedCommercialPlan?.nombre_comercial }}</span>
+                        <span class="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 text-[10px] font-bold">{{ commercialState.billingCycle }}</span>
+                    </div>
+                    <div class="flex justify-between text-xs text-slate-400 pt-2">
+                        <span>Subtotal ({{ commercialState.currency }})</span>
+                        <span class="font-mono text-white">{{ formatCurrencyMinor(commercialCheckoutTotals.subtotalMinor, commercialState.currency) }}</span>
+                    </div>
+                    <div class="flex justify-between text-xs text-slate-400">
+                        <span>IVA (16%)</span>
+                        <span class="font-mono text-white">{{ formatCurrencyMinor(commercialCheckoutTotals.taxMinor, commercialState.currency) }}</span>
+                    </div>
+                    <div class="flex justify-between text-sm font-extrabold text-white pt-2 border-t border-slate-800">
+                        <span>Al terminar Trial (día 15)</span>
+                        <span class="font-mono text-amber-400">{{ formatCurrencyMinor(commercialCheckoutTotals.totalMinor, commercialState.currency) }}</span>
+                    </div>
+                </div>
+                <p class="text-[11px] text-slate-400 leading-relaxed">
+                    Durante tus primeros <strong>14 días de Trial</strong> no se realiza ningún cargo. Tu rol inicial queda aprovisionado como <code class="font-mono text-slate-200">CLIENT_ADMIN</code>.
+                </p>
+            </aside>
+        </section>
+
+        <!-- ======================================================= -->
+        <!-- RUTA 3: /checkout (ACTIVACIÓN Y PAGO CORPORATIVO)       -->
+        <!-- ======================================================= -->
+        <section v-if="commercialSurfaceRoute === 'checkout'" class="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-fade">
+            <form @submit.prevent="submitCommercialCheckout" class="lg:col-span-7 rounded-2xl bg-slate-900 border border-slate-800 p-6 space-y-5">
+                <div class="border-b border-slate-800 pb-4">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400">Paso 2 · Activación de Suscripción</span>
+                    <h2 class="text-xl font-extrabold text-white mt-0.5">Checkout Corporativo Multi-Moneda</h2>
+                    <p class="text-xs text-slate-400 mt-1">Tenant objetivo: <code class="font-mono text-slate-200">{{ commercialTargetTenantId }}</code></p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-bold text-slate-300 mb-1.5">Plan a Activar</label>
+                        <select v-model="commercialState.selectedPlanCode"
+                                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white outline-none">
+                            <option v-for="pl in commercialPlansResolved" :key="'chk-pl-' + pl.plan_codigo" :value="pl.plan_codigo">
+                                {{ pl.nombre_comercial }} ({{ formatCommercialPlanPrice(pl) }} / {{ commercialState.billingCycle === 'ANNUAL' ? 'año' : 'mes' }})
+                            </option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-bold text-slate-300 mb-1.5">Correo de Facturación *</label>
+                        <input v-model="commercialState.checkoutForm.billing_email"
+                               type="email" required
+                               placeholder="facturacion@empresa.com"
+                               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-300 mb-1.5">Titular de Tarjeta *</label>
+                        <input v-model="commercialState.checkoutForm.cardholder_name"
+                               type="text" required
+                               placeholder="Nombre en tarjeta o cuenta"
+                               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white outline-none">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-300 mb-1.5">Marca</label>
+                            <select v-model="commercialState.checkoutForm.card_brand"
+                                    class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white outline-none">
+                                <option value="VISA">VISA</option>
+                                <option value="MASTERCARD">Mastercard</option>
+                                <option value="AMEX">AMEX</option>
+                                <option value="SPEI">SPEI / Wire</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-300 mb-1.5">Últimos 4 dígitos</label>
+                            <input v-model="commercialState.checkoutForm.card_last4"
+                                   type="text" maxlength="4" pattern="[0-9]{4}" required
+                                   class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm font-mono text-white text-center outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit"
+                        :disabled="commercialState.submitting"
+                        class="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 text-xs font-extrabold transition cursor-pointer flex items-center justify-center gap-2">
+                    <i class="fas" :class="commercialState.submitting ? 'fa-spinner fa-spin' : 'fa-shield-halved'"></i>
+                    <span>Confirmar Pago ({{ formatCurrencyMinor(commercialCheckoutTotals.totalMinor, commercialState.currency) }}) y Activar Tenant</span>
+                </button>
+            </form>
+
+            <aside class="lg:col-span-5 rounded-2xl bg-slate-900 border border-slate-800 p-6 space-y-4 h-fit">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Desglose Fiscal de Factura</span>
+                <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+                    <div class="flex justify-between text-xs text-slate-400">
+                        <span>Plan</span>
+                        <span class="font-bold text-white">{{ selectedCommercialPlan?.nombre_comercial }}</span>
+                    </div>
+                    <div class="flex justify-between text-xs text-slate-400">
+                        <span>Moneda / Ciclo</span>
+                        <span class="font-mono text-white">{{ commercialState.currency }} · {{ commercialState.billingCycle }}</span>
+                    </div>
+                    <div class="flex justify-between text-xs text-slate-400 pt-2 border-t border-slate-800">
+                        <span>Subtotal</span>
+                        <span class="font-mono text-white">{{ formatCurrencyMinor(commercialCheckoutTotals.subtotalMinor, commercialState.currency) }}</span>
+                    </div>
+                    <div class="flex justify-between text-xs text-slate-400">
+                        <span>Impuestos (16%)</span>
+                        <span class="font-mono text-white">{{ formatCurrencyMinor(commercialCheckoutTotals.taxMinor, commercialState.currency) }}</span>
+                    </div>
+                    <div class="flex justify-between text-sm font-extrabold text-white pt-2 border-t border-slate-800">
+                        <span>Total a Cobrar</span>
+                        <span class="font-mono text-emerald-400">{{ formatCurrencyMinor(commercialCheckoutTotals.totalMinor, commercialState.currency) }}</span>
+                    </div>
+                </div>
+                <p class="text-[11px] text-slate-400 leading-relaxed">
+                    Al completar el checkout se emitirá la factura en estado <code class="font-mono text-emerald-300">PAID</code>, se desbloqueará cualquier estado <code class="font-mono text-amber-300">PAST_DUE</code>/<code class="font-mono text-rose-300">SUSPENDIDO</code> y volverás automáticamente al workspace operativo (<code class="font-mono">/</code>).
+                </p>
+            </aside>
+        </section>
+    </div>
+</div>
