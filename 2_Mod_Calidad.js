@@ -51,23 +51,7 @@ function getCalidadData() {
     if (shRel && shRel.getLastRow() > 1) {
       const data = shRel.getDataRange().getValues();
       for(let i=1; i<data.length; i++) {
-        relaciones.push({
-          id_relacion: clean(data[i][0]),
-          id_formulario: clean(data[i][1]),
-          id_pregunta: clean(data[i][2]),
-          orden: parseInt(data[i][3]) || 1,
-          num_iteraciones: parseInt(data[i][4]) || 1,
-          limite_inferior: data[i][5] === "" ? null : Number(data[i][5]),
-          limite_superior: data[i][6] === "" ? null : Number(data[i][6]),
-          tolerancia: data[i][7] === "" ? null : Number(data[i][7]),
-          alerta_ok: clean(data[i][8]) || 'RANGO ACEPTABLE (OK)',
-          alerta_risk: clean(data[i][9]) || 'ALERTA: CERCA DEL LÍMITE',
-          alerta_fail_up: clean(data[i][10]) || 'REPROBADO: EXCEDE LÍMITE SUPERIOR',
-          alerta_fail_down: clean(data[i][11]) || 'REPROBADO: DEBAJO DEL LÍMITE INFERIOR',
-          // 🔥 NUEVOS CAMPOS: Modos de Operación (Columnas M y N)
-          aplica_auditoria: clean(data[i][12]) === "" ? true : String(data[i][12]).toUpperCase() === 'TRUE',
-          aplica_verificacion: clean(data[i][13]) === "" ? false : String(data[i][13]).toUpperCase() === 'TRUE'
-        });
+        relaciones.push(parseFormQuestionRelRow_(data[i]));
       }
     }
 
@@ -127,7 +111,8 @@ function savePregunta(obj) {
 function deletePregunta(id) {
   let lock = null;
   try {
-    requireRole_(['ADMIN', 'SUPERVISOR']);
+    const session = requireRole_(['ADMIN', 'SUPERVISOR']);
+    if (typeof assertSubscriptionWritable_ === 'function') assertSubscriptionWritable_(session);
     lock = acquireLock_(10000);
     const ss = getDb();
     const cleanId = String(id || '').trim();
@@ -177,7 +162,8 @@ function deletePregunta(id) {
 function saveFormulario(payload) {
   let lock = null;
   try {
-    requireRole_(['ADMIN', 'SUPERVISOR']);
+    const session = requireRole_(['ADMIN', 'SUPERVISOR']);
+    if (typeof assertSubscriptionWritable_ === 'function') assertSubscriptionWritable_(session);
     lock = acquireLock_(10000);
     const ss = getDb();
     

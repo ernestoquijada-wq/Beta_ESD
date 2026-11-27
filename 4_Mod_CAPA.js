@@ -5,7 +5,9 @@
 
 function getCAPAData() {
   try {
+    const session = requireRole_(['ADMIN', 'SUPERVISOR', 'TECNICO_CAPA']);
     const ss = getDb();
+    const rls = getScopedRlsContext_(ss, session);
     const clean = (v) => (v === null || v === undefined) ? "" : String(v).trim();
     
     const shTickets = ss.getSheetByName('DB_Tickets');
@@ -40,6 +42,7 @@ function getCAPAData() {
     for (let i = 1; i < dataTickets.length; i++) {
       const idTicket = clean(dataTickets[i][0]);
       const idActivo = clean(dataTickets[i][1]);
+      if (rls.enforceScope && idActivo && !rls.allowedAssetIds.has(idActivo)) continue;
       let jsonData = {};
       try { jsonData = JSON.parse(dataTickets[i][5] || '{}'); } catch(e){}
 

@@ -706,11 +706,13 @@ function invokeGeminiRagText_(promptText) {
  */
 function queryCopilotRagV2(payload) {
   try {
+    const session = requireRole_(['ADMIN', 'SUPERVISOR', 'TECNICO_CAPA', 'AUDITOR']);
     const req = payload || {};
     const pregunta = String(req.pregunta || '').trim();
     if (!pregunta) throw new Error('La pregunta es obligatoria.');
 
     const ss = getDb();
+    const rls = getScopedRlsContext_(ss, session);
     const candidates = [];
 
     // Tier 1: SOPs propios del cliente si existe hoja opcional AI_Knowledge_SOPs
@@ -754,6 +756,8 @@ function queryCopilotRagV2(payload) {
       const rows = shTickets.getDataRange().getValues();
       for (let i = 1; i < rows.length; i++) {
         if (String(rows[i][4] || '').trim() !== 'CERRADO') continue;
+        const ticketAssetId = String(rows[i][1] || '').trim();
+        if (rls.enforceScope && ticketAssetId && !rls.allowedAssetIds.has(ticketAssetId)) continue;
         let meta = {};
         try { meta = JSON.parse(rows[i][5] || '{}'); } catch (e) {}
         if (!meta.causa_raiz && !meta.accion_correctiva) continue;
@@ -829,12 +833,14 @@ function queryCopilotRagV2(payload) {
  */
 function suggestCapaRootCause(payload) {
   try {
+    const session = requireRole_(['ADMIN', 'SUPERVISOR', 'TECNICO_CAPA', 'AUDITOR']);
     const req = payload || {};
     const sintoma = String(req.sintoma_notas || '').trim();
     const limit = Number(req.limit || 3);
     if (!sintoma) return { success: true, suggestions: [] };
 
     const ss = getDb();
+    const rls = getScopedRlsContext_(ss, session);
     const shTickets = ss.getSheetByName('DB_Tickets');
     if (!shTickets || shTickets.getLastRow() <= 1) return { success: true, suggestions: [] };
 
@@ -842,6 +848,8 @@ function suggestCapaRootCause(payload) {
     const matches = [];
     for (let i = 1; i < rows.length; i++) {
       if (String(rows[i][4] || '').trim() !== 'CERRADO') continue;
+      const ticketAssetId = String(rows[i][1] || '').trim();
+      if (rls.enforceScope && ticketAssetId && !rls.allowedAssetIds.has(ticketAssetId)) continue;
       let meta = {};
       try { meta = JSON.parse(rows[i][5] || '{}'); } catch (e) {}
       if (!meta.causa_raiz) continue;
@@ -875,7 +883,9 @@ function suggestCapaRootCause(payload) {
  */
 function getPredictiveDriftAlerts(filters) {
   try {
+    const session = requireRole_(['ADMIN', 'SUPERVISOR', 'TECNICO_CAPA', 'AUDITOR']);
     const ss = getDb();
+    const rls = getScopedRlsContext_(ss, session);
     const shAud = ss.getSheetByName('DB_Auditorias');
     const shResp = ss.getSheetByName('DB_Respuestas');
     const shAct = ss.getSheetByName('DB_Activos');
@@ -886,8 +896,10 @@ function getPredictiveDriftAlerts(filters) {
     const audRows = shAud.getDataRange().getValues();
     const audMap = {};
     for (let i = 1; i < audRows.length; i++) {
+      const idActivoAud = String(audRows[i][1]).trim();
+      if (rls.enforceScope && idActivoAud && !rls.allowedAssetIds.has(idActivoAud)) continue;
       audMap[String(audRows[i][0]).trim()] = {
-        id_activo: String(audRows[i][1]).trim(),
+        id_activo: idActivoAud,
         fecha: new Date(audRows[i][3]).getTime()
       };
     }
@@ -1291,8 +1303,10 @@ function getTenantEntitlements() {
 }
 
 function updateTenantEntitlements(entitlements) {
+  let lock = null;
   try {
     const session = requireControlPlane_();
+    lock = acquireLock_(10000);
     const tenantTarget = (entitlements && entitlements.tenant_id) ? entitlements.tenant_id : session.tenant_id;
     const current = getTenantSubscriptionRecord_(tenantTarget, session.org_id);
     const nextRecord = Object.assign({}, current, entitlements || {});
@@ -1301,6 +1315,8 @@ function updateTenantEntitlements(entitlements) {
     return { success: true, entitlements: getTenantSubscriptionRecord_(tenantTarget, session.org_id) };
   } catch (e) {
     return { success: false, error: e.message };
+  } finally {
+    if (lock) lock.releaseLock();
   }
 }
 
@@ -1551,8 +1567,10 @@ function getTenantBillingOverview() {
 }
 
 function updateTenantSubscriptionState(payload) {
+  let lock = null;
   try {
     const session = requireControlPlane_();
+    lock = acquireLock_(10000);
     const p = (payload && typeof payload === 'object') ? payload : {};
     const tenantId = String(p.tenant_id || session.tenant_id || 'TNT-PLEXUS-01').trim();
     const current = getTenantSubscriptionRecord_(tenantId, session.org_id);
@@ -1569,6 +1587,8 @@ function updateTenantSubscriptionState(payload) {
     return { success: true, entitlements: updated };
   } catch (e) {
     return { success: false, error: e.message };
+  } finally {
+    if (lock) lock.releaseLock();
   }
 }
 

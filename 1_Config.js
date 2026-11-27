@@ -641,6 +641,115 @@ function requireControlPlane_() {
 }
 
 /**
+ * 🛡️ SINGLE SOURCE OF TRUTH: Resolución de contexto RLS (Tenant + Planta -> Áreas -> Activos)
+ */
+function getScopedRlsContext_(ss, session) {
+  const clean = (v) => (v === null || v === undefined) ? '' : String(v).trim();
+  const isControlPlane = Boolean(session && (session.plane === 'CONTROL' || session.rol === 'SAAS_OWNER'));
+  const tenantId = clean(session && (session.tenant_id || session.id_cliente)).toUpperCase();
+  const rawPlant = clean(session && session.id_planta);
+  const plantScope = (rawPlant && rawPlant.toUpperCase() !== 'GLOBAL') ? rawPlant : '';
+
+  const allowedPlantIds = new Set();
+  const shPlantas = ss.getSheetByName('Cat_Plantas');
+  const hasPlantasTable = Boolean(shPlantas && shPlantas.getLastRow() > 1);
+  if (hasPlantasTable) {
+    const dataPlantas = shPlantas.getDataRange().getValues();
+    for (let i = 1; i < dataPlantas.length; i++) {
+      const idPlanta = clean(dataPlantas[i][0]);
+      if (!idPlanta) continue;
+      if (!isControlPlane) {
+        const rowCliente = clean(dataPlantas[i][1]).toUpperCase();
+        if (tenantId && rowCliente && rowCliente !== 'CLI-001' && rowCliente !== tenantId) continue;
+        if (plantScope && idPlanta !== plantScope) continue;
+      }
+      allowedPlantIds.add(idPlanta);
+    }
+  }
+
+  const allowedAreaIds = new Set();
+  const shAreas = ss.getSheetByName('Cat_Areas');
+  const hasAreasTable = Boolean(shAreas && shAreas.getLastRow() > 1);
+  if (hasAreasTable) {
+    const dataAreas = shAreas.getDataRange().getValues();
+    for (let i = 1; i < dataAreas.length; i++) {
+      const idArea = clean(dataAreas[i][0]);
+      if (!idArea) continue;
+      const idPlantaArea = clean(dataAreas[i][1]);
+      if (!isControlPlane && hasPlantasTable) {
+        if (idPlantaArea && !allowedPlantIds.has(idPlantaArea)) continue;
+      } else if (!isControlPlane && plantScope && idPlantaArea && idPlantaArea !== plantScope) {
+        continue;
+      }
+      allowedAreaIds.add(idArea);
+    }
+  }
+
+  const allowedAssetIds = new Set();
+  const shActivos = ss.getSheetByName('DB_Activos');
+  if (shActivos && shActivos.getLastRow() > 1) {
+    const dataActivos = shActivos.getDataRange().getValues();
+    for (let i = 1; i < dataActivos.length; i++) {
+      const idActivo = clean(dataActivos[i][0]);
+      if (!idActivo) continue;
+      const idAreaActivo = clean(dataActivos[i][1]);
+      if (!isControlPlane && (hasAreasTable || hasPlantasTable)) {
+        if (idAreaActivo && !allowedAreaIds.has(idAreaActivo)) continue;
+      }
+      allowedAssetIds.add(idActivo);
+    }
+  }
+
+  return {
+    isControlPlane,
+    tenantId,
+    plantScope,
+    enforceScope: !isControlPlane && (hasPlantasTable || hasAreasTable),
+    allowedPlantIds,
+    allowedAreaIds,
+    allowedAssetIds
+  };
+}
+
+/**
+ * 📋 SINGLE SOURCE OF TRUTH (DRY): Parseo de una fila de Rel_Form_Preguntas
+ */
+function parseFormQuestionRelRow_(row) {
+  const clean = (v) => (v === null || v === undefined) ? '' : String(v).trim();
+  return {
+    id_relacion: clean(row[0]),
+    id_formulario: clean(row[1]),
+    id_pregunta: clean(row[2]),
+    orden: parseInt(row[3]) || 1,
+    num_iteraciones: parseInt(row[4]) || 1,
+    limite_inferior: row[5] === '' || row[5] === undefined ? null : Number(row[5]),
+    limite_superior: row[6] === '' || row[6] === undefined ? null : Number(row[6]),
+    tolerancia: row[7] === '' || row[7] === undefined ? null : Number(row[7]),
+    alerta_ok: clean(row[8]) || 'RANGO ACEPTABLE (OK)',
+    alerta_risk: clean(row[9]) || 'ALERTA: CERCA DEL LÍMITE',
+    alerta_fail_up: clean(row[10]) || 'REPROBADO: EXCEDE LÍMITE SUPERIOR',
+    alerta_fail_down: clean(row[11]) || 'REPROBADO: DEBAJO DEL LÍMITE INFERIOR',
+    aplica_auditoria: clean(row[12]) === '' ? true : String(row[12]).toUpperCase() === 'TRUE',
+    aplica_verificacion: clean(row[13]) === '' ? false : String(row[13]).toUpperCase() === 'TRUE'
+  };
+}
+
+/**
+ * 🎨 SINGLE SOURCE OF TRUTH (DRY): Índice de fila del tenant en Cat_Clientes
+ */
+function findTenantClientRow_(data, session) {
+  const tenantKey = String((session && (session.tenant_id || session.id_cliente)) || '').trim().toUpperCase();
+  if (tenantKey) {
+    for (let i = 1; i < data.length; i++) {
+      if (String(data[i][0] || '').trim().toUpperCase() === tenantKey) {
+        return i;
+      }
+    }
+  }
+  return data.length > 1 ? 1 : -1;
+}
+
+/**
  * 📝 REGISTRO DE TRAZABILIDAD Y AUDITORÍA DE SEGURIDAD (DB_Audit_Trail)
  */
 function logAuditTrail_(modulo, accion, detalleObj) {

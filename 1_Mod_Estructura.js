@@ -12,8 +12,9 @@ const ESTRUCTURA_ALLOWED_TABLES_ = ['Cat_Plantas', 'Cat_Areas', 'DB_Activos'];
 
 function getEstructuraData() {
   try {
-    requireRole_(['ADMIN', 'SUPERVISOR']);
+    const session = requireRole_(['ADMIN', 'SUPERVISOR']);
     const ss = getDb();
+    const rls = getScopedRlsContext_(ss, session);
     
     const leerTabla = (nombreHoja) => {
       const hoja = ss.getSheetByName(nombreHoja);
@@ -23,7 +24,13 @@ function getEstructuraData() {
       
       const resultado = [];
       for (let i = 1; i < data.length; i++) {
-        if (!String(data[i][0]).trim()) continue; 
+        const pk = String(data[i][0]).trim();
+        if (!pk) continue;
+        if (rls.enforceScope) {
+          if (nombreHoja === 'Cat_Plantas' && !rls.allowedPlantIds.has(pk)) continue;
+          if (nombreHoja === 'Cat_Areas' && !rls.allowedAreaIds.has(pk)) continue;
+          if (nombreHoja === 'DB_Activos' && !rls.allowedAssetIds.has(pk)) continue;
+        }
         let obj = {};
         headers.forEach((colName, idx) => { 
           if(colName) obj[colName] = (data[i][idx] === null || data[i][idx] === undefined) ? "" : String(data[i][idx]).trim(); 
@@ -75,7 +82,14 @@ function saveEstructuraItem(tabla, itemObj, idField) {
         }
       }
       if (tabla === 'DB_Activos' && !itemObj.fecha_registro) itemObj.fecha_registro = new Date().toISOString();
-      if (tabla === 'Cat_Plantas' && !itemObj.id_cliente) itemObj.id_cliente = 'GLOBAL';
+      if (tabla === 'Cat_Plantas') {
+        const callerTenant = String(session.tenant_id || session.id_cliente || 'GLOBAL').trim();
+        if (session.plane !== 'CONTROL' && session.rol !== 'SAAS_OWNER') {
+          itemObj.id_cliente = callerTenant;
+        } else if (!itemObj.id_cliente) {
+          itemObj.id_cliente = callerTenant;
+        }
+      }
     }
 
     // Auto-sanación de columnas espaciales (coord_x, coord_y) en DB_Activos si aún tiene 6 columnas
@@ -127,7 +141,8 @@ function saveEstructuraItem(tabla, itemObj, idField) {
 function deleteEstructuraItem(tabla, idValue) {
   let lock = null;
   try {
-    requireRole_(['ADMIN', 'SUPERVISOR']);
+    const session = requireRole_(['ADMIN', 'SUPERVISOR']);
+    if (typeof assertSubscriptionWritable_ === 'function') assertSubscriptionWritable_(session);
     if (!ESTRUCTURA_ALLOWED_TABLES_.includes(tabla)) {
       throw new Error(`Operación no permitida sobre la tabla: ${tabla}`);
     }
@@ -158,7 +173,8 @@ function deleteEstructuraItem(tabla, idValue) {
 function saveStationCoordinates(idActivo, coordX, coordY, detectedAreaId) {
   let lock = null;
   try {
-    requireRole_(['ADMIN', 'SUPERVISOR']);
+    const session = requireRole_(['ADMIN', 'SUPERVISOR']);
+    if (typeof assertSubscriptionWritable_ === 'function') assertSubscriptionWritable_(session);
     lock = acquireLock_(10000);
     const ss = getDb();
     const sh = ss.getSheetByName('DB_Activos');

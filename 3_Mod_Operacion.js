@@ -4,7 +4,9 @@
 
 function getAssetForKiosk(assetId) {
   try {
+    const session = requireRole_(['ADMIN', 'SUPERVISOR', 'TECNICO_CAPA', 'AUDITOR']);
     const ss = getDb();
+    const rls = getScopedRlsContext_(ss, session);
     const clean = (v) => (v === null || v === undefined) ? "" : String(v).trim();
     const id = clean(assetId).toUpperCase();
     
@@ -29,6 +31,9 @@ function getAssetForKiosk(assetId) {
     }
     
     if (!activo) throw new Error(`El equipo ${id} no existe en la base de datos.`);
+    if (rls.enforceScope && !rls.allowedAssetIds.has(activo.id_activo)) {
+      throw new Error(`Acceso Denegado: El equipo ${id} está fuera de tu planta o tenant asignado.`);
+    }
     if (!activo.id_formulario) throw new Error(`El equipo ${id} no tiene un Checklist asignado.`);
     if (activo.estado !== 'ACTIVO' && activo.estado !== 'FALLA') {
       throw new Error(`El equipo ${id} está marcado como ${activo.estado}.`);
@@ -85,27 +90,27 @@ function getAssetForKiosk(assetId) {
     const checklist = [];
     for (let i = 1; i < relData.length; i++) {
       if (clean(relData[i][1]) === activo.id_formulario) {
-        const id_pregunta = clean(relData[i][2]);
-        const pDef = preguntasMap[id_pregunta];
+        const rel = parseFormQuestionRelRow_(relData[i]);
+        const pDef = preguntasMap[rel.id_pregunta];
         if (pDef) {
           checklist.push({
-            id_pregunta: id_pregunta,
+            id_pregunta: rel.id_pregunta,
             enunciado: pDef.enunciado,
             tipo_respuesta: pDef.tipo_respuesta,
             requerido: pDef.requerido,
             ayuda_visual: pDef.ayuda_visual,
             config: pDef.config || null,
-            orden: parseInt(relData[i][3]) || 1,
-            num_iteraciones: parseInt(relData[i][4]) || 1,
-            limite_inferior: relData[i][5] === "" ? null : Number(relData[i][5]),
-            limite_superior: relData[i][6] === "" ? null : Number(relData[i][6]),
-            tolerancia: relData[i][7] === "" ? null : Number(relData[i][7]),
-            alerta_ok: clean(relData[i][8]) || 'RANGO ACEPTABLE (OK)',
-            alerta_risk: clean(relData[i][9]) || 'ALERTA: CERCA DEL LÍMITE',
-            alerta_fail_up: clean(relData[i][10]) || 'REPROBADO: EXCEDE LÍMITE SUPERIOR',
-            alerta_fail_down: clean(relData[i][11]) || 'REPROBADO: DEBAJO DEL LÍMITE INFERIOR',
-            aplica_auditoria: clean(relData[i][12]) === "" ? true : String(relData[i][12]).toUpperCase() === 'TRUE',
-            aplica_verificacion: clean(relData[i][13]) === "" ? false : String(relData[i][13]).toUpperCase() === 'TRUE'
+            orden: rel.orden,
+            num_iteraciones: rel.num_iteraciones,
+            limite_inferior: rel.limite_inferior,
+            limite_superior: rel.limite_superior,
+            tolerancia: rel.tolerancia,
+            alerta_ok: rel.alerta_ok,
+            alerta_risk: rel.alerta_risk,
+            alerta_fail_up: rel.alerta_fail_up,
+            alerta_fail_down: rel.alerta_fail_down,
+            aplica_auditoria: rel.aplica_auditoria,
+            aplica_verificacion: rel.aplica_verificacion
           });
         }
       }
@@ -123,10 +128,29 @@ function getAssetForKiosk(assetId) {
 function saveKioskAudit(payload) {
   let lock = null;
   try {
-    const session = getUserSession(false);
+    const session = requireRole_(['ADMIN', 'SUPERVISOR', 'TECNICO_CAPA', 'AUDITOR']);
     if (typeof assertSubscriptionWritable_ === 'function') assertSubscriptionWritable_(session);
+    if (!payload || !String(payload.id_activo || '').trim()) {
+      throw new Error('id_activo es obligatorio para registrar auditoría.');
+    }
     lock = acquireLock_(10000);
     const ss = getDb();
+    const rls = getScopedRlsContext_(ss, session);
+    const cleanAssetId = String(payload.id_activo).trim();
+    if (rls.enforceScope && !rls.allowedAssetIds.has(cleanAssetId)) {
+      throw new Error(`Acceso Denegado: El equipo ${cleanAssetId} está fuera de tu planta o tenant asignado.`);
+    }
+
+    const respuestas = Array.isArray(payload.respuestas) ? payload.respuestas : [];
+    const hasFailedReading = respuestas.some(r => {
+      const ev = String(r && r.resultado_evaluacion || '').trim().toUpperCase();
+      return ev === 'FAIL' || ev === 'FALLA' || ev === 'REPROBADO';
+    });
+    const rawDictamen = String(payload.dictamen_final || 'CUMPLE').trim().toUpperCase();
+    const dictamenFinal = (hasFailedReading || rawDictamen === 'NO CUMPLE' || rawDictamen === 'FALLA')
+      ? 'NO CUMPLE'
+      : 'CUMPLE';
+
     const userEmail = session.email || 'kiosco@sistema.com';
     const auditId = "AUD-" + Utilities.getUuid().substring(0,8).toUpperCase();
     
@@ -138,18 +162,18 @@ function saveKioskAudit(payload) {
     
     shAud.appendRow(sanitizeRow_([
       auditId, 
-      payload.id_activo, 
+      cleanAssetId, 
       fechaInicio.toISOString(), 
       fechaFin.toISOString(), 
       userEmail, 
-      payload.dictamen_final, 
+      dictamenFinal, 
       segundos,
       modoEjecucion
     ]));
 
     const shResp = ss.getSheetByName('DB_Respuestas');
-    if (payload.respuestas && payload.respuestas.length > 0) {
-      const rowsToInsert = payload.respuestas.map(r => sanitizeRow_([
+    if (respuestas.length > 0) {
+      const rowsToInsert = respuestas.map(r => sanitizeRow_([
         "RES-" + Utilities.getUuid().substring(0,8).toUpperCase(),
         auditId,
         r.id_pregunta,
@@ -164,18 +188,21 @@ function saveKioskAudit(payload) {
     const shActivos = ss.getSheetByName('DB_Activos');
     const dataActivos = shActivos.getDataRange().getValues();
     for (let i = 1; i < dataActivos.length; i++) {
-      if (String(dataActivos[i][0]).trim().toUpperCase() === String(payload.id_activo).trim().toUpperCase()) {
-        const nuevoEstado = (payload.dictamen_final === 'NO CUMPLE' || payload.dictamen_final === 'FALLA') ? 'FALLA' : 'ACTIVO';
+      if (String(dataActivos[i][0]).trim().toUpperCase() === cleanAssetId.toUpperCase()) {
+        const nuevoEstado = dictamenFinal === 'NO CUMPLE' ? 'FALLA' : 'ACTIVO';
         shActivos.getRange(i + 1, 5).setValue(nuevoEstado);
         break;
       }
     }
 
-    if (payload.dictamen_final === 'NO CUMPLE' || payload.dictamen_final === 'FALLA') {
+    if (dictamenFinal === 'NO CUMPLE') {
         const shTkt = ss.getSheetByName('DB_Tickets');
         const tktId = "TKT-" + Utilities.getUuid().substring(0,8).toUpperCase();
         
-        const fallas = payload.respuestas.filter(r => r.resultado_evaluacion === 'FAIL' || r.resultado_evaluacion === 'FALLA');
+        const fallas = respuestas.filter(r => {
+          const ev = String(r && r.resultado_evaluacion || '').trim().toUpperCase();
+          return ev === 'FAIL' || ev === 'FALLA' || ev === 'REPROBADO';
+        });
         let resumen = "Falla detectada durante evaluación en Kiosco";
         if (fallas.length > 0) {
           resumen = fallas.map(f => {
@@ -194,7 +221,7 @@ function saveKioskAudit(payload) {
 
         shTkt.appendRow(sanitizeRow_([
           tktId, 
-          payload.id_activo, 
+          cleanAssetId, 
           auditId, 
           fechaFin.toISOString(), 
           "ABIERTO", 
@@ -207,11 +234,11 @@ function saveKioskAudit(payload) {
     }
     logAuditTrail_('KIOSCO', 'REGISTRAR_AUDITORIA', {
       id_auditoria: auditId,
-      id_activo: payload.id_activo,
-      dictamen: payload.dictamen_final,
+      id_activo: cleanAssetId,
+      dictamen: dictamenFinal,
       modo: modoEjecucion
     });
-    return { success: true, auditId };
+    return { success: true, auditId, dictamen: dictamenFinal };
   } catch (e) {
     return { success: false, error: e.message };
   } finally {

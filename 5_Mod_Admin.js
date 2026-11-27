@@ -284,518 +284,522 @@ function saveUser(userObj) {
  * - Formateo de Notación Científica configurable (1.5E6, Decimal expandido, 1.5 × 10^6, Columnas divididas)
  * - Mapeo de columnas, Alias personalizados, filtros por fecha/planta/dictamen y Vista Previa en Vivo
  */
+function parseEtlRuntimeConfig_(etlConfig, clean) {
+  const cfg = (etlConfig && typeof etlConfig === 'object') ? etlConfig : {};
+  const datasetType = clean(cfg.active_dataset || 'MASTER_EAV_PIVOT').toUpperCase();
+  const destination = clean(cfg.output_destination || 'GOOGLE_SHEET').toUpperCase();
+  const nullPlaceholder = cfg.null_placeholder !== undefined ? String(cfg.null_placeholder) : 'N/A';
+  const dateFormatMode = clean(cfg.date_format || 'ISO_LOCAL').toUpperCase();
+  const filters = cfg.filters || {};
+  const filterPeriod = clean(filters.period || 'TODO').toUpperCase();
+  const filterPlant = clean(filters.id_planta || 'TODAS');
+  const filterDictamen = clean(filters.dictamen || 'TODOS').toUpperCase();
+  const filterDateFrom = clean(filters.date_from || '');
+  const filterDateTo = clean(filters.date_to || '');
+  const tz = Session.getScriptTimeZone();
+
+  const formatDateValue = (rawVal) => {
+    if (!rawVal) return nullPlaceholder;
+    const d = (rawVal instanceof Date) ? rawVal : new Date(rawVal);
+    if (isNaN(d.getTime())) return clean(rawVal) || nullPlaceholder;
+    if (dateFormatMode === 'DATE_ONLY') return Utilities.formatDate(d, tz, 'yyyy-MM-dd');
+    if (dateFormatMode === 'LATAM') return Utilities.formatDate(d, tz, 'dd/MM/yyyy HH:mm');
+    return Utilities.formatDate(d, tz, 'yyyy-MM-dd HH:mm');
+  };
+
+  const matchesDateFilter = (rawVal) => {
+    if (filterPeriod === 'TODO') return true;
+    if (!rawVal) return false;
+    const d = (rawVal instanceof Date) ? rawVal : new Date(rawVal);
+    if (isNaN(d.getTime())) return true;
+    const now = new Date();
+    const dateStr = Utilities.formatDate(d, tz, 'yyyy-MM-dd');
+    const todayStr = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+    if (filterPeriod === 'HOY') return dateStr === todayStr;
+    if (filterPeriod === '7D') return ((now.getTime() - d.getTime()) / 86400000) <= 7;
+    if (filterPeriod === '30D') return ((now.getTime() - d.getTime()) / 86400000) <= 30;
+    if (filterPeriod === 'MES') return dateStr.substring(0, 7) === todayStr.substring(0, 7);
+    if (filterPeriod === 'RANGO') {
+      if (filterDateFrom && dateStr < filterDateFrom) return false;
+      if (filterDateTo && dateStr > filterDateTo) return false;
+    }
+    return true;
+  };
+
+  const matchesPlantFilter = (meta) => {
+    if (filterPlant === 'TODAS' || filterPlant === '') return true;
+    return meta.id_planta === filterPlant || meta.planta_nombre === filterPlant;
+  };
+
+  const resolveActiveCols = (defaultCols) => {
+    if (!Array.isArray(cfg.base_columns) || cfg.base_columns.length === 0) return defaultCols;
+    const validKeys = new Set(defaultCols.map(c => c.key));
+    const filtered = cfg.base_columns.filter(c => c && c.enabled !== false && validKeys.has(c.key));
+    return filtered.length > 0 ? filtered : defaultCols;
+  };
+
+  return {
+    cfg,
+    datasetType,
+    destination,
+    isPreviewOnly: cfg.mode === 'PREVIEW' || destination === 'CSV_DOWNLOAD' || destination === 'JSON_DOWNLOAD',
+    sciFormat: clean(cfg.scientific_format || 'SCIENTIFIC_E').toUpperCase(),
+    nullPlaceholder,
+    headerBgColor: /^#[0-9A-Fa-f]{6}$/.test(clean(cfg.sheet_header_color)) ? clean(cfg.sheet_header_color) : '#005565',
+    filterDictamen,
+    joins: cfg.joins || { include_asset_metadata: true, include_capa_summary: true, include_evaluation_result: false },
+    tz,
+    formatDateValue,
+    matchesDateFilter,
+    matchesPlantFilter,
+    resolveActiveCols
+  };
+}
+
+function loadEtlReferenceMaps_(ss, clean) {
+  const readSheet = (name) => {
+    const sh = ss.getSheetByName(name);
+    return sh && sh.getLastRow() > 1 ? sh.getDataRange().getValues() : [];
+  };
+
+  const dataPlantas = readSheet('Cat_Plantas');
+  const mapPlantas = {};
+  for (let i = 1; i < dataPlantas.length; i++) {
+    mapPlantas[clean(dataPlantas[i][0])] = clean(dataPlantas[i][2]) || clean(dataPlantas[i][0]);
+  }
+
+  const dataAreas = readSheet('Cat_Areas');
+  const mapAreas = {};
+  for (let i = 1; i < dataAreas.length; i++) {
+    const idPlanta = clean(dataAreas[i][1]);
+    mapAreas[clean(dataAreas[i][0])] = {
+      id_area: clean(dataAreas[i][0]),
+      id_planta: idPlanta,
+      nombre_planta: mapPlantas[idPlanta] || idPlanta || 'Global',
+      nombre_area: clean(dataAreas[i][2]) || clean(dataAreas[i][0]),
+      frecuencia_dias: Number.isFinite(Number(dataAreas[i][3])) && Number(dataAreas[i][3]) > 0 ? Number(dataAreas[i][3]) : 30
+    };
+  }
+
+  const dataActivos = readSheet('DB_Activos');
+  const mapActivos = {};
+  for (let i = 1; i < dataActivos.length; i++) {
+    const idAct = clean(dataActivos[i][0]);
+    const idArea = clean(dataActivos[i][1]);
+    const areaInfo = mapAreas[idArea] || { id_planta: 'GLOBAL', nombre_planta: 'Global', nombre_area: idArea || 'Sin Área', frecuencia_dias: 30 };
+    mapActivos[idAct] = {
+      id_activo: idAct,
+      id_area: idArea,
+      area_nombre: areaInfo.nombre_area,
+      id_planta: areaInfo.id_planta,
+      planta_nombre: areaInfo.nombre_planta,
+      id_formulario: clean(dataActivos[i][2]),
+      descripcion: clean(dataActivos[i][3]) || idAct,
+      estado_bd: clean(dataActivos[i][4]) || 'ACTIVO'
+    };
+  }
+
+  const dataTickets = readSheet('DB_Tickets');
+  const ticketsByAudit = {};
+  const ticketsByAsset = {};
+  for (let i = 1; i < dataTickets.length; i++) {
+    const tId = clean(dataTickets[i][0]);
+    const tAsset = clean(dataTickets[i][1]);
+    const tAud = clean(dataTickets[i][2]);
+    let tJson = {};
+    if (dataTickets[i][5]) {
+      try { tJson = JSON.parse(clean(dataTickets[i][5])); } catch (e) {}
+    }
+    const tObj = {
+      id_ticket: tId,
+      id_activo: tAsset,
+      id_auditoria: tAud,
+      fecha: dataTickets[i][3],
+      estado: clean(dataTickets[i][4]) || 'ABIERTO',
+      notas: clean(tJson.notas || ''),
+      causa_raiz: clean(tJson.causa_raiz || ''),
+      acciones: clean(tJson.accion_correctiva || tJson.acciones || '')
+    };
+    if (tAud) ticketsByAudit[tAud] = tObj;
+    if (tAsset) {
+      if (!ticketsByAsset[tAsset]) ticketsByAsset[tAsset] = [];
+      ticketsByAsset[tAsset].push(tObj);
+    }
+  }
+
+  return { dataActivos, mapActivos, dataTickets, ticketsByAudit, ticketsByAsset };
+}
+
+function formatEtlScientificValue_(valPrin, valSec, sciFormat, unidad, nullPlaceholder) {
+  const hasExp = valSec !== null && valSec !== undefined && String(valSec).trim() !== '';
+  let valorFinal = valPrin;
+  if (hasExp) {
+    const numMant = Number(valPrin);
+    const numExp = Number(valSec);
+    if (sciFormat === 'DECIMAL_NUMBER' && !isNaN(numMant) && !isNaN(numExp)) {
+      valorFinal = numMant * Math.pow(10, numExp);
+    } else if (sciFormat === 'HUMAN_POW') {
+      valorFinal = `${valPrin} × 10^${valSec}${unidad ? ' ' + unidad : ''}`;
+    } else {
+      valorFinal = `${valPrin}E${valSec}`;
+    }
+  }
+  return (valorFinal !== null && valorFinal !== undefined && String(valorFinal).trim() !== '') ? valorFinal : nullPlaceholder;
+}
+
+function buildEtlPivotResponses_(ss, ctx, clean) {
+  const shResp = ss.getSheetByName('DB_Respuestas');
+  const shPreg = ss.getSheetByName('Cat_Preguntas');
+  const dataRespuestas = shResp && shResp.getLastRow() > 1 ? shResp.getDataRange().getValues() : [];
+  const dataPreguntas = shPreg && shPreg.getLastRow() > 1 ? shPreg.getDataRange().getValues() : [];
+
+  const mapPreguntas = {};
+  for (let i = 1; i < dataPreguntas.length; i++) {
+    const qId = clean(dataPreguntas[i][0]);
+    if (!qId) continue;
+    let qCfg = {};
+    if (dataPreguntas[i].length > 5 && clean(dataPreguntas[i][5])) {
+      try { qCfg = JSON.parse(clean(dataPreguntas[i][5])); } catch (e) {}
+    }
+    mapPreguntas[qId] = {
+      id_pregunta: qId,
+      enunciado: clean(dataPreguntas[i][1]) || qId,
+      unidad: clean(qCfg.unit || '')
+    };
+  }
+
+  const autoIncludeAll = ctx.cfg.auto_include_all_questions !== false;
+  const selectedQSet = new Set(Array.isArray(ctx.cfg.selected_question_ids) ? ctx.cfg.selected_question_ids : []);
+  const pivoteRespuestas = {};
+  const columnasSet = new Set();
+
+  for (let i = 1; i < dataRespuestas.length; i++) {
+    const idAud = clean(dataRespuestas[i][1]);
+    const idPreg = clean(dataRespuestas[i][2]);
+    if (!autoIncludeAll && selectedQSet.size > 0 && !selectedQSet.has(idPreg)) continue;
+
+    const iteracion = Number(dataRespuestas[i][3]) || 1;
+    const valPrin = dataRespuestas[i][4];
+    const valSec = dataRespuestas[i][5];
+    const resEval = clean(dataRespuestas[i][6]);
+    const pInfo = mapPreguntas[idPreg] || { enunciado: idPreg, unidad: '' };
+    const baseColName = iteracion > 1 ? `${pInfo.enunciado} (Punto ${iteracion})` : pInfo.enunciado;
+
+    if (!pivoteRespuestas[idAud]) pivoteRespuestas[idAud] = {};
+    const hasExp = valSec !== null && valSec !== undefined && String(valSec).trim() !== '';
+
+    if (hasExp && ctx.sciFormat === 'SPLIT_MANTISSA_EXP') {
+      const colMant = `${baseColName} [Mantisa]`;
+      const colExp = `${baseColName} [Exponente]`;
+      columnasSet.add(colMant);
+      columnasSet.add(colExp);
+      pivoteRespuestas[idAud][colMant] = valPrin;
+      pivoteRespuestas[idAud][colExp] = valSec;
+    } else {
+      columnasSet.add(baseColName);
+      pivoteRespuestas[idAud][baseColName] = formatEtlScientificValue_(valPrin, valSec, ctx.sciFormat, pInfo.unidad, ctx.nullPlaceholder);
+    }
+
+    if (ctx.joins.include_evaluation_result) {
+      const colEval = `${baseColName} [Dictamen]`;
+      columnasSet.add(colEval);
+      pivoteRespuestas[idAud][colEval] = resEval || 'OK';
+    }
+  }
+
+  if (columnasSet.size === 0) {
+    Object.values(mapPreguntas).forEach(q => {
+      if (autoIncludeAll || selectedQSet.has(q.id_pregunta)) columnasSet.add(q.enunciado);
+    });
+  }
+
+  return { pivoteRespuestas, columnasDinamicas: Array.from(columnasSet).sort() };
+}
+
+function buildEtlMasterEavDataset_(ss, ctx, refs, clean) {
+  const shAud = ss.getSheetByName('DB_Auditorias');
+  const dataAuditorias = shAud && shAud.getLastRow() > 1 ? shAud.getDataRange().getValues() : [];
+  const { pivoteRespuestas, columnasDinamicas } = buildEtlPivotResponses_(ss, ctx, clean);
+
+  const defaultBaseColumns = [
+    { key: 'id_auditoria', label: 'ID Auditoría', alias: 'ID Auditoría', enabled: true },
+    { key: 'id_activo', label: 'ID Activo', alias: 'ID Activo', enabled: true },
+    { key: 'descripcion_activo', label: 'Descripción Estación', alias: 'Descripción Estación', enabled: !!ctx.joins.include_asset_metadata },
+    { key: 'planta', label: 'Planta', alias: 'Planta', enabled: !!ctx.joins.include_asset_metadata },
+    { key: 'area', label: 'Área / Celda EPA', alias: 'Área / Celda EPA', enabled: !!ctx.joins.include_asset_metadata },
+    { key: 'id_formulario', label: 'Protocolo ESD', alias: 'Protocolo ESD', enabled: !!ctx.joins.include_asset_metadata },
+    { key: 'fecha', label: 'Fecha Auditoría', alias: 'Fecha Auditoría', enabled: true },
+    { key: 'modo_ejecucion', label: 'Modalidad', alias: 'Modalidad', enabled: true },
+    { key: 'auditor', label: 'Auditor / Especialista', alias: 'Auditor / Especialista', enabled: true },
+    { key: 'dictamen', label: 'Dictamen Final', alias: 'Dictamen Final', enabled: true },
+    { key: 'segundos_kiosco', label: 'Segundos Kiosco', alias: 'Segundos Kiosco', enabled: true },
+    { key: 'id_ticket_capa', label: 'Folio Ticket CAPA', alias: 'Folio Ticket CAPA', enabled: !!ctx.joins.include_capa_summary },
+    { key: 'estado_capa', label: 'Estado CAPA', alias: 'Estado CAPA', enabled: !!ctx.joins.include_capa_summary },
+    { key: 'diagnostico_capa', label: 'Diagnóstico / Acción CAPA', alias: 'Diagnóstico / Acción CAPA', enabled: !!ctx.joins.include_capa_summary }
+  ];
+
+  let activeBaseCols = defaultBaseColumns.filter(c => c.enabled);
+  if (Array.isArray(ctx.cfg.base_columns) && ctx.cfg.base_columns.length > 0) {
+    activeBaseCols = ctx.cfg.base_columns
+      .filter(c => c && c.enabled !== false)
+      .map(c => ({ key: c.key, label: c.label || c.key, alias: clean(c.alias) || clean(c.label) || c.key }));
+  }
+
+  const encabezados = [...activeBaseCols.map(c => c.alias || c.label), ...columnasDinamicas];
+  const filasDatos = [];
+  const np = ctx.nullPlaceholder;
+
+  for (let i = 1; i < dataAuditorias.length; i++) {
+    const idAud = clean(dataAuditorias[i][0]);
+    const idAct = clean(dataAuditorias[i][1]);
+    const rawFecha = dataAuditorias[i][3] || dataAuditorias[i][2];
+    const dictamen = clean(dataAuditorias[i][5]).toUpperCase();
+    const assetMeta = refs.mapActivos[idAct] || { descripcion: np, planta_nombre: np, id_planta: 'GLOBAL', area_nombre: np, id_formulario: np };
+
+    if (!ctx.matchesDateFilter(rawFecha) || !ctx.matchesPlantFilter(assetMeta)) continue;
+    const isFail = dictamen === 'NO CUMPLE' || dictamen === 'FALLA' || dictamen === 'FAIL';
+    if (ctx.filterDictamen === 'SOLO_CUMPLE' && isFail) continue;
+    if (ctx.filterDictamen === 'SOLO_FALLAS' && !isFail) continue;
+
+    const ticketMeta = refs.ticketsByAudit[idAud] || null;
+    const segundos = dataAuditorias[i][6];
+    const rowMap = {
+      id_auditoria: idAud || np,
+      id_activo: idAct || np,
+      descripcion_activo: assetMeta.descripcion || np,
+      planta: assetMeta.planta_nombre || np,
+      area: assetMeta.area_nombre || np,
+      id_formulario: assetMeta.id_formulario || np,
+      fecha: ctx.formatDateValue(rawFecha),
+      modo_ejecucion: clean(dataAuditorias[i][7]) || 'AUDITORIA',
+      auditor: clean(dataAuditorias[i][4]) || np,
+      dictamen: dictamen || np,
+      segundos_kiosco: (segundos !== null && segundos !== undefined && segundos !== '') ? segundos : 0,
+      id_ticket_capa: ticketMeta ? ticketMeta.id_ticket : np,
+      estado_capa: ticketMeta ? ticketMeta.estado : np,
+      diagnostico_capa: ticketMeta ? (ticketMeta.acciones || ticketMeta.causa_raiz || ticketMeta.notas || np) : np
+    };
+
+    const filaBase = activeBaseCols.map(c => rowMap[c.key] !== undefined ? rowMap[c.key] : np);
+    const respAud = pivoteRespuestas[idAud] || {};
+    const filaDinamica = columnasDinamicas.map(col => respAud[col] !== undefined ? respAud[col] : np);
+    filasDatos.push(sanitizeRow_([...filaBase, ...filaDinamica]));
+  }
+
+  return { encabezados, filasDatos };
+}
+
+function buildEtlAssetsDataset_(ctx, refs, clean) {
+  const activeCols = ctx.resolveActiveCols([
+    { key: 'id_activo', label: 'ID Activo', alias: 'ID Activo', enabled: true },
+    { key: 'descripcion_activo', label: 'Descripción Estación', alias: 'Descripción Estación', enabled: true },
+    { key: 'planta', label: 'Planta', alias: 'Planta', enabled: true },
+    { key: 'area', label: 'Área / Celda EPA', alias: 'Área / Celda EPA', enabled: true },
+    { key: 'id_formulario', label: 'Protocolo Asignado', alias: 'Protocolo Asignado', enabled: true },
+    { key: 'estado_bd', label: 'Estado Operativo', alias: 'Estado Operativo', enabled: true },
+    { key: 'tickets_abiertos', label: 'Tickets CAPA Abiertos', alias: 'Tickets CAPA Abiertos', enabled: true },
+    { key: 'tickets_totales', label: 'Total Tickets Históricos', alias: 'Total Tickets Históricos', enabled: true }
+  ]);
+  const encabezados = activeCols.map(c => clean(c.alias) || clean(c.label) || c.key);
+  const filasDatos = [];
+  const np = ctx.nullPlaceholder;
+
+  for (let i = 1; i < refs.dataActivos.length; i++) {
+    const idAct = clean(refs.dataActivos[i][0]);
+    if (!idAct) continue;
+    const meta = refs.mapActivos[idAct];
+    if (!ctx.matchesPlantFilter(meta)) continue;
+    const assetTickets = refs.ticketsByAsset[idAct] || [];
+    const openCount = assetTickets.filter(t => t.estado === 'ABIERTO' || t.estado === 'EN_VALIDACION').length;
+    const rowMap = {
+      id_activo: idAct,
+      descripcion_activo: meta.descripcion || np,
+      planta: meta.planta_nombre || np,
+      area: meta.area_nombre || np,
+      id_formulario: meta.id_formulario || np,
+      estado_bd: meta.estado_bd || 'ACTIVO',
+      tickets_abiertos: openCount,
+      tickets_totales: assetTickets.length
+    };
+    filasDatos.push(sanitizeRow_(activeCols.map(c => rowMap[c.key] !== undefined ? rowMap[c.key] : np)));
+  }
+  return { encabezados, filasDatos };
+}
+
+function buildEtlCapaDataset_(ctx, refs, clean) {
+  const activeCols = ctx.resolveActiveCols([
+    { key: 'id_ticket', label: 'ID Ticket CAPA', alias: 'ID Ticket CAPA', enabled: true },
+    { key: 'id_activo', label: 'ID Activo', alias: 'ID Activo', enabled: true },
+    { key: 'descripcion_activo', label: 'Descripción Estación', alias: 'Descripción Estación', enabled: true },
+    { key: 'planta', label: 'Planta', alias: 'Planta', enabled: true },
+    { key: 'area', label: 'Área / Celda EPA', alias: 'Área / Celda EPA', enabled: true },
+    { key: 'id_auditoria', label: 'ID Auditoría Origen', alias: 'ID Auditoría Origen', enabled: true },
+    { key: 'fecha', label: 'Fecha Apertura', alias: 'Fecha Apertura', enabled: true },
+    { key: 'estado_capa', label: 'Estado CAPA', alias: 'Estado CAPA', enabled: true },
+    { key: 'notas', label: 'Síntoma / Hallazgo', alias: 'Síntoma / Hallazgo', enabled: true },
+    { key: 'causa_raiz', label: 'Causa Raíz (RCA)', alias: 'Causa Raíz (RCA)', enabled: true },
+    { key: 'acciones', label: 'Acción Correctiva', alias: 'Acción Correctiva', enabled: true }
+  ]);
+  const encabezados = activeCols.map(c => clean(c.alias) || clean(c.label) || c.key);
+  const filasDatos = [];
+  const np = ctx.nullPlaceholder;
+
+  for (let i = 1; i < refs.dataTickets.length; i++) {
+    const tFecha = refs.dataTickets[i][3];
+    if (!ctx.matchesDateFilter(tFecha)) continue;
+    const tAsset = clean(refs.dataTickets[i][1]);
+    const meta = refs.mapActivos[tAsset] || { descripcion: np, planta_nombre: np, id_planta: 'GLOBAL', area_nombre: np };
+    if (!ctx.matchesPlantFilter(meta)) continue;
+
+    let tJson = {};
+    if (refs.dataTickets[i][5]) {
+      try { tJson = JSON.parse(clean(refs.dataTickets[i][5])); } catch (e) {}
+    }
+    const rowMap = {
+      id_ticket: clean(refs.dataTickets[i][0]) || np,
+      id_activo: tAsset || np,
+      descripcion_activo: meta.descripcion || np,
+      planta: meta.planta_nombre || np,
+      area: meta.area_nombre || np,
+      id_auditoria: clean(refs.dataTickets[i][2]) || np,
+      fecha: ctx.formatDateValue(tFecha),
+      estado_capa: clean(refs.dataTickets[i][4]) || 'ABIERTO',
+      notas: clean(tJson.notas || '') || np,
+      causa_raiz: clean(tJson.causa_raiz || '') || np,
+      acciones: clean(tJson.accion_correctiva || tJson.acciones || '') || np
+    };
+    filasDatos.push(sanitizeRow_(activeCols.map(c => rowMap[c.key] !== undefined ? rowMap[c.key] : np)));
+  }
+  return { encabezados, filasDatos };
+}
+
+function buildEtlAuditTrailDataset_(ss, ctx, clean) {
+  const activeCols = ctx.resolveActiveCols([
+    { key: 'id_log', label: 'ID Evento', alias: 'ID Evento', enabled: true },
+    { key: 'fecha', label: 'Fecha / Hora', alias: 'Fecha / Hora', enabled: true },
+    { key: 'usuario', label: 'Usuario Actor', alias: 'Usuario Actor', enabled: true },
+    { key: 'modulo', label: 'Módulo', alias: 'Módulo', enabled: true },
+    { key: 'accion', label: 'Acción Ejecutada', alias: 'Acción Ejecutada', enabled: true },
+    { key: 'detalle', label: 'Detalle JSON', alias: 'Detalle JSON', enabled: true }
+  ]);
+  const encabezados = activeCols.map(c => clean(c.alias) || clean(c.label) || c.key);
+  const filasDatos = [];
+  const shAudit = ss.getSheetByName('DB_Audit_Trail');
+  const dataAudit = shAudit && shAudit.getLastRow() > 1 ? shAudit.getDataRange().getValues() : [];
+
+  for (let i = dataAudit.length - 1; i >= 1; i--) {
+    if (!ctx.matchesDateFilter(dataAudit[i][1])) continue;
+    const rowMap = {
+      id_log: clean(dataAudit[i][0]) || ('TRL-' + i),
+      fecha: ctx.formatDateValue(dataAudit[i][1]),
+      usuario: clean(dataAudit[i][2]) || 'sistema@corporativo.com',
+      modulo: clean(dataAudit[i][3]) || 'SISTEMA',
+      accion: clean(dataAudit[i][4]) || 'EVENTO',
+      detalle: clean(dataAudit[i][5]) || '{}'
+    };
+    filasDatos.push(sanitizeRow_(activeCols.map(c => rowMap[c.key] !== undefined ? rowMap[c.key] : ctx.nullPlaceholder)));
+  }
+  return { encabezados, filasDatos };
+}
+
+function buildEtlDynamicSheetDataset_(ss, ctx, clean) {
+  const targetSheetName = clean(ctx.cfg.active_dataset || ctx.cfg.primary_entity || '');
+  const restrictedSystemSheets = new Set(['SEGURIDAD_USUARIOS', 'CONFIG_IA', 'DB_AUDIT_TRAIL', 'CAT_CLIENTES', 'DB_IA_LOGS']);
+  const callerSession = getUserSession(false);
+  const isControlPlane = callerSession && (callerSession.plane === 'CONTROL' || callerSession.rol === 'SAAS_OWNER');
+  if (restrictedSystemSheets.has(targetSheetName.toUpperCase()) && !isControlPlane) {
+    throw new Error(`Acceso Denegado: La tabla de sistema "${targetSheetName}" está restringida al Control Plane.`);
+  }
+
+  const matchedSheet = ss.getSheets().find(s => s.getName().toUpperCase() === targetSheetName.toUpperCase());
+  if (!matchedSheet) throw new Error(`La entidad o tabla "${targetSheetName}" no existe en la base de datos.`);
+  const rawData = matchedSheet.getLastRow() >= 1 ? matchedSheet.getDataRange().getValues() : [];
+  if (rawData.length === 0) throw new Error(`La tabla "${matchedSheet.getName()}" está vacía.`);
+
+  const rawHeaders = rawData[0].map((h, idx) => clean(h) || ('col_' + (idx + 1)));
+  const headerIdxMap = {};
+  rawHeaders.forEach((h, idx) => { headerIdxMap[h] = idx; });
+
+  const activeCols = ctx.resolveActiveCols(rawHeaders.map(h => ({ key: h, label: h, alias: h, enabled: true })));
+  const encabezados = activeCols.map(c => clean(c.alias) || clean(c.label) || c.key);
+  const filasDatos = [];
+
+  for (let i = 1; i < rawData.length; i++) {
+    const rowValues = activeCols.map(c => {
+      const colIdx = headerIdxMap[c.key];
+      const val = colIdx !== undefined ? rawData[i][colIdx] : '';
+      if (val instanceof Date) return ctx.formatDateValue(val);
+      return (val !== null && val !== undefined && String(val).trim() !== '') ? val : ctx.nullPlaceholder;
+    });
+    filasDatos.push(sanitizeRow_(rowValues));
+  }
+  return { encabezados, filasDatos };
+}
+
+function writeEtlResultToSheet_(ctx, encabezados, filasDatos, clean) {
+  if (filasDatos.length === 0) {
+    throw new Error("No existen registros que coincidan con los filtros seleccionados para exportar a Google Sheets.");
+  }
+  const fechaStr = Utilities.formatDate(new Date(), ctx.tz, "yyyyMMdd_HHmm");
+  const prefixName = clean(ctx.cfg.report_prefix || 'Reporte_ESD_DataHub');
+  const newSS = SpreadsheetApp.create(`${prefixName}_${ctx.datasetType}_${fechaStr}`);
+  const sheet = newSS.getSheets()[0];
+  sheet.setName(ctx.datasetType.substring(0, 28));
+
+  const filasExportacion = [encabezados, ...filasDatos];
+  sheet.getRange(1, 1, filasExportacion.length, encabezados.length).setValues(filasExportacion);
+  sheet.getRange(1, 1, 1, encabezados.length).setFontWeight("bold").setBackground(ctx.headerBgColor).setFontColor("white");
+  sheet.setFrozenRows(1);
+  sheet.autoResizeColumns(1, Math.min(encabezados.length, 30));
+
+  logAuditTrail_('DATAHUB', 'EXPORTAR_REPORTE_ETL', {
+    filas: filasDatos.length,
+    dataset: ctx.datasetType,
+    destino: 'GOOGLE_SHEET',
+    url: newSS.getUrl()
+  });
+
+  return {
+    success: true,
+    url: newSS.getUrl(),
+    headers: encabezados,
+    rows: filasDatos.slice(0, 15),
+    totalRows: filasDatos.length,
+    totalCols: encabezados.length
+  };
+}
+
 function exportFlatReport(etlConfig) {
   try {
     requireRole_(['ADMIN', 'SUPERVISOR']);
     const ss = getDb();
     const clean = (v) => (v === null || v === undefined) ? "" : String(v).trim();
-    const cfg = (etlConfig && typeof etlConfig === 'object') ? etlConfig : {};
+    const ctx = parseEtlRuntimeConfig_(etlConfig, clean);
+    const refs = loadEtlReferenceMaps_(ss, clean);
 
-    const datasetType = clean(cfg.active_dataset || 'MASTER_EAV_PIVOT').toUpperCase();
-    const destination = clean(cfg.output_destination || 'GOOGLE_SHEET').toUpperCase();
-    const isPreviewOnly = cfg.mode === 'PREVIEW' || destination === 'CSV_DOWNLOAD' || destination === 'JSON_DOWNLOAD';
-    const sciFormat = clean(cfg.scientific_format || 'SCIENTIFIC_E').toUpperCase();
-    const nullPlaceholder = cfg.null_placeholder !== undefined ? String(cfg.null_placeholder) : 'N/A';
-    const dateFormatMode = clean(cfg.date_format || 'ISO_LOCAL').toUpperCase();
-    const headerBgColor = /^#[0-9A-Fa-f]{6}$/.test(clean(cfg.sheet_header_color)) ? clean(cfg.sheet_header_color) : '#005565';
-
-    const filters = cfg.filters || {};
-    const filterPeriod = clean(filters.period || 'TODO').toUpperCase();
-    const filterPlant = clean(filters.id_planta || 'TODAS');
-    const filterDictamen = clean(filters.dictamen || 'TODOS').toUpperCase();
-    const filterDateFrom = clean(filters.date_from || '');
-    const filterDateTo = clean(filters.date_to || '');
-
-    const joins = cfg.joins || {
-      include_asset_metadata: true,
-      include_capa_summary: true,
-      include_evaluation_result: false
-    };
-
-    const tz = Session.getScriptTimeZone();
-    const formatDateValue = (rawVal) => {
-      if (!rawVal) return nullPlaceholder;
-      const d = (rawVal instanceof Date) ? rawVal : new Date(rawVal);
-      if (isNaN(d.getTime())) return clean(rawVal) || nullPlaceholder;
-      if (dateFormatMode === 'DATE_ONLY') {
-        return Utilities.formatDate(d, tz, 'yyyy-MM-dd');
-      }
-      if (dateFormatMode === 'LATAM') {
-        return Utilities.formatDate(d, tz, 'dd/MM/yyyy HH:mm');
-      }
-      return Utilities.formatDate(d, tz, 'yyyy-MM-dd HH:mm');
-    };
-
-    const matchesDateFilter = (rawVal) => {
-      if (filterPeriod === 'TODO') return true;
-      if (!rawVal) return false;
-      const d = (rawVal instanceof Date) ? rawVal : new Date(rawVal);
-      if (isNaN(d.getTime())) return true;
-      const now = new Date();
-      const dateStr = Utilities.formatDate(d, tz, 'yyyy-MM-dd');
-      const todayStr = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
-      if (filterPeriod === 'HOY') return dateStr === todayStr;
-      if (filterPeriod === '7D') return ((now.getTime() - d.getTime()) / 86400000) <= 7;
-      if (filterPeriod === '30D') return ((now.getTime() - d.getTime()) / 86400000) <= 30;
-      if (filterPeriod === 'MES') return dateStr.substring(0, 7) === todayStr.substring(0, 7);
-      if (filterPeriod === 'RANGO') {
-        if (filterDateFrom && dateStr < filterDateFrom) return false;
-        if (filterDateTo && dateStr > filterDateTo) return false;
-      }
-      return true;
-    };
-
-    // Cargar catálogos espaciales y de activos para JOINs relacionales
-    const shPlantas = ss.getSheetByName('Cat_Plantas');
-    const dataPlantas = shPlantas && shPlantas.getLastRow() > 1 ? shPlantas.getDataRange().getValues() : [];
-    const mapPlantas = {};
-    for (let i = 1; i < dataPlantas.length; i++) {
-      mapPlantas[clean(dataPlantas[i][0])] = clean(dataPlantas[i][2]) || clean(dataPlantas[i][0]);
+    let result;
+    if (ctx.datasetType === 'MASTER_EAV_PIVOT') {
+      result = buildEtlMasterEavDataset_(ss, ctx, refs, clean);
+    } else if (ctx.datasetType === 'ASSETS_INVENTORY' || ctx.datasetType === 'DB_ACTIVOS') {
+      result = buildEtlAssetsDataset_(ctx, refs, clean);
+    } else if (ctx.datasetType === 'CAPA_TICKETS' || ctx.datasetType === 'DB_TICKETS') {
+      result = buildEtlCapaDataset_(ctx, refs, clean);
+    } else if (ctx.datasetType === 'AUDIT_TRAIL_ISO' || ctx.datasetType === 'DB_AUDIT_TRAIL') {
+      result = buildEtlAuditTrailDataset_(ss, ctx, clean);
+    } else {
+      result = buildEtlDynamicSheetDataset_(ss, ctx, clean);
     }
 
-    const shAreas = ss.getSheetByName('Cat_Areas');
-    const dataAreas = shAreas && shAreas.getLastRow() > 1 ? shAreas.getDataRange().getValues() : [];
-    const mapAreas = {};
-    for (let i = 1; i < dataAreas.length; i++) {
-      const idPlanta = clean(dataAreas[i][1]);
-      mapAreas[clean(dataAreas[i][0])] = {
-        id_area: clean(dataAreas[i][0]),
-        id_planta: idPlanta,
-        nombre_planta: mapPlantas[idPlanta] || idPlanta || 'Global',
-        nombre_area: clean(dataAreas[i][2]) || clean(dataAreas[i][0]),
-        frecuencia_dias: Number.isFinite(Number(dataAreas[i][3])) && Number(dataAreas[i][3]) > 0 ? Number(dataAreas[i][3]) : 30
-      };
-    }
-
-    const shActivos = ss.getSheetByName('DB_Activos');
-    const dataActivos = shActivos && shActivos.getLastRow() > 1 ? shActivos.getDataRange().getValues() : [];
-    const mapActivos = {};
-    for (let i = 1; i < dataActivos.length; i++) {
-      const idAct = clean(dataActivos[i][0]);
-      const idArea = clean(dataActivos[i][1]);
-      const areaInfo = mapAreas[idArea] || { id_planta: 'GLOBAL', nombre_planta: 'Global', nombre_area: idArea || 'Sin Área', frecuencia_dias: 30 };
-      mapActivos[idAct] = {
-        id_activo: idAct,
-        id_area: idArea,
-        area_nombre: areaInfo.nombre_area,
-        id_planta: areaInfo.id_planta,
-        planta_nombre: areaInfo.nombre_planta,
-        id_formulario: clean(dataActivos[i][2]),
-        descripcion: clean(dataActivos[i][3]) || idAct,
-        estado_bd: clean(dataActivos[i][4]) || 'ACTIVO'
-      };
-    }
-
-    const shTickets = ss.getSheetByName('DB_Tickets');
-    const dataTickets = shTickets && shTickets.getLastRow() > 1 ? shTickets.getDataRange().getValues() : [];
-    const ticketsByAudit = {};
-    const ticketsByAsset = {};
-    for (let i = 1; i < dataTickets.length; i++) {
-      const tId = clean(dataTickets[i][0]);
-      const tAsset = clean(dataTickets[i][1]);
-      const tAud = clean(dataTickets[i][2]);
-      const tFecha = dataTickets[i][3];
-      const tEstado = clean(dataTickets[i][4]) || 'ABIERTO';
-      let tJson = {};
-      if (dataTickets[i][5]) {
-        try { tJson = JSON.parse(clean(dataTickets[i][5])); } catch (e) {}
-      }
-      const tObj = {
-        id_ticket: tId,
-        id_activo: tAsset,
-        id_auditoria: tAud,
-        fecha: tFecha,
-        estado: tEstado,
-        notas: clean(tJson.notas || ''),
-        causa_raiz: clean(tJson.causa_raiz || ''),
-        acciones: clean(tJson.accion_correctiva || tJson.acciones || '')
-      };
-      if (tAud) ticketsByAudit[tAud] = tObj;
-      if (tAsset) {
-        if (!ticketsByAsset[tAsset]) ticketsByAsset[tAsset] = [];
-        ticketsByAsset[tAsset].push(tObj);
-      }
-    }
-
-    let encabezados = [];
-    let filasDatos = [];
-
-    // =========================================================================
-    // DATASET 1: SÁBANA MAESTRA DE AUDITORÍAS + PIVOTEO DINÁMICO EAV
-    // =========================================================================
-    if (datasetType === 'MASTER_EAV_PIVOT') {
-      const shAud = ss.getSheetByName('DB_Auditorias');
-      const shResp = ss.getSheetByName('DB_Respuestas');
-      const shPreg = ss.getSheetByName('Cat_Preguntas');
-
-      const dataAuditorias = shAud && shAud.getLastRow() > 1 ? shAud.getDataRange().getValues() : [];
-      const dataRespuestas = shResp && shResp.getLastRow() > 1 ? shResp.getDataRange().getValues() : [];
-      const dataPreguntas = shPreg && shPreg.getLastRow() > 1 ? shPreg.getDataRange().getValues() : [];
-
-      const mapPreguntas = {};
-      for (let i = 1; i < dataPreguntas.length; i++) {
-        const qId = clean(dataPreguntas[i][0]);
-        if (!qId) continue;
-        let qCfg = {};
-        if (dataPreguntas[i].length > 5 && clean(dataPreguntas[i][5])) {
-          try { qCfg = JSON.parse(clean(dataPreguntas[i][5])); } catch (e) {}
-        }
-        mapPreguntas[qId] = {
-          id_pregunta: qId,
-          enunciado: clean(dataPreguntas[i][1]) || qId,
-          tipo_respuesta: clean(dataPreguntas[i][2]) || 'TEXT',
-          unidad: clean(qCfg.unit || '')
-        };
-      }
-
-      const autoIncludeAllQuestions = cfg.auto_include_all_questions !== false;
-      const selectedQSet = new Set(Array.isArray(cfg.selected_question_ids) ? cfg.selected_question_ids : []);
-
-      // Agrupar Respuestas por Auditoría (El Pivote Dinámico)
-      const pivoteRespuestas = {};
-      const columnasDinamicasSet = new Set();
-
-      for (let i = 1; i < dataRespuestas.length; i++) {
-        const idAud = clean(dataRespuestas[i][1]);
-        const idPreg = clean(dataRespuestas[i][2]);
-        if (!autoIncludeAllQuestions && selectedQSet.size > 0 && !selectedQSet.has(idPreg)) {
-          continue;
-        }
-        const iteracion = Number(dataRespuestas[i][3]) || 1;
-        const valPrin = dataRespuestas[i][4];
-        const valSec = dataRespuestas[i][5];
-        const resEval = clean(dataRespuestas[i][6]);
-
-        const pInfo = mapPreguntas[idPreg] || { enunciado: idPreg, unidad: '' };
-        let baseColName = pInfo.enunciado;
-        if (iteracion > 1) baseColName += ` (Punto ${iteracion})`;
-
-        if (!pivoteRespuestas[idAud]) pivoteRespuestas[idAud] = {};
-
-        const hasExp = valSec !== null && valSec !== undefined && String(valSec).trim() !== "";
-        if (hasExp && sciFormat === 'SPLIT_MANTISSA_EXP') {
-          const colMant = `${baseColName} [Mantisa]`;
-          const colExp = `${baseColName} [Exponente]`;
-          columnasDinamicasSet.add(colMant);
-          columnasDinamicasSet.add(colExp);
-          pivoteRespuestas[idAud][colMant] = valPrin;
-          pivoteRespuestas[idAud][colExp] = valSec;
-        } else {
-          columnasDinamicasSet.add(baseColName);
-          let valorFinal = valPrin;
-          if (hasExp) {
-            const numMant = Number(valPrin);
-            const numExp = Number(valSec);
-            if (sciFormat === 'DECIMAL_NUMBER' && !isNaN(numMant) && !isNaN(numExp)) {
-              valorFinal = numMant * Math.pow(10, numExp);
-            } else if (sciFormat === 'HUMAN_POW') {
-              valorFinal = `${valPrin} × 10^${valSec}${pInfo.unidad ? ' ' + pInfo.unidad : ''}`;
-            } else {
-              valorFinal = `${valPrin}E${valSec}`;
-            }
-          }
-          pivoteRespuestas[idAud][baseColName] = (valorFinal !== null && valorFinal !== undefined && String(valorFinal).trim() !== '') ? valorFinal : nullPlaceholder;
-        }
-
-        if (joins.include_evaluation_result) {
-          const colEval = `${baseColName} [Dictamen]`;
-          columnasDinamicasSet.add(colEval);
-          pivoteRespuestas[idAud][colEval] = resEval || 'OK';
-        }
-      }
-
-      // Si aún no hay respuestas pero sí preguntas seleccionadas, incluir sus encabezados para vista previa
-      if (columnasDinamicasSet.size === 0) {
-        Object.values(mapPreguntas).forEach(q => {
-          if (autoIncludeAllQuestions || selectedQSet.has(q.id_pregunta)) {
-            columnasDinamicasSet.add(q.enunciado);
-          }
-        });
-      }
-
-      // Resolver columnas base configurables y sus Alias
-      const defaultBaseColumns = [
-        { key: 'id_auditoria', label: 'ID Auditoría', alias: 'ID Auditoría', enabled: true },
-        { key: 'id_activo', label: 'ID Activo', alias: 'ID Activo', enabled: true },
-        { key: 'descripcion_activo', label: 'Descripción Estación', alias: 'Descripción Estación', enabled: !!joins.include_asset_metadata },
-        { key: 'planta', label: 'Planta', alias: 'Planta', enabled: !!joins.include_asset_metadata },
-        { key: 'area', label: 'Área / Celda EPA', alias: 'Área / Celda EPA', enabled: !!joins.include_asset_metadata },
-        { key: 'id_formulario', label: 'Protocolo ESD', alias: 'Protocolo ESD', enabled: !!joins.include_asset_metadata },
-        { key: 'fecha', label: 'Fecha Auditoría', alias: 'Fecha Auditoría', enabled: true },
-        { key: 'modo_ejecucion', label: 'Modalidad', alias: 'Modalidad', enabled: true },
-        { key: 'auditor', label: 'Auditor / Especialista', alias: 'Auditor / Especialista', enabled: true },
-        { key: 'dictamen', label: 'Dictamen Final', alias: 'Dictamen Final', enabled: true },
-        { key: 'segundos_kiosco', label: 'Segundos Kiosco', alias: 'Segundos Kiosco', enabled: true },
-        { key: 'id_ticket_capa', label: 'Folio Ticket CAPA', alias: 'Folio Ticket CAPA', enabled: !!joins.include_capa_summary },
-        { key: 'estado_capa', label: 'Estado CAPA', alias: 'Estado CAPA', enabled: !!joins.include_capa_summary },
-        { key: 'diagnostico_capa', label: 'Diagnóstico / Acción CAPA', alias: 'Diagnóstico / Acción CAPA', enabled: !!joins.include_capa_summary }
-      ];
-
-      let activeBaseCols = defaultBaseColumns.filter(c => c.enabled);
-      if (Array.isArray(cfg.base_columns) && cfg.base_columns.length > 0) {
-        activeBaseCols = cfg.base_columns
-          .filter(c => c && c.enabled !== false)
-          .map(c => ({
-            key: c.key,
-            label: c.label || c.key,
-            alias: clean(c.alias) || clean(c.label) || c.key
-          }));
-      }
-
-      const columnasDinamicas = Array.from(columnasDinamicasSet).sort();
-      encabezados = [
-        ...activeBaseCols.map(c => c.alias || c.label),
-        ...columnasDinamicas
-      ];
-
-      for (let i = 1; i < dataAuditorias.length; i++) {
-        const idAud = clean(dataAuditorias[i][0]);
-        const idAct = clean(dataAuditorias[i][1]);
-        const rawFecha = dataAuditorias[i][3] || dataAuditorias[i][2];
-        const auditor = clean(dataAuditorias[i][4]);
-        const dictamen = clean(dataAuditorias[i][5]).toUpperCase();
-        const segundos = dataAuditorias[i][6];
-        const modo = clean(dataAuditorias[i][7]) || 'AUDITORIA';
-
-        const assetMeta = mapActivos[idAct] || {
-          descripcion: nullPlaceholder,
-          planta_nombre: nullPlaceholder,
-          id_planta: 'GLOBAL',
-          area_nombre: nullPlaceholder,
-          id_formulario: nullPlaceholder
-        };
-
-        // Aplicar filtros dinámicos del ETL
-        if (!matchesDateFilter(rawFecha)) continue;
-        if (filterPlant !== 'TODAS' && filterPlant !== '' && assetMeta.id_planta !== filterPlant && assetMeta.planta_nombre !== filterPlant) {
-          continue;
-        }
-        const isFail = dictamen === 'NO CUMPLE' || dictamen === 'FALLA' || dictamen === 'FAIL';
-        if (filterDictamen === 'SOLO_CUMPLE' && isFail) continue;
-        if (filterDictamen === 'SOLO_FALLAS' && !isFail) continue;
-
-        const ticketMeta = ticketsByAudit[idAud] || null;
-        const rowMap = {
-          id_auditoria: idAud || nullPlaceholder,
-          id_activo: idAct || nullPlaceholder,
-          descripcion_activo: assetMeta.descripcion || nullPlaceholder,
-          planta: assetMeta.planta_nombre || nullPlaceholder,
-          area: assetMeta.area_nombre || nullPlaceholder,
-          id_formulario: assetMeta.id_formulario || nullPlaceholder,
-          fecha: formatDateValue(rawFecha),
-          modo_ejecucion: modo,
-          auditor: auditor || nullPlaceholder,
-          dictamen: dictamen || nullPlaceholder,
-          segundos_kiosco: (segundos !== null && segundos !== undefined && segundos !== '') ? segundos : 0,
-          id_ticket_capa: ticketMeta ? ticketMeta.id_ticket : nullPlaceholder,
-          estado_capa: ticketMeta ? ticketMeta.estado : nullPlaceholder,
-          diagnostico_capa: ticketMeta ? (ticketMeta.acciones || ticketMeta.causa_raiz || ticketMeta.notas || nullPlaceholder) : nullPlaceholder
-        };
-
-        const filaBase = activeBaseCols.map(c => rowMap[c.key] !== undefined ? rowMap[c.key] : nullPlaceholder);
-        const respuestasDeEstaAuditoria = pivoteRespuestas[idAud] || {};
-        const filaDinamica = columnasDinamicas.map(col => respuestasDeEstaAuditoria[col] !== undefined ? respuestasDeEstaAuditoria[col] : nullPlaceholder);
-
-        filasDatos.push(sanitizeRow_([...filaBase, ...filaDinamica]));
-      }
-    }
-    // =========================================================================
-    // DATASET 2: CENSO DE ACTIVOS Y VIGENCIA NORMATIVA (ASSETS_INVENTORY / DB_Activos)
-    // =========================================================================
-    else if (datasetType === 'ASSETS_INVENTORY' || datasetType === 'DB_ACTIVOS') {
-      const defaultAssetCols = [
-        { key: 'id_activo', label: 'ID Activo', alias: 'ID Activo', enabled: true },
-        { key: 'descripcion_activo', label: 'Descripción Estación', alias: 'Descripción Estación', enabled: true },
-        { key: 'planta', label: 'Planta', alias: 'Planta', enabled: true },
-        { key: 'area', label: 'Área / Celda EPA', alias: 'Área / Celda EPA', enabled: true },
-        { key: 'id_formulario', label: 'Protocolo Asignado', alias: 'Protocolo Asignado', enabled: true },
-        { key: 'estado_bd', label: 'Estado Operativo', alias: 'Estado Operativo', enabled: true },
-        { key: 'tickets_abiertos', label: 'Tickets CAPA Abiertos', alias: 'Tickets CAPA Abiertos', enabled: true },
-        { key: 'tickets_totales', label: 'Total Tickets Históricos', alias: 'Total Tickets Históricos', enabled: true }
-      ];
-      let activeCols = defaultAssetCols;
-      if (Array.isArray(cfg.base_columns) && cfg.base_columns.length > 0) {
-        const validKeys = new Set(defaultAssetCols.map(c => c.key));
-        const filtered = cfg.base_columns.filter(c => c && c.enabled !== false && validKeys.has(c.key));
-        if (filtered.length > 0) activeCols = filtered;
-      }
-      encabezados = activeCols.map(c => clean(c.alias) || clean(c.label) || c.key);
-
-      for (let i = 1; i < dataActivos.length; i++) {
-        const idAct = clean(dataActivos[i][0]);
-        if (!idAct) continue;
-        const meta = mapActivos[idAct];
-        if (filterPlant !== 'TODAS' && filterPlant !== '' && meta.id_planta !== filterPlant && meta.planta_nombre !== filterPlant) {
-          continue;
-        }
-        const assetTickets = ticketsByAsset[idAct] || [];
-        const openCount = assetTickets.filter(t => t.estado === 'ABIERTO' || t.estado === 'EN_VALIDACION').length;
-        const rowMap = {
-          id_activo: idAct,
-          descripcion_activo: meta.descripcion || nullPlaceholder,
-          planta: meta.planta_nombre || nullPlaceholder,
-          area: meta.area_nombre || nullPlaceholder,
-          id_formulario: meta.id_formulario || nullPlaceholder,
-          estado_bd: meta.estado_bd || 'ACTIVO',
-          tickets_abiertos: openCount,
-          tickets_totales: assetTickets.length
-        };
-        filasDatos.push(sanitizeRow_(activeCols.map(c => rowMap[c.key] !== undefined ? rowMap[c.key] : nullPlaceholder)));
-      }
-    }
-    // =========================================================================
-    // DATASET 3: TRAZABILIDAD DE INCIDENCIAS Y TICKETS CAPA (CAPA_TICKETS / DB_Tickets)
-    // =========================================================================
-    else if (datasetType === 'CAPA_TICKETS' || datasetType === 'DB_TICKETS') {
-      const defaultCapaCols = [
-        { key: 'id_ticket', label: 'ID Ticket CAPA', alias: 'ID Ticket CAPA', enabled: true },
-        { key: 'id_activo', label: 'ID Activo', alias: 'ID Activo', enabled: true },
-        { key: 'descripcion_activo', label: 'Descripción Estación', alias: 'Descripción Estación', enabled: true },
-        { key: 'planta', label: 'Planta', alias: 'Planta', enabled: true },
-        { key: 'area', label: 'Área / Celda EPA', alias: 'Área / Celda EPA', enabled: true },
-        { key: 'id_auditoria', label: 'ID Auditoría Origen', alias: 'ID Auditoría Origen', enabled: true },
-        { key: 'fecha', label: 'Fecha Apertura', alias: 'Fecha Apertura', enabled: true },
-        { key: 'estado_capa', label: 'Estado CAPA', alias: 'Estado CAPA', enabled: true },
-        { key: 'notas', label: 'Síntoma / Hallazgo', alias: 'Síntoma / Hallazgo', enabled: true },
-        { key: 'causa_raiz', label: 'Causa Raíz (RCA)', alias: 'Causa Raíz (RCA)', enabled: true },
-        { key: 'acciones', label: 'Acción Correctiva', alias: 'Acción Correctiva', enabled: true }
-      ];
-      let activeCols = defaultCapaCols;
-      if (Array.isArray(cfg.base_columns) && cfg.base_columns.length > 0) {
-        const validKeys = new Set(defaultCapaCols.map(c => c.key));
-        const filtered = cfg.base_columns.filter(c => c && c.enabled !== false && validKeys.has(c.key));
-        if (filtered.length > 0) activeCols = filtered;
-      }
-      encabezados = activeCols.map(c => clean(c.alias) || clean(c.label) || c.key);
-
-      for (let i = 1; i < dataTickets.length; i++) {
-        const tId = clean(dataTickets[i][0]);
-        const tAsset = clean(dataTickets[i][1]);
-        const tAud = clean(dataTickets[i][2]);
-        const tFecha = dataTickets[i][3];
-        const tEstado = clean(dataTickets[i][4]) || 'ABIERTO';
-        if (!matchesDateFilter(tFecha)) continue;
-        const meta = mapActivos[tAsset] || { descripcion: nullPlaceholder, planta_nombre: nullPlaceholder, id_planta: 'GLOBAL', area_nombre: nullPlaceholder };
-        if (filterPlant !== 'TODAS' && filterPlant !== '' && meta.id_planta !== filterPlant && meta.planta_nombre !== filterPlant) {
-          continue;
-        }
-        let tJson = {};
-        if (dataTickets[i][5]) {
-          try { tJson = JSON.parse(clean(dataTickets[i][5])); } catch (e) {}
-        }
-        const rowMap = {
-          id_ticket: tId || nullPlaceholder,
-          id_activo: tAsset || nullPlaceholder,
-          descripcion_activo: meta.descripcion || nullPlaceholder,
-          planta: meta.planta_nombre || nullPlaceholder,
-          area: meta.area_nombre || nullPlaceholder,
-          id_auditoria: tAud || nullPlaceholder,
-          fecha: formatDateValue(tFecha),
-          estado_capa: tEstado,
-          notas: clean(tJson.notas || '') || nullPlaceholder,
-          causa_raiz: clean(tJson.causa_raiz || '') || nullPlaceholder,
-          acciones: clean(tJson.accion_correctiva || tJson.acciones || '') || nullPlaceholder
-        };
-        filasDatos.push(sanitizeRow_(activeCols.map(c => rowMap[c.key] !== undefined ? rowMap[c.key] : nullPlaceholder)));
-      }
-    }
-    // =========================================================================
-    // DATASET 4: BITÁCORA INMUTABLE ISO / ANSI (AUDIT_TRAIL_ISO / DB_Audit_Trail)
-    // =========================================================================
-    else if (datasetType === 'AUDIT_TRAIL_ISO' || datasetType === 'DB_AUDIT_TRAIL') {
-      const defaultAuditCols = [
-        { key: 'id_log', label: 'ID Evento', alias: 'ID Evento', enabled: true },
-        { key: 'fecha', label: 'Fecha / Hora', alias: 'Fecha / Hora', enabled: true },
-        { key: 'usuario', label: 'Usuario Actor', alias: 'Usuario Actor', enabled: true },
-        { key: 'modulo', label: 'Módulo', alias: 'Módulo', enabled: true },
-        { key: 'accion', label: 'Acción Ejecutada', alias: 'Acción Ejecutada', enabled: true },
-        { key: 'detalle', label: 'Detalle JSON', alias: 'Detalle JSON', enabled: true }
-      ];
-      let activeCols = defaultAuditCols;
-      if (Array.isArray(cfg.base_columns) && cfg.base_columns.length > 0) {
-        const validKeys = new Set(defaultAuditCols.map(c => c.key));
-        const filtered = cfg.base_columns.filter(c => c && c.enabled !== false && validKeys.has(c.key));
-        if (filtered.length > 0) activeCols = filtered;
-      }
-      encabezados = activeCols.map(c => clean(c.alias) || clean(c.label) || c.key);
-
-      const shAudit = ss.getSheetByName('DB_Audit_Trail');
-      const dataAudit = shAudit && shAudit.getLastRow() > 1 ? shAudit.getDataRange().getValues() : [];
-      for (let i = dataAudit.length - 1; i >= 1; i--) {
-        if (!matchesDateFilter(dataAudit[i][1])) continue;
-        const rowMap = {
-          id_log: clean(dataAudit[i][0]) || ('TRL-' + i),
-          fecha: formatDateValue(dataAudit[i][1]),
-          usuario: clean(dataAudit[i][2]) || 'sistema@corporativo.com',
-          modulo: clean(dataAudit[i][3]) || 'SISTEMA',
-          accion: clean(dataAudit[i][4]) || 'EVENTO',
-          detalle: clean(dataAudit[i][5]) || '{}'
-        };
-        filasDatos.push(sanitizeRow_(activeCols.map(c => rowMap[c.key] !== undefined ? rowMap[c.key] : nullPlaceholder)));
-      }
-    }
-    // =========================================================================
-    // DATASET 5: MOTOR DINÁMICO CROSS-MODULE (CUALQUIER HOJA DE LA BASE DE DATOS)
-    // =========================================================================
-    else {
-      const targetSheetName = clean(cfg.active_dataset || cfg.primary_entity || '');
-      const restrictedSystemSheets = new Set([
-        'SEGURIDAD_USUARIOS',
-        'CONFIG_IA',
-        'DB_AUDIT_TRAIL',
-        'CAT_CLIENTES',
-        'DB_IA_LOGS'
-      ]);
-      const callerSession = getUserSession(false);
-      const isControlPlane = callerSession && (callerSession.plane === 'CONTROL' || callerSession.rol === 'SAAS_OWNER');
-      if (restrictedSystemSheets.has(targetSheetName.toUpperCase()) && !isControlPlane) {
-        throw new Error(`Acceso Denegado: La tabla de sistema "${targetSheetName}" está restringida al Control Plane.`);
-      }
-      const allSheets = ss.getSheets();
-      const matchedSheet = allSheets.find(s => s.getName().toUpperCase() === targetSheetName.toUpperCase());
-      if (!matchedSheet) {
-        throw new Error(`La entidad o tabla "${targetSheetName}" no existe en la base de datos.`);
-      }
-      const rawData = matchedSheet.getLastRow() >= 1 ? matchedSheet.getDataRange().getValues() : [];
-      if (rawData.length === 0) {
-        throw new Error(`La tabla "${matchedSheet.getName()}" está vacía.`);
-      }
-      const rawHeaders = rawData[0].map((h, idx) => clean(h) || ('col_' + (idx + 1)));
-      const headerIdxMap = {};
-      rawHeaders.forEach((h, idx) => { headerIdxMap[h] = idx; });
-
-      let activeCols = rawHeaders.map(h => ({ key: h, label: h, alias: h, enabled: true }));
-      if (Array.isArray(cfg.base_columns) && cfg.base_columns.length > 0) {
-        const filtered = cfg.base_columns.filter(c => c && c.enabled !== false && headerIdxMap[c.key] !== undefined);
-        if (filtered.length > 0) activeCols = filtered;
-      }
-      encabezados = activeCols.map(c => clean(c.alias) || clean(c.label) || c.key);
-
-      for (let i = 1; i < rawData.length; i++) {
-        const rowValues = activeCols.map(c => {
-          const colIdx = headerIdxMap[c.key];
-          const val = colIdx !== undefined ? rawData[i][colIdx] : '';
-          if (val instanceof Date) return formatDateValue(val);
-          return (val !== null && val !== undefined && String(val).trim() !== '') ? val : nullPlaceholder;
-        });
-        filasDatos.push(sanitizeRow_(rowValues));
-      }
-    }
-
-    // Si es Vista Previa o Descarga Directa (CSV / JSON), retornar matriz estructurada al frontend
-    if (isPreviewOnly) {
-      const maxRows = cfg.mode === 'PREVIEW' ? 15 : 5000;
-      if (cfg.mode !== 'PREVIEW') {
-        logAuditTrail_('DATAHUB', 'EXPORTAR_REPORTE_ETL', {
-          filas: filasDatos.length,
-          dataset: datasetType,
-          destino: destination
-        });
+    const { encabezados, filasDatos } = result;
+    if (ctx.isPreviewOnly) {
+      const maxRows = ctx.cfg.mode === 'PREVIEW' ? 15 : 5000;
+      if (ctx.cfg.mode !== 'PREVIEW') {
+        logAuditTrail_('DATAHUB', 'EXPORTAR_REPORTE_ETL', { filas: filasDatos.length, dataset: ctx.datasetType, destino: ctx.destination });
       }
       return {
         success: true,
-        dataset: datasetType,
-        destination: destination,
+        dataset: ctx.datasetType,
+        destination: ctx.destination,
         headers: encabezados,
         rows: filasDatos.slice(0, maxRows),
         totalRows: filasDatos.length,
@@ -803,40 +807,7 @@ function exportFlatReport(etlConfig) {
       };
     }
 
-    if (filasDatos.length === 0) {
-      throw new Error("No existen registros que coincidan con los filtros seleccionados para exportar a Google Sheets.");
-    }
-
-    // Crear un nuevo Google Sheet en Drive con el reporte formateado
-    const fechaStr = Utilities.formatDate(new Date(), tz, "yyyyMMdd_HHmm");
-    const prefixName = clean(cfg.report_prefix || 'Reporte_ESD_DataHub');
-    const newSS = SpreadsheetApp.create(`${prefixName}_${datasetType}_${fechaStr}`);
-    const sheet = newSS.getSheets()[0];
-    sheet.setName(datasetType.substring(0, 28));
-
-    const filasExportacion = [encabezados, ...filasDatos];
-    sheet.getRange(1, 1, filasExportacion.length, encabezados.length).setValues(filasExportacion);
-
-    // Estilo Enterprise Personalizable
-    sheet.getRange(1, 1, 1, encabezados.length).setFontWeight("bold").setBackground(headerBgColor).setFontColor("white");
-    sheet.setFrozenRows(1);
-    sheet.autoResizeColumns(1, Math.min(encabezados.length, 30));
-
-    logAuditTrail_('DATAHUB', 'EXPORTAR_REPORTE_ETL', {
-      filas: filasDatos.length,
-      dataset: datasetType,
-      destino: 'GOOGLE_SHEET',
-      url: newSS.getUrl()
-    });
-
-    return {
-      success: true,
-      url: newSS.getUrl(),
-      headers: encabezados,
-      rows: filasDatos.slice(0, 15),
-      totalRows: filasDatos.length,
-      totalCols: encabezados.length
-    };
+    return writeEtlResultToSheet_(ctx, encabezados, filasDatos, clean);
   } catch (e) {
     return { success: false, error: e.message };
   }
@@ -865,16 +836,8 @@ function getBrandingTheme() {
     
     const data = sh.getDataRange().getValues();
     const session = getUserSession(false);
-    const tenantKey = String((session && (session.tenant_id || session.id_cliente)) || '').trim().toUpperCase();
-    let rowIdx = 1;
-    if (tenantKey) {
-      for (let i = 1; i < data.length; i++) {
-        if (String(data[i][0] || '').trim().toUpperCase() === tenantKey) {
-          rowIdx = i;
-          break;
-        }
-      }
-    }
+    const rowIdx = findTenantClientRow_(data, session);
+    if (rowIdx === -1) return { success: true, color_primario: '#005565', ui: defaultUI };
     const color = data[rowIdx][3] ? String(data[rowIdx][3]).trim() : '#005565';
     
     let ui = defaultUI;
@@ -966,7 +929,11 @@ function getActiveReportExportPolicy_(ss) {
   try {
     const sh = ss.getSheetByName('Cat_Clientes');
     if (!sh || sh.getLastRow() <= 1) return def;
-    const rawJson = sh.getRange(2, 7).getValue();
+    const data = sh.getDataRange().getValues();
+    const session = getUserSession(false);
+    const rowIdx = findTenantClientRow_(data, session);
+    if (rowIdx === -1) return def;
+    const rawJson = data[rowIdx][6];
     if (!rawJson) return def;
     const parsedUi = JSON.parse(String(rawJson));
     const rawPol = parsedUi && parsedUi.report_export_policy;

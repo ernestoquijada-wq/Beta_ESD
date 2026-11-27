@@ -319,6 +319,214 @@ function buildInitialWorkspaceCacheBundle_(ss, userSession, effectivePlantScope)
   };
 }
 
+function loadDashboardResponsesMap_(ss, clean) {
+  const mapPreguntas = {};
+  const shPreg = ss.getSheetByName('Cat_Preguntas');
+  if (shPreg && shPreg.getLastRow() > 1) {
+    const dPreg = shPreg.getDataRange().getValues();
+    for (let i = 1; i < dPreg.length; i++) {
+      mapPreguntas[clean(dPreg[i][0])] = clean(dPreg[i][1]);
+    }
+  }
+
+  const mapRespuestas = {};
+  const shResp = ss.getSheetByName('DB_Respuestas');
+  if (shResp && shResp.getLastRow() > 1) {
+    const dResp = shResp.getDataRange().getValues();
+    for (let i = 1; i < dResp.length; i++) {
+      const idAud = clean(dResp[i][1]);
+      if (!mapRespuestas[idAud]) mapRespuestas[idAud] = {};
+      const idPreg = clean(dResp[i][2]);
+      const nombrePregunta = mapPreguntas[idPreg] || idPreg;
+      if (!mapRespuestas[idAud][nombrePregunta]) mapRespuestas[idAud][nombrePregunta] = [];
+
+      const val1 = clean(dResp[i][4]);
+      const val2 = clean(dResp[i][5]);
+      const valorMostrado = (val2 && val2 !== '') ? `${val1} x 10^${val2}` : val1;
+      mapRespuestas[idAud][nombrePregunta].push({
+        iteracion: clean(dResp[i][3]) || 1,
+        valor: valorMostrado,
+        resultado: clean(dResp[i][6])
+      });
+    }
+  }
+  return mapRespuestas;
+}
+
+function loadDashboardAuditsMap_(ss, mapRespuestas, clean) {
+  const auditoriasMap = {};
+  const shAud = ss.getSheetByName('DB_Auditorias');
+  if (!shAud || shAud.getLastRow() <= 1) return auditoriasMap;
+
+  const dataAud = shAud.getDataRange().getValues();
+  for (let i = 1; i < dataAud.length; i++) {
+    const idAuditoria = clean(dataAud[i][0]);
+    const idActivo = clean(dataAud[i][1]);
+    if (!auditoriasMap[idActivo]) auditoriasMap[idActivo] = [];
+
+    const groupedDetalles = [];
+    const agrupado = mapRespuestas[idAuditoria] || {};
+    for (const [pregunta, lecturas] of Object.entries(agrupado)) {
+      lecturas.sort((a, b) => parseInt(a.iteracion) - parseInt(b.iteracion));
+      groupedDetalles.push({ pregunta, lecturas });
+    }
+
+    const fInicioRaw = dataAud[i][2] ? new Date(dataAud[i][2]) : null;
+    const fFinRaw = dataAud[i][3] ? new Date(dataAud[i][3]) : fInicioRaw;
+    const fechaValida = (fFinRaw && !isNaN(fFinRaw.getTime())) ? fFinRaw : new Date();
+    const tiempoSeg = Number(dataAud[i][6]) || (fInicioRaw && fFinRaw && !isNaN(fInicioRaw.getTime())
+      ? Math.max(0, Math.round((fFinRaw.getTime() - fInicioRaw.getTime()) / 1000))
+      : 0);
+
+    auditoriasMap[idActivo].push({
+      id_auditoria: idAuditoria,
+      fecha_inicio: (fInicioRaw && !isNaN(fInicioRaw.getTime())) ? fInicioRaw : fechaValida,
+      fecha: fechaValida,
+      dictamen: clean(dataAud[i][5]),
+      auditor: clean(dataAud[i][4]),
+      tiempo_segundos: tiempoSeg,
+      modo_ejecucion: clean(dataAud[i][7]) || 'AUDITORIA',
+      detalles: groupedDetalles
+    });
+  }
+  return auditoriasMap;
+}
+
+function mergeCapaTicketsIntoAudits_(ss, auditoriasMap, clean) {
+  const ticketsByAuditMap = {};
+  const openTicketsByAsset = {};
+  const shTkt = ss.getSheetByName('DB_Tickets');
+  if (!shTkt || shTkt.getLastRow() <= 1) return { ticketsByAuditMap, openTicketsByAsset };
+
+  const dataTkt = shTkt.getDataRange().getValues();
+  for (let i = 1; i < dataTkt.length; i++) {
+    const idTicket = clean(dataTkt[i][0]);
+    const idActivo = clean(dataTkt[i][1]);
+    const idAudOrigen = clean(dataTkt[i][2]);
+    const fAperturaRaw = dataTkt[i][3] ? new Date(dataTkt[i][3]) : null;
+    const estadoTkt = clean(dataTkt[i][4]);
+    let parsedTkt = {};
+    const jsonStr = clean(dataTkt[i][5]);
+    if (jsonStr) {
+      try { parsedTkt = JSON.parse(jsonStr) || {}; } catch (e) {}
+    }
+
+    const fCierreRaw = parsedTkt.fecha_cierre ? new Date(parsedTkt.fecha_cierre) : null;
+    const horasResolucion = (fAperturaRaw && !isNaN(fAperturaRaw.getTime()))
+      ? Math.max(0, Math.round((((fCierreRaw && !isNaN(fCierreRaw.getTime()) ? fCierreRaw.getTime() : Date.now()) - fAperturaRaw.getTime()) / 3600000) * 10) / 10)
+      : 0;
+
+    if (idAudOrigen) {
+      ticketsByAuditMap[idAudOrigen] = {
+        id_ticket: idTicket,
+        estado: estadoTkt,
+        horas_resolucion: horasResolucion,
+        causa_raiz: clean(parsedTkt.causa_raiz || parsedTkt.diagnostico || ''),
+        accion_correctiva: clean(parsedTkt.accion_correctiva || parsedTkt.solucion || '')
+      };
+    }
+
+    if (estadoTkt === 'ABIERTO' || estadoTkt === 'EN_VALIDACION') {
+      if (idActivo) openTicketsByAsset[idActivo] = (openTicketsByAsset[idActivo] || 0) + 1;
+    } else if (estadoTkt === 'CERRADO' && parsedTkt.medicion_cierre) {
+      if (!auditoriasMap[idActivo]) auditoriasMap[idActivo] = [];
+      const fechaCierre = new Date(parsedTkt.fecha_cierre || dataTkt[i][3]);
+      const detallesCapa = [{
+        pregunta: 'Verificación Post-Reparación (CAPA)',
+        lecturas: [{ iteracion: 1, valor: parsedTkt.medicion_cierre, resultado: 'PASS' }]
+      }];
+
+      const existingCapaAud = auditoriasMap[idActivo].find(a =>
+        a.modo_ejecucion === 'RESOLUCION CAPA' &&
+        (!a.detalles || a.detalles.length === 0) &&
+        Math.abs(a.fecha.getTime() - fechaCierre.getTime()) < 60000
+      );
+      if (existingCapaAud) {
+        existingCapaAud.detalles = detallesCapa;
+        existingCapaAud.auditor = parsedTkt.reparado_por || parsedTkt.tecnico_reparacion || existingCapaAud.auditor;
+        existingCapaAud.causa_raiz = clean(parsedTkt.causa_raiz || '');
+        existingCapaAud.accion_correctiva = clean(parsedTkt.accion_correctiva || '');
+        existingCapaAud.horas_resolucion = horasResolucion;
+      } else {
+        auditoriasMap[idActivo].push({
+          id_auditoria: idTicket,
+          fecha: fechaCierre,
+          dictamen: 'CUMPLE',
+          auditor: parsedTkt.reparado_por || parsedTkt.tecnico_reparacion || 'Técnico CAPA',
+          tiempo_segundos: Math.round(horasResolucion * 3600),
+          horas_resolucion: horasResolucion,
+          causa_raiz: clean(parsedTkt.causa_raiz || ''),
+          accion_correctiva: clean(parsedTkt.accion_correctiva || ''),
+          modo_ejecucion: 'RESOLUCION CAPA',
+          detalles: detallesCapa
+        });
+      }
+    }
+  }
+  return { ticketsByAuditMap, openTicketsByAsset };
+}
+
+function buildScopedDashboardAssets_(dataActivos, catalogs, auditoriasMap, ticketsByAuditMap, openTicketsByAsset, userPlantScope, hoy, clean) {
+  const activosDashboard = [];
+  for (let i = 1; i < dataActivos.length; i++) {
+    const id = clean(dataActivos[i][0]);
+    if (!id) continue;
+    const idAreaActivo = clean(dataActivos[i][1]);
+    if (userPlantScope && catalogs.areaPlantaMap[idAreaActivo] !== userPlantScope) continue;
+
+    const estadoRegistro = clean(dataActivos[i][4]);
+    const historial = (auditoriasMap[id] || []).slice().sort((a, b) => b.fecha - a.fecha);
+    const ultimaAud = historial.length > 0 ? historial[0] : null;
+    const kpiEval = evaluateAssetKpiStatus_(ultimaAud, estadoRegistro, hoy);
+
+    const historialParaFrontend = historial.map(h => {
+      const linkedTicket = ticketsByAuditMap[h.id_auditoria] || null;
+      return {
+        id_auditoria: h.id_auditoria,
+        fecha: h.fecha.toISOString(),
+        dictamen: h.dictamen,
+        auditor: h.auditor,
+        tiempo_segundos: Number(h.tiempo_segundos) || 0,
+        horas_resolucion: Number(h.horas_resolucion || (linkedTicket ? linkedTicket.horas_resolucion : 0)) || 0,
+        causa_raiz: h.causa_raiz || (linkedTicket ? linkedTicket.causa_raiz : ''),
+        accion_correctiva: h.accion_correctiva || (linkedTicket ? linkedTicket.accion_correctiva : ''),
+        ticket_capa: linkedTicket,
+        modo_ejecucion: h.modo_ejecucion,
+        detalles: h.detalles
+      };
+    });
+
+    const rawX = dataActivos[i].length > 6 ? Number(dataActivos[i][6]) : NaN;
+    const rawY = dataActivos[i].length > 7 ? Number(dataActivos[i][7]) : NaN;
+    const coordX = (!isNaN(rawX) && rawX > 0) ? rawX : Math.min(88, 18 + (((i - 1) % 4) * 22));
+    const coordY = (!isNaN(rawY) && rawY > 0) ? rawY : Math.min(85, 24 + (Math.floor((i - 1) / 4) * 22));
+    const idPlantaActivo = catalogs.areaPlantaMap[idAreaActivo] || '';
+    const idFormDefault = clean(dataActivos[i][2]);
+    const fechaRegRaw = dataActivos[i][5] ? new Date(dataActivos[i][5]) : null;
+
+    activosDashboard.push({
+      id_activo: id,
+      id_area: idAreaActivo,
+      area: catalogs.areasMap[idAreaActivo] || 'Sin Área',
+      id_planta: idPlantaActivo,
+      planta: catalogs.plantasMap[idPlantaActivo] || 'Planta Principal',
+      id_formulario_default: idFormDefault,
+      protocolo: catalogs.formulariosMap[idFormDefault] || 'Protocolo Estándar ESD',
+      descripcion: clean(dataActivos[i][3]),
+      estado: estadoRegistro || 'ACTIVO',
+      fecha_registro: (fechaRegRaw && !isNaN(fechaRegRaw.getTime())) ? fechaRegRaw.toISOString() : '',
+      estado_kpi: kpiEval.estadoKpi,
+      tickets_abiertos: openTicketsByAsset[id] || 0,
+      fecha_vencimiento: kpiEval.fechaVencimiento,
+      ultimo_auditor: ultimaAud ? ultimaAud.auditor : 'Sin registro',
+      coord_x: coordX,
+      coord_y: coordY,
+      historial: historialParaFrontend
+    });
+  }
+  return activosDashboard;
+}
+
 function getDashboardData(forceRefresh) {
   try {
     const userSession = getUserSession(false);
@@ -327,9 +535,7 @@ function getDashboardData(forceRefresh) {
     }
     const clean = (v) => (v === null || v === undefined) ? "" : String(v).trim();
     const tenantId = clean(userSession.tenant_id || userSession.id_cliente) || 'TNT-PLEXUS-01';
-    const userPlantScope = (userSession && userSession.id_planta && userSession.id_planta !== 'GLOBAL')
-      ? clean(userSession.id_planta)
-      : '';
+    const userPlantScope = (userSession.id_planta && userSession.id_planta !== 'GLOBAL') ? clean(userSession.id_planta) : '';
     const safeTenantSeg = typeof normalizeWorkspaceCacheSegment_ === 'function'
       ? normalizeWorkspaceCacheSegment_(tenantId, 'TNT-PLEXUS-01')
       : tenantId.toUpperCase().replace(/[^A-Z0-9_-]/g, '_');
@@ -351,7 +557,7 @@ function getDashboardData(forceRefresh) {
               catalogos: cachedDash.catalogos,
               tema: cachedDash.tema,
               entitlements: typeof getTenantSubscriptionRecord_ === 'function'
-                ? getTenantSubscriptionRecord_(tenantId, userSession && userSession.org_id)
+                ? getTenantSubscriptionRecord_(tenantId, userSession.org_id)
                 : null,
               userSession,
               openTicketsCount: cachedDash.openTicketsCount,
@@ -364,297 +570,45 @@ function getDashboardData(forceRefresh) {
     }
 
     const ss = getDb();
-
-    // 0. Cargar Branding y Catálogos usando helpers compartidos con RLS
     const tema = readBrandingThemeFromSheet_(ss, tenantId);
     const catalogs = readBasicCatalogsFromSheet_(ss, userPlantScope, tenantId);
-    const plantasMap = catalogs.plantasMap;
-    const plantasList = catalogs.plantasList;
-    const areasMap = catalogs.areasMap;
-    const areaPlantaMap = catalogs.areaPlantaMap;
-    const areasList = catalogs.areasList;
-    const formulariosMap = catalogs.formulariosMap;
-    const formulariosList = catalogs.formulariosList;
+    const catalogosPayload = { plantas: catalogs.plantasList, areas: catalogs.areasList, formularios: catalogs.formulariosList };
 
-    // 1. Cargar Activos
     const shActivos = ss.getSheetByName('DB_Activos');
     if (!shActivos || shActivos.getLastRow() <= 1) {
-      return { success: true, activos: [], catalogos: { plantas: plantasList, areas: areasList, formularios: formulariosList }, tema, userSession, openTicketsCount: 0 };
-    }
-    const dataActivos = shActivos.getDataRange().getValues();
-
-    // 3. Cargar Preguntas (Diccionario)
-    const mapPreguntas = {};
-    const shPreg = ss.getSheetByName('Cat_Preguntas');
-    if (shPreg && shPreg.getLastRow() > 1) {
-        const dPreg = shPreg.getDataRange().getValues();
-        for(let i=1; i < dPreg.length; i++){
-            mapPreguntas[clean(dPreg[i][0])] = clean(dPreg[i][1]);
-        }
+      return { success: true, activos: [], catalogos: catalogosPayload, tema, userSession, openTicketsCount: 0 };
     }
 
-    // 🔥 4. Cargar Respuestas (Formato Científico y Numérico)[cite: 8]
-    const mapRespuestas = {}; 
-    const shResp = ss.getSheetByName('DB_Respuestas');
-    if (shResp && shResp.getLastRow() > 1) {
-        const dResp = shResp.getDataRange().getValues();
-        for(let i=1; i < dResp.length; i++){
-            const idAud = clean(dResp[i][1]);
-            if(!mapRespuestas[idAud]) mapRespuestas[idAud] = {};
-            
-            const idPreg = clean(dResp[i][2]);
-            const nombrePregunta = mapPreguntas[idPreg] || idPreg;
-            
-            if(!mapRespuestas[idAud][nombrePregunta]) {
-                mapRespuestas[idAud][nombrePregunta] = [];
-            }
-            
-            const val1 = clean(dResp[i][4]);
-            const val2 = clean(dResp[i][5]);
-            
-            // Reconstruimos el valor para mostrarlo
-            let valorMostrado = val1;
-            if (val2 && val2 !== "") valorMostrado = `${val1} x 10^${val2}`;
-            
-            mapRespuestas[idAud][nombrePregunta].push({
-                iteracion: clean(dResp[i][3]) || 1,
-                valor: valorMostrado,
-                resultado: clean(dResp[i][6])
-            });
-        }
-    }
-
-    // 🔥 5. Cargar Auditorías y Verificaciones del Kiosco[cite: 8]
-    const auditoriasMap = {};
-    const shAud = ss.getSheetByName('DB_Auditorias');
-    if (shAud && shAud.getLastRow() > 1) {
-      const dataAud = shAud.getDataRange().getValues();
-      for (let i = 1; i < dataAud.length; i++) {
-        const idActivo = clean(dataAud[i][1]);
-        const idAuditoria = clean(dataAud[i][0]);
-        
-        if (!auditoriasMap[idActivo]) auditoriasMap[idActivo] = [];
-        
-        const groupedDetalles = [];
-        const agrupado = mapRespuestas[idAuditoria] || {};
-        for (const [pregunta, lecturas] of Object.entries(agrupado)) {
-            lecturas.sort((a, b) => parseInt(a.iteracion) - parseInt(b.iteracion));
-            groupedDetalles.push({ pregunta, lecturas });
-        }
-
-        const fInicioRaw = dataAud[i][2] ? new Date(dataAud[i][2]) : null;
-        const fFinRaw = dataAud[i][3] ? new Date(dataAud[i][3]) : fInicioRaw;
-        const fechaValida = (fFinRaw && !isNaN(fFinRaw.getTime())) ? fFinRaw : new Date();
-        const tiempoSeg = Number(dataAud[i][6]) || (fInicioRaw && fFinRaw && !isNaN(fInicioRaw.getTime()) ? Math.max(0, Math.round((fFinRaw.getTime() - fInicioRaw.getTime()) / 1000)) : 0);
-
-        auditoriasMap[idActivo].push({
-          id_auditoria: idAuditoria,
-          fecha_inicio: (fInicioRaw && !isNaN(fInicioRaw.getTime())) ? fInicioRaw : fechaValida,
-          fecha: fechaValida, 
-          dictamen: clean(dataAud[i][5]), 
-          auditor: clean(dataAud[i][4]),
-          tiempo_segundos: tiempoSeg,
-          modo_ejecucion: clean(dataAud[i][7]) || 'AUDITORIA', // Rescatamos el Modo
-          detalles: groupedDetalles
-        });
-      }
-    }
-
-    // 🔥 6. INYECTAR LAS RESOLUCIONES DE CAPA AL HISTORIAL Y CONTAR TICKETS ABIERTOS
-    let openTicketsCount = 0;
-    const ticketsByAuditMap = {};
-    const openTicketsByAsset = {};
-    const shTkt = ss.getSheetByName('DB_Tickets');
-    if (shTkt && shTkt.getLastRow() > 1) {
-        const dataTkt = shTkt.getDataRange().getValues();
-        for (let i = 1; i < dataTkt.length; i++) {
-            const idTicket = clean(dataTkt[i][0]);
-            const idActivo = clean(dataTkt[i][1]);
-            const idAudOrigen = clean(dataTkt[i][2]);
-            const fAperturaRaw = dataTkt[i][3] ? new Date(dataTkt[i][3]) : null;
-            const estadoTkt = clean(dataTkt[i][4]);
-            const jsonStr = clean(dataTkt[i][5]);
-            let parsedTkt = {};
-            if (jsonStr) {
-                try { parsedTkt = JSON.parse(jsonStr) || {}; } catch (e) {}
-            }
-            const fCierreRaw = parsedTkt.fecha_cierre ? new Date(parsedTkt.fecha_cierre) : null;
-            const horasResolucion = (fAperturaRaw && !isNaN(fAperturaRaw.getTime()))
-                ? Math.max(0, Math.round((((fCierreRaw && !isNaN(fCierreRaw.getTime()) ? fCierreRaw.getTime() : Date.now()) - fAperturaRaw.getTime()) / 3600000) * 10) / 10)
-                : 0;
-
-            if (idAudOrigen) {
-                ticketsByAuditMap[idAudOrigen] = {
-                    id_ticket: idTicket,
-                    estado: estadoTkt,
-                    horas_resolucion: horasResolucion,
-                    causa_raiz: clean(parsedTkt.causa_raiz || parsedTkt.diagnostico || ''),
-                    accion_correctiva: clean(parsedTkt.accion_correctiva || parsedTkt.solucion || '')
-                };
-            }
-
-            if (estadoTkt === 'ABIERTO' || estadoTkt === 'EN_VALIDACION') {
-                openTicketsCount++;
-                if (idActivo) {
-                    openTicketsByAsset[idActivo] = (openTicketsByAsset[idActivo] || 0) + 1;
-                }
-            } else if (estadoTkt === 'CERRADO') {
-                if (jsonStr) {
-                    try {
-                        const parsed = parsedTkt;
-                        // Si el técnico registró una medición final en CAPA
-                        if (parsed.medicion_cierre) {
-                            if (!auditoriasMap[idActivo]) auditoriasMap[idActivo] = [];
-                            const fechaCierre = new Date(parsed.fecha_cierre || dataTkt[i][3]);
-                            const detallesCapa = [{
-                                pregunta: 'Verificación Post-Reparación (CAPA)',
-                                lecturas: [{
-                                    iteracion: 1,
-                                    valor: parsed.medicion_cierre,
-                                    resultado: 'PASS'
-                                }]
-                            }];
-
-                            // Evitar duplicados si resolveTicket ya insertó la fila en DB_Auditorias
-                            const existingCapaAud = auditoriasMap[idActivo].find(a =>
-                                a.modo_ejecucion === 'RESOLUCION CAPA' &&
-                                (!a.detalles || a.detalles.length === 0) &&
-                                Math.abs(a.fecha.getTime() - fechaCierre.getTime()) < 60000
-                            );
-
-                            if (existingCapaAud) {
-                                existingCapaAud.detalles = detallesCapa;
-                                existingCapaAud.auditor = parsed.reparado_por || parsed.tecnico_reparacion || existingCapaAud.auditor;
-                                existingCapaAud.causa_raiz = clean(parsed.causa_raiz || '');
-                                existingCapaAud.accion_correctiva = clean(parsed.accion_correctiva || '');
-                                existingCapaAud.horas_resolucion = horasResolucion;
-                            } else {
-                                auditoriasMap[idActivo].push({
-                                    id_auditoria: clean(dataTkt[i][0]),
-                                    fecha: fechaCierre,
-                                    dictamen: 'CUMPLE',
-                                    auditor: parsed.reparado_por || parsed.tecnico_reparacion || 'Técnico CAPA',
-                                    tiempo_segundos: Math.round(horasResolucion * 3600),
-                                    horas_resolucion: horasResolucion,
-                                    causa_raiz: clean(parsed.causa_raiz || ''),
-                                    accion_correctiva: clean(parsed.accion_correctiva || ''),
-                                    modo_ejecucion: 'RESOLUCION CAPA',
-                                    detalles: detallesCapa
-                                });
-                            }
-                        }
-                    } catch(e) {} // Ignorar JSON malformado
-                }
-            }
-        }
-    }
-
-    // 7. Evaluar KPIs Finales (Con Aislamiento Multi-Planta RLS y Coordenadas Espaciales 2D)
-    const hoy = new Date();
-    const activosDashboard = [];
-
-    for (let i = 1; i < dataActivos.length; i++) {
-      const id = clean(dataActivos[i][0]);
-      if (!id) continue;
-      const idAreaActivo = clean(dataActivos[i][1]);
-
-      // Filtro Row-Level Security (RLS) por Planta si el usuario no es GLOBAL
-      if (userPlantScope && areaPlantaMap[idAreaActivo] !== userPlantScope) {
-        continue;
-      }
-
-      const estadoRegistro = clean(dataActivos[i][4]); 
-      
-      const historial = auditoriasMap[id] || [];
-      // Ordenar todo cronológicamente (Auditorías, Verificaciones y Tickets)
-      historial.sort((a, b) => b.fecha - a.fecha);
-      const ultimaAud = historial.length > 0 ? historial[0] : null;
-
-      const kpiEval = evaluateAssetKpiStatus_(ultimaAud, estadoRegistro, hoy);
-      const estadoKpi = kpiEval.estadoKpi;
-      const fechaVencimiento = kpiEval.fechaVencimiento;
-
-      const historialParaFrontend = historial.map(h => {
-          const linkedTicket = ticketsByAuditMap[h.id_auditoria] || null;
-          return {
-              id_auditoria: h.id_auditoria,
-              fecha: h.fecha.toISOString(), 
-              dictamen: h.dictamen,
-              auditor: h.auditor,
-              tiempo_segundos: Number(h.tiempo_segundos) || 0,
-              horas_resolucion: Number(h.horas_resolucion || (linkedTicket ? linkedTicket.horas_resolucion : 0)) || 0,
-              causa_raiz: h.causa_raiz || (linkedTicket ? linkedTicket.causa_raiz : ''),
-              accion_correctiva: h.accion_correctiva || (linkedTicket ? linkedTicket.accion_correctiva : ''),
-              ticket_capa: linkedTicket,
-              modo_ejecucion: h.modo_ejecucion,
-              detalles: h.detalles 
-          };
-      });
-
-      // Coordenadas espaciales (0-100%) para el Mapa 2D de Estaciones
-      const rawX = dataActivos[i].length > 6 ? Number(dataActivos[i][6]) : NaN;
-      const rawY = dataActivos[i].length > 7 ? Number(dataActivos[i][7]) : NaN;
-      const defaultCol = ((i - 1) % 4);
-      const defaultRow = Math.floor((i - 1) / 4);
-      const coordX = (!isNaN(rawX) && rawX > 0) ? rawX : Math.min(88, 18 + (defaultCol * 22));
-      const coordY = (!isNaN(rawY) && rawY > 0) ? rawY : Math.min(85, 24 + (defaultRow * 22));
-
-      const idPlantaActivo = areaPlantaMap[idAreaActivo] || '';
-      const idFormDefault = clean(dataActivos[i][2]);
-      const fechaRegRaw = dataActivos[i][5] ? new Date(dataActivos[i][5]) : null;
-      const fechaRegistroIso = (fechaRegRaw && !isNaN(fechaRegRaw.getTime())) ? fechaRegRaw.toISOString() : '';
-
-      activosDashboard.push({
-        id_activo: id,
-        id_area: idAreaActivo,
-        area: areasMap[idAreaActivo] || 'Sin Área',
-        id_planta: idPlantaActivo,
-        planta: plantasMap[idPlantaActivo] || 'Planta Principal',
-        id_formulario_default: idFormDefault,
-        protocolo: formulariosMap[idFormDefault] || 'Protocolo Estándar ESD',
-        descripcion: clean(dataActivos[i][3]),
-        estado: estadoRegistro || 'ACTIVO',
-        fecha_registro: fechaRegistroIso,
-        estado_kpi: estadoKpi,
-        tickets_abiertos: openTicketsByAsset[id] || 0,
-        fecha_vencimiento: fechaVencimiento,
-        ultimo_auditor: ultimaAud ? ultimaAud.auditor : 'Sin registro',
-        coord_x: coordX,
-        coord_y: coordY,
-        historial: historialParaFrontend 
-      });
-    }
+    const mapRespuestas = loadDashboardResponsesMap_(ss, clean);
+    const auditoriasMap = loadDashboardAuditsMap_(ss, mapRespuestas, clean);
+    const { ticketsByAuditMap, openTicketsByAsset } = mergeCapaTicketsIntoAudits_(ss, auditoriasMap, clean);
+    const activosDashboard = buildScopedDashboardAssets_(
+      shActivos.getDataRange().getValues(),
+      catalogs,
+      auditoriasMap,
+      ticketsByAuditMap,
+      openTicketsByAsset,
+      userPlantScope,
+      new Date(),
+      clean
+    );
 
     const syncRaw = cache.get('ESD_SYNC_STATE');
     let syncVersion = Date.now();
     if (syncRaw) {
       try { syncVersion = JSON.parse(syncRaw).version || syncVersion; } catch (e) {}
     } else {
-      try {
-        cache.put('ESD_SYNC_STATE', JSON.stringify({ version: syncVersion, modulo: 'BOOT', accion: 'INIT' }), 21600);
-      } catch (e) {}
+      try { cache.put('ESD_SYNC_STATE', JSON.stringify({ version: syncVersion, modulo: 'BOOT', accion: 'INIT' }), 21600); } catch (e) {}
     }
 
-    const dashPayload = {
-      tenant_id: tenantId,
-      activos: activosDashboard,
-      catalogos: {
-        plantas: plantasList,
-        areas: areasList,
-        formularios: formulariosList
-      },
-      tema,
-      openTicketsCount,
-      syncVersion
-    };
+    const scopedOpenTicketsCount = activosDashboard.reduce((acc, a) => acc + (a.tickets_abiertos || 0), 0);
+    const dashPayload = { tenant_id: tenantId, activos: activosDashboard, catalogos: catalogosPayload, tema, openTicketsCount: scopedOpenTicketsCount, syncVersion };
 
     try {
       const serialized = JSON.stringify(dashPayload);
       if (serialized.length < 95000) {
         cache.put(dashCacheKey, serialized, 900);
-        if (typeof trackWorkspaceCacheKey_ === 'function') {
-          trackWorkspaceCacheKey_(dashCacheKey);
-        }
+        if (typeof trackWorkspaceCacheKey_ === 'function') trackWorkspaceCacheKey_(dashCacheKey);
       }
     } catch (cacheErr) {}
 
@@ -664,7 +618,7 @@ function getDashboardData(forceRefresh) {
       catalogos: dashPayload.catalogos,
       tema: dashPayload.tema,
       entitlements: typeof getTenantSubscriptionRecord_ === 'function'
-        ? getTenantSubscriptionRecord_(tenantId, userSession && userSession.org_id)
+        ? getTenantSubscriptionRecord_(tenantId, userSession.org_id)
         : null,
       userSession,
       openTicketsCount: dashPayload.openTicketsCount,
