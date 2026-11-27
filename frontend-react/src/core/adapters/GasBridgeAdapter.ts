@@ -1,6 +1,7 @@
 import { toast } from 'sonner';
 import { ITransportAdapter } from '../contracts/IRepositories';
 import { IdentityBrokerService } from '../security/IdentityBrokerService';
+import { getViteEnv } from '../config/viteEnv';
 import { notifyAdapterFailure } from './adapterPolicy';
 
 declare global {
@@ -33,7 +34,7 @@ export class GasBridgeAdapter implements ITransportAdapter {
 
   constructor(identityBroker: IdentityBrokerService) {
     this.identityBroker = identityBroker;
-    this.gasWebAppUrl = (import.meta as any).env?.VITE_GAS_WEBAPP_URL || '';
+    this.gasWebAppUrl = getViteEnv('VITE_GAS_WEBAPP_URL', '');
   }
 
   public async invoke<T = any>(

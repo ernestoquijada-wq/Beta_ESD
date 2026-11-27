@@ -1,6 +1,7 @@
 import { toast } from 'sonner';
 import { ITransportAdapter } from '../contracts/IRepositories';
 import { IdentityBrokerService } from '../security/IdentityBrokerService';
+import { getViteEnv } from '../config/viteEnv';
 import { notifyAdapterFailure } from './adapterPolicy';
 
 /**
@@ -18,9 +19,10 @@ export class AwsPostgresRestAdapter implements ITransportAdapter {
 
   constructor(identityBroker: IdentityBrokerService) {
     this.identityBroker = identityBroker;
-    this.apiBaseUrl =
-      (import.meta as any).env?.VITE_AWS_API_BASE_URL ||
-      'https://api.esd-control.enterprise.internal/v1';
+    this.apiBaseUrl = getViteEnv(
+      'VITE_AWS_API_BASE_URL',
+      'https://api.esd-control.enterprise.internal/v1'
+    );
   }
 
   public async invoke<T = any>(

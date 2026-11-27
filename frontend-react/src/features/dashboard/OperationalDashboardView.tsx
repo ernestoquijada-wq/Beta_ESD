@@ -245,7 +245,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
               icon="check"
               statusColor="emerald"
               active={activeFilter === 'CUMPLE'}
-              dimmed={hasFilter}
+              dimmed={hasFilter && activeFilter !== 'CUMPLE'}
               onClick={() => toggleFilter('CUMPLE')}
             />
             <MetricCard
@@ -255,7 +255,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
               icon="clock"
               statusColor="amber"
               active={activeFilter === 'POR_VENCER'}
-              dimmed={hasFilter}
+              dimmed={hasFilter && activeFilter !== 'POR_VENCER'}
               onClick={() => toggleFilter('POR_VENCER')}
             />
             <MetricCard
@@ -265,7 +265,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
               icon="alert"
               statusColor="rose"
               active={activeFilter === 'VENCIDO'}
-              dimmed={hasFilter}
+              dimmed={hasFilter && activeFilter !== 'VENCIDO'}
               onClick={() => toggleFilter('VENCIDO')}
             />
             <MetricCard
@@ -275,7 +275,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
               icon="flame"
               statusColor="rose"
               active={activeFilter === 'FALLA'}
-              dimmed={hasFilter}
+              dimmed={hasFilter && activeFilter !== 'FALLA'}
               onClick={() => toggleFilter('FALLA')}
             />
             <MetricCard
@@ -285,7 +285,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
               icon="wrench"
               statusColor="blue"
               active={activeFilter === 'CAPA_OPEN'}
-              dimmed={hasFilter}
+              dimmed={hasFilter && activeFilter !== 'CAPA_OPEN'}
               onClick={() => toggleFilter('CAPA_OPEN')}
             />
             <MetricCard
@@ -295,7 +295,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
               icon="clipboardCheck"
               statusColor="gray"
               active={activeFilter === 'SIN_AUDITORIA'}
-              dimmed={hasFilter}
+              dimmed={hasFilter && activeFilter !== 'SIN_AUDITORIA'}
               onClick={() => toggleFilter('SIN_AUDITORIA')}
             />
           </KpiGrid>

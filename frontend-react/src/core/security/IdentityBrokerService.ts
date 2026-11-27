@@ -6,6 +6,7 @@ import {
   ModuleId,
   PlaneScope
 } from '../types/domain';
+import { getViteEnv } from '../config/viteEnv';
 
 /**
  * ============================================================================
@@ -51,17 +52,17 @@ export class IdentityBrokerService {
       ? 'GOOGLE_WORKSPACE_OIDC'
       : 'MICROSOFT_ENTRA_OIDC';
 
-    const brokerIssuer =
-      (import.meta as any).env?.VITE_IDENTITY_BROKER_ISSUER ||
-      'https://identity.esd-control.enterprise/oauth2';
-    const clientId =
-      (import.meta as any).env?.VITE_OIDC_CLIENT_ID || 'esd-control-react-spa-client';
+    const brokerIssuer = getViteEnv(
+      'VITE_IDENTITY_BROKER_ISSUER',
+      'https://identity.esd-control.enterprise/oauth2'
+    );
+    const clientId = getViteEnv('VITE_OIDC_CLIENT_ID', 'esd-control-react-spa-client');
     const origin =
       typeof window !== 'undefined' && window.location?.origin
         ? window.location.origin
         : 'https://app.esd-control.enterprise';
     const redirectUri = encodeURIComponent(
-      (import.meta as any).env?.VITE_OIDC_REDIRECT_URI || origin + '/auth/callback'
+      getViteEnv('VITE_OIDC_REDIRECT_URI', origin + '/auth/callback')
     );
     const state = pkce?.state || globalThis.crypto?.randomUUID?.() || String(Date.now());
     const nonce = pkce?.nonce || globalThis.crypto?.randomUUID?.() || String(Date.now());
@@ -146,11 +147,11 @@ export class IdentityBrokerService {
   public getTenantId(): string {
     const claimTenant = this.jwtClaims?.['custom:tenant_id'];
     if (claimTenant) return claimTenant;
-    const isCloud = (import.meta as any).env?.VITE_API_PROVIDER === 'AWS_POSTGRES_REST';
+    const isCloud = getViteEnv('VITE_API_PROVIDER') === 'AWS_POSTGRES_REST';
     if (isCloud) {
       throw new Error('Acceso denegado (Fail-Closed): JWT OIDC sin claim custom:tenant_id.');
     }
-    return (import.meta as any).env?.VITE_DEFAULT_TENANT_ID || '';
+    return getViteEnv('VITE_DEFAULT_TENANT_ID', '');
   }
 
   public getOrgId(): string | null {

@@ -10,10 +10,19 @@ import {
   useKpiFilter,
 } from '../../shared/ui/EnterpriseDesignSystem';
 
+export type QualityResponseType =
+  | 'CIENTIFICA'
+  | 'NUMERICA'
+  | 'BOOLEANA'
+  | 'OPCION_MULTIPLE'
+  | 'PASA_FALLA'
+  | 'MULTIPLE'
+  | 'MATRIZ';
+
 export interface QualityParameterItem {
   id_pregunta: string;
   enunciado: string;
-  tipo_respuesta: 'CIENTIFICA' | 'NUMERICA' | 'BOOLEANA' | 'OPCION_MULTIPLE' | string;
+  tipo_respuesta: QualityResponseType;
   unidad?: string;
   rango_resumen?: string;
   tiene_candado?: boolean;

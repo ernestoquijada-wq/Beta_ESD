@@ -1,5 +1,6 @@
 import { IEnterpriseRepositories, ITransportAdapter } from '../contracts/IRepositories';
 import { IdentityBrokerService } from '../security/IdentityBrokerService';
+import { getViteEnv } from '../config/viteEnv';
 import { AwsPostgresRestAdapter } from './AwsPostgresRestAdapter';
 import { GasBridgeAdapter } from './GasBridgeAdapter';
 
@@ -17,7 +18,7 @@ export function createEnterpriseRepositoryContainer(): {
   repositories: IEnterpriseRepositories;
 } {
   const identityBroker = new IdentityBrokerService();
-  const configuredProvider = (import.meta as any).env?.VITE_API_PROVIDER || 'GAS_BRIDGE';
+  const configuredProvider = getViteEnv('VITE_API_PROVIDER', 'GAS_BRIDGE');
 
   const adapter: ITransportAdapter =
     configuredProvider === 'AWS_POSTGRES_REST'

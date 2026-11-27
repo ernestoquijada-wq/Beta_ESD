@@ -204,7 +204,7 @@ export interface RagCitationChunk {
 
 export interface CopilotRagQueryRequest {
   pregunta: string;
-  modulo_contexto: ModuleId | string;
+  modulo_contexto: ModuleId;
   id_activo?: string;
   tipo_activo?: string;
 }

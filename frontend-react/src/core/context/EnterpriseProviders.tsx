@@ -17,7 +17,20 @@ import {
   WorkspaceCatalogs
 } from '../types/domain';
 
-export type ThemeMode = 'light' | 'dark';
+import {
+  buildWorkspaceSwrKey,
+  extractBrandingUpdates,
+  indexEtlProfilesByModule,
+  isModuleEntitled,
+  isModuleFeatureEnabled,
+  isSubFeatureFlagEnabled,
+  readCachedWorkspacePayload,
+  resolveSubscriptionGovernance,
+  writeCachedWorkspacePayload,
+  type WorkspaceThemeMode
+} from './workspaceContextHelpers';
+
+export type ThemeMode = WorkspaceThemeMode;
 export type BrandPreset =
   | 'default'
   | 'epa-cobalt'
@@ -71,50 +84,6 @@ const EnterpriseContext = createContext<EnterpriseContextValue | null>(null);
 
 const EMPTY_PROFILES: SavedEtlProfile[] = [];
 const EMPTY_CATALOGS: WorkspaceCatalogs = { plantas: [], areas: [], formularios: [] };
-const SWR_LAST_KEY_PTR = 'ESD_INIT_PAYLOAD_LAST_KEY';
-
-function buildWorkspaceSwrKey(tenantId?: string, plantId?: string): string {
-  const safeTenant = String(tenantId || 'TNT-PLEXUS-01')
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9_-]/g, '_');
-  const safePlant = String(plantId || 'GLOBAL')
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9_-]/g, '_');
-  return `ESD_INIT_PAYLOAD_${safeTenant || 'TNT-PLEXUS-01'}_${safePlant || 'GLOBAL'}`;
-}
-
-function readCachedWorkspacePayload(expectedClaims: CorporateJwtClaims | null): InitialWorkspacePayload | null {
-  if (typeof window === 'undefined' || !window.localStorage || !expectedClaims) return null;
-  try {
-    const lastKey = window.localStorage.getItem(SWR_LAST_KEY_PTR);
-    if (!lastKey) return null;
-    const raw = window.localStorage.getItem(lastKey);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as InitialWorkspacePayload;
-    if (!parsed || parsed.success === false || !parsed.userSession) return null;
-    // Guardia Zero-Leak: solo hidratar caché si coincide exactamente con el tenant y usuario autenticado
-    const expectedTenant = expectedClaims['custom:tenant_id'];
-    const cachedTenant = parsed.userSession.tenant_id || parsed.userSession.id_cliente;
-    if (!expectedTenant || cachedTenant !== expectedTenant) return null;
-    if (expectedClaims.email && parsed.userSession.email !== expectedClaims.email) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function writeCachedWorkspacePayload(payload: InitialWorkspacePayload): void {
-  if (typeof window === 'undefined' || !window.localStorage || !payload?.userSession) return;
-  try {
-    const tenantId = payload.userSession.tenant_id || payload.userSession.id_cliente || 'TNT-PLEXUS-01';
-    const plantId = payload.userSession.id_planta || 'GLOBAL';
-    const swrKey = buildWorkspaceSwrKey(tenantId, plantId);
-    window.localStorage.setItem(swrKey, JSON.stringify(payload));
-    window.localStorage.setItem(SWR_LAST_KEY_PTR, swrKey);
-  } catch {}
-}
 
 /**
  * ============================================================================
@@ -171,28 +140,11 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
         setKpiSnapshot(payload.kpiSnapshot);
       }
 
-      const brandingRes = payload.brandingTheme;
-      const ui = brandingRes?.ui;
-      if (ui) {
-        if (ui.feature_flags) {
-          setFeatureFlags(ui.feature_flags);
-        }
-        if (Array.isArray(ui.etl_profiles)) {
-          setEtlProfiles(ui.etl_profiles);
-        }
-        const tenantPrimary = ui.tokens?.colors?.primary || ui.color_primario || brandingRes?.color_primario || brandingRes?.primario;
-        if (typeof tenantPrimary === 'string' && tenantPrimary.trim()) {
-          setBrandColor(tenantPrimary.trim());
-        }
-        if (ui.theme_mode === 'dark' || ui.theme_mode === 'light') {
-          setThemeMode(ui.theme_mode);
-        }
-      } else {
-        const fallbackPrimary = brandingRes?.color_primario || brandingRes?.primario;
-        if (typeof fallbackPrimary === 'string' && fallbackPrimary.trim()) {
-          setBrandColor(fallbackPrimary.trim());
-        }
-      }
+      const brandingUpdates = extractBrandingUpdates(payload.brandingTheme);
+      if (brandingUpdates.featureFlags) setFeatureFlags(brandingUpdates.featureFlags);
+      if (brandingUpdates.etlProfiles) setEtlProfiles(brandingUpdates.etlProfiles);
+      if (brandingUpdates.brandColor) setBrandColor(brandingUpdates.brandColor);
+      if (brandingUpdates.themeMode) setThemeMode(brandingUpdates.themeMode);
 
       setLastSyncedAt(payload.cachedAt || new Date().toISOString());
     },
@@ -334,58 +286,26 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
     [planeScope]
   );
 
-  const subscriptionStatus = useMemo<SubscriptionStatus>(
-    () => (entitlements?.estado_suscripcion as SubscriptionStatus) || 'ACTIVO',
-    [entitlements?.estado_suscripcion]
+  const { subscriptionStatus, isReadOnlyBillingLock, canManageBilling } = useMemo(
+    () => resolveSubscriptionGovernance(entitlements, session?.rol),
+    [entitlements, session?.rol]
   );
-
-  const isReadOnlyBillingLock = useMemo<boolean>(
-    () =>
-      Boolean(entitlements?.read_only_mode) ||
-      subscriptionStatus === 'PAST_DUE' ||
-      subscriptionStatus === 'SUSPENDIDO' ||
-      subscriptionStatus === 'CANCELADO',
-    [entitlements?.read_only_mode, subscriptionStatus]
-  );
-
-  const canManageBilling = useMemo<boolean>(() => {
-    const rol = String(session?.rol || '').toUpperCase();
-    return rol === 'CLIENT_ADMIN' || rol === 'ADMIN' || rol === 'SAAS_OWNER';
-  }, [session?.rol]);
 
   const isEntitledModule = useCallback(
-    (moduleId: ModuleId): boolean => {
-      if (moduleId === 'control_plane') return planeScope === 'CONTROL';
-      // Superficie Operativa: Suscripción y Facturación exclusiva para CLIENT_ADMIN
-      if (moduleId === 'billing') return canManageBilling;
-      if (moduleId === 'admin' || moduleId === 'dashboard') return true;
-      const entitledMap = entitlements?.modules_entitled;
-      if (!entitledMap || !(moduleId in entitledMap)) return true;
-      return entitledMap[moduleId] !== false;
-    },
+    (moduleId: ModuleId): boolean =>
+      isModuleEntitled(moduleId, planeScope, canManageBilling, entitlements),
     [entitlements, planeScope, canManageBilling]
   );
 
   const isModuleEnabled = useCallback(
-    (moduleId: ModuleId): boolean => {
-      if (!isEntitledModule(moduleId)) return false;
-      if (moduleId === 'admin' || moduleId === 'dashboard' || moduleId === 'control_plane' || moduleId === 'billing') {
-        return true;
-      }
-      const modCfg = featureFlags?.modules?.[moduleId];
-      if (!modCfg) return true;
-      return modCfg.enabled !== false;
-    },
+    (moduleId: ModuleId): boolean =>
+      isModuleFeatureEnabled(moduleId, isEntitledModule(moduleId), featureFlags),
     [featureFlags, isEntitledModule]
   );
 
   const isSubFeatureEnabled = useCallback(
-    (moduleId: ModuleId, subKey: string): boolean => {
-      if (!isModuleEnabled(moduleId)) return false;
-      const subCfg = featureFlags?.modules?.[moduleId]?.sub_features;
-      if (!subCfg || !(subKey in subCfg)) return true;
-      return subCfg[subKey] !== false;
-    },
+    (moduleId: ModuleId, subKey: string): boolean =>
+      isSubFeatureFlagEnabled(moduleId, subKey, isModuleEnabled(moduleId), featureFlags),
     [featureFlags, isModuleEnabled]
   );
 
@@ -401,22 +321,10 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
     [isModuleEnabled, identityBroker, jwtClaims]
   );
 
-  // Precomputa índice O(1) por módulo para evitar filtrado repetido en cada render
-  const etlProfilesByModule = useMemo(() => {
-    const index = new Map<ModuleId, SavedEtlProfile[]>();
-    for (const profile of etlProfiles) {
-      if (!Array.isArray(profile.quick_action_targets)) continue;
-      for (const target of profile.quick_action_targets) {
-        const list = index.get(target);
-        if (list) {
-          list.push(profile);
-        } else {
-          index.set(target, [profile]);
-        }
-      }
-    }
-    return index;
-  }, [etlProfiles]);
+  const etlProfilesByModule = useMemo(
+    () => indexEtlProfilesByModule(etlProfiles),
+    [etlProfiles]
+  );
 
   const getEtlProfilesForModule = useCallback(
     (moduleId: ModuleId): SavedEtlProfile[] => {

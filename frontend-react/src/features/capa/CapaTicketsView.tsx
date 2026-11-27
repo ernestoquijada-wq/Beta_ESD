@@ -16,18 +16,30 @@ import type {
 import { PrescriptiveRecommendationBanner } from '../dashboard/components/PrescriptiveRecommendationBanner';
 import { CapaRcaSuggestionsPanel } from './components/CapaRcaSuggestionsPanel';
 
-export interface CapaTicketRecord {
+interface CapaTicketBase {
   id_ticket: string;
   id_activo: string;
   descripcion_activo: string;
   origen: string;
-  estado: 'ABIERTO' | 'CERRADO';
   notas: string;
-  causa_raiz?: string;
-  notas_reparacion?: string;
-  medicion_cierre?: string;
   fecha_creacion: string;
 }
+
+export interface OpenCapaTicketRecord extends CapaTicketBase {
+  estado: 'ABIERTO';
+  causa_raiz?: string;
+  notas_reparacion?: string;
+  medicion_cierre?: never;
+}
+
+export interface ClosedCapaTicketRecord extends CapaTicketBase {
+  estado: 'CERRADO';
+  causa_raiz: string;
+  notas_reparacion?: string;
+  medicion_cierre?: string;
+}
+
+export type CapaTicketRecord = OpenCapaTicketRecord | ClosedCapaTicketRecord;
 
 type CapaKpiKey = 'ABIERTOS' | 'AUDITORIA' | 'VERIFICACION' | 'CERRADOS';
 
