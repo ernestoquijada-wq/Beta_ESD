@@ -14,7 +14,7 @@ Copy-Item .env.example .env
 Copy-Item frontend-react\.env.example frontend-react\.env
 Copy-Item landing-site\.env.example landing-site\.env
 
-# 2. Ejecutar la suite automatizada completa (30 pruebas: Core TS + Frontend + GAS VM)
+# 2. Ejecutar la suite automatizada completa (51 pruebas: Core TS + Frontend + GAS VM)
 npm test
 
 # 3. Levantar la Landing Comercial local (puerto 5175)
@@ -48,7 +48,7 @@ cd landing-site && npm install && npm run dev
 ├── landing-site/                         # Sitio público de marketing desacoplado (React + Vite)
 ├── database/                             # Esquema PostgreSQL multi-tenant + migraciones 001..004 (pgvector + FORCE RLS)
 ├── scripts/provision-preview.ps1         # Aprovisionador aislado de entornos GAS (DEMO / CLEAN)
-├── tests/                                # Suite TDD (30 pruebas: unit1-core, unit2-frontend, unit3-gas)
+├── tests/                                # Suite TDD (51 pruebas: unit1..unit5b)
 ├── docs/handover/                        # Paquete completo de transferencia técnica
 ├── .gitignore                            # Bloqueo estricto de secretos, .env, .clasp.json, node_modules y previews
 ├── .env.example                          # Plantilla de variables backend / Cloud Target
@@ -78,7 +78,7 @@ Lee estos 5 documentos en orden si estás llegando al proyecto desde cero:
 
 | Comando | Descripción |
 |---|---|
-| `npm test` | Ejecuta las 30 pruebas automatizadas (Core TS + Frontend React Core + GAS Backend en VM) |
+| `npm test` | Ejecuta las 51 pruebas automatizadas (Core TS + Frontend React Core + GAS Backend en VM) |
 | `npm run test:core` | Pruebas de `AuthService`, `ZeroPiiPrivacyFunnel`, `PostgresAiPipelineService`, `B2BIntelligenceGateway` y `AgenticCopilotService` |
 | `npm run test:frontend` | Pruebas de `IdentityBrokerService` (fail-closed), analítica Pareto `CICLO` y política de reintentos |
 | `npm run test:gas` | Pruebas de `doPost` JWT, aislamiento multi-tenant RLS, CAPA idempotente, ETL y branding |

@@ -37,7 +37,7 @@ git add .
 git status --short
 
 # 6. Crear el commit inicial de la versión Beta (Handover Ready)
-git commit -m "chore: initial Beta release with hybrid architecture, security hardening, TDD suite (30 tests) and handover docs"
+git commit -m "chore: initial Beta release with hybrid architecture, security hardening, TDD suite (51 tests) and handover docs"
 
 # 7. Vincular el repositorio remoto (reemplaza <URL_REPO_REMOTO> por la URL HTTPS o SSH)
 git remote add origin <URL_REPO_REMOTO>

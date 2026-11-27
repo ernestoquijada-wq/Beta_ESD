@@ -34,24 +34,24 @@ Copy-Item landing-site\.env.example landing-site\.env
 
 ---
 
-## 3.3 Paso 2 — Ejecutar la Suite Automatizada de Pruebas (30 Pruebas)
+## 3.3 Paso 2 — Ejecutar la Suite Automatizada de Pruebas (51 Pruebas)
 
 Antes de levantar servidores o modificar código, valida que todo el núcleo funcione en tu máquina:
 
 ```powershell
-# Ejecuta las 3 suites: Core TS (13) + Frontend React Core (5) + Backend GAS en VM (12)
+# Ejecuta las 7 suites: Core TS (19) + Frontend React Core (8) + Backend GAS en VM (24)
 npm test
 ```
 
 Si prefieres ejecutarlas por separado:
 
 ```powershell
-npm run test:core      # AuthService, ZeroPiiPrivacyFunnel, PostgresAiPipeline, B2BGateway, AgenticCopilot
-npm run test:frontend  # IdentityBrokerService (Fail-Closed), Pareto CICLO, Adapter Policy
-npm run test:gas       # doPost JWT, RBAC, Multi-Tenant RLS, CAPA idempotente, Branding, Checkout
+npm run test:core      # AuthService, ZeroPiiPrivacyFunnel (CRAP<10), PostgresAiPipeline, B2BGateway, AgenticCopilot
+npm run test:frontend  # IdentityBrokerService (Fail-Closed), Pareto CICLO, Adapter Policy, WorkspaceContextHelpers
+npm run test:gas       # doPost JWT, RBAC, Multi-Tenant RLS, Kiosco, CAPA idempotente, ETL, Dashboard, Branding, IA y Locks
 ```
 
-> **Resultado esperado:** `30 pass, 0 fail` en menos de 2 segundos. No requiere conexión a internet ni credenciales externas.
+> **Resultado esperado:** `51 pass, 0 fail` en ~2 segundos. No requiere conexión a internet ni credenciales externas.
 
 ---
 

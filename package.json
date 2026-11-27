@@ -8,10 +8,10 @@
     "npm": ">=10.0.0"
   },
   "scripts": {
-    "test": "node --import ./tests/ts-resolve-hook.mjs --test tests/unit1-core-services.test.ts tests/unit2-frontend.test.ts tests/unit3-gas-backend.test.mjs",
-    "test:core": "node --import ./tests/ts-resolve-hook.mjs --test tests/unit1-core-services.test.ts",
-    "test:frontend": "node --import ./tests/ts-resolve-hook.mjs --test tests/unit2-frontend.test.ts",
-    "test:gas": "node --test tests/unit3-gas-backend.test.mjs",
+    "test": "node --import ./tests/ts-resolve-hook.mjs --test tests/unit1-core-services.test.ts tests/unit2-frontend.test.ts tests/unit3-gas-backend.test.mjs tests/unit3b-gas-hardening.test.mjs tests/unit4-make-it-right.test.ts tests/unit5-monoliths.test.mjs tests/unit5b-workspace-helpers.test.ts",
+    "test:core": "node --import ./tests/ts-resolve-hook.mjs --test tests/unit1-core-services.test.ts tests/unit4-make-it-right.test.ts",
+    "test:frontend": "node --import ./tests/ts-resolve-hook.mjs --test tests/unit2-frontend.test.ts tests/unit5b-workspace-helpers.test.ts",
+    "test:gas": "node --test tests/unit3-gas-backend.test.mjs tests/unit3b-gas-hardening.test.mjs tests/unit5-monoliths.test.mjs",
     "install:frontend": "npm --prefix frontend-react install",
     "install:landing": "npm --prefix landing-site install",
     "dev:frontend": "npm --prefix frontend-react run dev",
