@@ -1,17 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React from 'react';
+import { BrandIcon, Card, Switch } from '../../shared/ui/EnterpriseDesignSystem';
 import {
-  ActiveFilterChip,
-  BrandIcon,
-  Card,
-  DisclosureSection,
-  DisclosureTrigger,
-  KpiGrid,
-  MetricCard,
-  ModuleCollectionHeader,
-  Switch,
-  ViewToggle,
-  useKpiFilter,
-} from '../../shared/ui/EnterpriseDesignSystem';
+  ModuleCollectionScaffold,
+  type KpiCardDescriptor,
+} from '../../shared/ui/ModuleCollectionScaffold';
 
 export interface InventoryAssetItem {
   id_activo: string;
@@ -45,142 +37,57 @@ export interface AssetsInventoryViewProps {
   onEditAsset: (asset: InventoryAssetItem) => void;
 }
 
+const INV_KPI_CARDS: ReadonlyArray<KpiCardDescriptor<InventoryKpiKey>> = [
+  { key: 'ACTIVOS', label: 'Operativas', subtitle: 'Habilitadas para Kiosco', icon: 'fa-microchip', statusColor: 'emerald' },
+  { key: 'CON_PROTOCOLO', label: 'Con Protocolo', subtitle: 'Checklist S20.20 asignado', icon: 'fa-clipboard-check', statusColor: 'blue' },
+  { key: 'SIN_PROTOCOLO', label: 'Sin Protocolo', subtitle: 'Requieren vincular checklist', icon: 'fa-triangle-exclamation', statusColor: 'amber' },
+  { key: 'SIN_CAD', label: 'Sin Plano CAD', subtitle: 'Pendientes de ubicar X/Y', icon: 'fa-location-crosshairs', statusColor: 'amber' },
+  { key: 'BAJA', label: 'En Baja', subtitle: 'Pausadas temporalmente', icon: 'fa-ban', statusColor: 'rose' },
+];
+
+const INV_PREDICATES: Record<InventoryKpiKey, (a: InventoryAssetItem) => boolean> = {
+  ACTIVOS: (a) => a.estado === 'ACTIVO',
+  CON_PROTOCOLO: (a) =>
+    a.tiene_protocolo !== undefined
+      ? a.tiene_protocolo
+      : Boolean(a.protocolo_nombre && a.protocolo_nombre !== 'Sin Checklist'),
+  SIN_PROTOCOLO: (a) =>
+    a.tiene_protocolo !== undefined
+      ? !a.tiene_protocolo
+      : !a.protocolo_nombre || a.protocolo_nombre === 'Sin Checklist',
+  SIN_CAD: (a) => a.tiene_coordenadas === false,
+  BAJA: (a) => a.estado !== 'ACTIVO',
+};
+
+const getAssetSearchFields = (a: InventoryAssetItem) => [
+  a.descripcion,
+  a.id_activo,
+  a.area_nombre,
+  a.planta_nombre,
+];
+
 export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
   assets,
   onToggleAssetStatus,
   onEditAsset,
-}) => {
-  const [layout, setLayout] = useState<'list' | 'grid'>('list');
-  const [showFilters, setShowFilters] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-
-  const predicates = useMemo<
-    Record<InventoryKpiKey, (a: InventoryAssetItem) => boolean>
-  >(
-    () => ({
-      ACTIVOS: (a) => a.estado === 'ACTIVO',
-      CON_PROTOCOLO: (a) =>
-        a.tiene_protocolo !== undefined
-          ? a.tiene_protocolo
-          : Boolean(a.protocolo_nombre && a.protocolo_nombre !== 'Sin Checklist'),
-      SIN_PROTOCOLO: (a) =>
-        a.tiene_protocolo !== undefined
-          ? !a.tiene_protocolo
-          : !a.protocolo_nombre || a.protocolo_nombre === 'Sin Checklist',
-      SIN_CAD: (a) => a.tiene_coordenadas === false,
-      BAJA: (a) => a.estado !== 'ACTIVO',
-    }),
-    []
-  );
-
-  const { activeFilter, toggleFilter, clearFilter, filteredItems, counts } =
-    useKpiFilter<InventoryAssetItem, InventoryKpiKey>(assets, predicates);
-
-  const visibleAssets = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return filteredItems;
-    return filteredItems.filter(
-      (a) =>
-        a.descripcion.toLowerCase().includes(q) ||
-        a.id_activo.toLowerCase().includes(q) ||
-        a.area_nombre.toLowerCase().includes(q) ||
-        a.planta_nombre.toLowerCase().includes(q)
-    );
-  }, [filteredItems, searchQuery]);
-
-  const hasFilter = activeFilter !== null;
-
-  return (
-    <section className="mwg-module-scope space-y-3.5">
-      <KpiGrid count={5}>
-        <MetricCard
-          label="Operativas"
-          value={counts.ACTIVOS}
-          subtitle="Habilitadas para Kiosco"
-          icon="fa-microchip"
-          statusColor="emerald"
-          active={activeFilter === 'ACTIVOS'}
-          dimmed={hasFilter && activeFilter !== 'ACTIVOS'}
-          onClick={() => toggleFilter('ACTIVOS')}
-        />
-        <MetricCard
-          label="Con Protocolo"
-          value={counts.CON_PROTOCOLO}
-          subtitle="Checklist S20.20 asignado"
-          icon="fa-clipboard-check"
-          statusColor="blue"
-          active={activeFilter === 'CON_PROTOCOLO'}
-          dimmed={hasFilter && activeFilter !== 'CON_PROTOCOLO'}
-          onClick={() => toggleFilter('CON_PROTOCOLO')}
-        />
-        <MetricCard
-          label="Sin Protocolo"
-          value={counts.SIN_PROTOCOLO}
-          subtitle="Requieren vincular checklist"
-          icon="fa-triangle-exclamation"
-          statusColor="amber"
-          active={activeFilter === 'SIN_PROTOCOLO'}
-          dimmed={hasFilter && activeFilter !== 'SIN_PROTOCOLO'}
-          onClick={() => toggleFilter('SIN_PROTOCOLO')}
-        />
-        <MetricCard
-          label="Sin Plano CAD"
-          value={counts.SIN_CAD}
-          subtitle="Pendientes de ubicar X/Y"
-          icon="fa-location-crosshairs"
-          statusColor="amber"
-          active={activeFilter === 'SIN_CAD'}
-          dimmed={hasFilter && activeFilter !== 'SIN_CAD'}
-          onClick={() => toggleFilter('SIN_CAD')}
-        />
-        <MetricCard
-          label="En Baja"
-          value={counts.BAJA}
-          subtitle="Pausadas temporalmente"
-          icon="fa-ban"
-          statusColor="rose"
-          active={activeFilter === 'BAJA'}
-          dimmed={hasFilter && activeFilter !== 'BAJA'}
-          onClick={() => toggleFilter('BAJA')}
-        />
-      </KpiGrid>
-
-      <ModuleCollectionHeader
-        title={
-          activeFilter
-            ? INV_KPI_LABELS[activeFilter]
-            : 'Catálogo de Estaciones y Equipos ESD'
-        }
-        statusDotColor={hasFilter ? 'bg-[var(--token-brand-primary)]' : 'bg-emerald-500'}
-        countLabel={`${visibleAssets.length} de ${assets.length}`}
-        filterChip={
-          <ActiveFilterChip
-            label={activeFilter ? INV_KPI_LABELS[activeFilter] : null}
-            onClear={clearFilter}
-          />
-        }
-        disclosureTrigger={
-          <DisclosureTrigger
-            expanded={showFilters}
-            onClick={() => setShowFilters((v) => !v)}
-            label="Filtros"
-            title="Mostrar u ocultar filtros en cascada"
-          />
-        }
-        searchValue={searchQuery}
-        onSearchChange={setSearchQuery}
-        searchPlaceholder="Buscar estación, ID, área..."
-        viewToggle={<ViewToggle mode={layout} onChange={setLayout} />}
-      />
-
-      <DisclosureSection expanded={showFilters}>
-        <Card className="p-3.5 text-xs text-[var(--token-text-secondary)]">
-          Filtros en cascada por Planta, Área EPA y Protocolo Normativo ANSI/ESD S20.20.
-        </Card>
-      </DisclosureSection>
-
-      {/* Zero Redundancy UI + Stretched Native Button Trigger (sin controles interactivos anidados) */}
-      {layout === 'grid' ? (
+}) => (
+  <ModuleCollectionScaffold
+    items={assets}
+    predicates={INV_PREDICATES}
+    kpiCards={INV_KPI_CARDS}
+    kpiLabels={INV_KPI_LABELS}
+    defaultTitle="Catálogo de Estaciones y Equipos ESD"
+    defaultStatusDotColor="bg-emerald-500"
+    disclosureTitle="Mostrar u ocultar filtros en cascada"
+    searchPlaceholder="Buscar estación, ID, área..."
+    getSearchableFields={getAssetSearchFields}
+    renderDisclosureContent={() => (
+      <Card className="p-3.5 text-xs text-[var(--token-text-secondary)]">
+        Filtros en cascada por Planta, Área EPA y Protocolo Normativo ANSI/ESD S20.20.
+      </Card>
+    )}
+    renderContent={({ visibleItems: visibleAssets, layout }) =>
+      layout === 'grid' ? (
         <div className="mwg-subgrid-cards">
           {visibleAssets.map((asset) => {
             const isActive = asset.estado === 'ACTIVO';
@@ -299,7 +206,7 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
             );
           })}
         </Card>
-      )}
-    </section>
-  );
-};
+      )
+    }
+  />
+);

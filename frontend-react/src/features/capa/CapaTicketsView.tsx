@@ -1,14 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React from 'react';
+import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import {
-  ActiveFilterChip,
-  BrandIcon,
-  Card,
-  KpiGrid,
-  MetricCard,
-  ModuleCollectionHeader,
-  ViewToggle,
-  useKpiFilter,
-} from '../../shared/ui/EnterpriseDesignSystem';
+  ModuleCollectionScaffold,
+  type KpiCardDescriptor,
+} from '../../shared/ui/ModuleCollectionScaffold';
 import type {
   CapaRcaSuggestion,
   PrescriptiveRecommendation,
@@ -60,6 +55,27 @@ export interface CapaTicketsViewProps {
   onDismissRecommendation?: (rec: PrescriptiveRecommendation) => void;
 }
 
+const CAPA_KPI_CARDS: ReadonlyArray<KpiCardDescriptor<CapaKpiKey>> = [
+  { key: 'ABIERTOS', label: 'Abiertos', subtitle: 'Estaciones bloqueadas hoy', icon: 'fa-triangle-exclamation', statusColor: 'rose' },
+  { key: 'AUDITORIA', label: 'Auditoría Kiosco', subtitle: 'Fallo en protocolo S20.20', icon: 'fa-clipboard-check', statusColor: 'amber' },
+  { key: 'VERIFICACION', label: 'Verif. Rápida', subtitle: 'Chequeo express 1 lectura', icon: 'fa-bolt', statusColor: 'blue' },
+  { key: 'CERRADOS', label: 'Resueltos (RCA)', subtitle: 'Certificados en norma', icon: 'fa-check-double', statusColor: 'emerald' },
+];
+
+const CAPA_PREDICATES: Record<CapaKpiKey, (t: CapaTicketRecord) => boolean> = {
+  ABIERTOS: (t) => t.estado === 'ABIERTO',
+  AUDITORIA: (t) => t.estado === 'ABIERTO' && t.origen !== 'VERIFICACION',
+  VERIFICACION: (t) => t.estado === 'ABIERTO' && t.origen === 'VERIFICACION',
+  CERRADOS: (t) => t.estado === 'CERRADO',
+};
+
+const getCapaSearchFields = (t: CapaTicketRecord) => [
+  t.id_ticket,
+  t.id_activo,
+  t.descripcion_activo,
+  t.notas,
+];
+
 export const CapaTicketsView: React.FC<CapaTicketsViewProps> = ({
   tickets,
   onCertifyTicket,
@@ -68,104 +84,18 @@ export const CapaTicketsView: React.FC<CapaTicketsViewProps> = ({
   onApplyRcaSuggestion,
   onActionRecommendation,
   onDismissRecommendation,
-}) => {
-  const [layout, setLayout] = useState<'list' | 'grid'>('list');
-  const [searchQuery, setSearchQuery] = useState('');
-
-  const predicates = useMemo<
-    Record<CapaKpiKey, (t: CapaTicketRecord) => boolean>
-  >(
-    () => ({
-      ABIERTOS: (t) => t.estado === 'ABIERTO',
-      AUDITORIA: (t) => t.estado === 'ABIERTO' && t.origen !== 'VERIFICACION',
-      VERIFICACION: (t) => t.estado === 'ABIERTO' && t.origen === 'VERIFICACION',
-      CERRADOS: (t) => t.estado === 'CERRADO',
-    }),
-    []
-  );
-
-  const { activeFilter, toggleFilter, clearFilter, filteredItems, counts } =
-    useKpiFilter<CapaTicketRecord, CapaKpiKey>(tickets, predicates);
-
-  const visibleTickets = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return filteredItems;
-    return filteredItems.filter(
-      (t) =>
-        t.id_ticket.toLowerCase().includes(q) ||
-        t.id_activo.toLowerCase().includes(q) ||
-        (t.descripcion_activo || '').toLowerCase().includes(q) ||
-        (t.notas || '').toLowerCase().includes(q)
-    );
-  }, [filteredItems, searchQuery]);
-
-  const hasFilter = activeFilter !== null;
-
-  return (
-    <section className="mwg-module-scope space-y-3.5">
-      <KpiGrid count={4}>
-        <MetricCard
-          label="Abiertos"
-          value={counts.ABIERTOS}
-          subtitle="Estaciones bloqueadas hoy"
-          icon="fa-triangle-exclamation"
-          statusColor="rose"
-          active={activeFilter === 'ABIERTOS'}
-          dimmed={hasFilter && activeFilter !== 'ABIERTOS'}
-          onClick={() => toggleFilter('ABIERTOS')}
-        />
-        <MetricCard
-          label="Auditoría Kiosco"
-          value={counts.AUDITORIA}
-          subtitle="Fallo en protocolo S20.20"
-          icon="fa-clipboard-check"
-          statusColor="amber"
-          active={activeFilter === 'AUDITORIA'}
-          dimmed={hasFilter && activeFilter !== 'AUDITORIA'}
-          onClick={() => toggleFilter('AUDITORIA')}
-        />
-        <MetricCard
-          label="Verif. Rápida"
-          value={counts.VERIFICACION}
-          subtitle="Chequeo express 1 lectura"
-          icon="fa-bolt"
-          statusColor="blue"
-          active={activeFilter === 'VERIFICACION'}
-          dimmed={hasFilter && activeFilter !== 'VERIFICACION'}
-          onClick={() => toggleFilter('VERIFICACION')}
-        />
-        <MetricCard
-          label="Resueltos (RCA)"
-          value={counts.CERRADOS}
-          subtitle="Certificados en norma"
-          icon="fa-check-double"
-          statusColor="emerald"
-          active={activeFilter === 'CERRADOS'}
-          dimmed={hasFilter && activeFilter !== 'CERRADOS'}
-          onClick={() => toggleFilter('CERRADOS')}
-        />
-      </KpiGrid>
-
-      <ModuleCollectionHeader
-        title={
-          activeFilter
-            ? CAPA_KPI_LABELS[activeFilter]
-            : 'Bandeja General de Tickets CAPA'
-        }
-        statusDotColor={hasFilter ? 'bg-[var(--token-brand-primary)]' : 'bg-rose-500'}
-        countLabel={`${visibleTickets.length} de ${tickets.length}`}
-        filterChip={
-          <ActiveFilterChip
-            label={activeFilter ? CAPA_KPI_LABELS[activeFilter] : null}
-            onClear={clearFilter}
-          />
-        }
-        searchValue={searchQuery}
-        onSearchChange={setSearchQuery}
-        searchPlaceholder="Buscar ticket, estación, nota..."
-        viewToggle={<ViewToggle mode={layout} onChange={setLayout} />}
-      />
-
+}) => (
+  <ModuleCollectionScaffold
+    items={tickets}
+    predicates={CAPA_PREDICATES}
+    kpiCards={CAPA_KPI_CARDS}
+    kpiLabels={CAPA_KPI_LABELS}
+    defaultTitle="Bandeja General de Tickets CAPA"
+    defaultStatusDotColor="bg-rose-500"
+    searchPlaceholder="Buscar ticket, estación, nota..."
+    getSearchableFields={getCapaSearchFields}
+    renderContent={({ visibleItems: visibleTickets, layout }) => (
+      <>
       {prescriptiveRecommendations.length > 0 && (
         <PrescriptiveRecommendationBanner
           recommendations={prescriptiveRecommendations}
@@ -288,6 +218,7 @@ export const CapaTicketsView: React.FC<CapaTicketsViewProps> = ({
           })}
         </Card>
       )}
-    </section>
-  );
-};
+      </>
+    )}
+  />
+);

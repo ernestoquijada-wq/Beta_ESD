@@ -1,14 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React from 'react';
+import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import {
-  ActiveFilterChip,
-  BrandIcon,
-  Card,
-  KpiGrid,
-  MetricCard,
-  ModuleCollectionHeader,
-  ViewToggle,
-  useKpiFilter,
-} from '../../shared/ui/EnterpriseDesignSystem';
+  ModuleCollectionScaffold,
+  type KpiCardDescriptor,
+} from '../../shared/ui/ModuleCollectionScaffold';
 
 export type QualityResponseType =
   | 'CIENTIFICA'
@@ -43,109 +38,41 @@ export interface QualityEngineViewProps {
   onEditParameter: (param: QualityParameterItem) => void;
 }
 
+const QUALITY_KPI_CARDS: ReadonlyArray<KpiCardDescriptor<QualityKpiKey>> = [
+  { key: 'CUANTITATIVAS', label: 'Científicas / Num.', subtitle: 'Magnitudes resistivas y V', icon: 'fa-wave-square', statusColor: 'blue' },
+  { key: 'BOOLEANA', label: 'Inspección Visual', subtitle: 'Evaluación Pasa / Falla', icon: 'fa-check', statusColor: 'emerald' },
+  { key: 'CON_CANDADO', label: 'Con Candado', subtitle: 'Disparan regla normativa', icon: 'fa-shield-halved', statusColor: 'amber' },
+  { key: 'STRICT_BLOCK', label: 'Bloqueo Estricto', subtitle: 'Impiden envío fuera de norma', icon: 'fa-lock', statusColor: 'rose' },
+];
+
+const QUALITY_PREDICATES: Record<QualityKpiKey, (p: QualityParameterItem) => boolean> = {
+  CUANTITATIVAS: (p) => p.tipo_respuesta === 'CIENTIFICA' || p.tipo_respuesta === 'NUMERICA',
+  BOOLEANA: (p) => p.tipo_respuesta === 'BOOLEANA' || p.tipo_respuesta === 'OPCION_MULTIPLE',
+  CON_CANDADO: (p) => Boolean(p.tiene_candado),
+  STRICT_BLOCK: (p) => Boolean(p.bloqueo_estricto),
+};
+
+const getQualitySearchFields = (p: QualityParameterItem) => [
+  p.enunciado,
+  p.id_pregunta,
+  p.tipo_respuesta,
+];
+
 export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
   parameters,
   onEditParameter,
-}) => {
-  const [layout, setLayout] = useState<'list' | 'grid'>('list');
-  const [searchQuery, setSearchQuery] = useState('');
-
-  const predicates = useMemo<
-    Record<QualityKpiKey, (p: QualityParameterItem) => boolean>
-  >(
-    () => ({
-      CUANTITATIVAS: (p) =>
-        p.tipo_respuesta === 'CIENTIFICA' || p.tipo_respuesta === 'NUMERICA',
-      BOOLEANA: (p) =>
-        p.tipo_respuesta === 'BOOLEANA' || p.tipo_respuesta === 'OPCION_MULTIPLE',
-      CON_CANDADO: (p) => Boolean(p.tiene_candado),
-      STRICT_BLOCK: (p) => Boolean(p.bloqueo_estricto),
-    }),
-    []
-  );
-
-  const { activeFilter, toggleFilter, clearFilter, filteredItems, counts } =
-    useKpiFilter<QualityParameterItem, QualityKpiKey>(parameters, predicates);
-
-  const visibleParams = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return filteredItems;
-    return filteredItems.filter(
-      (p) =>
-        p.enunciado.toLowerCase().includes(q) ||
-        p.id_pregunta.toLowerCase().includes(q) ||
-        p.tipo_respuesta.toLowerCase().includes(q)
-    );
-  }, [filteredItems, searchQuery]);
-
-  const hasFilter = activeFilter !== null;
-
-  return (
-    <section className="mwg-module-scope space-y-3.5">
-      <KpiGrid count={4}>
-        <MetricCard
-          label="Científicas / Num."
-          value={counts.CUANTITATIVAS}
-          subtitle="Magnitudes resistivas y V"
-          icon="fa-wave-square"
-          statusColor="blue"
-          active={activeFilter === 'CUANTITATIVAS'}
-          dimmed={hasFilter && activeFilter !== 'CUANTITATIVAS'}
-          onClick={() => toggleFilter('CUANTITATIVAS')}
-        />
-        <MetricCard
-          label="Inspección Visual"
-          value={counts.BOOLEANA}
-          subtitle="Evaluación Pasa / Falla"
-          icon="fa-check"
-          statusColor="emerald"
-          active={activeFilter === 'BOOLEANA'}
-          dimmed={hasFilter && activeFilter !== 'BOOLEANA'}
-          onClick={() => toggleFilter('BOOLEANA')}
-        />
-        <MetricCard
-          label="Con Candado"
-          value={counts.CON_CANDADO}
-          subtitle="Disparan regla normativa"
-          icon="fa-shield-halved"
-          statusColor="amber"
-          active={activeFilter === 'CON_CANDADO'}
-          dimmed={hasFilter && activeFilter !== 'CON_CANDADO'}
-          onClick={() => toggleFilter('CON_CANDADO')}
-        />
-        <MetricCard
-          label="Bloqueo Estricto"
-          value={counts.STRICT_BLOCK}
-          subtitle="Impiden envío fuera de norma"
-          icon="fa-lock"
-          statusColor="rose"
-          active={activeFilter === 'STRICT_BLOCK'}
-          dimmed={hasFilter && activeFilter !== 'STRICT_BLOCK'}
-          onClick={() => toggleFilter('STRICT_BLOCK')}
-        />
-      </KpiGrid>
-
-      <ModuleCollectionHeader
-        title={
-          activeFilter
-            ? QUALITY_KPI_LABELS[activeFilter]
-            : 'Catálogo de Parámetros Normativos'
-        }
-        statusDotColor={hasFilter ? 'bg-[var(--token-brand-primary)]' : 'bg-sky-500'}
-        countLabel={`${visibleParams.length} de ${parameters.length}`}
-        filterChip={
-          <ActiveFilterChip
-            label={activeFilter ? QUALITY_KPI_LABELS[activeFilter] : null}
-            onClear={clearFilter}
-          />
-        }
-        searchValue={searchQuery}
-        onSearchChange={setSearchQuery}
-        searchPlaceholder="Buscar parámetro o ID..."
-        viewToggle={<ViewToggle mode={layout} onChange={setLayout} />}
-      />
-
-      {layout === 'grid' ? (
+}) => (
+  <ModuleCollectionScaffold
+    items={parameters}
+    predicates={QUALITY_PREDICATES}
+    kpiCards={QUALITY_KPI_CARDS}
+    kpiLabels={QUALITY_KPI_LABELS}
+    defaultTitle="Catálogo de Parámetros Normativos"
+    defaultStatusDotColor="bg-sky-500"
+    searchPlaceholder="Buscar parámetro o ID..."
+    getSearchableFields={getQualitySearchFields}
+    renderContent={({ visibleItems: visibleParams, layout }) =>
+      layout === 'grid' ? (
         <div className="mwg-subgrid-cards">
           {visibleParams.map((param) => (
             <button
@@ -228,7 +155,7 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
             </button>
           ))}
         </Card>
-      )}
-    </section>
-  );
-};
+      )
+    }
+  />
+);
