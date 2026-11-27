@@ -194,68 +194,48 @@ function parseRespuestaNumericValue_(rawVal, rawExp) {
   return { numericValue: null, displayValue: sVal };
 }
 
-/**
- * Construye un snapshot operativo REAL y aislado por id_planta desde las hojas de cálculo activas.
- */
-function buildTenantOperationalSnapshot_(ss, session, pregunta, meta) {
-  const allowedPlantId = (session && session.id_planta && String(session.id_planta).toUpperCase() !== 'GLOBAL')
-    ? String(session.id_planta).trim()
-    : null;
-
-  const shPlantas = ss.getSheetByName('Cat_Plantas');
-  const shAreas = ss.getSheetByName('Cat_Areas');
-  const shActivos = ss.getSheetByName('DB_Activos');
-  const shPreguntas = ss.getSheetByName('Cat_Preguntas');
-  const shAud = ss.getSheetByName('DB_Auditorias');
-  const shResp = ss.getSheetByName('DB_Respuestas');
-  const shTickets = ss.getSheetByName('DB_Tickets');
-
-  const plantRows = shPlantas ? shPlantas.getDataRange().getValues() : [];
-  const areaRows = shAreas ? shAreas.getDataRange().getValues() : [];
-  const assetRows = shActivos ? shActivos.getDataRange().getValues() : [];
-  const qRows = shPreguntas ? shPreguntas.getDataRange().getValues() : [];
-  const audRows = shAud ? shAud.getDataRange().getValues() : [];
-  const respRows = shResp ? shResp.getDataRange().getValues() : [];
-  const ticketRows = shTickets ? shTickets.getDataRange().getValues() : [];
+function loadSnapshotTopologyAndAssets_(ss, allowedPlantId) {
+  const readRows = (name) => {
+    const sh = ss.getSheetByName(name);
+    return sh ? sh.getDataRange().getValues() : [];
+  };
 
   const plantMap = {};
-  for (let i = 1; i < plantRows.length; i++) {
-    const pid = String(plantRows[i][0] || '').trim();
-    if (pid) plantMap[pid] = String(plantRows[i][2] || pid).trim();
-  }
+  readRows('Cat_Plantas').slice(1).forEach(r => {
+    const pid = String(r[0] || '').trim();
+    if (pid) plantMap[pid] = String(r[2] || pid).trim();
+  });
 
   const areaMap = {};
-  for (let i = 1; i < areaRows.length; i++) {
-    const idArea = String(areaRows[i][0] || '').trim();
-    const idPlanta = String(areaRows[i][1] || '').trim();
-    if (!idArea) continue;
-    if (allowedPlantId && idPlanta !== allowedPlantId) continue;
+  readRows('Cat_Areas').slice(1).forEach(r => {
+    const idArea = String(r[0] || '').trim();
+    const idPlanta = String(r[1] || '').trim();
+    if (!idArea || (allowedPlantId && idPlanta !== allowedPlantId)) return;
     areaMap[idArea] = {
       id_area: idArea,
       id_planta: idPlanta,
       nombre_planta: plantMap[idPlanta] || idPlanta,
-      nombre_area: String(areaRows[i][2] || idArea).trim()
+      nombre_area: String(r[2] || idArea).trim()
     };
-  }
+  });
 
   const questionMap = {};
-  for (let i = 1; i < qRows.length; i++) {
-    const qId = String(qRows[i][0] || '').trim();
-    if (qId) questionMap[qId] = String(qRows[i][1] || qId).trim();
-  }
+  readRows('Cat_Preguntas').slice(1).forEach(r => {
+    const qId = String(r[0] || '').trim();
+    if (qId) questionMap[qId] = String(r[1] || qId).trim();
+  });
 
   const assets = [];
   const assetById = {};
   const kpis = { total: 0, cumple: 0, falla: 0, vencido: 0, porVencer: 0, otros: 0 };
 
-  for (let i = 1; i < assetRows.length; i++) {
-    const idActivo = String(assetRows[i][0] || '').trim();
-    const idArea = String(assetRows[i][1] || '').trim();
-    if (!idActivo) continue;
-    if (allowedPlantId && !areaMap[idArea]) continue;
+  readRows('DB_Activos').slice(1).forEach(r => {
+    const idActivo = String(r[0] || '').trim();
+    const idArea = String(r[1] || '').trim();
+    if (!idActivo || (allowedPlantId && !areaMap[idArea])) return;
 
     const areaInfo = areaMap[idArea] || { id_planta: allowedPlantId || 'N/D', nombre_planta: 'Sin Planta', nombre_area: idArea || 'Sin Área' };
-    const estado = String(assetRows[i][4] || 'SIN_ESTADO').trim();
+    const estado = String(r[4] || 'SIN_ESTADO').trim();
     const upperEstado = estado.toUpperCase();
     kpis.total += 1;
     if (upperEstado.includes('FALLA')) kpis.falla += 1;
@@ -270,20 +250,27 @@ function buildTenantOperationalSnapshot_(ss, session, pregunta, meta) {
       area_nombre: areaInfo.nombre_area,
       planta_id: areaInfo.id_planta,
       planta_nombre: areaInfo.nombre_planta,
-      descripcion: String(assetRows[i][3] || '').trim(),
-      estado: estado
+      descripcion: String(r[3] || '').trim(),
+      estado
     };
     assets.push(item);
     assetById[idActivo.toUpperCase()] = item;
-  }
+  });
 
-  // Agrupar auditorías recientes por activo
+  return { plantMap, questionMap, assets, assetById, kpis };
+}
+
+function loadSnapshotAuditsAndResponses_(ss, assetById, questionMap) {
+  const shAud = ss.getSheetByName('DB_Auditorias');
+  const shResp = ss.getSheetByName('DB_Respuestas');
+  const audRows = shAud ? shAud.getDataRange().getValues() : [];
+  const respRows = shResp ? shResp.getDataRange().getValues() : [];
+
   const auditsByAsset = {};
   const auditToAsset = {};
   for (let i = 1; i < audRows.length; i++) {
     const idAud = String(audRows[i][0] || '').trim();
-    const idActivo = String(audRows[i][1] || '').trim();
-    const upperAsset = idActivo.toUpperCase();
+    const upperAsset = String(audRows[i][1] || '').trim().toUpperCase();
     if (!idAud || !assetById[upperAsset]) continue;
     const audObj = {
       id_auditoria: idAud,
@@ -300,8 +287,7 @@ function buildTenantOperationalSnapshot_(ss, session, pregunta, meta) {
   }
 
   for (let i = 1; i < respRows.length; i++) {
-    const idAud = String(respRows[i][1] || '').trim();
-    const audObj = auditToAsset[idAud];
+    const audObj = auditToAsset[String(respRows[i][1] || '').trim()];
     if (!audObj) continue;
     const qId = String(respRows[i][2] || '').trim();
     const parsedVal = parseRespuestaNumericValue_(respRows[i][4], respRows[i][5]);
@@ -313,20 +299,24 @@ function buildTenantOperationalSnapshot_(ss, session, pregunta, meta) {
       evaluacion: String(respRows[i][6] || '').trim()
     });
   }
+  return auditsByAsset;
+}
 
-  // Agrupar tickets CAPA por activo
+function loadSnapshotTickets_(ss, assetById) {
+  const shTickets = ss.getSheetByName('DB_Tickets');
+  const ticketRows = shTickets ? shTickets.getDataRange().getValues() : [];
   const ticketsByAsset = {};
   const openTickets = [];
+
   for (let i = 1; i < ticketRows.length; i++) {
     const idTicket = String(ticketRows[i][0] || '').trim();
-    const idActivo = String(ticketRows[i][1] || '').trim();
-    const upperAsset = idActivo.toUpperCase();
+    const upperAsset = String(ticketRows[i][1] || '').trim().toUpperCase();
     if (!idTicket || !assetById[upperAsset]) continue;
     const estadoTk = String(ticketRows[i][4] || '').trim();
     let detalle = '';
     try {
       const parsedJson = JSON.parse(String(ticketRows[i][5] || '{}'));
-      detalle = Object.keys(parsedJson).slice(0, 4).map(function(k) { return `${k}: ${parsedJson[k]}`; }).join(' | ');
+      detalle = Object.keys(parsedJson).slice(0, 4).map(k => `${k}: ${parsedJson[k]}`).join(' | ');
     } catch (e) {
       detalle = String(ticketRows[i][5] || '').slice(0, 120);
     }
@@ -336,14 +326,16 @@ function buildTenantOperationalSnapshot_(ss, session, pregunta, meta) {
       id_auditoria_origen: String(ticketRows[i][2] || '').trim(),
       fecha_apertura: String(ticketRows[i][3] || '').trim(),
       estado: estadoTk,
-      detalle: detalle
+      detalle
     };
     if (!ticketsByAsset[upperAsset]) ticketsByAsset[upperAsset] = [];
     ticketsByAsset[upperAsset].push(tk);
     if (!/CERRAD|RESUELT|CLOSED/i.test(estadoTk)) openTickets.push(tk);
   }
+  return { ticketsByAsset, openTickets };
+}
 
-  // Resolver activos mencionados en pregunta, activo seleccionado en UI o historial reciente
+function matchAssetsFromQueryContext_(assets, assetById, pregunta, meta) {
   const historyList = (meta && Array.isArray(meta.history)) ? meta.history : [];
   const searchSegments = [String(pregunta || '')];
   if (meta && meta.activeAssetId) searchSegments.push(String(meta.activeAssetId));
@@ -354,7 +346,7 @@ function buildTenantOperationalSnapshot_(ss, session, pregunta, meta) {
 
   const matchedMap = {};
   const matchedAssets = [];
-  const addMatch = function(asset) {
+  const addMatch = (asset) => {
     if (!asset) return;
     const key = asset.id_activo.toUpperCase();
     if (!matchedMap[key]) {
@@ -363,88 +355,52 @@ function buildTenantOperationalSnapshot_(ss, session, pregunta, meta) {
     }
   };
 
-  // 1) Coincidencia explícita tipo ESD-0001 o activo seleccionado en UI
-  const explicitCodes = combinedQuery.match(/\bESD-\d+\b/gi) || [];
-  explicitCodes.forEach(function(code) { addMatch(assetById[code.toUpperCase()]); });
+  (combinedQuery.match(/\bESD-\d+\b/gi) || []).forEach(code => addMatch(assetById[code.toUpperCase()]));
   if (meta && meta.activeAssetId) addMatch(assetById[String(meta.activeAssetId).trim().toUpperCase()]);
 
-  // 2) Referencia numérica tipo "id 1", "id: 1", "equipo 1", "#1" -> match con sufijo numérico de id_activo
   const numericIdRegex = /(?:id|equipo|estaci[oó]n|activo|#)\s*[:#-]?\s*0*(\d{1,5})\b/gi;
   let mNum;
   while ((mNum = numericIdRegex.exec(combinedQuery)) !== null) {
     const targetNum = parseInt(mNum[1], 10);
-    for (let i = 0; i < assets.length; i++) {
-      const codeNumMatch = assets[i].id_activo.match(/(\d+)$/);
-      if (codeNumMatch && parseInt(codeNumMatch[1], 10) === targetNum) {
-        addMatch(assets[i]);
-      }
-    }
+    assets.forEach(a => {
+      const codeNumMatch = a.id_activo.match(/(\d+)$/);
+      if (codeNumMatch && parseInt(codeNumMatch[1], 10) === targetNum) addMatch(a);
+    });
   }
 
-  // 3) Coincidencia difusa por descripción o área si aún hay menos de 3 activos
   if (matchedAssets.length === 0) {
     const normQuery = combinedQuery.toLowerCase();
-    for (let i = 0; i < assets.length; i++) {
+    for (let i = 0; i < assets.length && matchedAssets.length < 3; i++) {
       const desc = assets[i].descripcion.toLowerCase();
       const area = assets[i].area_nombre.toLowerCase();
-      if ((desc.length >= 4 && normQuery.indexOf(desc) !== -1) ||
-          (area.length >= 4 && normQuery.indexOf(area) !== -1)) {
+      if ((desc.length >= 4 && normQuery.indexOf(desc) !== -1) || (area.length >= 4 && normQuery.indexOf(area) !== -1)) {
         addMatch(assets[i]);
       }
-      if (matchedAssets.length >= 3) break;
     }
   }
+  return matchedAssets;
+}
 
-  const detailedMatches = matchedAssets.slice(0, 3).map(function(asset) {
-    const upper = asset.id_activo.toUpperCase();
-    const assetAuds = (auditsByAsset[upper] || []).slice(-4).reverse();
-    const assetTickets = (ticketsByAsset[upper] || []).slice(-4).reverse();
-    return {
-      asset: asset,
-      audits: assetAuds,
-      tickets: assetTickets
-    };
-  });
-
-  const failingAssetsSummary = assets
-    .filter(function(a) { return /FALLA|VENCID/i.test(a.estado); })
-    .slice(0, 8)
-    .map(function(a) {
-      return `${a.id_activo} (${a.descripcion || 'Sin desc.'} | Área: ${a.area_nombre} | Estado: ${a.estado})`;
-    });
-
-  const openTicketsSummary = openTickets.slice(-8).reverse().map(function(t) {
-    return `${t.id_ticket} [Activo: ${t.id_activo}, Estado: ${t.estado}, Fecha: ${t.fecha_apertura}] ${t.detalle}`;
-  });
-
-  const scopeLabel = allowedPlantId
-    ? `Planta ${plantMap[allowedPlantId] || allowedPlantId} (${allowedPlantId})`
-    : 'Vista GLOBAL Multisitio';
-
-  const lines = [];
-  lines.push(`[DATOS_REALES_PLANTA — Alcance: ${scopeLabel}]`);
-  lines.push(`KPIs Activos (${kpis.total}): CUMPLE=${kpis.cumple}, FALLA=${kpis.falla}, VENCIDO=${kpis.vencido}, POR_VENCER=${kpis.porVencer} | Tickets CAPA abiertos=${openTickets.length}`);
+function formatOperationalSnapshotPrompt_(scopeLabel, kpis, detailedMatches, failingAssetsSummary, openTicketsCount, openTicketsSummary) {
+  const lines = [
+    `[DATOS_REALES_PLANTA — Alcance: ${scopeLabel}]`,
+    `KPIs Activos (${kpis.total}): CUMPLE=${kpis.cumple}, FALLA=${kpis.falla}, VENCIDO=${kpis.vencido}, POR_VENCER=${kpis.porVencer} | Tickets CAPA abiertos=${openTicketsCount}`
+  ];
 
   if (detailedMatches.length > 0) {
     lines.push('\nACTIVOS IDENTIFICADOS EN LA CONSULTA:');
-    detailedMatches.forEach(function(item) {
+    detailedMatches.forEach(item => {
       const a = item.asset;
       lines.push(`- ${a.id_activo} | Desc: ${a.descripcion || 'N/D'} | Área: ${a.area_nombre} | Planta: ${a.planta_nombre} | Estado actual: ${a.estado}`);
       if (item.audits.length === 0) {
         lines.push('  Auditorías: Sin auditorías registradas.');
       } else {
-        item.audits.forEach(function(aud) {
+        item.audits.forEach(aud => {
           lines.push(`  * Auditoría ${aud.id_auditoria} (${aud.fecha_fin || 'sin fecha'}) | Dictamen: ${aud.dictamen} | Modo: ${aud.modo || 'N/D'}`);
-          aud.respuestas.forEach(function(r) {
-            lines.push(`     - [${r.evaluacion || 'N/D'}] ${r.pregunta}: Valor = ${r.valor}`);
-          });
+          aud.respuestas.forEach(r => lines.push(`     - [${r.evaluacion || 'N/D'}] ${r.pregunta}: Valor = ${r.valor}`));
         });
       }
-      if (item.tickets.length > 0) {
-        item.tickets.forEach(function(tk) {
-          lines.push(`  * Ticket CAPA ${tk.id_ticket} [${tk.estado}] (${tk.fecha_apertura}): ${tk.detalle}`);
-        });
-      }
+      item.tickets.forEach(tk => lines.push(`  * Ticket CAPA ${tk.id_ticket} [${tk.estado}] (${tk.fecha_apertura}): ${tk.detalle}`));
     });
   } else {
     lines.push('\nACTIVOS CON FALLA / VENCIDOS RECIENTES EN ESTA PLANTA:');
@@ -455,15 +411,51 @@ function buildTenantOperationalSnapshot_(ss, session, pregunta, meta) {
     lines.push('\nTICKETS CAPA ABIERTOS EN ESTA PLANTA:');
     lines.push(openTicketsSummary.join('\n'));
   }
+  return lines.join('\n');
+}
+
+/**
+ * Construye un snapshot operativo REAL y aislado por id_planta desde las hojas de cálculo activas.
+ */
+function buildTenantOperationalSnapshot_(ss, session, pregunta, meta) {
+  const allowedPlantId = (session && session.id_planta && String(session.id_planta).toUpperCase() !== 'GLOBAL')
+    ? String(session.id_planta).trim()
+    : null;
+
+  const { plantMap, questionMap, assets, assetById, kpis } = loadSnapshotTopologyAndAssets_(ss, allowedPlantId);
+  const auditsByAsset = loadSnapshotAuditsAndResponses_(ss, assetById, questionMap);
+  const { ticketsByAsset, openTickets } = loadSnapshotTickets_(ss, assetById);
+  const matchedAssets = matchAssetsFromQueryContext_(assets, assetById, pregunta, meta);
+
+  const detailedMatches = matchedAssets.slice(0, 3).map(asset => {
+    const upper = asset.id_activo.toUpperCase();
+    return {
+      asset,
+      audits: (auditsByAsset[upper] || []).slice(-4).reverse(),
+      tickets: (ticketsByAsset[upper] || []).slice(-4).reverse()
+    };
+  });
+
+  const failingAssetsSummary = assets
+    .filter(a => /FALLA|VENCID/i.test(a.estado))
+    .slice(0, 8)
+    .map(a => `${a.id_activo} (${a.descripcion || 'Sin desc.'} | Área: ${a.area_nombre} | Estado: ${a.estado})`);
+
+  const openTicketsSummary = openTickets.slice(-8).reverse()
+    .map(t => `${t.id_ticket} [Activo: ${t.id_activo}, Estado: ${t.estado}, Fecha: ${t.fecha_apertura}] ${t.detalle}`);
+
+  const scopeLabel = allowedPlantId
+    ? `Planta ${plantMap[allowedPlantId] || allowedPlantId} (${allowedPlantId})`
+    : 'Vista GLOBAL Multisitio';
 
   return {
-    scopeLabel: scopeLabel,
-    kpis: kpis,
-    matchedAssets: matchedAssets,
-    detailedMatches: detailedMatches,
-    failingAssetsSummary: failingAssetsSummary,
-    openTicketsSummary: openTicketsSummary,
-    promptContextBlock: lines.join('\n')
+    scopeLabel,
+    kpis,
+    matchedAssets,
+    detailedMatches,
+    failingAssetsSummary,
+    openTicketsSummary,
+    promptContextBlock: formatOperationalSnapshotPrompt_(scopeLabel, kpis, detailedMatches, failingAssetsSummary, openTickets.length, openTicketsSummary)
   };
 }
 
