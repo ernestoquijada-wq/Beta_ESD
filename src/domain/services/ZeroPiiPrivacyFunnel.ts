@@ -170,6 +170,72 @@ export function normalizeScientificToLog10(
   return null;
 }
 
+export function computeLinearRegression(points: ReadonlyArray<{ x: number; y: number }>): {
+  slopeDay: number;
+  stddev: number;
+} {
+  const n = points.length;
+  if (n < 2) return { slopeDay: 0, stddev: 0 };
+
+  const meanX = points.reduce((acc, p) => acc + p.x, 0) / n;
+  const meanY = points.reduce((acc, p) => acc + p.y, 0) / n;
+
+  let sxx = 0;
+  let sxy = 0;
+  let syy = 0;
+  for (const p of points) {
+    const dx = p.x - meanX;
+    const dy = p.y - meanY;
+    sxx += dx * dx;
+    sxy += dx * dy;
+    syy += dy * dy;
+  }
+
+  return {
+    slopeDay: sxx > 0 ? sxy / sxx : 0,
+    stddev: Math.sqrt(syy / (n - 1)),
+  };
+}
+
+export function estimateTimeToFailureDays(
+  latest: number,
+  slopeDay: number,
+  minLim: number | null,
+  maxLim: number | null
+): number | null {
+  if (slopeDay > 0.002 && maxLim !== null && latest < maxLim) {
+    return Number(((maxLim - latest) / slopeDay).toFixed(2));
+  }
+  if (slopeDay < -0.002 && minLim !== null && latest > minLim) {
+    return Number(((latest - minLim) / Math.abs(slopeDay)).toFixed(2));
+  }
+  return null;
+}
+
+const TTF_RISK_TIERS: ReadonlyArray<{
+  maxDays: number;
+  prob30d: number;
+  risk: PredictiveRiskTier;
+}> = [
+  { maxDays: 7, prob30d: 0.9, risk: 'CRITICO_INMINENTE' },
+  { maxDays: 10, prob30d: 0.82, risk: 'CRITICO_INMINENTE' },
+  { maxDays: 15, prob30d: 0.72, risk: 'ALTO_PREVENTIVO' },
+  { maxDays: 21, prob30d: 0.58, risk: 'ALTO_PREVENTIVO' },
+  { maxDays: 30, prob30d: 0.48, risk: 'OBSERVACION' },
+  { maxDays: 45, prob30d: 0.25, risk: 'OBSERVACION' },
+];
+
+export function classifyDriftRisk(
+  outOfBounds: boolean,
+  ttfDays: number | null
+): { prob30d: number; risk: PredictiveRiskTier } {
+  if (outOfBounds) return { prob30d: 0.99, risk: 'CRITICO_INMINENTE' };
+  if (ttfDays === null) return { prob30d: 0.05, risk: 'ESTABLE' };
+
+  const tier = TTF_RISK_TIERS.find((t) => ttfDays <= t.maxDays);
+  return tier ? { prob30d: tier.prob30d, risk: tier.risk } : { prob30d: 0.15, risk: 'ESTABLE' };
+}
+
 /**
  * Motor estadístico determinístico de deriva sobre series de tiempo log10(Ohms).
  * Replica exactamente la lógica de `compute_asset_log10_drift` en PostgreSQL para
@@ -194,73 +260,18 @@ export function computeLog10DriftSummary(
   if (minLim !== null && maxLim !== null && minLim > maxLim) {
     throw new RangeError(`Umbrales log10 inválidos: min_log10 (${minLim}) > max_log10 (${maxLim}).`);
   }
-  const n = valid.length;
+
   const t0 = valid[0].ts;
-  const points = valid.map((v) => ({
-    x: (v.ts - t0) / 86400000,
-    y: v.y,
-  }));
-
-  const meanX = points.reduce((acc, p) => acc + p.x, 0) / n;
-  const meanY = points.reduce((acc, p) => acc + p.y, 0) / n;
-
-  let sxx = 0;
-  let sxy = 0;
-  let syy = 0;
-  for (const p of points) {
-    const dx = p.x - meanX;
-    const dy = p.y - meanY;
-    sxx += dx * dx;
-    sxy += dx * dy;
-    syy += dy * dy;
-  }
-
-  const slopeDay = n >= 2 && sxx > 0 ? sxy / sxx : 0;
-  const stddev = n >= 2 ? Math.sqrt(syy / (n - 1)) : 0;
-  const latest = points[n - 1].y;
-
-  let ttfDays: number | null = null;
-  if (slopeDay > 0.002 && maxLim !== null && latest < maxLim) {
-    ttfDays = Number(((maxLim - latest) / slopeDay).toFixed(2));
-  } else if (slopeDay < -0.002 && minLim !== null && latest > minLim) {
-    ttfDays = Number(((latest - minLim) / Math.abs(slopeDay)).toFixed(2));
-  }
-
+  const points = valid.map((v) => ({ x: (v.ts - t0) / 86400000, y: v.y }));
+  const { slopeDay, stddev } = computeLinearRegression(points);
+  const latest = points[points.length - 1].y;
+  const ttfDays = estimateTimeToFailureDays(latest, slopeDay, minLim, maxLim);
   const outOfBounds =
     (maxLim !== null && latest >= maxLim) || (minLim !== null && latest <= minLim);
-
-  let prob30d = 0.05;
-  let risk: PredictiveRiskTier = 'ESTABLE';
-
-  if (outOfBounds) {
-    prob30d = 0.99;
-    risk = 'CRITICO_INMINENTE';
-  } else if (ttfDays !== null) {
-    if (ttfDays <= 7) {
-      prob30d = 0.9;
-      risk = 'CRITICO_INMINENTE';
-    } else if (ttfDays <= 10) {
-      prob30d = 0.82;
-      risk = 'CRITICO_INMINENTE';
-    } else if (ttfDays <= 15) {
-      prob30d = 0.72;
-      risk = 'ALTO_PREVENTIVO';
-    } else if (ttfDays <= 21) {
-      prob30d = 0.58;
-      risk = 'ALTO_PREVENTIVO';
-    } else if (ttfDays <= 30) {
-      prob30d = 0.48;
-      risk = 'OBSERVACION';
-    } else if (ttfDays <= 45) {
-      prob30d = 0.25;
-      risk = 'OBSERVACION';
-    } else {
-      prob30d = 0.15;
-    }
-  }
+  const { prob30d, risk } = classifyDriftRisk(outOfBounds, ttfDays);
 
   return {
-    muestras_analizadas: n,
+    muestras_analizadas: valid.length,
     ultima_lectura_log10: Number(latest.toFixed(4)),
     umbral_min_log10: minLim,
     umbral_max_log10: maxLim,

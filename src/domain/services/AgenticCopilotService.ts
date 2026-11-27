@@ -235,126 +235,159 @@ export class AgenticCopilotService {
   public async executeSandboxedTool(
     ctx: TenantExecutionContext,
     toolName: AgenticToolName,
-    args: Record<string, any>
+    args: Record<string, unknown>
   ): Promise<unknown> {
     switch (toolName) {
       case 'get_site_compliance_kpis':
-        return this.db.withTenantTransaction(ctx.tenantId, async (tx) => {
-          await this.applySiteScope(tx, ctx.siteScope);
-          const rangoDias = [7, 30, 90].includes(Number(args.rango_dias))
-            ? Number(args.rango_dias)
-            : 30;
-          const res = await tx.query(
-            `SELECT
-                COUNT(*)::int AS total_activos,
-                COUNT(*) FILTER (WHERE estado = 'ACTIVO')::int AS activos_operativos,
-                (SELECT COUNT(*)::int FROM db_tickets t
-                 WHERE t.estado_capa = 'ABIERTO'
-                   AND t.fecha_apertura >= NOW() - ($1 || ' days')::interval) AS tickets_capa_abiertos,
-                (SELECT COUNT(*)::int FROM db_auditorias a
-                 WHERE a.dictamen_final = 'FALLA'
-                   AND a.fecha_auditoria >= NOW() - ($1 || ' days')::interval) AS auditorias_falla_rango
-             FROM db_activos
-             WHERE ($2::varchar IS NULL OR id_area = $2)`,
-            [rangoDias, args.id_area ? String(args.id_area) : null]
-          );
-          return res.rows[0] || {};
-        }, { readOnly: true });
-
+        return this.handleSiteComplianceKpis(ctx, args);
       case 'get_asset_technical_dossier':
-        return this.db.withTenantTransaction(ctx.tenantId, async (tx) => {
-          await this.applySiteScope(tx, ctx.siteScope);
-          const assetId = String(args.id_activo || '').trim();
-          const maxReadings = Math.min(Math.max(Number(args.incluir_ultimas_lecturas || 5), 1), 10);
-
-          const assetRes = await tx.query(
-            `SELECT id_activo, id_area, id_planta, tipo_activo_categoria, descripcion, estado
-             FROM db_activos WHERE id_activo = $1`,
-            [assetId]
-          );
-          if (assetRes.rows.length === 0) return { found: false, id_activo: assetId };
-
-          const readingsRes = await tx.query(
-            `SELECT a.fecha_auditoria, r.id_pregunta, r.valor_crudo, r.valor_log10, r.resultado_evaluacion
-             FROM db_respuestas r
-             JOIN db_auditorias a ON a.id_auditoria = r.id_auditoria AND a.tenant_id = r.tenant_id
-             WHERE a.id_activo = $1
-             ORDER BY a.fecha_auditoria DESC
-             LIMIT $2`,
-            [assetId, maxReadings]
-          );
-
-          return {
-            found: true,
-            asset: assetRes.rows[0],
-            ultimas_lecturas: readingsRes.rows,
-          };
-        }, { readOnly: true });
-
+        return this.handleAssetTechnicalDossier(ctx, args);
       case 'get_predictive_log10_alerts':
-        return this.db.withTenantTransaction(ctx.tenantId, async (tx) => {
-          await this.applySiteScope(tx, ctx.siteScope);
-          const limit = Math.min(Math.max(Number(args.limit || 10), 1), 15);
-          const minTier = String(args.nivel_riesgo_min || 'OBSERVACION');
-          const res = await tx.query(
-            `SELECT p.id_activo, act.descripcion, p.id_pregunta, p.ultima_lectura_log10,
-                    p.pendiente_log10_dia, p.dias_estimados_ttf, p.probabilidad_falla_30d, p.nivel_riesgo
-             FROM db_predicciones_activos p
-             JOIN db_activos act ON act.id_activo = p.id_activo AND act.tenant_id = p.tenant_id
-             WHERE p.nivel_riesgo <> 'ESTABLE'
-               AND ($1 = 'OBSERVACION'
-                    OR ($1 = 'ALTO_PREVENTIVO' AND p.nivel_riesgo IN ('ALTO_PREVENTIVO', 'CRITICO_INMINENTE'))
-                    OR ($1 = 'CRITICO_INMINENTE' AND p.nivel_riesgo = 'CRITICO_INMINENTE'))
-             ORDER BY p.dias_estimados_ttf ASC NULLS LAST
-             LIMIT $2`,
-            [minTier, limit]
-          );
-          return { alertas: res.rows };
-        }, { readOnly: true });
-
+        return this.handlePredictiveLog10Alerts(ctx, args);
       case 'search_hierarchical_rag':
-        return this.ragService.queryHierarchicalRag(ctx.tenantId, {
-          pregunta: String(args.query || ''),
-          tipo_activo: args.tipo_activo ? String(args.tipo_activo) : undefined,
-          limit: Math.min(Math.max(Number(args.top_k || 5), 1), 6),
-        });
-
-      case 'match_prescriptive_b2b_solution': {
-        const cleanSymptom = scrubTechnicalTextPii(String(args.sintoma_tecnico || ''), 350);
-        const vec = await this.embedder.embedText768(cleanSymptom);
-        const vecLiteral = toPgVectorLiteral(vec);
-        const tipoActivo = String(args.tipo_activo || '').trim();
-
-        return this.db.withPlatformGovernanceSession(async (tx) => {
-          const res = await tx.query(
-            `SELECT id_solucion, titulo_prescriptivo, categoria, sku_o_servicio_ref,
-                    accion_cta_json->>'label' AS cta_label,
-                    ROUND((1.0 - (trigger_embedding <=> $1::halfvec))::numeric, 4)::double precision AS match_score
-             FROM saas_catalog.catalogo_soluciones_b2b
-             WHERE activo = TRUE
-               AND (trigger_rules_json->>'tipo_activo' IS NULL OR trigger_rules_json->>'tipo_activo' = $2)
-               AND (1.0 - (trigger_embedding <=> $1::halfvec)) >= similitud_minima::double precision
-             ORDER BY match_score DESC, prioridad_ranking ASC
-             LIMIT 1`,
-            [vecLiteral, tipoActivo]
-          );
-          const match = res.rows[0];
-          return match ? { matched: true, solucion: match } : { matched: false, solucion: null };
-        });
-      }
-
+        return this.handleHierarchicalRag(ctx, args);
+      case 'match_prescriptive_b2b_solution':
+        return this.handlePrescriptiveB2BMatch(args);
       case 'prepare_b2b_quote_draft':
-        return {
-          requires_user_click: true,
-          draft_payload: {
-            id_solucion: String(args.id_solucion || ''),
-            id_planta: ctx.siteScope,
-            id_activo_origen: args.id_activo ? String(args.id_activo) : undefined,
-            id_ticket_origen: args.id_ticket ? String(args.id_ticket) : undefined,
-            resumen_necesidad: scrubTechnicalTextPii(String(args.resumen_necesidad || ''), 300),
-          },
-        };
+        return this.handlePrepareB2BQuoteDraft(ctx, args);
     }
+  }
+
+  private async handleSiteComplianceKpis(
+    ctx: TenantExecutionContext,
+    args: Record<string, unknown>
+  ) {
+    return this.db.withTenantTransaction(ctx.tenantId, async (tx) => {
+      await this.applySiteScope(tx, ctx.siteScope);
+      const rangoDias = [7, 30, 90].includes(Number(args.rango_dias))
+        ? Number(args.rango_dias)
+        : 30;
+      const res = await tx.query(
+        `SELECT
+            COUNT(*)::int AS total_activos,
+            COUNT(*) FILTER (WHERE estado = 'ACTIVO')::int AS activos_operativos,
+            (SELECT COUNT(*)::int FROM db_tickets t
+             WHERE t.estado_capa = 'ABIERTO'
+               AND t.fecha_apertura >= NOW() - ($1 || ' days')::interval) AS tickets_capa_abiertos,
+            (SELECT COUNT(*)::int FROM db_auditorias a
+             WHERE a.dictamen_final = 'FALLA'
+               AND a.fecha_auditoria >= NOW() - ($1 || ' days')::interval) AS auditorias_falla_rango
+         FROM db_activos
+         WHERE ($2::varchar IS NULL OR id_area = $2)`,
+        [rangoDias, args.id_area ? String(args.id_area) : null]
+      );
+      return res.rows[0] || {};
+    }, { readOnly: true });
+  }
+
+  private async handleAssetTechnicalDossier(
+    ctx: TenantExecutionContext,
+    args: Record<string, unknown>
+  ) {
+    return this.db.withTenantTransaction(ctx.tenantId, async (tx) => {
+      await this.applySiteScope(tx, ctx.siteScope);
+      const assetId = String(args.id_activo || '').trim();
+      const maxReadings = Math.min(Math.max(Number(args.incluir_ultimas_lecturas || 5), 1), 10);
+
+      const assetRes = await tx.query(
+        `SELECT id_activo, id_area, id_planta, tipo_activo_categoria, descripcion, estado
+         FROM db_activos WHERE id_activo = $1`,
+        [assetId]
+      );
+      if (assetRes.rows.length === 0) return { found: false, id_activo: assetId };
+
+      const readingsRes = await tx.query(
+        `SELECT a.fecha_auditoria, r.id_pregunta, r.valor_crudo, r.valor_log10, r.resultado_evaluacion
+         FROM db_respuestas r
+         JOIN db_auditorias a ON a.id_auditoria = r.id_auditoria AND a.tenant_id = r.tenant_id
+         WHERE a.id_activo = $1
+         ORDER BY a.fecha_auditoria DESC
+         LIMIT $2`,
+        [assetId, maxReadings]
+      );
+
+      return {
+        found: true,
+        asset: assetRes.rows[0],
+        ultimas_lecturas: readingsRes.rows,
+      };
+    }, { readOnly: true });
+  }
+
+  private async handlePredictiveLog10Alerts(
+    ctx: TenantExecutionContext,
+    args: Record<string, unknown>
+  ) {
+    return this.db.withTenantTransaction(ctx.tenantId, async (tx) => {
+      await this.applySiteScope(tx, ctx.siteScope);
+      const limit = Math.min(Math.max(Number(args.limit || 10), 1), 15);
+      const minTier = String(args.nivel_riesgo_min || 'OBSERVACION');
+      const res = await tx.query(
+        `SELECT p.id_activo, act.descripcion, p.id_pregunta, p.ultima_lectura_log10,
+                p.pendiente_log10_dia, p.dias_estimados_ttf, p.probabilidad_falla_30d, p.nivel_riesgo
+         FROM db_predicciones_activos p
+         JOIN db_activos act ON act.id_activo = p.id_activo AND act.tenant_id = p.tenant_id
+         WHERE p.nivel_riesgo <> 'ESTABLE'
+           AND ($1 = 'OBSERVACION'
+                OR ($1 = 'ALTO_PREVENTIVO' AND p.nivel_riesgo IN ('ALTO_PREVENTIVO', 'CRITICO_INMINENTE'))
+                OR ($1 = 'CRITICO_INMINENTE' AND p.nivel_riesgo = 'CRITICO_INMINENTE'))
+         ORDER BY p.dias_estimados_ttf ASC NULLS LAST
+         LIMIT $2`,
+        [minTier, limit]
+      );
+      return { alertas: res.rows };
+    }, { readOnly: true });
+  }
+
+  private async handleHierarchicalRag(
+    ctx: TenantExecutionContext,
+    args: Record<string, unknown>
+  ) {
+    return this.ragService.queryHierarchicalRag(ctx.tenantId, {
+      pregunta: String(args.query || ''),
+      tipo_activo: args.tipo_activo ? String(args.tipo_activo) : undefined,
+      limit: Math.min(Math.max(Number(args.top_k || 5), 1), 6),
+    });
+  }
+
+  private async handlePrescriptiveB2BMatch(args: Record<string, unknown>) {
+    const cleanSymptom = scrubTechnicalTextPii(String(args.sintoma_tecnico || ''), 350);
+    const vec = await this.embedder.embedText768(cleanSymptom);
+    const vecLiteral = toPgVectorLiteral(vec);
+    const tipoActivo = String(args.tipo_activo || '').trim();
+
+    return this.db.withPlatformGovernanceSession(async (tx) => {
+      const res = await tx.query(
+        `SELECT id_solucion, titulo_prescriptivo, categoria, sku_o_servicio_ref,
+                accion_cta_json->>'label' AS cta_label,
+                ROUND((1.0 - (trigger_embedding <=> $1::halfvec))::numeric, 4)::double precision AS match_score
+         FROM saas_catalog.catalogo_soluciones_b2b
+         WHERE activo = TRUE
+           AND (trigger_rules_json->>'tipo_activo' IS NULL OR trigger_rules_json->>'tipo_activo' = $2)
+           AND (1.0 - (trigger_embedding <=> $1::halfvec)) >= similitud_minima::double precision
+         ORDER BY match_score DESC, prioridad_ranking ASC
+         LIMIT 1`,
+        [vecLiteral, tipoActivo]
+      );
+      const match = res.rows[0];
+      return match ? { matched: true, solucion: match } : { matched: false, solucion: null };
+    });
+  }
+
+  private handlePrepareB2BQuoteDraft(
+    ctx: TenantExecutionContext,
+    args: Record<string, unknown>
+  ) {
+    return {
+      requires_user_click: true,
+      draft_payload: {
+        id_solucion: String(args.id_solucion || ''),
+        id_planta: ctx.siteScope,
+        id_activo_origen: args.id_activo ? String(args.id_activo) : undefined,
+        id_ticket_origen: args.id_ticket ? String(args.id_ticket) : undefined,
+        resumen_necesidad: scrubTechnicalTextPii(String(args.resumen_necesidad || ''), 300),
+      },
+    };
   }
 
   /**
