@@ -16,7 +16,10 @@ import { createRequire } from 'node:module';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
-const ts = require('../landing-site/node_modules/typescript');
+const tsPath = fs.existsSync(path.join(ROOT, 'landing-site', 'node_modules', 'typescript'))
+  ? '../landing-site/node_modules/typescript'
+  : '../frontend-react/node_modules/typescript';
+const ts = require(tsPath);
 
 const SCAN_ROOTS = [
   { dir: ROOT, recursive: false, exts: ['.js'] },
@@ -193,5 +196,11 @@ if (import.meta.url === `file:///${process.argv[1].replace(/\\/g, '/')}` || proc
     for (const d of report.duplications) {
       console.log(`  - [${d.similarity}] ${d.a} <-> ${d.b}`);
     }
+  }
+  if (process.argv.includes('--strict') && report.duplicationPairsCount > 0) {
+    console.error(
+      `\n[ub-mode GATE FAILED] Detected ${report.duplicationPairsCount} DRYer duplicate pair(s) >= 0.80.`
+    );
+    process.exitCode = 1;
   }
 }

@@ -5,7 +5,10 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const ts = require('../landing-site/node_modules/typescript');
+const tsModulePath = existsSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../landing-site/node_modules/typescript'))
+  ? '../landing-site/node_modules/typescript'
+  : '../frontend-react/node_modules/typescript';
+const ts = require(tsModulePath);
 
 registerHooks({
   resolve(specifier, context, nextResolve) {

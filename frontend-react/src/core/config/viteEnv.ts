@@ -23,6 +23,13 @@ export function getViteEnv<K extends keyof EnterpriseViteEnv>(
   fallback = ''
 ): string {
   const env = (import.meta as ImportMetaWithEnv).env;
-  const val = env?.[key];
-  return typeof val === 'string' && val.trim().length > 0 ? val : fallback;
+  const viteVal = env?.[key];
+  if (typeof viteVal === 'string' && viteVal.trim().length > 0) {
+    return viteVal;
+  }
+  const nodeEnv = (
+    globalThis as { process?: { env?: Record<string, string | undefined> } }
+  ).process?.env;
+  const nodeVal = nodeEnv?.[key];
+  return typeof nodeVal === 'string' && nodeVal.trim().length > 0 ? nodeVal : fallback;
 }
