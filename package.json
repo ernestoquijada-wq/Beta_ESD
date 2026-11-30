@@ -8,8 +8,8 @@
     "npm": ">=10.0.0"
   },
   "scripts": {
-    "test": "node --import ./tests/ts-resolve-hook.mjs --test tests/unit1-core-services.test.ts tests/unit2-frontend.test.ts tests/unit3-gas-backend.test.mjs tests/unit3b-gas-hardening.test.mjs tests/unit4-make-it-right.test.ts tests/unit5-monoliths.test.mjs tests/unit5b-workspace-helpers.test.ts tests/unit6-palanca2-certificates-and-crapper.test.mjs tests/unit6b-collection-and-audit.test.ts",
-    "test:core": "node --import ./tests/ts-resolve-hook.mjs --test tests/unit1-core-services.test.ts tests/unit4-make-it-right.test.ts",
+    "test": "node --import ./tests/ts-resolve-hook.mjs --test tests/unit1-core-services.test.ts tests/unit2-frontend.test.ts tests/unit3-gas-backend.test.mjs tests/unit3b-gas-hardening.test.mjs tests/unit4-make-it-right.test.ts tests/unit5-monoliths.test.mjs tests/unit5b-workspace-helpers.test.ts tests/unit6-palanca2-certificates-and-crapper.test.mjs tests/unit6b-collection-and-audit.test.ts tests/unit7-domain-unification.test.ts",
+    "test:core": "node --import ./tests/ts-resolve-hook.mjs --test tests/unit1-core-services.test.ts tests/unit4-make-it-right.test.ts tests/unit7-domain-unification.test.ts",
     "test:frontend": "node --import ./tests/ts-resolve-hook.mjs --test tests/unit2-frontend.test.ts tests/unit5b-workspace-helpers.test.ts tests/unit6b-collection-and-audit.test.ts",
     "test:gas": "node --test tests/unit3-gas-backend.test.mjs tests/unit3b-gas-hardening.test.mjs tests/unit5-monoliths.test.mjs tests/unit6-palanca2-certificates-and-crapper.test.mjs",
     "audit:ub": "node scripts/audit-ub.mjs",
