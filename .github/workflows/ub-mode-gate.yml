@@ -1,0 +1,55 @@
+name: ub-mode Quality & Security Gate
+
+on:
+  push:
+    branches: [main, staging]
+  pull_request:
+    branches: [main, staging]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ub-mode-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ub-mode-gate:
+    name: Typecheck, Coverage, Crapper/DRYer & Critical Mutator
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            frontend-react/package-lock.json
+            landing-site/package-lock.json
+
+      - name: Install frontend-react dependencies
+        run: npm --prefix frontend-react ci --no-audit --no-fund
+
+      - name: Install landing-site dependencies
+        run: npm --prefix landing-site ci --no-audit --no-fund
+
+      - name: Gate 1 — Strict TypeScript Compilation (src, frontend-react, landing-site)
+        run: |
+          npm run typecheck:core
+          npm run typecheck:frontend
+          npm run typecheck:landing
+
+      - name: Gate 2 — Full Test Suite & Native Coverage (Units 1–8)
+        run: npm run test:coverage
+
+      - name: Gate 3 — Complexity & DRYer Duplication Audit (0 duplicates >= 0.80)
+        run: npm run audit:ub
+
+      - name: Gate 4 — Critical Security & Math Mutation Testing (>= 90% killed)
+        run: npm run test:mutate
