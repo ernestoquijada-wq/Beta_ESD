@@ -4,6 +4,14 @@ import { IdentityBrokerService } from '../security/IdentityBrokerService';
 import { getViteEnv } from '../config/viteEnv';
 import { notifyAdapterFailure } from './adapterPolicy';
 
+function isFailedEnvelope(data: unknown): data is { success: false; error?: string } {
+  return typeof data === 'object' && data !== null && (data as { success?: unknown }).success === false;
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
 /**
  * ============================================================================
  * ☁️ ADAPTADOR CLOUD PRODUCTIVO: AWS API GATEWAY + AURORA POSTGRESQL (RLS)
@@ -25,9 +33,9 @@ export class AwsPostgresRestAdapter implements ITransportAdapter {
     );
   }
 
-  public async invoke<T = any>(
+  public async invoke<T = unknown>(
     operation: string,
-    args: any[] = [],
+    args: readonly unknown[] = [],
     options: { silent?: boolean; skipInterceptor?: boolean } = {}
   ): Promise<T> {
     try {
@@ -56,9 +64,9 @@ export class AwsPostgresRestAdapter implements ITransportAdapter {
         throw new Error(`Error HTTP ${res.status} en AWS API Gateway`);
       }
 
-      const data = await res.json();
+      const data: unknown = await res.json();
 
-      if (!options.silent && !options.skipInterceptor && data && data.success === false) {
+      if (!options.silent && !options.skipInterceptor && isFailedEnvelope(data)) {
         notifyAdapterFailure({
           notifier: toast,
           title: `Error de API Cloud (${operation})`,
@@ -69,12 +77,12 @@ export class AwsPostgresRestAdapter implements ITransportAdapter {
       }
 
       return data as T;
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (!options.silent && !options.skipInterceptor) {
         notifyAdapterFailure({
           notifier: toast,
           title: 'Error de Red Cloud (AWS API Gateway)',
-          description: error?.message || `Fallo al invocar ${operation}`,
+          description: getErrorMessage(error, `Fallo al invocar ${operation}`),
           operation,
           onRetry: () => this.invoke(operation, args, options),
         });

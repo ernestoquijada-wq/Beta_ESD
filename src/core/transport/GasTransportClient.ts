@@ -1,5 +1,23 @@
 import { ITransportClient, TransportOptions } from './ITransportClient';
 
+interface GasScriptRunner {
+  withSuccessHandler: (cb: (res: unknown) => void) => {
+    withFailureHandler: (errCb: (err: Error) => void) => Record<string, (...args: readonly unknown[]) => void>;
+  };
+}
+
+interface WindowWithGas {
+  google?: {
+    script?: {
+      run?: GasScriptRunner;
+    };
+  };
+}
+
+function isFailedEnvelope(res: unknown): res is { success: false; error?: string } {
+  return typeof res === 'object' && res !== null && (res as { success?: unknown }).success === false;
+}
+
 /**
  * ============================================================================
  * ADAPTADOR BETA: GOOGLE APPS SCRIPT (Único archivo que toca google.script.run)
@@ -8,9 +26,9 @@ import { ITransportClient, TransportOptions } from './ITransportClient';
 export class GasTransportClient implements ITransportClient {
   constructor(private readonly onPendingChange?: (delta: number) => void) {}
 
-  async invoke<TResponse = any>(
+  async invoke<TResponse = unknown>(
     operation: string,
-    args: any[] = [],
+    args: readonly unknown[] = [],
     options: TransportOptions = {}
   ): Promise<TResponse> {
     if (!options.silent && this.onPendingChange) {
@@ -19,14 +37,14 @@ export class GasTransportClient implements ITransportClient {
 
     try {
       return await new Promise<TResponse>((resolve, reject) => {
-        const gasRunner = (window as any)?.google?.script?.run;
+        const gasRunner = (window as unknown as WindowWithGas)?.google?.script?.run;
         if (!gasRunner) {
           return reject(new Error('El contenedor Google Apps Script no está activo en este entorno.'));
         }
 
         gasRunner
-          .withSuccessHandler((res: any) => {
-            if (res && res.success === false) {
+          .withSuccessHandler((res: unknown) => {
+            if (isFailedEnvelope(res)) {
               reject(new Error(res.error || `Error en operación [${operation}]`));
             } else {
               resolve(res as TResponse);

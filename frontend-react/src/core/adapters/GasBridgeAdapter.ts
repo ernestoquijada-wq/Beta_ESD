@@ -1,6 +1,7 @@
 import { toast } from 'sonner';
 import { ITransportAdapter } from '../contracts/IRepositories';
 import { IdentityBrokerService } from '../security/IdentityBrokerService';
+import { CorporateUserSession } from '../types/domain';
 import { getViteEnv } from '../config/viteEnv';
 import { notifyAdapterFailure } from './adapterPolicy';
 
@@ -9,13 +10,28 @@ declare global {
     google?: {
       script?: {
         run?: {
-          withSuccessHandler: (cb: (res: any) => void) => {
-            withFailureHandler: (errCb: (err: any) => void) => Record<string, (...args: any[]) => void>;
+          withSuccessHandler: (cb: (res: unknown) => void) => {
+            withFailureHandler: (errCb: (err: unknown) => void) => Record<string, (...args: readonly unknown[]) => void>;
           };
         };
       };
     };
   }
+}
+
+interface GasEnvelopeLike {
+  success?: boolean;
+  error?: string;
+  jwt_token?: string;
+  userSession?: CorporateUserSession;
+}
+
+function asEnvelope(res: unknown): GasEnvelopeLike | null {
+  return typeof res === 'object' && res !== null ? (res as GasEnvelopeLike) : null;
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
 }
 
 /**
@@ -37,17 +53,17 @@ export class GasBridgeAdapter implements ITransportAdapter {
     this.gasWebAppUrl = getViteEnv('VITE_GAS_WEBAPP_URL', '');
   }
 
-  public async invoke<T = any>(
+  public async invoke<T = unknown>(
     operation: string,
-    args: any[] = [],
+    args: readonly unknown[] = [],
     options: { silent?: boolean; skipInterceptor?: boolean } = {}
   ): Promise<T> {
     try {
-      let response: any;
+      let response: unknown;
 
       // Modo A: Contenedor Nativo Google Apps Script (HtmlService)
       if (typeof window !== 'undefined' && window.google?.script?.run) {
-        response = await new Promise((resolve, reject) => {
+        response = await new Promise<unknown>((resolve, reject) => {
           window.google!.script!.run!
             .withSuccessHandler(resolve)
             .withFailureHandler(reject)
@@ -75,31 +91,33 @@ export class GasBridgeAdapter implements ITransportAdapter {
         response = await httpRes.json();
       }
 
+      const envelope = asEnvelope(response);
+
       // Hidratación automática del JWT Corporativo si la respuesta incluye sesión
-      if (response?.jwt_token) {
-        this.identityBroker.hydrateFromSession(response);
-      } else if (response?.userSession?.jwt_token) {
-        this.identityBroker.hydrateFromSession(response.userSession);
+      if (envelope?.jwt_token) {
+        this.identityBroker.hydrateFromSession(envelope as unknown as CorporateUserSession);
+      } else if (envelope?.userSession?.jwt_token) {
+        this.identityBroker.hydrateFromSession(envelope.userSession);
       }
 
       // Interceptor Global de Errores de Negocio
-      if (!options.silent && !options.skipInterceptor && response && response.success === false) {
+      if (!options.silent && !options.skipInterceptor && envelope && envelope.success === false) {
         notifyAdapterFailure({
           notifier: toast,
           title: `Error en operación (${operation})`,
-          description: response.error || 'El servidor rechazó la operación.',
+          description: envelope.error || 'El servidor rechazó la operación.',
           operation,
           onRetry: () => this.invoke(operation, args, options),
         });
       }
 
       return response as T;
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (!options.silent && !options.skipInterceptor) {
         notifyAdapterFailure({
           notifier: toast,
           title: 'Fallo de sincronización con Google Apps Script',
-          description: error?.message || `No fue posible ejecutar ${operation}`,
+          description: getErrorMessage(error, `No fue posible ejecutar ${operation}`),
           operation,
           onRetry: () => this.invoke(operation, args, options),
         });

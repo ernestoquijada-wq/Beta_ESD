@@ -1,4 +1,4 @@
-import { UserPrincipal } from '../domain/repositories/IRepositories';
+import type { ModuleId, PlaneScope, UserPrincipal } from '../domain/contracts/sharedDomain';
 import { ENV_CONFIG } from '../core/config/env.config';
 
 /**
@@ -63,9 +63,9 @@ export class AuthService {
    * Guardián de Rutas (Protected Routes) Fail-Closed basado en Plano, RBAC y Claims SSO
    */
   public canAccessModule(
-    moduleId: string,
+    moduleId: ModuleId | string,
     sessionOverride?: UserPrincipal,
-    requiredPlane: 'CONTROL' | 'TENANT' = 'TENANT'
+    requiredPlane: PlaneScope = 'TENANT'
   ): boolean {
     const principal = sessionOverride || this.currentPrincipal;
     if (!principal || !Array.isArray(principal.modulos_permitidos)) return false;

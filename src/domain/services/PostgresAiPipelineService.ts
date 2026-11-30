@@ -1,3 +1,4 @@
+import type { RagSourceScope } from '../contracts/sharedDomain';
 import {
   buildZeroPiiTelemetryEnvelope,
   scrubTechnicalTextPii,
@@ -11,13 +12,13 @@ import {
  * garantizando aislamiento estricto por `SET LOCAL app.current_tenant_id`.
  */
 
-export interface SqlQueryResult<T = Record<string, any>> {
+export interface SqlQueryResult<T = Record<string, unknown>> {
   rows: T[];
   rowCount: number;
 }
 
 export interface ISqlClientSession {
-  query<T = Record<string, any>>(sql: string, params?: unknown[]): Promise<SqlQueryResult<T>>;
+  query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<SqlQueryResult<T>>;
 }
 
 export interface TenantTransactionOptions {
@@ -70,7 +71,7 @@ export interface RagQueryInput {
 }
 
 export interface RagRetrievedCitation {
-  source_scope: 'TENANT_SOP' | 'GLOBAL_STANDARD' | 'VALIDATED_CAPA';
+  source_scope: RagSourceScope;
   priority_tier: 1 | 2 | 3;
   citation_ref: string;
   doc_title: string;
@@ -140,9 +141,10 @@ export class PostgresAiPipelineService {
     private readonly embedder: IEmbeddingProvider,
     options: PostgresAiPipelineOptions = {}
   ) {
-    this.blindHmacSecret =
-      options.blindHmacSecret ||
-      (typeof process !== 'undefined' ? process.env?.ESD_BLIND_HMAC_SECRET || '' : '');
+    const nodeEnv = (
+      globalThis as { process?: { env?: Record<string, string | undefined> } }
+    ).process?.env;
+    this.blindHmacSecret = options.blindHmacSecret || nodeEnv?.ESD_BLIND_HMAC_SECRET || '';
   }
 
   /**

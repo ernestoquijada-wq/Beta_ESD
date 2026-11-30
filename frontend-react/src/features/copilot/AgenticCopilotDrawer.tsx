@@ -69,9 +69,9 @@ export const AgenticCopilotDrawer: React.FC<AgenticCopilotDrawerProps> = ({
         tipo_activo: activeAssetType,
       });
       setResponse(res);
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast.error('Error al consultar al Copiloto Agéntico', {
-        description: err?.message,
+        description: err instanceof Error ? err.message : String(err),
       });
     } finally {
       setIsLoading(false);
@@ -99,8 +99,10 @@ export const AgenticCopilotDrawer: React.FC<AgenticCopilotDrawerProps> = ({
       } else {
         throw new Error(res.error || 'No se pudo registrar la solicitud.');
       }
-    } catch (err: any) {
-      toast.error('Error al enviar solicitud B2B', { description: err?.message });
+    } catch (err: unknown) {
+      toast.error('Error al enviar solicitud B2B', {
+        description: err instanceof Error ? err.message : String(err),
+      });
     } finally {
       setIsSendingLead(false);
     }

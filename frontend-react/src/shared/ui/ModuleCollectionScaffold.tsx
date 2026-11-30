@@ -80,9 +80,12 @@ export function ModuleCollectionScaffold<T, K extends string>({
     setSearchQuery('');
   };
 
+  const kpiGridCount: 4 | 5 | 6 =
+    kpiCards.length <= 4 ? 4 : kpiCards.length === 5 ? 5 : 6;
+
   return (
     <section className={containerClassName}>
-      <KpiGrid count={kpiCards.length}>
+      <KpiGrid count={kpiGridCount}>
         {kpiCards.map((card) => {
           const { active, dimmed } = resolveKpiCardInteraction(card.key, activeFilter);
           return (

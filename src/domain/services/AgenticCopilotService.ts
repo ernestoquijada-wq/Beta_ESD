@@ -1,3 +1,9 @@
+import type {
+  AgenticStructuredResponse,
+  AgenticToolName,
+  B2BQuoteRequestInput,
+  B2BSolutionCatalogItem,
+} from '../contracts/sharedDomain';
 import {
   IEmbeddingProvider,
   ISqlClientSession,
@@ -7,6 +13,8 @@ import {
 } from './PostgresAiPipelineService';
 import { scrubTechnicalTextPii } from './ZeroPiiPrivacyFunnel';
 
+export type { AgenticStructuredResponse, AgenticToolName };
+
 /**
  * ============================================================================
  * 🤖 AGENTIC COPILOT ORCHESTRATOR + SANDBOXED LIVE DB TOOLS + B2B LEAD CAPTURE
@@ -15,50 +23,11 @@ import { scrubTechnicalTextPii } from './ZeroPiiPrivacyFunnel';
  * protegidas por `FORCE RLS` (tenant_id + site_id) y Semantic Cache.
  */
 
-export type AgenticToolName =
-  | 'get_site_compliance_kpis'
-  | 'get_asset_technical_dossier'
-  | 'get_predictive_log10_alerts'
-  | 'search_hierarchical_rag'
-  | 'match_prescriptive_b2b_solution'
-  | 'prepare_b2b_quote_draft';
-
 export interface TenantExecutionContext {
   orgId: string;
   tenantId: string;
   siteScope: string; // 'GLOBAL' o id_planta específico del JWT
   userEmail: string;
-}
-
-export interface AgenticStructuredResponse {
-  summary_markdown: string;
-  severity_badge: 'INFO' | 'BAJO' | 'MEDIO' | 'ALTO' | 'CRITICO';
-  procedure_steps: string[];
-  live_metrics_cards: Array<{
-    label: string;
-    value: string;
-    status: 'OK' | 'WARNING' | 'FAIL' | 'CRITICAL';
-  }>;
-  citations: Array<{
-    source_scope: 'TENANT_SOP' | 'GLOBAL_STANDARD' | 'VALIDATED_CAPA';
-    priority_tier: 1 | 2 | 3;
-    citation_ref: string;
-    doc_title: string;
-    excerpt_text: string;
-    similitud_coseno: number;
-    weighted_score: number;
-  }>;
-  tools_executed: AgenticToolName[];
-  cache_hit: boolean;
-  is_knowledge_gap: boolean;
-  b2b_recommendation?: {
-    id_solucion: string;
-    titulo_prescriptivo: string;
-    categoria: string;
-    sku_o_servicio_ref?: string;
-    match_score: number;
-    cta_label: string;
-  } | null;
 }
 
 /**
@@ -394,21 +363,9 @@ export class AgenticCopilotService {
    * CRUD Autogestionable B2B (Control Plane): al guardar/editar genera automáticamente
    * el `trigger_embedding HALFVEC(768)` para cruce semántico instantáneo.
    */
-  public async upsertB2BSolutionWithEmbedding(input: {
-    id_solucion: string;
-    categoria: string;
-    titulo_prescriptivo: string;
-    resumen_tecnico?: string;
-    mensaje_plantilla: string;
-    sku_o_servicio_ref?: string;
-    precio_referencia_usd?: number | null;
-    accion_cta_json: Record<string, any>;
-    trigger_rules_json: Record<string, any>;
-    trigger_pattern_text: string;
-    similitud_minima: number;
-    prioridad_ranking: number;
-    activo: boolean;
-  }): Promise<{ id_solucion: string }> {
+  public async upsertB2BSolutionWithEmbedding(
+    input: B2BSolutionCatalogItem
+  ): Promise<{ id_solucion: string }> {
     const semanticText = [
       input.titulo_prescriptivo,
       input.categoria,
@@ -477,15 +434,7 @@ export class AgenticCopilotService {
    */
   public async captureB2BCommercialLead(
     ctx: TenantExecutionContext,
-    payload: {
-      id_solucion: string;
-      origen_disparo: 'COPILOTO_IA' | 'TICKET_CAPA' | 'DASHBOARD_ALERT';
-      id_activo_origen?: string;
-      id_ticket_origen?: string;
-      notas_usuario?: string;
-      contexto_tecnico_json: Record<string, any>;
-      idempotency_key?: string;
-    }
+    payload: B2BQuoteRequestInput
   ): Promise<{ id_solicitud: string }> {
     const year = new Date().getUTCFullYear();
     let suffix: string;

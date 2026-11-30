@@ -201,10 +201,10 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
             description: freshPayload?.error
           });
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (reqSeq !== bootstrapSeqRef.current) return;
         toast.error('Error al inicializar contexto corporativo', {
-          description: err?.message
+          description: err instanceof Error ? err.message : String(err)
         });
       } finally {
         if (reqSeq === bootstrapSeqRef.current) {

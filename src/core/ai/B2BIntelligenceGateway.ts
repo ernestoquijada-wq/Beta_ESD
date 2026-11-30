@@ -22,6 +22,29 @@ const FORBIDDEN_PII_VALUE_PATTERNS: ReadonlyArray<RegExp> = [
   /\b(?:TNT|PLT|AREA|ACT|ESD|CAPA|TKT|AUD|SOP)-[A-Z0-9_-]{2,24}\b/i,
 ];
 
+interface VendorErrorEnvelope {
+  error?: { message?: string };
+}
+
+interface AnthropicContentBlock {
+  text?: string;
+}
+
+interface AnthropicMessageResponse {
+  content?: AnthropicContentBlock[];
+  usage?: { input_tokens?: number; output_tokens?: number };
+}
+
+interface OpenAiChatResponse {
+  choices?: Array<{ message?: { content?: string } }>;
+  usage?: { prompt_tokens?: number; completion_tokens?: number };
+}
+
+interface VertexGeminiResponse {
+  candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+}
+
 export interface B2BBenchmarkComparisonResult<TOutput = Record<string, unknown>> {
   requestId: string;
   taskType: B2BInferenceRequest['taskType'];
@@ -151,13 +174,13 @@ export abstract class BaseB2BHttpProvider implements IB2BIntelligenceProvider {
     });
   }
 
-  protected async postJson(
+  protected async postJson<TResponse = Record<string, unknown>>(
     url: string,
     headers: Record<string, string>,
     body: Record<string, unknown>,
     options: B2BExecutionOptions,
     vendorLabel: string
-  ): Promise<Record<string, any>> {
+  ): Promise<TResponse> {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     if (options.timeoutMs && options.timeoutMs > 0) {
@@ -178,14 +201,14 @@ export abstract class BaseB2BHttpProvider implements IB2BIntelligenceProvider {
       if (!res.ok) {
         let errDetail = rawBody.slice(0, 200) || 'unknown error';
         try {
-          const parsedErr = JSON.parse(rawBody) as Record<string, any>;
+          const parsedErr = JSON.parse(rawBody) as VendorErrorEnvelope;
           if (parsedErr?.error?.message) errDetail = String(parsedErr.error.message);
         } catch {
           // Non-JSON error body (e.g. HTML 502) — keep sanitized text excerpt
         }
         throw new Error(`${vendorLabel} HTTP ${res.status}: ${errDetail}`);
       }
-      return JSON.parse(rawBody) as Record<string, any>;
+      return JSON.parse(rawBody) as TResponse;
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -263,7 +286,7 @@ export class AnthropicClaudeB2BAdapter extends BaseB2BHttpProvider {
   }
 
   protected async dispatchHttpInference(prompt: string, options: B2BExecutionOptions) {
-    const json = await this.postJson(
+    const json = await this.postJson<AnthropicMessageResponse>(
       this.config.endpointUrl,
       {
         'content-type': 'application/json',
@@ -280,7 +303,7 @@ export class AnthropicClaudeB2BAdapter extends BaseB2BHttpProvider {
       'Anthropic'
     );
     const rawText = Array.isArray(json.content)
-      ? json.content.map((c: any) => c?.text ?? '').join('')
+      ? json.content.map((c) => c?.text ?? '').join('')
       : '';
     return {
       rawText,
@@ -308,7 +331,7 @@ export class OpenAiGptB2BAdapter extends BaseB2BHttpProvider {
   }
 
   protected async dispatchHttpInference(prompt: string, options: B2BExecutionOptions) {
-    const json = await this.postJson(
+    const json = await this.postJson<OpenAiChatResponse>(
       this.config.endpointUrl,
       {
         'content-type': 'application/json',
@@ -351,7 +374,7 @@ export class DeepSeekB2BAdapter extends BaseB2BHttpProvider {
   }
 
   protected async dispatchHttpInference(prompt: string, options: B2BExecutionOptions) {
-    const json = await this.postJson(
+    const json = await this.postJson<OpenAiChatResponse>(
       this.config.endpointUrl,
       {
         'content-type': 'application/json',
@@ -394,7 +417,7 @@ export class VertexGeminiB2BAdapter extends BaseB2BHttpProvider {
   }
 
   protected async dispatchHttpInference(prompt: string, options: B2BExecutionOptions) {
-    const json = await this.postJson(
+    const json = await this.postJson<VertexGeminiResponse>(
       this.config.endpointUrl,
       {
         'content-type': 'application/json',

@@ -1,5 +1,9 @@
 import { ITransportClient, TransportOptions } from './ITransportClient';
 
+function isFailedEnvelope(data: unknown): data is { success: false; error?: string } {
+  return typeof data === 'object' && data !== null && (data as { success?: unknown }).success === false;
+}
+
 /**
  * ============================================================================
  * ADAPTADOR CLOUD ENTERPRISE: CLIENTE HTTP REST / OIDC JWT (AWS / Azure / GCP)
@@ -12,9 +16,9 @@ export class HttpRestClient implements ITransportClient {
     private readonly onPendingChange?: (delta: number) => void
   ) {}
 
-  async invoke<TResponse = any>(
+  async invoke<TResponse = unknown>(
     operation: string,
-    args: any[] = [],
+    args: readonly unknown[] = [],
     options: TransportOptions = {}
   ): Promise<TResponse> {
     if (!options.silent && this.onPendingChange) {
@@ -36,8 +40,8 @@ export class HttpRestClient implements ITransportClient {
         throw new Error(`Error HTTP ${response.status} al invocar ${operation}`);
       }
 
-      const data = await response.json();
-      if (data && data.success === false) {
+      const data: unknown = await response.json();
+      if (isFailedEnvelope(data)) {
         throw new Error(data.error || `Error de negocio en ${operation}`);
       }
       return data as TResponse;

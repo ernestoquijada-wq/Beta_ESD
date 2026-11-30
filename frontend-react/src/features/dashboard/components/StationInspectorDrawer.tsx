@@ -260,7 +260,7 @@ export const StationInspectorDrawer: React.FC<StationInspectorDrawerProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleExport('EXCEL', closePopover)}
+                      onClick={() => handleExport('XLSX', closePopover)}
                       className="px-3 py-1.5 rounded-[var(--token-radius-md)] bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <BrandIcon name="fileExcel" size={13} />

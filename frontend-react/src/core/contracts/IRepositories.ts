@@ -1,9 +1,16 @@
 import {
+  AdminDirectoryResponse,
+  AdminUserSavePayload,
+  ApiOperationResult,
   B2BCommercialLead,
   B2BQuoteRequestInput,
   B2BSolutionCatalogItem,
+  BrandingThemeResponse,
   CapaRcaSuggestion,
   CapaRcaSuggestionRequest,
+  CapaTicketsResponse,
+  CertificateExportResponse,
+  CertificateRequestPayload,
   CommercialCheckoutRequest,
   CommercialLeadCrmStatus,
   CommercialPlanTier,
@@ -12,15 +19,28 @@ import {
   CopilotRagQueryResponse,
   CopilotStructuredResponse,
   CorporateUserSession,
+  DashboardSnapshotResponse,
+  DashboardSyncDeltaResponse,
+  EstructuraEntityPayload,
   EtlExecutionResult,
+  EtlPreviewResponse,
+  FloorplanConfigPayload,
   GlobalPainTelemetryCluster,
   IdentityProviderType,
   InitialWorkspacePayload,
+  JwtVerificationResult,
+  KioskAuditSubmissionPayload,
+  KioskStationResponse,
   KnowledgeChunkInput,
   PredictiveAssetRisk,
   PrescriptiveRecommendation,
   PrescriptiveRecommendationStatus,
+  QualityCatalogResponse,
+  QualityMetricPayload,
+  QualityProtocolPayload,
   RadarSaludTenant,
+  ResolveCapaTicketPayload,
+  SaveBrandingPayload,
   SavedEtlProfile,
   SsoGroupMapping,
   SubscriptionStatus,
@@ -28,12 +48,14 @@ import {
   TelemetrySignalType,
   TenantBillingOverview,
   TenantEntitlements,
-  TenantStorageConfig
+  TenantStorageConfig,
+  TopologyDataResponse,
+  TopologyTableName,
 } from '../types/domain';
 
 /**
  * ============================================================================
- * 📜 CONTRATOS DEL PATRÓN REPOSITORIO (CLEAN ARCHITECTURE INTERFACES)
+ * 📜 CONTRATOS DEL PATRÓN REPOSITORIO (CLEAN ARCHITECTURE INTERFACES, ZERO `any`)
  * ============================================================================
  * Ningún componente visual de React ni Custom Hook conoce si la base de datos
  * subyacente es Google Apps Script (Fase Provisional) o AWS Aurora PostgreSQL.
@@ -41,9 +63,9 @@ import {
 
 export interface ITransportAdapter {
   readonly providerName: 'GAS_BRIDGE' | 'AWS_POSTGRES_REST';
-  invoke<T = any>(
+  invoke<T = unknown>(
     operation: string,
-    args?: any[],
+    args?: readonly unknown[],
     options?: { silent?: boolean; skipInterceptor?: boolean }
   ): Promise<T>;
 }
@@ -51,7 +73,7 @@ export interface ITransportAdapter {
 export interface IAuthRepository {
   getSession(updateLastAccess?: boolean, preferredIdp?: IdentityProviderType): Promise<CorporateUserSession>;
   refreshSsoToken(preferredIdp?: IdentityProviderType): Promise<CorporateUserSession>;
-  verifyJwt(rawToken: string): Promise<{ valid: boolean; reason?: string; claims?: any }>;
+  verifyJwt(rawToken: string): Promise<JwtVerificationResult>;
 }
 
 export interface IDashboardRepository {
@@ -60,52 +82,53 @@ export interface IDashboardRepository {
     id_planta?: string;
     silent?: boolean;
   }): Promise<InitialWorkspacePayload>;
-  getSnapshot(forceRefresh?: boolean): Promise<any>;
-  getSyncDelta(clientVersion: string | number): Promise<{
-    success: boolean;
-    changed: boolean;
-    version: number;
-    modulo: string;
-  }>;
+  getSnapshot(forceRefresh?: boolean): Promise<DashboardSnapshotResponse>;
+  getSyncDelta(clientVersion: string | number): Promise<DashboardSyncDeltaResponse>;
 }
 
 export interface IAssetRepository {
-  getTopology(): Promise<any>;
-  saveEntity(table: string, item: Record<string, any>, idField: string): Promise<any>;
-  deleteEntity(table: string, idValue: string): Promise<any>;
-  saveCoordinates(idActivo: string, coordX: number, coordY: number, detectedAreaId?: string): Promise<any>;
-  saveFloorplanConfig(idPlanta: string, configObj: Record<string, any>): Promise<any>;
+  getTopology(): Promise<TopologyDataResponse>;
+  saveEntity(
+    table: TopologyTableName,
+    item: EstructuraEntityPayload,
+    idField: string
+  ): Promise<ApiOperationResult>;
+  deleteEntity(table: TopologyTableName, idValue: string): Promise<ApiOperationResult>;
+  saveCoordinates(
+    idActivo: string,
+    coordX: number,
+    coordY: number,
+    detectedAreaId?: string
+  ): Promise<ApiOperationResult>;
+  saveFloorplanConfig(
+    idPlanta: string,
+    configObj: FloorplanConfigPayload
+  ): Promise<ApiOperationResult>;
 }
 
 export interface IQualityRepository {
-  getCatalog(): Promise<any>;
-  saveMetric(metric: Record<string, any>): Promise<any>;
-  deleteMetric(idPregunta: string): Promise<any>;
-  saveProtocol(protocol: Record<string, any>): Promise<any>;
+  getCatalog(): Promise<QualityCatalogResponse>;
+  saveMetric(metric: QualityMetricPayload): Promise<ApiOperationResult>;
+  deleteMetric(idPregunta: string): Promise<ApiOperationResult>;
+  saveProtocol(protocol: QualityProtocolPayload): Promise<ApiOperationResult>;
 }
 
 export interface ICapaRepository {
-  getTickets(): Promise<any>;
-  resolveTicket(payload: Record<string, any>): Promise<any>;
+  getTickets(): Promise<CapaTicketsResponse>;
+  resolveTicket(payload: ResolveCapaTicketPayload): Promise<ApiOperationResult>;
 }
 
 export interface IDataHubRepository {
-  getPreview(etlConfig: Partial<SavedEtlProfile>): Promise<{
-    success: boolean;
-    headers: string[];
-    rows: any[][];
-    totalRows: number;
-    totalCols: number;
-  }>;
+  getPreview(etlConfig: Partial<SavedEtlProfile>): Promise<EtlPreviewResponse>;
   exportReport(etlConfig: Partial<SavedEtlProfile>): Promise<EtlExecutionResult>;
 }
 
 export interface IAdminRepository {
-  getDirectory(): Promise<any>;
-  saveUser(userPayload: Record<string, any>): Promise<any>;
-  getBranding(): Promise<any>;
-  saveBranding(payload: Record<string, any>): Promise<any>;
-  generateCertificate(assetPayload: Record<string, any>): Promise<any>;
+  getDirectory(): Promise<AdminDirectoryResponse>;
+  saveUser(userPayload: AdminUserSavePayload): Promise<ApiOperationResult>;
+  getBranding(): Promise<BrandingThemeResponse>;
+  saveBranding(payload: SaveBrandingPayload): Promise<ApiOperationResult>;
+  generateCertificate(assetPayload: CertificateRequestPayload): Promise<CertificateExportResponse>;
   getTenantEntitlements(): Promise<{ success: boolean; entitlements: TenantEntitlements }>;
   getSsoGroupMappings(): Promise<{ success: boolean; mappings: SsoGroupMapping[] }>;
   saveSsoGroupMapping(mapping: SsoGroupMapping): Promise<{ success: boolean; id_mapping?: string }>;
@@ -113,8 +136,8 @@ export interface IAdminRepository {
 }
 
 export interface IKioskRepository {
-  getStation(code: string): Promise<any>;
-  submitAudit(payload: Record<string, any>): Promise<any>;
+  getStation(code: string): Promise<KioskStationResponse>;
+  submitAudit(payload: KioskAuditSubmissionPayload): Promise<ApiOperationResult>;
 }
 
 export interface IStorageBlobRepository {

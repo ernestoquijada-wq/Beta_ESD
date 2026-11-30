@@ -8,11 +8,9 @@
  *    pendientes de degradación y Time-To-Failure (TTF) sin usar LLMs.
  */
 
-export type PredictiveRiskTier =
-  | 'ESTABLE'
-  | 'OBSERVACION'
-  | 'ALTO_PREVENTIVO'
-  | 'CRITICO_INMINENTE';
+import type { PredictiveRiskTier, TelemetrySignalType } from '../contracts/sharedDomain';
+
+export type { PredictiveRiskTier, TelemetrySignalType };
 
 export interface Log10SamplePoint {
   fecha_auditoria: string | Date;
@@ -40,7 +38,7 @@ export interface AnonymizedTelemetryEnvelope {
   periodo_semana: string;
   region_macro: string;
   industria_vertical: string;
-  tipo_senal: 'CAPA_CLUSTER' | 'PREDICTIVE_DRIFT' | 'KNOWLEDGE_GAP';
+  tipo_senal: TelemetrySignalType;
   tipo_activo: string;
   norma_referencia: string;
   etiqueta_canonica: string;

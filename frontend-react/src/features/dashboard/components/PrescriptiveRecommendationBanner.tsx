@@ -28,8 +28,10 @@ export const PrescriptiveRecommendationBanner: React.FC<
       toast.success('Solicitud de Cotización / Asesoría enviada', {
         description: `${rec.titulo_prescriptivo} registrado con el contexto técnico del área.`,
       });
-    } catch (err: any) {
-      toast.error('No se pudo enviar la solicitud', { description: err?.message });
+    } catch (err: unknown) {
+      toast.error('No se pudo enviar la solicitud', {
+        description: err instanceof Error ? err.message : String(err),
+      });
     } finally {
       setSubmittingId(null);
     }
