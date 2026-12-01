@@ -1,16 +1,14 @@
 import { IEnterpriseRepositories, ITransportAdapter } from '../contracts/IRepositories';
 import { IdentityBrokerService } from '../security/IdentityBrokerService';
-import { getViteEnv } from '../config/viteEnv';
 import { AwsPostgresRestAdapter } from './AwsPostgresRestAdapter';
-import { GasBridgeAdapter } from './GasBridgeAdapter';
 
 /**
  * ============================================================================
  * 🏭 CONTENEDOR DE INYECCIÓN DE DEPENDENCIAS (REPOSITORY FACTORY)
  * ============================================================================
- * Conmuta entre el adaptador provisional de Google Apps Script (`GAS_BRIDGE`)
- * y el adaptador definitivo de AWS Aurora PostgreSQL (`AWS_POSTGRES_REST`)
- * usando `VITE_API_PROVIDER`, sin modificar ni un solo componente React.
+ * Inyecta el canal de transporte oficial Cloud-Native (`AWS_POSTGRES_REST`)
+ * sobre REST/JSON (API local `http://localhost:4000/v1` o AWS API Gateway +
+ * Aurora PostgreSQL con RLS).
  */
 export function createEnterpriseRepositoryContainer(): {
   identityBroker: IdentityBrokerService;
@@ -18,12 +16,7 @@ export function createEnterpriseRepositoryContainer(): {
   repositories: IEnterpriseRepositories;
 } {
   const identityBroker = new IdentityBrokerService();
-  const configuredProvider = getViteEnv('VITE_API_PROVIDER', 'GAS_BRIDGE');
-
-  const adapter: ITransportAdapter =
-    configuredProvider === 'AWS_POSTGRES_REST'
-      ? new AwsPostgresRestAdapter(identityBroker)
-      : new GasBridgeAdapter(identityBroker);
+  const adapter: ITransportAdapter = new AwsPostgresRestAdapter(identityBroker);
 
   const repositories: IEnterpriseRepositories = {
     auth: {

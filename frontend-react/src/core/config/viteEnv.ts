@@ -7,8 +7,7 @@
  */
 
 export interface EnterpriseViteEnv {
-  VITE_API_PROVIDER?: 'GAS_BRIDGE' | 'AWS_POSTGRES_REST';
-  VITE_GAS_WEBAPP_URL?: string;
+  VITE_API_PROVIDER?: 'AWS_POSTGRES_REST';
   VITE_AWS_API_BASE_URL?: string;
   VITE_IDENTITY_BROKER_ISSUER?: string;
   VITE_OIDC_CLIENT_ID?: string;

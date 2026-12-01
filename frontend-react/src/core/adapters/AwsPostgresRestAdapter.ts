@@ -37,7 +37,7 @@ export class AwsPostgresRestAdapter implements ITransportAdapter {
     this.identityBroker = identityBroker;
     this.apiBaseUrl = getViteEnv(
       'VITE_AWS_API_BASE_URL',
-      'https://api.esd-control.enterprise.internal/v1'
+      'http://localhost:4000/v1'
     );
   }
 

@@ -66,12 +66,12 @@ import {
  * ============================================================================
  * 📜 CONTRATOS DEL PATRÓN REPOSITORIO (CLEAN ARCHITECTURE INTERFACES, ZERO `any`)
  * ============================================================================
- * Ningún componente visual de React ni Custom Hook conoce si la base de datos
- * subyacente es Google Apps Script (Fase Provisional) o AWS Aurora PostgreSQL.
+ * Desacopla la capa visual React del transporte REST Cloud-Native
+ * (API REST local de simulación o AWS API Gateway + Aurora PostgreSQL).
  */
 
 export interface ITransportAdapter {
-  readonly providerName: 'GAS_BRIDGE' | 'AWS_POSTGRES_REST';
+  readonly providerName: 'AWS_POSTGRES_REST';
   invoke<T = unknown>(
     operation: string,
     args?: readonly unknown[],

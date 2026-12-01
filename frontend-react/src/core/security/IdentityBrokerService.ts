@@ -103,7 +103,7 @@ export class IdentityBrokerService {
   }
 
   /**
-   * 3. Hidrata el estado de seguridad a partir de la sesión del Identity Broker o GAS Bridge
+   * 3. Hidrata el estado de seguridad a partir de la sesión del Identity Broker Cloud-Native
    */
   public hydrateFromSession(session: CorporateUserSession): void {
     if (!session || !session.jwt_token) return;
@@ -147,7 +147,7 @@ export class IdentityBrokerService {
   public getTenantId(): string {
     const claimTenant = this.jwtClaims?.['custom:tenant_id'];
     if (claimTenant) return claimTenant;
-    const isCloud = getViteEnv('VITE_API_PROVIDER') === 'AWS_POSTGRES_REST';
+    const isCloud = getViteEnv('VITE_API_PROVIDER', 'AWS_POSTGRES_REST') === 'AWS_POSTGRES_REST';
     if (isCloud) {
       throw new Error('Acceso denegado (Fail-Closed): JWT OIDC sin claim custom:tenant_id.');
     }
