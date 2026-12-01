@@ -5,7 +5,7 @@ import { DrawerDialog } from './primitives/DrawerDialog';
 import { AnchoredPopover } from './primitives/AnchoredPopover';
 import { DisclosureSection } from './primitives/DisclosureSection';
 import { ModuleCollectionHeader } from './primitives/ModuleCollectionHeader';
-import { EnterpriseAppShell } from './EnterpriseAppShell';
+import { EnterpriseAppShell, type EnterpriseNavGroup } from './EnterpriseAppShell';
 
 export {
   BrandIcon,
@@ -14,6 +14,7 @@ export {
   DisclosureSection,
   ModuleCollectionHeader,
   EnterpriseAppShell,
+  type EnterpriseNavGroup,
 };
 
 // ============================================================================

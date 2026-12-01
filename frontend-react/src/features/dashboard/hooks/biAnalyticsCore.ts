@@ -84,11 +84,18 @@ export function computeParetoBars(
 
 export function computeHeatmapMatrix(
   analyticalRecords: AnalyticalAuditRecord[],
-  heatmapMode: HeatmapModeKey
+  heatmapMode: HeatmapModeKey,
+  configuredShiftColumns?: string[]
 ): HeatmapMatrixModel {
   const rowSet = new Set<string>();
   const colSet = new Set<string>();
   const cellMap = new Map<string, { total: number; fails: number }>();
+
+  if (heatmapMode !== 'ZONA_FECHA' && Array.isArray(configuredShiftColumns)) {
+    for (const shiftCol of configuredShiftColumns) {
+      if (shiftCol && shiftCol.trim()) colSet.add(shiftCol.trim());
+    }
+  }
 
   for (const r of analyticalRecords) {
     const rowKey = heatmapMode === 'ZONA_FECHA' ? r.area : r.planta;
@@ -103,7 +110,10 @@ export function computeHeatmapMatrix(
   }
 
   const rows = Array.from(rowSet);
-  const cols = Array.from(colSet).sort();
+  const cols =
+    heatmapMode !== 'ZONA_FECHA' && Array.isArray(configuredShiftColumns) && configuredShiftColumns.length > 0
+      ? Array.from(colSet)
+      : Array.from(colSet).sort();
 
   return {
     rows,

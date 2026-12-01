@@ -1,6 +1,6 @@
 import type { ReportExportPolicy } from '../../core/types/domain';
 
-export type ShiftLabel = 'Matutino (T1)' | 'Vespertino (T2)' | 'Nocturno (T3)';
+export type ShiftLabel = string;
 
 export interface AnalyticalAuditRecord {
   id: string;
@@ -8,6 +8,7 @@ export interface AnalyticalAuditRecord {
   descripcion_activo: string;
   planta: string;
   area: string;
+  id_turno?: string;
   turno: ShiftLabel;
   fecha: string;
   auditor: string;
@@ -19,6 +20,7 @@ export interface AnalyticalAuditRecord {
 export interface DashboardStationSummary {
   id_activo: string;
   descripcion: string;
+  tipo_activo?: string;
   area: string;
   planta: string;
   protocolo?: string;

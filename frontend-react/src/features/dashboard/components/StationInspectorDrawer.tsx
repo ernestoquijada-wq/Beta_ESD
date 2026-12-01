@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AnchoredPopover,
   BrandIcon,
   DrawerDialog,
 } from '../../../shared/ui/EnterpriseDesignSystem';
 import type {
+  CapaTicketDto,
+  DashboardAuditRecordDto,
   InspectionExecutionMode,
   ReportExportFormat,
   ReportExportPolicy,
@@ -15,6 +17,8 @@ import type { DashboardStationSummary } from '../types';
 
 export interface StationInspectorDrawerProps {
   station: DashboardStationSummary | null;
+  stationAudits?: DashboardAuditRecordDto[];
+  stationTickets?: CapaTicketDto[];
   reportExportPolicy: ReportExportPolicy;
   onClose: () => void;
   onStartInspection?: (
@@ -24,19 +28,16 @@ export interface StationInspectorDrawerProps {
   onExportSegmentedReport?: (request: SegmentedStationExportRequest) => void;
 }
 
-/**
- * Off-Canvas Drawer nativo en Top Layer (`<dialog>.showModal()`)
- * con Popover API + CSS Anchor Positioning para:
- * 1) Flujo Unificado de Inspección (*¿Realizar Auditoría o Verificación?*)
- * 2) Motor de Exportación Configurable y Segmentado (PDF / Excel)
- */
 export const StationInspectorDrawer: React.FC<StationInspectorDrawerProps> = ({
   station,
+  stationAudits = [],
+  stationTickets = [],
   reportExportPolicy,
   onClose,
   onStartInspection,
   onExportSegmentedReport,
 }) => {
+  const [innerTab, setInnerTab] = useState<'lecturas' | 'general' | 'historial'>('lecturas');
   const [exportDraft, setExportDraft] = useState({
     time_scope: reportExportPolicy.time_scope,
     general_info: reportExportPolicy.sections.general_info,
@@ -44,8 +45,8 @@ export const StationInspectorDrawer: React.FC<StationInspectorDrawerProps> = ({
     capa_resolutions: reportExportPolicy.sections.capa_resolutions,
   });
 
-  // Sincroniza borrador cuando cambia estación o política desde backend
   useEffect(() => {
+    setInnerTab('lecturas');
     setExportDraft({
       time_scope: reportExportPolicy.time_scope,
       general_info: reportExportPolicy.sections.general_info,
@@ -54,25 +55,30 @@ export const StationInspectorDrawer: React.FC<StationInspectorDrawerProps> = ({
     });
   }, [station?.id_activo, reportExportPolicy]);
 
+  const metrics = useMemo(() => {
+    const total = stationAudits.length;
+    const aprobadas = stationAudits.filter((a) => a.dictamen === 'CUMPLE').length;
+    const pct = total > 0 ? Math.round((aprobadas / total) * 100) : 0;
+    return { total, aprobadas, pct };
+  }, [stationAudits]);
+
   const handleExport = (format: ReportExportFormat, closePopover: () => void) => {
     if (!station) return;
     closePopover();
-    if (onExportSegmentedReport) {
-      onExportSegmentedReport({
-        id_activo: station.id_activo,
-        format,
-        override: reportExportPolicy.allow_user_override_in_drawer
-          ? {
-              time_scope: exportDraft.time_scope as ReportExportTimeScope,
-              sections: {
-                general_info: exportDraft.general_info,
-                technical_readings: exportDraft.technical_readings,
-                capa_resolutions: exportDraft.capa_resolutions,
-              },
-            }
-          : undefined,
-      });
-    }
+    onExportSegmentedReport?.({
+      id_activo: station.id_activo,
+      format,
+      override: reportExportPolicy.allow_user_override_in_drawer
+        ? {
+            time_scope: exportDraft.time_scope as ReportExportTimeScope,
+            sections: {
+              general_info: exportDraft.general_info,
+              technical_readings: exportDraft.technical_readings,
+              capa_resolutions: exportDraft.capa_resolutions,
+            },
+          }
+        : undefined,
+    });
   };
 
   return (
@@ -127,16 +133,10 @@ export const StationInspectorDrawer: React.FC<StationInspectorDrawerProps> = ({
                     className="w-full text-left px-2.5 py-2 rounded-[var(--token-radius-md)] hover:bg-[var(--token-surface-subtle)] transition-colors cursor-pointer"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[var(--token-text-primary)]">
-                        Auditoría Normativa
-                      </span>
-                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
-                        Certifica
-                      </span>
+                      <span className="text-xs font-bold text-[var(--token-text-primary)]">Auditoría Normativa</span>
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">Certifica</span>
                     </div>
-                    <p className="text-[11px] text-[var(--token-text-muted)] mt-0.5">
-                      Renueva vigencia ANSI/ESD S20.20 completa.
-                    </p>
+                    <p className="text-[11px] text-[var(--token-text-muted)] mt-0.5">Renueva vigencia ANSI/ESD S20.20 completa.</p>
                   </button>
                   <button
                     type="button"
@@ -148,16 +148,10 @@ export const StationInspectorDrawer: React.FC<StationInspectorDrawerProps> = ({
                     className="w-full text-left px-2.5 py-2 rounded-[var(--token-radius-md)] hover:bg-[var(--token-surface-subtle)] transition-colors cursor-pointer"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[var(--token-text-primary)]">
-                        Verificación Rápida
-                      </span>
-                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">
-                        Rutina
-                      </span>
+                      <span className="text-xs font-bold text-[var(--token-text-primary)]">Verificación Rápida</span>
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">Rutina</span>
                     </div>
-                    <p className="text-[11px] text-[var(--token-text-muted)] mt-0.5">
-                      Control diario/por turno sin alterar vigencia.
-                    </p>
+                    <p className="text-[11px] text-[var(--token-text-muted)] mt-0.5">Control diario/por turno sin alterar vigencia.</p>
                   </button>
                 </div>
               )}
@@ -179,28 +173,16 @@ export const StationInspectorDrawer: React.FC<StationInspectorDrawerProps> = ({
               {(closePopover) => (
                 <div className="space-y-3">
                   <div>
-                    <p className="text-xs font-bold text-[var(--token-text-primary)]">
-                      Exportación Segmentada del Equipo
-                    </p>
-                    <p className="text-[11px] text-[var(--token-text-muted)]">
-                      Selecciona alcance histórico y secciones del expediente
-                    </p>
+                    <p className="text-xs font-bold text-[var(--token-text-primary)]">Exportación Segmentada del Equipo</p>
+                    <p className="text-[11px] text-[var(--token-text-muted)]">Descarga expediente oficial ANSI/ESD S20.20</p>
                   </div>
-
                   <div>
-                    <label className="text-[11px] font-medium text-[var(--token-text-secondary)] block mb-1">
-                      Ventana Histórica
-                    </label>
+                    <label className="text-[11px] font-medium text-[var(--token-text-secondary)] block mb-1">Ventana Histórica</label>
                     <select
                       value={exportDraft.time_scope}
                       disabled={!reportExportPolicy.allow_user_override_in_drawer}
-                      onChange={(e) =>
-                        setExportDraft((prev) => ({
-                          ...prev,
-                          time_scope: e.target.value as ReportExportTimeScope,
-                        }))
-                      }
-                      className="w-full rounded-[var(--token-radius-md)] border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] px-2.5 py-1.5 text-xs text-[var(--token-text-primary)] disabled:opacity-60"
+                      onChange={(e) => setExportDraft((p) => ({ ...p, time_scope: e.target.value as ReportExportTimeScope }))}
+                      className="w-full rounded-[var(--token-radius-md)] border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] px-2.5 py-1.5 text-xs"
                     >
                       <option value="LAST_30_DAYS">Últimos 30 días</option>
                       <option value="LAST_90_DAYS">Últimos 90 días</option>
@@ -209,46 +191,20 @@ export const StationInspectorDrawer: React.FC<StationInspectorDrawerProps> = ({
                       <option value="ALL_HISTORY">Historial completo</option>
                     </select>
                   </div>
-
-                  <div className="space-y-1.5">
-                    <span className="text-[11px] font-medium text-[var(--token-text-secondary)] block">
-                      Secciones Incluidas
-                    </span>
-                    <label className="flex items-center gap-2 text-xs text-[var(--token-text-primary)] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={exportDraft.general_info}
-                        disabled={!reportExportPolicy.allow_user_override_in_drawer}
-                        onChange={(e) =>
-                          setExportDraft((p) => ({ ...p, general_info: e.target.checked }))
-                        }
-                      />
+                  <div className="space-y-1.5 text-xs">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" checked={exportDraft.general_info} onChange={(e) => setExportDraft((p) => ({ ...p, general_info: e.target.checked }))} />
                       <span>1. Información General y Vigencia</span>
                     </label>
-                    <label className="flex items-center gap-2 text-xs text-[var(--token-text-primary)] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={exportDraft.technical_readings}
-                        disabled={!reportExportPolicy.allow_user_override_in_drawer}
-                        onChange={(e) =>
-                          setExportDraft((p) => ({ ...p, technical_readings: e.target.checked }))
-                        }
-                      />
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" checked={exportDraft.technical_readings} onChange={(e) => setExportDraft((p) => ({ ...p, technical_readings: e.target.checked }))} />
                       <span>2. Lecturas Técnicas (Telemetría)</span>
                     </label>
-                    <label className="flex items-center gap-2 text-xs text-[var(--token-text-primary)] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={exportDraft.capa_resolutions}
-                        disabled={!reportExportPolicy.allow_user_override_in_drawer}
-                        onChange={(e) =>
-                          setExportDraft((p) => ({ ...p, capa_resolutions: e.target.checked }))
-                        }
-                      />
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" checked={exportDraft.capa_resolutions} onChange={(e) => setExportDraft((p) => ({ ...p, capa_resolutions: e.target.checked }))} />
                       <span>3. Historial de Resoluciones CAPA</span>
                     </label>
                   </div>
-
                   <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[var(--token-border-subtle)]">
                     <button
                       type="button"
@@ -256,7 +212,7 @@ export const StationInspectorDrawer: React.FC<StationInspectorDrawerProps> = ({
                       className="px-3 py-1.5 rounded-[var(--token-radius-md)] bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <BrandIcon name="filePdf" size={13} />
-                      <span>PDF</span>
+                      <span>Certificado</span>
                     </button>
                     <button
                       type="button"
@@ -264,7 +220,7 @@ export const StationInspectorDrawer: React.FC<StationInspectorDrawerProps> = ({
                       className="px-3 py-1.5 rounded-[var(--token-radius-md)] bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <BrandIcon name="fileExcel" size={13} />
-                      <span>Excel</span>
+                      <span>Excel / CSV</span>
                     </button>
                   </div>
                 </div>
@@ -276,43 +232,166 @@ export const StationInspectorDrawer: React.FC<StationInspectorDrawerProps> = ({
     >
       {station && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div className="p-3 rounded-[var(--token-radius-lg)] bg-[var(--token-surface-card)] border border-[var(--token-border-subtle)]">
-              <span className="text-[11px] font-medium text-[var(--token-text-muted)] block">
-                Estatus Normativo
+          {/* Banner de Cumplimiento Histórico + 3 Tarjetas Clave */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold uppercase tracking-wider text-slate-500 text-[10px]">
+                Cumplimiento Histórico ({metrics.aprobadas}/{metrics.total} OK)
               </span>
-              <span className="text-sm font-bold text-[var(--token-text-primary)]">
-                {station.estado_auditoria}
-              </span>
-            </div>
-            <div className="p-3 rounded-[var(--token-radius-lg)] bg-[var(--token-surface-card)] border border-[var(--token-border-subtle)]">
-              <span className="text-[11px] font-medium text-[var(--token-text-muted)] block">
-                Última Telemetría
-              </span>
-              <span className="text-sm font-bold font-mono text-[var(--token-text-primary)] tabular-nums">
-                {station.ultima_lectura || 'Sin registro'}
+              <span className="font-mono font-extrabold text-sm text-slate-900">
+                {metrics.total > 0 ? `${metrics.pct}%` : 'S/D'}
               </span>
             </div>
-            <div className="p-3 rounded-[var(--token-radius-lg)] bg-[var(--token-surface-card)] border border-[var(--token-border-subtle)]">
-              <span className="text-[11px] font-medium text-[var(--token-text-muted)] block">
-                Próxima Vigencia
-              </span>
-              <span className="text-sm font-bold font-mono text-[var(--token-text-primary)] tabular-nums">
-                {station.proxima_auditoria || 'N/A'}
-              </span>
+            <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+              <div
+                className={`h-full rounded-full ${
+                  metrics.pct >= 85 ? 'bg-emerald-600' : metrics.pct >= 65 ? 'bg-amber-500' : 'bg-rose-600'
+                }`}
+                style={{ width: `${metrics.total > 0 ? metrics.pct : 0}%` }}
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-2 pt-1">
+              <div className="rounded-lg bg-white border border-slate-200 p-2">
+                <span className="text-[10px] text-slate-500 block">Estatus</span>
+                <span className="text-xs font-extrabold text-slate-900">{station.estado_auditoria}</span>
+              </div>
+              <div className="rounded-lg bg-white border border-slate-200 p-2">
+                <span className="text-[10px] text-slate-500 block">Última Lectura</span>
+                <span className="text-xs font-mono font-bold text-slate-900">{station.ultima_lectura || 'Sin registro'}</span>
+              </div>
+              <div className="rounded-lg bg-white border border-slate-200 p-2">
+                <span className="text-[10px] text-slate-500 block">Vigencia</span>
+                <span className="text-xs font-mono font-bold text-slate-900">{station.proxima_auditoria || 'N/A'}</span>
+              </div>
             </div>
           </div>
 
-          <div className="p-4 rounded-[var(--token-radius-lg)] bg-[var(--token-surface-card)] border border-[var(--token-border-subtle)]">
-            <h4 className="text-xs font-bold text-[var(--token-text-primary)] mb-1">
-              Interacción directa (Zero Redundancy UI)
-            </h4>
-            <p className="text-xs text-[var(--token-text-muted)] leading-relaxed">
-              Usa <strong>Inspeccionar</strong> en la cabecera para elegir entre Auditoría
-              Normativa (certifica vigencia ANSI/ESD S20.20) o Verificación Rápida, o presiona{' '}
-              <strong>Exportar</strong> para emitir reportes segmentados sin sobrecargar la tabla principal.
-            </p>
+          {/* 3 Pestañas Internas del Expediente */}
+          <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+            {([
+              ['lecturas', `Lecturas (${stationAudits.length})`],
+              ['general', 'Información General'],
+              ['historial', `CAPA (${stationTickets.length})`],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setInnerTab(key)}
+                className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                  innerTab === key ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
+
+          {innerTab === 'lecturas' && (
+            <div className="space-y-2">
+              {stationAudits.length === 0 ? (
+                <div className="rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-500">
+                  Sin auditorías registradas para esta estación. Usa <strong>Inspeccionar</strong> para capturar la primera lectura.
+                </div>
+              ) : (
+                stationAudits.map((au) => (
+                  <div key={au.id_auditoria} className="rounded-xl border border-slate-200 bg-white p-3 flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-bold text-slate-900">{au.id_auditoria}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                          {au.modo_ejecucion || 'AUDITORIA'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        {String(au.fecha).slice(0, 10)} · {au.auditor} {au.turno ? `· ${au.turno}` : ''}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-mono font-bold text-slate-900">
+                        {au.lectura_resumen || (au.valor_log10 != null ? `log10=${au.valor_log10}` : 'N/A')}
+                      </div>
+                      <span
+                        className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          au.dictamen === 'CUMPLE'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-rose-50 text-rose-700 border-rose-200'
+                        }`}
+                      >
+                        {au.dictamen}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {innerTab === 'general' && (
+            <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 text-xs">
+              <div className="px-3.5 py-2.5 flex justify-between">
+                <span className="text-slate-500">Código Estación</span>
+                <span className="font-mono font-bold text-slate-900">{station.id_activo}</span>
+              </div>
+              <div className="px-3.5 py-2.5 flex justify-between">
+                <span className="text-slate-500">Descripción</span>
+                <span className="font-semibold text-slate-900">{station.descripcion}</span>
+              </div>
+              <div className="px-3.5 py-2.5 flex justify-between">
+                <span className="text-slate-500">Planta Industrial</span>
+                <span className="font-semibold text-slate-900">{station.planta}</span>
+              </div>
+              <div className="px-3.5 py-2.5 flex justify-between">
+                <span className="text-slate-500">Área / Cuadrante EPA</span>
+                <span className="font-semibold text-slate-900">{station.area}</span>
+              </div>
+              <div className="px-3.5 py-2.5 flex justify-between">
+                <span className="text-slate-500">Protocolo S20.20</span>
+                <span className="font-semibold text-slate-900">{station.protocolo || 'ANSI/ESD S20.20'}</span>
+              </div>
+              <div className="px-3.5 py-2.5 flex justify-between">
+                <span className="text-slate-500">Tickets CAPA Abiertos</span>
+                <span className="font-mono font-bold text-slate-900">{station.tickets_abiertos || 0}</span>
+              </div>
+            </div>
+          )}
+
+          {innerTab === 'historial' && (
+            <div className="space-y-2">
+              {stationTickets.length === 0 ? (
+                <div className="rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-500">
+                  Sin incidentes CAPA registrados para esta estación.
+                </div>
+              ) : (
+                stationTickets.map((tk) => (
+                  <div key={tk.id_ticket} className="rounded-xl border border-slate-200 bg-white p-3 text-xs space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-bold text-slate-900">{tk.id_ticket}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          tk.estado === 'CERRADO'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-rose-50 text-rose-700 border-rose-200'
+                        }`}
+                      >
+                        {tk.estado}
+                      </span>
+                    </div>
+                    <p className="text-slate-700">{tk.sintoma_notas}</p>
+                    {tk.causa_raiz && (
+                      <p className="text-[11px] text-slate-500">
+                        <strong>RCA:</strong> {tk.causa_raiz}
+                      </p>
+                    )}
+                    {tk.medicion_cierre && (
+                      <p className="text-[11px] font-mono text-emerald-700 font-semibold">
+                        Cierre verificado: {tk.medicion_cierre}
+                      </p>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
         </div>
       )}
     </DrawerDialog>

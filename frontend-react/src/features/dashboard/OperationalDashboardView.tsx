@@ -1,20 +1,31 @@
 import React, { useCallback, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
+import { EsdAssetIcon, getEsdAssetCategoryMeta } from '../../shared/ui/EsdAssetIcon';
 import {
   ModuleCollectionScaffold,
   type KpiCardDescriptor,
 } from '../../shared/ui/ModuleCollectionScaffold';
 import type {
+  CapaTicketDto,
+  DashboardAuditRecordDto,
+  FloorplanConfigPayload,
   HeatmapModeKey,
   InspectionExecutionMode,
   ParetoSliceKey,
+  PlantShiftDto,
   PredictiveAssetRisk,
   PrescriptiveRecommendation,
   ReportExportPolicy,
   SegmentedStationExportRequest,
+  WorkspaceAreaCatalogItem,
+  WorkspacePlantCatalogItem,
 } from '../../core/types/domain';
+import type { BiBuilderConfig } from './components/BiBuilderDrawer';
 import { DashboardBiTab } from './components/DashboardBiTab';
 import { DashboardPredictiveBanner } from './components/DashboardPredictiveBanner';
+import { FloorplanCad2DTab } from './components/FloorplanCad2DTab';
+import { HotspotsLiveTab } from './components/HotspotsLiveTab';
 import { PrescriptiveRecommendationBanner } from './components/PrescriptiveRecommendationBanner';
 import { StationInspectorDrawer } from './components/StationInspectorDrawer';
 import { useBiAnalytics } from './hooks/useBiAnalytics';
@@ -29,9 +40,23 @@ import {
 
 export type { AnalyticalAuditRecord, DashboardStationSummary };
 
+type DashboardTabKey = 'operativa' | 'hotspots' | 'cad' | 'bi';
+
 export interface OperationalDashboardViewProps {
-  stations: DashboardStationSummary[];
+  stations: Array<
+    DashboardStationSummary & {
+      id_planta?: string;
+      id_area?: string;
+      coord_x?: number | null;
+      coord_y?: number | null;
+    }
+  >;
   analyticalRecords?: AnalyticalAuditRecord[];
+  rawAudits?: DashboardAuditRecordDto[];
+  rawTickets?: CapaTicketDto[];
+  plants?: WorkspacePlantCatalogItem[];
+  areas?: WorkspaceAreaCatalogItem[];
+  plantShifts?: PlantShiftDto[];
   reportExportPolicy?: ReportExportPolicy;
   nextConsecutiveId?: string;
   prescriptiveRecommendations?: PrescriptiveRecommendation[];
@@ -41,6 +66,21 @@ export interface OperationalDashboardViewProps {
     station: DashboardStationSummary,
     mode: InspectionExecutionMode
   ) => void;
+  onSaveCoordinates?: (
+    assetId: string,
+    coordX: number,
+    coordY: number,
+    detectedAreaId?: string
+  ) => Promise<void> | void;
+  onSaveFloorplanConfig?: (
+    idPlanta: string,
+    config: FloorplanConfigPayload
+  ) => Promise<void> | void;
+  onSaveHotspotTheme?: (bgUrl: string) => Promise<void> | void;
+  onPersistBiConfig?: (cfg: BiBuilderConfig) => Promise<void> | void;
+  onQuickExportDataset?: (dataset: string, destination?: 'CSV_DOWNLOAD' | 'JSON_DOWNLOAD') => void;
+  onNavigateDataHub?: () => void;
+  onRefreshDashboard?: () => Promise<void> | void;
   onExportSegmentedReport?: (request: SegmentedStationExportRequest) => void;
   onActionRecommendation?: (rec: PrescriptiveRecommendation) => void;
   onDismissRecommendation?: (rec: PrescriptiveRecommendation) => void;
@@ -59,17 +99,9 @@ const STATUS_BADGE: Record<DashboardStationSummary['estado_auditoria'], string> 
   POR_VENCER: 'bg-amber-50 text-amber-700 border-amber-200',
   VENCIDO: 'bg-rose-50 text-rose-700 border-rose-200',
   FALLA: 'bg-rose-50 text-rose-700 border-rose-200',
-  SIN_AUDITORIA: 'bg-[var(--token-surface-subtle)] text-[var(--token-text-secondary)] border-[var(--token-border-subtle)]',
+  SIN_AUDITORIA:
+    'bg-[var(--token-surface-subtle)] text-[var(--token-text-secondary)] border-[var(--token-border-subtle)]',
 };
-
-const DASHBOARD_KPI_CARDS: ReadonlyArray<KpiCardDescriptor<DashboardKpiKey>> = [
-  { key: 'CUMPLE', label: 'En Norma', subtitle: 'Vigencia ANSI/ESD S20.20', icon: 'check', statusColor: 'emerald' },
-  { key: 'POR_VENCER', label: 'Por Vencer', subtitle: 'Recalibración preventiva', icon: 'clock', statusColor: 'amber' },
-  { key: 'VENCIDO', label: 'Vencidas', subtitle: 'Certificación expirada', icon: 'alert', statusColor: 'rose' },
-  { key: 'FALLA', label: 'Falla ESD', subtitle: 'Fuera de parámetros', icon: 'flame', statusColor: 'rose' },
-  { key: 'CAPA_OPEN', label: 'CAPA Abiertos', subtitle: 'Correctivos pendientes', icon: 'wrench', statusColor: 'blue' },
-  { key: 'SIN_AUDITORIA', label: 'Sin Auditar', subtitle: 'Pendientes de alta', icon: 'clipboardCheck', statusColor: 'gray' },
-];
 
 const DASHBOARD_PREDICATES: Record<DashboardKpiKey, (item: DashboardStationSummary) => boolean> = {
   CUMPLE: (s) => s.estado_auditoria === 'CUMPLE',
@@ -87,24 +119,85 @@ const getStationSearchFields = (s: DashboardStationSummary) => [
   s.planta,
 ];
 
+function resolveInitialTab(): DashboardTabKey {
+  if (typeof window === 'undefined') return 'operativa';
+  const param = new URLSearchParams(window.location.search).get('tab');
+  if (param === 'hotspots' || param === 'cad' || param === 'bi' || param === 'operativa') {
+    return param;
+  }
+  return 'operativa';
+}
+
 export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> = ({
   stations,
   analyticalRecords = [],
+  rawAudits = [],
+  rawTickets = [],
+  plants = [],
+  areas = [],
+  plantShifts = [],
   reportExportPolicy = DEFAULT_EXPORT_POLICY,
-  nextConsecutiveId = 'ESD-0003',
+  nextConsecutiveId = 'ESD-0007',
   prescriptiveRecommendations = [],
   predictiveRisks = [],
   onSelectStation,
   onStartInspection,
+  onSaveCoordinates,
+  onSaveFloorplanConfig,
+  onSaveHotspotTheme,
+  onPersistBiConfig,
+  onQuickExportDataset,
+  onNavigateDataHub,
+  onRefreshDashboard,
   onExportSegmentedReport,
   onActionRecommendation,
   onDismissRecommendation,
 }) => {
-  const [activeTab, setActiveTab] = useState<'operativa' | 'bi'>('operativa');
+  const [activeTab, setActiveTab] = useState<DashboardTabKey>(resolveInitialTab);
   const [drawerStation, setDrawerStation] = useState<DashboardStationSummary | null>(null);
   const [paretoSlice, setParetoSlice] = useState<ParetoSliceKey>('ESTACION');
   const [heatmapMode, setHeatmapMode] = useState<HeatmapModeKey>('ZONA_FECHA');
   const [drillDown, setDrillDown] = useState<DrillDownFilter | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Filtros en cascada en Visión Operativa
+  const [opPlantFilter, setOpPlantFilter] = useState<string>('TODAS');
+  const [opAreaFilter, setOpAreaFilter] = useState<string>('TODAS');
+  const [opProtocolFilter, setOpProtocolFilter] = useState<string>('TODOS');
+
+  const uniqueProtocols = useMemo(
+    () => Array.from(new Set(stations.map((s) => s.protocolo || 'ANSI/ESD S20.20'))),
+    [stations]
+  );
+
+  const cascadingAreasOp = useMemo(() => {
+    if (opPlantFilter === 'TODAS') return areas;
+    return areas.filter((ar) => ar.id_planta === opPlantFilter);
+  }, [areas, opPlantFilter]);
+
+  const opFilteredStations = useMemo(() => {
+    return stations.filter((s) => {
+      if (opPlantFilter !== 'TODAS' && s.id_planta !== opPlantFilter) return false;
+      if (opAreaFilter !== 'TODAS' && s.id_area !== opAreaFilter) return false;
+      if (opProtocolFilter !== 'TODOS' && (s.protocolo || 'ANSI/ESD S20.20') !== opProtocolFilter) return false;
+      return true;
+    });
+  }, [stations, opPlantFilter, opAreaFilter, opProtocolFilter]);
+
+  // Dynamic percentage subtitles on operational KPI cards
+  const dashboardKpiCards = useMemo<ReadonlyArray<KpiCardDescriptor<DashboardKpiKey>>>(() => {
+    const total = Math.max(1, opFilteredStations.length);
+    const pct = (fn: (s: DashboardStationSummary) => boolean) =>
+      Math.round((opFilteredStations.filter(fn).length / total) * 100);
+    return [
+      { key: 'CUMPLE', label: 'En Norma', subtitle: `${pct(DASHBOARD_PREDICATES.CUMPLE)}% dentro de S20.20`, icon: 'check', statusColor: 'emerald' },
+      { key: 'POR_VENCER', label: 'Por Vencer', subtitle: `${pct(DASHBOARD_PREDICATES.POR_VENCER)}% recalibración ≤ 7d`, icon: 'clock', statusColor: 'amber' },
+      { key: 'VENCIDO', label: 'Vencidas', subtitle: `${pct(DASHBOARD_PREDICATES.VENCIDO)}% vigencia expirada`, icon: 'alert', statusColor: 'rose' },
+      { key: 'FALLA', label: 'Falla ESD', subtitle: `${pct(DASHBOARD_PREDICATES.FALLA)}% fuera de umbral ESD`, icon: 'flame', statusColor: 'rose' },
+      { key: 'CAPA_OPEN', label: 'CAPA Abiertos', subtitle: `${opFilteredStations.filter(DASHBOARD_PREDICATES.CAPA_OPEN).length} estaciones bloqueadas`, icon: 'wrench', statusColor: 'blue' },
+      { key: 'SIN_AUDITORIA', label: 'Sin Auditar', subtitle: `${pct(DASHBOARD_PREDICATES.SIN_AUDITORIA)}% pendientes de auditar`, icon: 'clipboardCheck', statusColor: 'gray' },
+    ];
+  }, [opFilteredStations]);
 
   const {
     paretoBars,
@@ -137,70 +230,114 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
     [stations]
   );
 
+  const handleShareDeepLink = () => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', activeTab);
+    window.history.replaceState(null, '', url.toString());
+    navigator.clipboard?.writeText(url.toString());
+    toast.success('Enlace directo (Deep-Link) copiado', {
+      description: `Vista compartible: ${activeTab.toUpperCase()}`,
+    });
+  };
+
+  const handleRefresh = async () => {
+    if (!onRefreshDashboard || refreshing) return;
+    setRefreshing(true);
+    try {
+      await onRefreshDashboard();
+      toast.success('Indicadores sincronizados');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   return (
     <div className="mwg-module-scope space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* CABECERA CON LAS 4 PESTAÑAS + COMPARTIR VISTA + REFRESCAR */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--token-text-secondary)]">
-          <span className="font-semibold text-[var(--token-text-primary)]">
+          <span className="font-bold text-sm text-[var(--token-text-primary)]">
             Centro de Control ESD
           </span>
-          <span aria-hidden="true" className="text-[var(--token-border-strong)]">·</span>
-          <span>
-            Consecutivo:{' '}
-            <strong className="font-mono text-[var(--token-text-primary)]">
-              {nextConsecutiveId}
-            </strong>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-white border border-[var(--token-border-subtle)] text-xs">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span>
+              Próx. ID:{' '}
+              <strong className="font-mono text-[var(--token-text-primary)]">{nextConsecutiveId}</strong>
+            </span>
+            <span className="text-slate-300">·</span>
+            <span className="tabular-nums">
+              Total: <strong className="text-[var(--token-text-primary)]">{stations.length}</strong>
+            </span>
           </span>
-          <span aria-hidden="true" className="text-[var(--token-border-strong)]">·</span>
-          <span className="tabular-nums">{stations.length} estaciones</span>
         </div>
 
-        <div
-          className="inline-flex items-center bg-[var(--token-surface-subtle)] p-0.5 rounded-[var(--token-radius-md)] border border-[var(--token-border-subtle)] self-start sm:self-auto"
-          role="tablist"
-          aria-label="Modo del Centro de Control"
-        >
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="inline-flex flex-wrap items-center bg-[var(--token-surface-subtle)] p-0.5 rounded-[var(--token-radius-md)] border border-[var(--token-border-subtle)]"
+            role="tablist"
+            aria-label="Modo del Centro de Control"
+          >
+            {([
+              ['operativa', 'Visión Operativa', 'layers'],
+              ['hotspots', 'Piso en Vivo (Hotspots)', 'sparkles'],
+              ['cad', 'Plano CAD 2D/3D', 'globe'],
+              ['bi', 'Inteligencia BI', 'barChart'],
+            ] as const).map(([key, label, icon]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === key}
+                onClick={() => setActiveTab(key)}
+                className={`px-3 py-1 rounded-[var(--token-radius-sm)] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  activeTab === key
+                    ? 'bg-[var(--token-surface-card)] text-[var(--token-text-primary)] shadow-xs'
+                    : 'text-[var(--token-text-muted)] hover:text-[var(--token-text-primary)]'
+                }`}
+              >
+                <BrandIcon name={icon} size={13} />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
-            role="tab"
-            aria-selected={activeTab === 'operativa'}
-            onClick={() => setActiveTab('operativa')}
-            className={`px-3 py-1 rounded-[var(--token-radius-sm)] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-              activeTab === 'operativa'
-                ? 'bg-[var(--token-surface-card)] text-[var(--token-text-primary)] shadow-xs'
-                : 'text-[var(--token-text-muted)] hover:text-[var(--token-text-primary)]'
-            }`}
+            onClick={handleShareDeepLink}
+            title="Copiar enlace directo a esta vista"
+            className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <BrandIcon name="layers" size={13} />
-            <span>Visión Operativa</span>
+            <span>🔗 Compartir Vista</span>
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'bi'}
-            onClick={() => setActiveTab('bi')}
-            className={`px-3 py-1 rounded-[var(--token-radius-sm)] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-              activeTab === 'bi'
-                ? 'bg-[var(--token-surface-card)] text-[var(--token-text-primary)] shadow-xs'
-                : 'text-[var(--token-text-muted)] hover:text-[var(--token-text-primary)]'
-            }`}
-          >
-            <BrandIcon name="barChart" size={13} />
-            <span>Inteligencia BI</span>
-          </button>
+
+          {onRefreshDashboard && (
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={handleRefresh}
+              title="Actualizar indicadores"
+              className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
+            >
+              {refreshing ? '…' : '⟳'}
+            </button>
+          )}
         </div>
       </div>
 
+      {/* PESTAÑA 1: VISIÓN OPERATIVA */}
       {activeTab === 'operativa' && (
         <ModuleCollectionScaffold
           containerClassName="space-y-4"
-          items={stations}
+          items={opFilteredStations}
           predicates={DASHBOARD_PREDICATES}
-          kpiCards={DASHBOARD_KPI_CARDS}
+          kpiCards={dashboardKpiCards}
           kpiLabels={KPI_LABELS}
-          defaultTitle="Estaciones Monitoreadas"
-          subtitle="Haz clic sobre cualquier estación para abrir su expediente técnico y telemetría."
-          searchPlaceholder="Buscar estación, ID, área..."
+          defaultTitle="Monitoreo Operativo de Estaciones"
+          subtitle="Haz clic sobre cualquier estación para abrir su expediente técnico, lecturas y exportación."
+          disclosureTitle="Filtros y Exportación"
+          searchPlaceholder="Buscar ID, estación, área..."
           getSearchableFields={getStationSearchFields}
           renderBetweenKpisAndHeader={
             <>
@@ -215,18 +352,84 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
             </>
           }
           renderDisclosureContent={({ hasFilter, searchQuery, clearAll }) => (
-            <Card className="p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--token-text-secondary)]">
-                <span>
-                  Usa los micro-KPIs superiores o el buscador instantáneo para filtrar por estado normativo, planta o área EPA.
-                </span>
-                {(hasFilter || searchQuery) && (
+            <Card className="p-3.5 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Planta Industrial</label>
+                  <select
+                    value={opPlantFilter}
+                    onChange={(e) => {
+                      setOpPlantFilter(e.target.value);
+                      setOpAreaFilter('TODAS');
+                    }}
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold"
+                  >
+                    <option value="TODAS">Todas las Plantas ({plants.length})</option>
+                    {plants.map((pl) => (
+                      <option key={pl.id_planta} value={pl.id_planta}>{pl.nombre_planta}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Área / Cuadrante EPA</label>
+                  <select
+                    value={opAreaFilter}
+                    onChange={(e) => setOpAreaFilter(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold"
+                  >
+                    <option value="TODAS">Todas las Áreas ({cascadingAreasOp.length})</option>
+                    {cascadingAreasOp.map((ar) => (
+                      <option key={ar.id_area} value={ar.id_area}>{ar.nombre_area}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Protocolo Normativo</label>
+                  <select
+                    value={opProtocolFilter}
+                    onChange={(e) => setOpProtocolFilter(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold"
+                  >
+                    <option value="TODOS">Todos los Protocolos</option>
+                    {uniqueProtocols.map((p) => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  {onQuickExportDataset && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onQuickExportDataset('ASSETS_INVENTORY', 'CSV_DOWNLOAD')}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                      >
+                        Exportar Censo CSV
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onQuickExportDataset('MASTER_EAV_PIVOT', 'CSV_DOWNLOAD')}
+                        className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer"
+                      >
+                        Exportar Auditorías S20.20
+                      </button>
+                    </>
+                  )}
+                </div>
+                {(hasFilter || searchQuery || opPlantFilter !== 'TODAS' || opAreaFilter !== 'TODAS' || opProtocolFilter !== 'TODOS') && (
                   <button
                     type="button"
-                    onClick={clearAll}
-                    className="px-2.5 py-1 rounded-[var(--token-radius-md)] border border-[var(--token-border-subtle)] hover:bg-[var(--token-surface-subtle)] text-xs font-medium cursor-pointer"
+                    onClick={() => {
+                      setOpPlantFilter('TODAS');
+                      setOpAreaFilter('TODAS');
+                      setOpProtocolFilter('TODOS');
+                      clearAll();
+                    }}
+                    className="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 text-xs font-semibold cursor-pointer"
                   >
-                    Limpiar filtros
+                    Limpiar todos los filtros
                   </button>
                 )}
               </div>
@@ -236,25 +439,34 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
             visibleItems.length === 0 ? (
               <Card className="p-8 text-center">
                 <p className="text-sm font-medium text-[var(--token-text-secondary)]">
-                  No existen estaciones en esta categoría.
+                  No se encontraron estaciones para este filtro.
                 </p>
               </Card>
             ) : layout === 'grid' ? (
               <div className="mwg-subgrid-cards">
-                {visibleItems.map((st) => (
+                {visibleItems.map((st) => {
+                  const catMeta = getEsdAssetCategoryMeta(st.tipo_activo, st.descripcion);
+                  return (
                   <button
                     key={st.id_activo}
                     type="button"
                     onClick={() => openStationDrawer(st)}
-                    title={`Abrir expediente técnico de ${st.id_activo}`}
+                    title={`Abrir expediente técnico de ${st.id_activo} (${catMeta.label})`}
                     className="mwg-subgrid-item group text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--token-border-focus)]"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT[st.estado_auditoria]}`} />
-                        <span className="text-sm font-semibold text-[var(--token-text-primary)] group-hover:text-[var(--token-brand-primary)] truncate">
-                          {st.descripcion}
+                        <span className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${catMeta.accentBg} ${catMeta.accentText}`}>
+                          <EsdAssetIcon tipoActivo={st.tipo_activo} descripcion={st.descripcion} size={15} />
                         </span>
+                        <div className="min-w-0">
+                          <span className="text-sm font-semibold text-[var(--token-text-primary)] group-hover:text-[var(--token-brand-primary)] truncate block">
+                            {st.descripcion}
+                          </span>
+                          <span className="text-[10px] font-semibold text-[var(--token-text-muted)]">
+                            {catMeta.shortLabel}
+                          </span>
+                        </div>
                       </div>
                       <span className="px-1.5 py-0.5 rounded-[var(--token-radius-sm)] bg-[var(--token-surface-subtle)] text-[var(--token-text-secondary)] font-mono text-xs tabular-nums shrink-0">
                         {st.id_activo}
@@ -273,20 +485,28 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
                       </span>
                     </div>
                   </button>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <Card className="divide-y divide-[var(--token-border-subtle)] overflow-hidden">
-                {visibleItems.map((st) => (
+                {visibleItems.map((st) => {
+                  const catMeta = getEsdAssetCategoryMeta(st.tipo_activo, st.descripcion);
+                  return (
                   <button
                     key={st.id_activo}
                     type="button"
                     onClick={() => openStationDrawer(st)}
-                    title={`Abrir expediente técnico y telemetría de ${st.id_activo}`}
+                    title={`Abrir expediente técnico y telemetría de ${st.id_activo} (${catMeta.label})`}
                     className="w-full text-left px-4 py-3 flex items-center justify-between gap-4 hover:bg-[var(--token-surface-hover)] transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--token-border-focus)]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT[st.estado_auditoria]}`} />
+                      <div className="relative shrink-0">
+                        <span className={`w-8 h-8 rounded-lg border flex items-center justify-center ${catMeta.accentBg} ${catMeta.accentText}`}>
+                          <EsdAssetIcon tipoActivo={st.tipo_activo} descripcion={st.descripcion} size={16} />
+                        </span>
+                        <span className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white ${STATUS_DOT[st.estado_auditoria]}`} />
+                      </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm font-semibold text-[var(--token-text-primary)] group-hover:text-[var(--token-brand-primary)] truncate">
@@ -294,6 +514,9 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
                           </span>
                           <span className="px-1.5 py-0.5 rounded-[var(--token-radius-sm)] bg-[var(--token-surface-subtle)] text-[var(--token-text-secondary)] font-mono text-xs tabular-nums">
                             {st.id_activo}
+                          </span>
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${catMeta.accentBg} ${catMeta.accentText}`}>
+                            {catMeta.shortLabel}
                           </span>
                         </div>
                         <p className="text-xs text-[var(--token-text-muted)] truncate mt-0.5">
@@ -311,16 +534,47 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
                       <BrandIcon name="chevronRight" size={13} className="text-[var(--token-text-muted)] group-hover:text-[var(--token-text-primary)] group-hover:translate-x-0.5 transition-transform" />
                     </div>
                   </button>
-                ))}
+                  );
+                })}
               </Card>
             )
           }
         />
       )}
 
+      {/* PESTAÑA 2: PISO EN VIVO (HOTSPOTS) */}
+      {activeTab === 'hotspots' && (
+        <HotspotsLiveTab
+          stations={stations}
+          plantShifts={plantShifts}
+          plantBadge={(plants[0]?.nombre_planta || 'AZTECA').split('·')[0].replace(/planta/i, '').trim().toUpperCase() || 'AZTECA'}
+          onOpenStation={openStationDrawer}
+          onSaveCoordinates={onSaveCoordinates}
+          onSaveHotspotTheme={onSaveHotspotTheme}
+        />
+      )}
+
+      {/* PESTAÑA 3: PLANO CAD 2D / 3D ISOMÉTRICO */}
+      {activeTab === 'cad' && (
+        <FloorplanCad2DTab
+          stations={stations}
+          plants={plants}
+          areas={areas}
+          onSelectStation={openStationDrawer}
+          onSaveCoordinates={onSaveCoordinates}
+          onSaveFloorplanConfig={onSaveFloorplanConfig}
+        />
+      )}
+
+      {/* PESTAÑA 4: INTELIGENCIA BI EXPERTA + CONSTRUCTOR BI */}
       {activeTab === 'bi' && (
         <DashboardBiTab
           analyticalRecords={analyticalRecords}
+          stations={stations}
+          rawAudits={rawAudits}
+          rawTickets={rawTickets}
+          plants={plants}
+          plantShifts={plantShifts}
           paretoSlice={paretoSlice}
           onParetoSliceChange={setParetoSlice}
           paretoBars={paretoBars}
@@ -334,11 +588,20 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
           drillDownRecords={drillDownRecords}
           stationById={stationById}
           onOpenStation={openStationDrawer}
+          onQuickExportDataset={onQuickExportDataset}
+          onNavigateDataHub={onNavigateDataHub}
+          onPersistBiConfig={onPersistBiConfig}
         />
       )}
 
       <StationInspectorDrawer
         station={drawerStation}
+        stationAudits={
+          drawerStation ? rawAudits.filter((a) => a.id_activo === drawerStation.id_activo) : []
+        }
+        stationTickets={
+          drawerStation ? rawTickets.filter((t) => t.id_activo === drawerStation.id_activo) : []
+        }
         reportExportPolicy={reportExportPolicy}
         onClose={() => setDrawerStation(null)}
         onStartInspection={onStartInspection}

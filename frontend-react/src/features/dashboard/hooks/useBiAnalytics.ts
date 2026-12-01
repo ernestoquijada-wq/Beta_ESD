@@ -20,7 +20,8 @@ export function useBiAnalytics(
   analyticalRecords: AnalyticalAuditRecord[],
   paretoSlice: ParetoSliceKey,
   heatmapMode: HeatmapModeKey,
-  drillDown: DrillDownFilter | null
+  drillDown: DrillDownFilter | null,
+  configuredShiftColumns?: string[]
 ) {
   const paretoBars = useMemo<ParetoBarItem[]>(
     () => computeParetoBars(analyticalRecords, paretoSlice),
@@ -28,8 +29,8 @@ export function useBiAnalytics(
   );
 
   const heatmapMatrix = useMemo<HeatmapMatrixModel>(
-    () => computeHeatmapMatrix(analyticalRecords, heatmapMode),
-    [analyticalRecords, heatmapMode]
+    () => computeHeatmapMatrix(analyticalRecords, heatmapMode, configuredShiftColumns),
+    [analyticalRecords, heatmapMode, configuredShiftColumns]
   );
 
   const drillDownRecords = useMemo(() => {
