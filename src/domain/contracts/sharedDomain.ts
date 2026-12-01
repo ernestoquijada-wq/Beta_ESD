@@ -233,11 +233,17 @@ export interface RagCitationChunk {
   weighted_score: number;
 }
 
+export interface CopilotChatTurn {
+  role: 'user' | 'model' | 'ai';
+  text: string;
+}
+
 export interface CopilotRagQueryRequest {
   pregunta: string;
   modulo_contexto: ModuleId | string;
   id_activo?: string;
   tipo_activo?: string;
+  history?: CopilotChatTurn[];
 }
 
 export interface CopilotRagQueryResponse {
@@ -427,6 +433,10 @@ export interface AgenticStructuredResponse {
 
 export interface CopilotStructuredResponse extends AgenticStructuredResponse {
   success: boolean;
+  model_used?: string;
+  tags?: string;
+  sentimiento?: string;
+  grounding_assets?: string[];
   error?: string;
 }
 
@@ -659,11 +669,166 @@ export interface DashboardKpiSnapshot {
   nextConsecutiveAssetId: string;
 }
 
+export type EsdAssetCategory =
+  | 'PULSERA'
+  | 'TAPETE'
+  | 'IONIZADOR'
+  | 'CARRITO'
+  | 'CAUTIN'
+  | 'MESA_EPA'
+  | 'PISO_CONDUCTIVO'
+  | 'LUPA'
+  | 'STENCIL'
+  | 'OTRO';
+
+export type WebhookEventType =
+  | 'audit.completed'
+  | 'audit.failed'
+  | 'capa.created'
+  | 'capa.closed'
+  | 'predictive.alert';
+
+export type WebhookAuthType = 'NONE' | 'BEARER' | 'API_KEY' | 'HMAC_SHA256';
+
+export interface TenantWebhookDto {
+  id_webhook: string;
+  nombre: string;
+  target_url: string;
+  auth_type: WebhookAuthType;
+  auth_header_name: string;
+  auth_secret_masked?: string;
+  has_secret?: boolean;
+  subscribed_events: WebhookEventType[];
+  activo: boolean;
+  timeout_ms?: number;
+  max_retries?: number;
+  updated_at?: string;
+}
+
+export interface TenantWebhookSavePayload {
+  id_webhook?: string;
+  nombre: string;
+  target_url: string;
+  auth_type: WebhookAuthType;
+  auth_header_name?: string;
+  auth_secret?: string;
+  subscribed_events: WebhookEventType[];
+  activo: boolean;
+  timeout_ms?: number;
+  max_retries?: number;
+}
+
+export interface WebhookDeliveryLogDto {
+  id_delivery: string;
+  id_webhook: string;
+  webhook_nombre?: string;
+  event_type: WebhookEventType | 'webhook.test';
+  http_status: number | null;
+  attempt_number: number;
+  latency_ms: number;
+  delivery_status: 'SUCCESS' | 'FAILED' | 'RETRYING';
+  signature_preview?: string;
+  error_message?: string;
+  is_test?: boolean;
+  delivered_at: string;
+}
+
+export interface PlantShiftDto {
+  id_turno: string;
+  id_planta: string;
+  codigo_turno: string;
+  nombre_turno: string;
+  hora_inicio: string;
+  hora_fin: string;
+  cruza_medianoche?: boolean;
+  dias_operacion: number[];
+  orden?: number;
+  activo: boolean;
+}
+
+export type RecurrenceFrequencyType =
+  | 'POR_TURNO'
+  | 'DIARIA'
+  | 'SEMANAL'
+  | 'QUINCENAL'
+  | 'MENSUAL'
+  | 'TRIMESTRAL'
+  | 'SEMESTRAL'
+  | 'ANUAL'
+  | 'PERSONALIZADA';
+
+export type RecurrenceScheduleMode = 'INICIO_TURNO' | 'HORA_FIJA' | 'FLEXIBLE';
+
+export interface RecurrenceRuleConfig {
+  frecuencia_tipo: RecurrenceFrequencyType;
+  frecuencia_intervalo: number;
+  modo_horario: RecurrenceScheduleMode;
+  hora_programada?: string;
+  offset_minutos_turno?: number;
+  ventana_tolerancia_minutos?: number;
+  turnos_aplicables?: string[];
+  aviso_previo_minutos: number;
+  notificar_roles?: string[];
+  notificar_canales?: Array<'IN_APP' | 'EMAIL'>;
+}
+
+export interface EsdNotificationDto {
+  id_notificacion: string;
+  id_planta: string;
+  id_activo: string;
+  descripcion_activo?: string;
+  id_referencia?: string;
+  tipo_alerta: 'POR_VENCER' | 'VENCIDO' | 'TURNO_PENDIENTE' | 'HORARIO_PROGRAMADO';
+  titulo: string;
+  mensaje: string;
+  fecha_programada: string;
+  turno_codigo?: string;
+  canal: 'IN_APP' | 'EMAIL';
+  destinatarios?: string[];
+  estado: 'PENDIENTE' | 'ENVIADA' | 'LEIDA';
+  clave_idempotencia: string;
+  fecha_creacion: string;
+}
+
+export type LabelSymbologyMode = 'QR' | 'CODE128' | 'HYBRID';
+export type LabelPaperType = 'TERMICA_50x25' | 'TERMICA_100x50' | 'CARTA_GRID' | 'CUSTOM';
+
+export interface LabelTemplateLayout {
+  showLogo: boolean;
+  showIcon: boolean;
+  showBorder: boolean;
+  accentColor: string;
+  headerTemplate: string;
+  titleTemplate: string;
+  subtitleTemplate: string;
+  footerTemplate: string;
+  qrSizeMm: number;
+  barcodeHeightMm: number;
+  showBarcodeText: boolean;
+}
+
+export interface LabelTemplateDto {
+  id_plantilla: string;
+  nombre: string;
+  descripcion?: string;
+  tipo_papel: LabelPaperType;
+  simbologia: LabelSymbologyMode;
+  ancho_mm: number;
+  alto_mm: number;
+  columnas_hoja: number;
+  filas_hoja: number;
+  es_default?: boolean;
+  es_sistema?: boolean;
+  layout: LabelTemplateLayout;
+  updated_at?: string;
+}
+
 export interface WorkspacePlantCatalogItem {
   id_planta: string;
   nombre_planta: string;
   ubicacion?: string;
   activo?: string;
+  timezone_iana?: string;
   config_mapa?: FloorplanConfigPayload | null;
 }
 
@@ -672,15 +837,19 @@ export interface WorkspaceAreaCatalogItem {
   id_planta: string;
   nombre_area: string;
   color_etiqueta?: string;
+  orden_visual?: number;
 }
 
 export interface WorkspaceCatalogs {
   plantas: WorkspacePlantCatalogItem[];
   areas: WorkspaceAreaCatalogItem[];
+  turnos?: PlantShiftDto[];
   formularios?: Array<{
     id_formulario: string;
     nombre_formulario: string;
     descripcion?: string;
+    frecuencia_dias?: number;
+    recurrencia?: RecurrenceRuleConfig;
   }>;
 }
 
@@ -723,18 +892,39 @@ export interface DashboardStationDto {
   nombre_area?: string;
   descripcion: string;
   tipo_activo: string;
+  id_formulario_default?: string;
+  protocolo_nombre?: string;
+  estado?: 'ACTIVO' | 'BAJA' | 'MANTENIMIENTO' | string;
   estado_kpi: string;
   frecuencia_dias?: number;
+  ultima_lectura?: string | null;
   ultima_auditoria?: string | null;
   proxima_auditoria?: string | null;
   coord_x?: number | null;
   coord_y?: number | null;
 }
 
+export interface DashboardAuditRecordDto {
+  id_auditoria: string;
+  id_activo: string;
+  fecha: string;
+  dictamen: string;
+  auditor: string;
+  valor_log10?: number | null;
+  lectura_resumen?: string;
+  modo_ejecucion?: string;
+  id_turno?: string;
+  turno?: string;
+  minutos_ciclo?: number;
+  motivo?: string;
+  respuestas?: KioskAuditAnswerPayload[];
+}
+
 export interface DashboardSnapshotResponse {
   success: boolean;
   kpis?: DashboardKpiSnapshot;
   activos: DashboardStationDto[];
+  auditorias?: DashboardAuditRecordDto[];
   catalogos?: WorkspaceCatalogs;
   openTicketsCount?: number;
   syncVersion?: number;
@@ -751,11 +941,14 @@ export type TopologyTableName =
 
 export interface FloorplanConfigPayload {
   imageUrl?: string;
+  layout_mode?: 'AUTO_GRID' | 'CUSTOM';
   width?: number;
   height?: number;
   zones?: Array<{
     id_area: string;
     nombre_area?: string;
+    normativa?: string;
+    icono_categoria?: EsdAssetCategory;
     x: number;
     y: number;
     w: number;
@@ -781,6 +974,36 @@ export interface TopologyDataResponse {
   error?: string;
 }
 
+export interface QualityQuestionOption {
+  label: string;
+  evaluacion: 'PASS' | 'FAIL' | 'NEUTRAL';
+}
+
+export interface QualityValidationRule {
+  operador: string;
+  valor_min?: { mantisa?: number; exponente?: number; simple?: number };
+  valor_max?: { mantisa?: number; exponente?: number; simple?: number };
+  valor_ref?: { mantisa?: number; exponente?: number; simple?: number };
+  valor_texto?: string;
+  modo_incumplimiento: 'SOFT_WARNING' | 'STRICT_BLOCK';
+  mensaje_incumplimiento?: string;
+}
+
+export interface QualityQuestionConfig {
+  unidad?: string;
+  placeholder?: string;
+  max_length?: number;
+  opciones?: QualityQuestionOption[];
+  escala?: { min: number; max: number; label_min?: string; label_max?: string };
+  cuadricula?: { filas: string[]; columnas: string[] };
+  tiempo?: { default_now?: boolean };
+  recurrencia?: RecurrenceRuleConfig;
+  validacion?: {
+    activa: boolean;
+    reglas: QualityValidationRule[];
+  };
+}
+
 export interface QualityMetricPayload {
   id_pregunta?: string;
   texto_pregunta: string;
@@ -789,8 +1012,26 @@ export interface QualityMetricPayload {
   valor_max?: number | string | null;
   unidad_medida?: string;
   norma_referencia?: string;
+  ayuda_visual?: string;
   obligatoria?: boolean | string;
   activo?: boolean | string;
+  recurrencia?: RecurrenceRuleConfig;
+  config?: QualityQuestionConfig;
+}
+
+export interface QualityProtocolRelation {
+  id_pregunta: string;
+  num_iteraciones: number;
+  limite_inferior?: string;
+  limite_superior?: string;
+  tolerancia?: number;
+  aplica_auditoria: boolean;
+  aplica_verificacion: boolean;
+  alerta_ok?: string;
+  alerta_risk?: string;
+  alerta_fail_up?: string;
+  alerta_fail_down?: string;
+  recurrencia_override?: RecurrenceRuleConfig;
 }
 
 export interface QualityProtocolPayload {
@@ -798,7 +1039,9 @@ export interface QualityProtocolPayload {
   nombre_formulario: string;
   descripcion?: string;
   frecuencia_dias?: number;
+  recurrencia?: RecurrenceRuleConfig;
   preguntas_ids?: string[];
+  relaciones?: QualityProtocolRelation[];
   activo?: boolean | string;
 }
 
@@ -814,6 +1057,7 @@ export interface CapaTicketDto {
   id_activo: string;
   id_planta: string;
   id_area?: string;
+  origen?: string;
   estado: 'ABIERTO' | 'EN_PROCESO' | 'CERRADO';
   prioridad?: 'BAJA' | 'MEDIA' | 'ALTA' | 'CRITICA';
   fecha_creacion: string;
@@ -821,7 +1065,11 @@ export interface CapaTicketDto {
   sintoma_notas?: string;
   causa_raiz?: string;
   acciones_correctivas?: string;
+  medicion_cierre?: string;
+  medicion_cierre_log10?: number | null;
+  reparado_por?: string;
   evidencia_url?: string;
+  evidencias?: string[];
 }
 
 export interface CapaTicketsResponse {
@@ -835,8 +1083,52 @@ export interface ResolveCapaTicketPayload {
   causa_raiz: string;
   acciones_correctivas: string;
   evidencia_url?: string;
+  evidencias?: string[];
+  medicion_cierre?: string;
   medicion_cierre_log10?: number | null;
   estado?: 'EN_PROCESO' | 'CERRADO';
+}
+
+export interface AuditTrailEntryDto {
+  id_evento: string;
+  fecha: string;
+  usuario: string;
+  modulo: string;
+  accion: string;
+  detalle: string;
+}
+
+export interface AiLogEntryDto {
+  id: string;
+  fecha: string;
+  usuario: string;
+  modulo: string;
+  pregunta: string;
+  respuesta: string;
+  tags: string;
+  sentimiento: string;
+  is_knowledge_gap?: boolean;
+}
+
+export interface AiApiConfigResponse {
+  success: boolean;
+  hasKey: boolean;
+  maskedKey: string;
+  source?: string;
+  error?: string;
+}
+
+export interface CopilotAnalyticsLogsResponse {
+  success: boolean;
+  logs: AiLogEntryDto[];
+  stats?: {
+    total: number;
+    knowledgeGaps: number;
+    positivos: number;
+    neutrales: number;
+    frustrados: number;
+  };
+  error?: string;
 }
 
 export interface AdminUserSavePayload {

@@ -1,7 +1,9 @@
 import {
   AdminDirectoryResponse,
   AdminUserSavePayload,
+  AiApiConfigResponse,
   ApiOperationResult,
+  AuditTrailEntryDto,
   B2BCommercialLead,
   B2BQuoteRequestInput,
   B2BSolutionCatalogItem,
@@ -15,12 +17,14 @@ import {
   CommercialLeadCrmStatus,
   CommercialPlanTier,
   CommercialSignupRequest,
+  CopilotAnalyticsLogsResponse,
   CopilotRagQueryRequest,
   CopilotRagQueryResponse,
   CopilotStructuredResponse,
   CorporateUserSession,
   DashboardSnapshotResponse,
   DashboardSyncDeltaResponse,
+  EsdNotificationDto,
   EstructuraEntityPayload,
   EtlExecutionResult,
   EtlPreviewResponse,
@@ -32,6 +36,8 @@ import {
   KioskAuditSubmissionPayload,
   KioskStationResponse,
   KnowledgeChunkInput,
+  LabelTemplateDto,
+  PlantShiftDto,
   PredictiveAssetRisk,
   PrescriptiveRecommendation,
   PrescriptiveRecommendationStatus,
@@ -49,8 +55,11 @@ import {
   TenantBillingOverview,
   TenantEntitlements,
   TenantStorageConfig,
+  TenantWebhookDto,
+  TenantWebhookSavePayload,
   TopologyDataResponse,
   TopologyTableName,
+  WebhookDeliveryLogDto,
 } from '../types/domain';
 
 /**
@@ -111,6 +120,7 @@ export interface IQualityRepository {
   saveMetric(metric: QualityMetricPayload): Promise<ApiOperationResult>;
   deleteMetric(idPregunta: string): Promise<ApiOperationResult>;
   saveProtocol(protocol: QualityProtocolPayload): Promise<ApiOperationResult>;
+  deleteProtocol?(idFormulario: string): Promise<ApiOperationResult>;
 }
 
 export interface ICapaRepository {
@@ -121,11 +131,20 @@ export interface ICapaRepository {
 export interface IDataHubRepository {
   getPreview(etlConfig: Partial<SavedEtlProfile>): Promise<EtlPreviewResponse>;
   exportReport(etlConfig: Partial<SavedEtlProfile>): Promise<EtlExecutionResult>;
+  getWebhooks?(): Promise<{ success: boolean; webhooks: TenantWebhookDto[]; deliveries: WebhookDeliveryLogDto[]; error?: string }>;
+  saveWebhook?(payload: TenantWebhookSavePayload): Promise<ApiOperationResult<TenantWebhookDto>>;
+  deleteWebhook?(idWebhook: string): Promise<ApiOperationResult>;
+  testWebhook?(idWebhook: string): Promise<{ success: boolean; delivery?: WebhookDeliveryLogDto; error?: string }>;
 }
 
 export interface IAdminRepository {
   getDirectory(): Promise<AdminDirectoryResponse>;
   saveUser(userPayload: AdminUserSavePayload): Promise<ApiOperationResult>;
+  deleteUser?(email: string): Promise<ApiOperationResult>;
+  getAuditTrail?(): Promise<{ success: boolean; logs: AuditTrailEntryDto[]; error?: string }>;
+  getAiApiConfig?(): Promise<AiApiConfigResponse>;
+  saveAiApiConfig?(apiKey: string): Promise<AiApiConfigResponse>;
+  getCopilotAnalytics?(): Promise<CopilotAnalyticsLogsResponse>;
   getBranding(): Promise<BrandingThemeResponse>;
   saveBranding(payload: SaveBrandingPayload): Promise<ApiOperationResult>;
   generateCertificate(assetPayload: CertificateRequestPayload): Promise<CertificateExportResponse>;
@@ -133,6 +152,25 @@ export interface IAdminRepository {
   getSsoGroupMappings(): Promise<{ success: boolean; mappings: SsoGroupMapping[] }>;
   saveSsoGroupMapping(mapping: SsoGroupMapping): Promise<{ success: boolean; id_mapping?: string }>;
   getTenantStorageConfig(): Promise<{ success: boolean; storage: TenantStorageConfig }>;
+  getPlantShifts?(idPlanta?: string): Promise<{ success: boolean; turnos: PlantShiftDto[]; error?: string }>;
+  savePlantShift?(shift: PlantShiftDto & { timezone_iana?: string }): Promise<ApiOperationResult<PlantShiftDto>>;
+  deletePlantShift?(idTurno: string): Promise<ApiOperationResult>;
+  getNotifications?(filters?: { id_planta?: string; solo_no_leidas?: boolean }): Promise<{
+    success: boolean;
+    notificaciones: EsdNotificationDto[];
+    unreadCount: number;
+    error?: string;
+  }>;
+  evaluateScheduledNotifications?(): Promise<{
+    success: boolean;
+    generadas: number;
+    notificaciones: EsdNotificationDto[];
+    error?: string;
+  }>;
+  markNotificationRead?(idNotificacion: string): Promise<ApiOperationResult>;
+  getLabelTemplates?(): Promise<{ success: boolean; plantillas: LabelTemplateDto[]; error?: string }>;
+  saveLabelTemplate?(template: LabelTemplateDto): Promise<ApiOperationResult<LabelTemplateDto>>;
+  deleteLabelTemplate?(idPlantilla: string): Promise<ApiOperationResult>;
 }
 
 export interface IKioskRepository {

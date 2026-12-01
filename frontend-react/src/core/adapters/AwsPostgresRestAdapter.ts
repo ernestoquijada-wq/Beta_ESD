@@ -12,6 +12,14 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
+const BOOTSTRAP_OR_PUBLIC_OPS = new Set([
+  'getInitialWorkspacePayload',
+  'getUserSession',
+  'refreshCorporateSsoToken',
+  'getCommercialPlansCatalog',
+  'provisionCommercialTrialSignup',
+]);
+
 /**
  * ============================================================================
  * ☁️ ADAPTADOR CLOUD PRODUCTIVO: AWS API GATEWAY + AURORA POSTGRESQL (RLS)
@@ -40,13 +48,17 @@ export class AwsPostgresRestAdapter implements ITransportAdapter {
   ): Promise<T> {
     try {
       const accessToken = this.identityBroker.getAccessToken();
-      const tenantId = this.identityBroker.getTenantId();
+      const claims = this.identityBroker.getClaims();
+      const canUseDefaultBootstrapTenant = !claims && BOOTSTRAP_OR_PUBLIC_OPS.has(operation);
+      const tenantId = canUseDefaultBootstrapTenant
+        ? getViteEnv('VITE_DEFAULT_TENANT_ID', '')
+        : this.identityBroker.getTenantId();
 
       const res = await fetch(`${this.apiBaseUrl}/rpc/${operation}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Tenant-ID': tenantId,
+          ...(tenantId ? { 'X-Tenant-ID': tenantId } : {}),
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
         },
         body: JSON.stringify({
@@ -65,6 +77,15 @@ export class AwsPostgresRestAdapter implements ITransportAdapter {
       }
 
       const data: unknown = await res.json();
+
+      if (data && typeof data === 'object') {
+        const envelope = data as { jwt_token?: string; userSession?: { jwt_token?: string } };
+        if (envelope.jwt_token) {
+          this.identityBroker.hydrateFromSession(envelope as never);
+        } else if (envelope.userSession?.jwt_token) {
+          this.identityBroker.hydrateFromSession(envelope.userSession as never);
+        }
+      }
 
       if (!options.silent && !options.skipInterceptor && isFailedEnvelope(data)) {
         notifyAdapterFailure({

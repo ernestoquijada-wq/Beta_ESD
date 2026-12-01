@@ -35,6 +35,7 @@ coverage/
 *.tsbuildinfo
 
 # Llaves, certificados y volcados locales
+cloud-simulator-api/.data/
 *.pem
 *.key
 *.p12

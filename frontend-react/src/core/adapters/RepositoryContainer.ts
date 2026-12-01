@@ -60,7 +60,8 @@ export function createEnterpriseRepositoryContainer(): {
       getCatalog: () => adapter.invoke('getCalidadData'),
       saveMetric: (metric) => adapter.invoke('savePregunta', [metric]),
       deleteMetric: (idPregunta) => adapter.invoke('deletePregunta', [idPregunta]),
-      saveProtocol: (protocol) => adapter.invoke('saveFormulario', [protocol])
+      saveProtocol: (protocol) => adapter.invoke('saveFormulario', [protocol]),
+      deleteProtocol: (idFormulario) => adapter.invoke('deleteFormulario', [idFormulario])
     },
     capa: {
       getTickets: () => adapter.invoke('getTicketsData'),
@@ -68,11 +69,20 @@ export function createEnterpriseRepositoryContainer(): {
     },
     datahub: {
       getPreview: (etlConfig) => adapter.invoke('getEtlPreviewData', [etlConfig]),
-      exportReport: (etlConfig) => adapter.invoke('exportFlatReport', [etlConfig])
+      exportReport: (etlConfig) => adapter.invoke('exportFlatReport', [etlConfig]),
+      getWebhooks: () => adapter.invoke('getTenantWebhooks', [], { silent: true }),
+      saveWebhook: (payload) => adapter.invoke('saveTenantWebhook', [payload]),
+      deleteWebhook: (idWebhook) => adapter.invoke('deleteTenantWebhook', [idWebhook]),
+      testWebhook: (idWebhook) => adapter.invoke('testTenantWebhook', [idWebhook])
     },
     admin: {
       getDirectory: () => adapter.invoke('getAdminData'),
       saveUser: (userPayload) => adapter.invoke('saveUser', [userPayload]),
+      deleteUser: (email) => adapter.invoke('deleteUser', [email]),
+      getAuditTrail: () => adapter.invoke('getAuditTrail', [], { silent: true }),
+      getAiApiConfig: () => adapter.invoke('getAPIConfig', [], { silent: true }),
+      saveAiApiConfig: (apiKey) => adapter.invoke('saveAPIConfig', [apiKey]),
+      getCopilotAnalytics: () => adapter.invoke('getCopilotAnalytics', [], { silent: true }),
       getBranding: () => adapter.invoke('getBrandingTheme'),
       saveBranding: (payload) => adapter.invoke('saveBrandingTheme', [payload]),
       generateCertificate: (assetPayload) =>
@@ -84,7 +94,25 @@ export function createEnterpriseRepositoryContainer(): {
       saveSsoGroupMapping: (mapping) =>
         adapter.invoke('saveSsoGroupMapping', [mapping]),
       getTenantStorageConfig: () =>
-        adapter.invoke('getTenantStorageConfig', [], { silent: true })
+        adapter.invoke('getTenantStorageConfig', [], { silent: true }),
+      getPlantShifts: (idPlanta) =>
+        adapter.invoke('getPlantShifts', [idPlanta || ''], { silent: true }),
+      savePlantShift: (shift) =>
+        adapter.invoke('savePlantShift', [shift]),
+      deletePlantShift: (idTurno) =>
+        adapter.invoke('deletePlantShift', [idTurno]),
+      getNotifications: (filters) =>
+        adapter.invoke('getEsdNotifications', [filters || {}], { silent: true }),
+      evaluateScheduledNotifications: () =>
+        adapter.invoke('evaluateScheduledNotifications', []),
+      markNotificationRead: (idNotificacion) =>
+        adapter.invoke('markNotificationRead', [idNotificacion], { silent: true }),
+      getLabelTemplates: () =>
+        adapter.invoke('getLabelTemplates', [], { silent: true }),
+      saveLabelTemplate: (template) =>
+        adapter.invoke('saveLabelTemplate', [template]),
+      deleteLabelTemplate: (idPlantilla) =>
+        adapter.invoke('deleteLabelTemplate', [idPlantilla])
     },
     billing: {
       getPlansCatalog: () => adapter.invoke('getCommercialPlansCatalog', [], { silent: true }),

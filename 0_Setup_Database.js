@@ -15,7 +15,15 @@ function getSaaSDatabaseSchema_() {
     {
       name: 'Cat_Plantas',
       cols: [
-        'id_planta', 'id_cliente', 'nombre_planta', 'ubicacion', 'activo'
+        'id_planta', 'id_cliente', 'nombre_planta', 'ubicacion', 'activo',
+        'config_mapa_json', 'timezone_iana'
+      ]
+    },
+    {
+      name: 'Cat_Turnos',
+      cols: [
+        'id_turno', 'id_planta', 'codigo_turno', 'nombre_turno',
+        'hora_inicio', 'hora_fin', 'cruza_medianoche', 'dias_operacion', 'orden', 'activo'
       ]
     },
     {
@@ -28,7 +36,8 @@ function getSaaSDatabaseSchema_() {
       name: 'DB_Activos',
       cols: [
         'id_activo', 'id_area', 'id_formulario_default',
-        'descripcion', 'estado', 'fecha_registro', 'coord_x', 'coord_y'
+        'descripcion', 'estado', 'fecha_registro', 'coord_x', 'coord_y',
+        'tipo_activo', 'ultima_auditoria_iso', 'proxima_auditoria_iso'
       ]
     },
 
@@ -42,7 +51,7 @@ function getSaaSDatabaseSchema_() {
     {
       name: 'Cat_Formularios',
       cols: [
-        'id_formulario', 'nombre_formulario', 'descripcion'
+        'id_formulario', 'nombre_formulario', 'descripcion', 'recurrencia_json'
       ]
     },
     {
@@ -60,7 +69,39 @@ function getSaaSDatabaseSchema_() {
       name: 'DB_Auditorias',
       cols: [
         'id_auditoria', 'id_activo', 'fecha_inicio', 'fecha_fin',
-        'auditor_email', 'dictamen_final', 'tiempo_segundos', 'modo_ejecucion'
+        'auditor_email', 'dictamen_final', 'tiempo_segundos', 'modo_ejecucion',
+        'id_turno', 'turno_nombre'
+      ]
+    },
+    {
+      name: 'DB_Notificaciones',
+      cols: [
+        'id_notificacion', 'id_planta', 'id_activo', 'id_referencia',
+        'tipo_alerta', 'titulo', 'mensaje', 'fecha_programada', 'turno_codigo',
+        'canal', 'destinatarios_json', 'estado', 'clave_idempotencia', 'fecha_creacion'
+      ]
+    },
+    {
+      name: 'Cat_Plantillas_Etiquetas',
+      cols: [
+        'id_plantilla', 'id_cliente', 'nombre', 'tipo_papel', 'simbologia',
+        'ancho_mm', 'alto_mm', 'columnas_hoja', 'filas_hoja',
+        'es_default', 'layout_json', 'ultima_actualizacion'
+      ]
+    },
+    {
+      name: 'Tenant_Webhooks',
+      cols: [
+        'id_webhook', 'id_cliente', 'nombre', 'target_url', 'auth_type',
+        'auth_header_name', 'auth_secret_masked', 'subscribed_events_json',
+        'activo', 'ultima_actualizacion'
+      ]
+    },
+    {
+      name: 'Tenant_Webhook_Logs',
+      cols: [
+        'id_delivery', 'id_webhook', 'event_type', 'http_status',
+        'attempt_number', 'latency_ms', 'delivery_status', 'is_test', 'delivered_at'
       ]
     },
     {

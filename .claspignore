@@ -6,6 +6,7 @@
 src/**
 frontend-react/**
 landing-site/**
+cloud-simulator-api/**
 database/**
 docs/**
 tests/**
