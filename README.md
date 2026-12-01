@@ -86,6 +86,7 @@ npm run dev:landing    # Landing Comercial Pública en http://localhost:5175
 3. **[03 — Instalación y Pruebas Locales](docs/handover/03-instalacion-y-pruebas-locales.md)** — Guía paso a paso para levantar `:4000`, `:5174` y `:5175` y ejecutar los 5 gates de calidad.
 4. **[04 — Hoja de Ruta y Buenas Prácticas](docs/handover/04-hoja-de-ruta-y-buenas-practicas.md)** — Estado `v3.1.0`, próximos pasos para despliegue AWS/Stripe/SSO y reglas `ub-mode` / `FORCE RLS`.
 5. **[05 — Guía de Flujo Git y Checklist Pre-Push](docs/handover/05-guia-git-y-publicacion.md)** — Estrategia de ramas (`main`, `staging`, `legacy/gas-edition`) y verificación pre-push.
+6. **[06 — Arquitectura Enterprise SSO, JIT, Break-Glass, BYOS y Aislamiento Dedicado](docs/handover/06-arquitectura-sso-jit-byos-enterprise.md)** — Flujo Entra ID vs. Google Workspace, validación `tid`/`hd`, mapeo de grupos, acceso de contingencia y tabla comparativa de modelos de aislamiento.
 
 ---
 
