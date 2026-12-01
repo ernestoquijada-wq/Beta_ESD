@@ -11,6 +11,12 @@ import type {
 } from '../../core/types/domain';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EsdAssetIcon, getEsdAssetCategoryMeta } from '../../shared/ui/EsdAssetIcon';
+import { EvidenceCaptureField } from './components/EvidenceCaptureField';
+import {
+  type CapturedEvidenceItem,
+  getPrimaryEvidenceUrl,
+  summarizeCapturedEvidences,
+} from './evidenceHelpers';
 
 export interface KioskAuditViewProps {
   stations: DashboardStationDto[];
@@ -35,6 +41,7 @@ interface StepInputState {
   selectedMulti: string[];
   gridAnswers: Record<string, string>;
   fileName: string;
+  evidences: CapturedEvidenceItem[];
 }
 
 type KioskScreenState = 'SCAN' | 'SELECT_MODE' | 'AUDITING' | 'SUCCESS';
@@ -144,13 +151,15 @@ function evaluateStepAnswer(
   }
 
   if (tipo === 'ARCHIVO_EVIDENCIA') {
-    const hasFile = Boolean(input.fileName || input.val1);
+    const count = input.evidences?.length || 0;
+    const summary = count > 0 ? summarizeCapturedEvidences(input.evidences) : input.fileName || input.val1;
+    const hasFile = count > 0 || Boolean(input.fileName || input.val1);
     return {
       valid: hasFile || !q.obligatoria,
       cumple: true,
-      display: input.fileName || input.val1 || 'Sin archivo',
+      display: summary || 'Sin archivo',
       log10: null,
-      badgeText: hasFile ? 'EVIDENCIA ADJUNTA' : '',
+      badgeText: hasFile ? `EVIDENCIA ADJUNTA${count > 1 ? ` (${count})` : ''}` : '',
     };
   }
 
@@ -185,8 +194,7 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
   const [stepIdx, setStepIdx] = useState(0);
   const [inputsByStep, setInputsByStep] = useState<Record<string, StepInputState>>({});
   const [notes, setNotes] = useState('');
-  const [evidencePhotoUrl, setEvidencePhotoUrl] = useState<string>('');
-  const [evidencePhotoName, setEvidencePhotoName] = useState<string>('');
+  const [floorEvidences, setFloorEvidences] = useState<CapturedEvidenceItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [lastResult, setLastResult] = useState<{ ok: boolean; message: string; hasFailure: boolean } | null>(null);
   const startedAtRef = useRef<number>(Date.now());
@@ -202,8 +210,7 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
         setInputsByStep({});
         setStepIdx(0);
         setNotes('');
-        setEvidencePhotoUrl('');
-        setEvidencePhotoName('');
+        setFloorEvidences([]);
         if (autoStartMode) {
           setExecMode(autoStartMode);
           startedAtRef.current = Date.now();
@@ -265,6 +272,7 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
     selectedMulti: [],
     gridAnswers: {},
     fileName: '',
+    evidences: [],
   };
 
   const setCurrentInput = (patch: Partial<StepInputState>) => {
@@ -286,30 +294,27 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
     setInputsByStep({});
     setStepIdx(0);
     setNotes('');
-    setEvidencePhotoUrl('');
-    setEvidencePhotoName('');
+    setFloorEvidences([]);
     setLastResult(null);
-  };
-
-  const handlePhotoEvidenceUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setEvidencePhotoName(file.name);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setEvidencePhotoUrl(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleFinishAudit = async () => {
     if (!stationData?.activo) return;
     setSubmitting(true);
     try {
+      const stepEvidencesAll: CapturedEvidenceItem[] = [];
       const respuestas: KioskAuditAnswerPayload[] = stepsQueue.map((st) => {
-        const inp = inputsByStep[st.key] || { val1: '', val2: '', selectedMulti: [], gridAnswers: {}, fileName: '' };
+        const inp = inputsByStep[st.key] || {
+          val1: '',
+          val2: '',
+          selectedMulti: [],
+          gridAnswers: {},
+          fileName: '',
+          evidences: [],
+        };
+        if (inp.evidences?.length) {
+          stepEvidencesAll.push(...inp.evidences);
+        }
         const ev = evaluateStepAnswer(st, inp);
         return {
           id_pregunta: st.question.id_pregunta || st.key,
@@ -320,6 +325,8 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
       });
       const hasFailure = respuestas.some((r) => !r.cumple);
       const elapsedMin = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 60000));
+      const primaryEvidenceUrl =
+        getPrimaryEvidenceUrl(floorEvidences) || getPrimaryEvidenceUrl(stepEvidencesAll);
 
       const res = await repositories.kiosk.submitAudit({
         id_activo: stationData.activo.id_activo,
@@ -327,7 +334,7 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
         modo_ejecucion: execMode,
         respuestas,
         notas_generales: notes.trim() || undefined,
-        evidencia_url: evidencePhotoUrl || undefined,
+        evidencia_url: primaryEvidenceUrl,
         ...( { minutos_ciclo: elapsedMin } as Record<string, unknown> ),
       });
 
@@ -1003,19 +1010,21 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
             )}
 
             {currentStep.question.tipo_dato === 'ARCHIVO_EVIDENCIA' && (
-              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center space-y-2">
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) setCurrentInput({ fileName: f.name, val1: f.name });
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <EvidenceCaptureField
+                  value={currentInput.evidences || []}
+                  config={currentStep.question.config?.evidencia}
+                  label="Captura o adjunta evidencia de esta inspección"
+                  helperText="Puedes usar cámara en vivo (foto/video), subir archivos locales o vincular evidencia en la nube."
+                  onChange={(nextEvidences) => {
+                    const summary = summarizeCapturedEvidences(nextEvidences);
+                    setCurrentInput({
+                      evidences: nextEvidences,
+                      fileName: summary,
+                      val1: summary,
+                    });
                   }}
-                  className="text-xs"
                 />
-                {currentInput.fileName && (
-                  <p className="text-xs font-bold text-emerald-700">Archivo seleccionado: {currentInput.fileName}</p>
-                )}
               </div>
             )}
 
@@ -1032,39 +1041,23 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
               </div>
             )}
 
-            {/* ADJUNTO DE EVIDENCIA FOTOGRÁFICA Y OBSERVACIONES */}
-            <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Evidencia Fotográfica en Piso (Opcional)
-                </label>
-                <div className="flex items-center gap-2">
-                  <label className="px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer shrink-0">
-                    Adjuntar foto
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      onChange={handlePhotoEvidenceUpload}
-                      className="hidden"
-                    />
-                  </label>
-                  {evidencePhotoName ? (
-                    <span className="text-[11px] font-semibold text-emerald-700 truncate">
-                      ✓ {evidencePhotoName}
-                    </span>
-                  ) : (
-                    <span className="text-[11px] text-slate-400">JPG / PNG / Cámara</span>
-                  )}
-                </div>
-                {evidencePhotoUrl && (
-                  <img
-                    src={evidencePhotoUrl}
-                    alt="Evidencia adjunta"
-                    className="mt-2 h-20 w-auto rounded-lg border border-slate-200 object-cover"
-                  />
-                )}
-              </div>
+            {/* ADJUNTO DE EVIDENCIA MULTIMEDIA Y OBSERVACIONES */}
+            <div className="pt-3 border-t border-slate-100 space-y-3">
+              <EvidenceCaptureField
+                compact
+                value={floorEvidences}
+                onChange={setFloorEvidences}
+                config={{
+                  permitir_foto: true,
+                  permitir_video: true,
+                  permitir_archivo_local: true,
+                  permitir_enlace_nube: true,
+                  max_archivos: 3,
+                  max_video_segundos: 30,
+                }}
+                label="Evidencia Multimedia en Piso (Opcional)"
+                helperText="Foto o video en vivo, archivo local o enlace HTTPS con vista previa inmediata."
+              />
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">

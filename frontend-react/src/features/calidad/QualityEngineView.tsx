@@ -979,6 +979,90 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
                 </div>
               )}
 
+              {metricDraft.tipo_dato === 'ARCHIVO_EVIDENCIA' && (() => {
+                const evCfg = {
+                  permitir_foto: true,
+                  permitir_video: true,
+                  permitir_archivo_local: true,
+                  permitir_enlace_nube: true,
+                  max_archivos: 3,
+                  max_video_segundos: 30,
+                  ...(metricDraft.config?.evidencia || {}),
+                };
+                const patchEv = (patch: Partial<typeof evCfg>) =>
+                  setMetricDraft({
+                    ...metricDraft,
+                    config: {
+                      ...(metricDraft.config || {}),
+                      evidencia: { ...evCfg, ...patch },
+                    },
+                  });
+
+                return (
+                  <div className="rounded-xl border border-cyan-200 bg-cyan-50/40 p-3.5 space-y-3 text-xs">
+                    <div>
+                      <span className="font-extrabold text-cyan-950 block">
+                        Modos de Captura de Evidencia Permitidos en Kiosco
+                      </span>
+                      <span className="text-[11px] text-cyan-800/80">
+                        Configura si el auditor puede abrir cámara en vivo (foto/video), subir archivo local o pegar enlace en la nube.
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(
+                        [
+                          { key: 'permitir_foto', label: 'Cámara en vivo (Fotografía)' },
+                          { key: 'permitir_video', label: 'Grabadora en vivo (Video)' },
+                          { key: 'permitir_archivo_local', label: 'Subir archivo local (Foto/Video/PDF)' },
+                          { key: 'permitir_enlace_nube', label: 'Enlace en la nube (Drive/SharePoint)' },
+                        ] as const
+                      ).map((opt) => (
+                        <label
+                          key={opt.key}
+                          className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-semibold text-slate-800 cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={Boolean(evCfg[opt.key])}
+                            onChange={(e) => patchEv({ [opt.key]: e.target.checked })}
+                            className="rounded border-slate-300"
+                          />
+                          <span>{opt.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <label className="block">
+                        <span className="text-[11px] font-bold text-slate-700 block mb-1">
+                          Máx. evidencias por pregunta
+                        </span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={5}
+                          value={evCfg.max_archivos}
+                          onChange={(e) => patchEv({ max_archivos: Math.min(5, Math.max(1, Number(e.target.value) || 1)) })}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-[11px] font-bold text-slate-700 block mb-1">
+                          Duración máx. video (seg)
+                        </span>
+                        <input
+                          type="number"
+                          min={5}
+                          max={120}
+                          value={evCfg.max_video_segundos}
+                          onChange={(e) => patchEv({ max_video_segundos: Math.min(120, Math.max(5, Number(e.target.value) || 30)) })}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                );
+              })()}
+
               <RecurrenceConfigEditor
                 title="Recurrencia y Notificaciones de esta Pregunta"
                 value={metricDraft.recurrencia || metricDraft.config?.recurrencia || DEFAULT_RECURRENCE_RULE}

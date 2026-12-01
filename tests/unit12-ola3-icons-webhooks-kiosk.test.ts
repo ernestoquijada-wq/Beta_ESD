@@ -11,6 +11,14 @@ import {
   signWebhookPayloadHmac,
   validateWebhookTargetUrl,
 } from '../cloud-simulator-api/webhookEngine.mjs';
+import {
+  classifyFileKind,
+  formatDurationMmSs,
+  getPrimaryEvidenceUrl,
+  normalizeEvidenceConfig,
+  summarizeCapturedEvidences,
+  validateCloudEvidenceUrl,
+} from '../frontend-react/src/features/kiosco/evidenceHelpers.ts';
 
 describe('Unit 12 — Ola 3: Iconografía Lupa/Stencil y Motor Webhooks Salientes (HMAC + SSRF)', () => {
   describe('1. Ampliación del Catálogo Visual (LUPA y STENCIL)', () => {
@@ -103,6 +111,77 @@ describe('Unit 12 — Ola 3: Iconografía Lupa/Stencil y Motor Webhooks Saliente
         { dryRun: true }
       );
       assert.equal(noMatch.length, 0);
+    });
+  });
+
+  describe('3. Evidencia Multimedia en Kiosco (Foto/Video en Vivo, Local y Enlace Nube)', () => {
+    it('normaliza configuración por defecto y garantiza al menos un canal activo', () => {
+      const defaults = normalizeEvidenceConfig();
+      assert.equal(defaults.permitir_foto, true);
+      assert.equal(defaults.permitir_video, true);
+      assert.equal(defaults.permitir_archivo_local, true);
+      assert.equal(defaults.permitir_enlace_nube, true);
+      assert.equal(defaults.max_archivos, 3);
+      assert.equal(defaults.max_video_segundos, 30);
+
+      const clamped = normalizeEvidenceConfig({
+        permitir_foto: false,
+        permitir_video: false,
+        permitir_archivo_local: false,
+        permitir_enlace_nube: false,
+        max_archivos: 99,
+        max_video_segundos: 2,
+      });
+      assert.equal(clamped.permitir_foto, true);
+      assert.equal(clamped.permitir_archivo_local, true);
+      assert.equal(clamped.max_archivos, 10);
+      assert.equal(clamped.max_video_segundos, 5);
+    });
+
+    it('valida enlaces HTTPS de nube (Google Drive, SharePoint, OneDrive) y rechaza HTTP inseguro', () => {
+      const okDrive = validateCloudEvidenceUrl('https://drive.google.com/file/d/abc123/view');
+      assert.equal(okDrive.valid, true);
+      assert.equal(okDrive.label, 'Enlace Google Drive');
+
+      const okSp = validateCloudEvidenceUrl('https://empresa.sharepoint.com/sites/esd/evidencia.mp4');
+      assert.equal(okSp.valid, true);
+      assert.equal(okSp.label, 'Enlace SharePoint');
+
+      const badHttp = validateCloudEvidenceUrl('http://drive.google.com/file/d/abc');
+      assert.equal(badHttp.valid, false);
+      assert.equal(validateCloudEvidenceUrl('no-es-url').valid, false);
+    });
+
+    it('clasifica tipos de archivo, formatea duración y resume evidencias capturadas', () => {
+      assert.equal(classifyFileKind('image/jpeg', 'foto.jpg'), 'PHOTO');
+      assert.equal(classifyFileKind('video/webm', 'clip.webm'), 'VIDEO');
+      assert.equal(classifyFileKind('application/pdf', 'certificado.pdf'), 'FILE');
+      assert.equal(formatDurationMmSs(0), '00:00');
+      assert.equal(formatDurationMmSs(65), '01:05');
+
+      const items = [
+        {
+          id: 'EV-1',
+          kind: 'VIDEO' as const,
+          source: 'VIDEO_LIVE' as const,
+          name: 'video_esd.webm',
+          mimeType: 'video/webm',
+          url: 'data:video/webm;base64,AAA',
+          capturedAt: '2026-12-01T14:00:00Z',
+          durationSec: 12,
+        },
+        {
+          id: 'EV-2',
+          kind: 'PHOTO' as const,
+          source: 'CAMERA_LIVE' as const,
+          name: 'foto_esd.jpg',
+          mimeType: 'image/jpeg',
+          url: 'data:image/jpeg;base64,BBB',
+          capturedAt: '2026-12-01T14:00:05Z',
+        },
+      ];
+      assert.equal(summarizeCapturedEvidences(items), '2 evidencias: video_esd.webm, foto_esd.jpg');
+      assert.equal(getPrimaryEvidenceUrl(items), 'data:image/jpeg;base64,BBB');
     });
   });
 });

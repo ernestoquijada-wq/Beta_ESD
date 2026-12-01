@@ -989,6 +989,15 @@ export interface QualityValidationRule {
   mensaje_incumplimiento?: string;
 }
 
+export interface QualityEvidenceConfig {
+  permitir_foto?: boolean;
+  permitir_video?: boolean;
+  permitir_archivo_local?: boolean;
+  permitir_enlace_nube?: boolean;
+  max_archivos?: number;
+  max_video_segundos?: number;
+}
+
 export interface QualityQuestionConfig {
   unidad?: string;
   placeholder?: string;
@@ -997,6 +1006,7 @@ export interface QualityQuestionConfig {
   escala?: { min: number; max: number; label_min?: string; label_max?: string };
   cuadricula?: { filas: string[]; columnas: string[] };
   tiempo?: { default_now?: boolean };
+  evidencia?: QualityEvidenceConfig;
   recurrencia?: RecurrenceRuleConfig;
   validacion?: {
     activa: boolean;

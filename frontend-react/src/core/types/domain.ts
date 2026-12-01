@@ -91,6 +91,7 @@ export type {
   PrescriptiveRecommendation,
   PrescriptiveRecommendationStatus,
   QualityCatalogResponse,
+  QualityEvidenceConfig,
   QualityMetricPayload,
   QualityProtocolPayload,
   QualityProtocolRelation,
