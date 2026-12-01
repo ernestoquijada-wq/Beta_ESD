@@ -32,6 +32,9 @@ export interface ClosedCapaTicketRecord extends CapaTicketBase {
   causa_raiz: string;
   notas_reparacion?: string;
   medicion_cierre?: string;
+  reparado_por?: string;
+  fecha_cierre?: string;
+  evidencias?: string[];
 }
 
 export type CapaTicketRecord = OpenCapaTicketRecord | ClosedCapaTicketRecord;

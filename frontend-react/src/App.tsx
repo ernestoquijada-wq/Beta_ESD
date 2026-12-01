@@ -1,0 +1,955 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import {
+  EnterpriseRootProvider,
+  useEnterpriseContext,
+} from './core/context/EnterpriseProviders';
+import { EnterpriseRouter } from './core/routing/EnterpriseRouter';
+import type {
+  B2BCommercialLead,
+  B2BSolutionCatalogItem,
+  CapaRcaSuggestion,
+  CapaTicketDto,
+  CommercialLeadCrmStatus,
+  DashboardAuditRecordDto,
+  DashboardStationDto,
+  GlobalPainTelemetryCluster,
+  InspectionExecutionMode,
+  ModuleId,
+  PlantShiftDto,
+  PredictiveAssetRisk,
+  PrescriptiveRecommendation,
+  QualityMetricPayload,
+  QualityProtocolPayload,
+  RadarSaludTenant,
+  SsoGroupMapping,
+  TenantStorageConfig,
+  WorkspaceAreaCatalogItem,
+  WorkspacePlantCatalogItem,
+} from './core/types/domain';
+import {
+  BrandIcon,
+  Card,
+  EnterpriseAppShell,
+  type EnterpriseNavGroup,
+} from './shared/ui/EnterpriseDesignSystem';
+import {
+  OperationalDashboardView,
+  type AnalyticalAuditRecord,
+  type DashboardStationSummary,
+} from './features/dashboard/OperationalDashboardView';
+import { KioskAuditView } from './features/kiosco/KioskAuditView';
+import {
+  AssetsInventoryView,
+  type InventoryAssetItem,
+} from './features/estructura/AssetsInventoryView';
+import {
+  QualityEngineView,
+  type QualityParameterItem,
+} from './features/calidad/QualityEngineView';
+import {
+  CapaTicketsView,
+  type CapaTicketRecord,
+} from './features/capa/CapaTicketsView';
+import { CapaResolutionDrawer } from './features/capa/components/CapaResolutionDrawer';
+import { DataHubEtlView } from './features/datahub/DataHubEtlView';
+import {
+  FeatureFlagsManager,
+  type TenantModuleFlagConfig,
+} from './features/admin/FeatureFlagsManager';
+import { SsoFederationGovernancePanel } from './features/admin/SsoFederationGovernancePanel';
+import { TenantBillingPanel } from './features/admin/TenantBillingPanel';
+import { SaaSGlobalPainDashboard } from './features/admin/SaaSGlobalPainDashboard';
+import {
+  AiSecurityVaultPanel,
+  AuditTrailPanel,
+  BrandingIdentityPanel,
+  PlantShiftsPanel,
+  UsersRbacPanel,
+} from './features/admin/AdminGovernancePanels';
+import { AgenticCopilotDrawer } from './features/copilot/AgenticCopilotDrawer';
+import { LocalCloudToolbar } from './features/workspace/LocalCloudToolbar';
+import type { CommercialRoute } from './features/commercial/CommercialOnboardingPortal';
+
+function mapDashboardStatus(raw: string): DashboardStationSummary['estado_auditoria'] {
+  const s = String(raw || '').toUpperCase();
+  if (s === 'CUMPLE' || s === 'POR_VENCER' || s === 'VENCIDO' || s === 'FALLA') return s;
+  return 'SIN_AUDITORIA';
+}
+
+function normalizeShiftLabel(raw?: string): AnalyticalAuditRecord['turno'] {
+  const clean = String(raw || '').trim();
+  if (!clean) return 'Matutino (T1)';
+  const s = clean.toLowerCase();
+  if (s === 't1' || s === 't1 (matutino)') return 'Matutino (T1)';
+  if (s === 't2' || s === 't2 (vespertino)') return 'Vespertino (T2)';
+  if (s === 't3' || s === 't3 (nocturno)') return 'Nocturno (T3)';
+  return clean;
+}
+
+function normalizeAssetStatus(raw?: string): InventoryAssetItem['estado'] {
+  const s = String(raw || 'ACTIVO').toUpperCase();
+  if (s === 'BAJA' || s === 'INACTIVO') return 'BAJA';
+  if (s === 'MANTENIMIENTO') return 'MANTENIMIENTO';
+  return 'ACTIVO';
+}
+
+type AdminSubTabKey = 'flags' | 'turnos' | 'usuarios' | 'audit' | 'branding' | 'ia' | 'sso' | 'billing';
+
+const WorkspaceScreen: React.FC<{
+  navigateToCommercialRoute: (route: CommercialRoute) => void;
+}> = ({ navigateToCommercialRoute }) => {
+  const {
+    repositories,
+    session,
+    activePlaneView,
+    activeSiteId,
+    featureFlags,
+    workspaceCatalogs,
+    kpiSnapshot,
+    canManageBilling,
+    isLoadingAuth,
+    revalidateWorkspace,
+  } = useEnterpriseContext();
+
+  const initialNavFromUrl = (() => {
+    if (typeof window === 'undefined') return { nav: 'dashboard', asset: undefined as string | undefined };
+    const params = new URLSearchParams(window.location.search);
+    const mod = params.get('module');
+    const assetParam = params.get('asset')?.trim().toUpperCase() || undefined;
+    if (mod === 'kiosco' || assetParam) {
+      return { nav: 'kiosco', asset: assetParam };
+    }
+    return { nav: 'dashboard', asset: undefined };
+  })();
+
+  const [activeNavId, setActiveNavId] = useState<string>(initialNavFromUrl.nav);
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const [selectedKioskAssetId, setSelectedKioskAssetId] = useState<string | undefined>(initialNavFromUrl.asset);
+  const [selectedKioskMode, setSelectedKioskMode] = useState<InspectionExecutionMode | undefined>(undefined);
+
+  // Domain State loaded from Cloud Simulator API / GAS
+  const [rawStations, setRawStations] = useState<DashboardStationDto[]>([]);
+  const [rawAudits, setRawAudits] = useState<DashboardAuditRecordDto[]>([]);
+  const [rawPlants, setRawPlants] = useState<WorkspacePlantCatalogItem[]>([]);
+  const [rawAreas, setRawAreas] = useState<WorkspaceAreaCatalogItem[]>([]);
+  const [rawShifts, setRawShifts] = useState<PlantShiftDto[]>([]);
+  const [rawMetrics, setRawMetrics] = useState<QualityMetricPayload[]>([]);
+  const [rawProtocols, setRawProtocols] = useState<QualityProtocolPayload[]>([]);
+  const [rawTickets, setRawTickets] = useState<CapaTicketDto[]>([]);
+  const [predictiveRisks, setPredictiveRisks] = useState<PredictiveAssetRisk[]>([]);
+  const [recommendations, setRecommendations] = useState<PrescriptiveRecommendation[]>([]);
+  const [rcaByTicket, setRcaByTicket] = useState<Record<string, CapaRcaSuggestion[]>>({});
+
+  // Admin & Governance State
+  const [adminSubTab, setAdminSubTab] = useState<AdminSubTabKey>('flags');
+  const [localModules, setLocalModules] = useState<TenantModuleFlagConfig[]>([]);
+  const [ssoMappings, setSsoMappings] = useState<SsoGroupMapping[]>([]);
+  const [storageConfig, setStorageConfig] = useState<TenantStorageConfig | null>(null);
+
+  // Control Plane Global B2B State
+  const [clusters, setClusters] = useState<GlobalPainTelemetryCluster[]>([]);
+  const [solutionsCatalog, setSolutionsCatalog] = useState<B2BSolutionCatalogItem[]>([]);
+  const [radarEntries, setRadarEntries] = useState<RadarSaludTenant[]>([]);
+  const [commercialLeads, setCommercialLeads] = useState<B2BCommercialLead[]>([]);
+
+  // CAPA Resolution Drawer state
+  const [certifyingTicket, setCertifyingTicket] = useState<CapaTicketRecord | null>(null);
+
+  const loadDomainData = useCallback(async () => {
+    try {
+      const [dashRes, topoRes, qualRes, tktRes, driftRes, recRes, shiftsRes] = await Promise.all([
+        repositories.dashboard.getSnapshot(false),
+        repositories.assets.getTopology(),
+        repositories.quality.getCatalog(),
+        repositories.capa.getTickets(),
+        repositories.ai.getPredictiveDriftAlerts({}),
+        repositories.ai.getPrescriptiveRecommendations(''),
+        repositories.admin.getPlantShifts ? repositories.admin.getPlantShifts().catch(() => null) : Promise.resolve(null),
+      ]);
+
+      if (dashRes?.success) {
+        setRawStations(dashRes.activos || []);
+        setRawAudits(dashRes.auditorias || []);
+        if (dashRes.catalogos?.turnos && dashRes.catalogos.turnos.length > 0) {
+          setRawShifts(dashRes.catalogos.turnos);
+        }
+      } else if (topoRes?.success) {
+        setRawStations(topoRes.activos || []);
+      }
+
+      if (shiftsRes?.success && Array.isArray(shiftsRes.turnos)) {
+        setRawShifts(shiftsRes.turnos);
+      }
+
+      if (topoRes?.success) {
+        setRawPlants(topoRes.plantas || []);
+        setRawAreas(topoRes.areas || []);
+      }
+
+      if (qualRes?.success) {
+        setRawMetrics(qualRes.preguntas || []);
+        setRawProtocols(qualRes.formularios || []);
+      }
+      if (tktRes?.success) setRawTickets(tktRes.tickets || []);
+      if (driftRes?.success) {
+        const list = driftRes.predictions || [];
+        setPredictiveRisks(list);
+      }
+      if (recRes?.success) setRecommendations(recRes.recommendations || []);
+    } catch {
+      // Interceptors already surface errors
+    }
+  }, [repositories]);
+
+  useEffect(() => {
+    if (!isLoadingAuth && session?.success !== false) {
+      loadDomainData();
+    }
+  }, [isLoadingAuth, session?.email, session?.tenant_id, loadDomainData]);
+
+  useEffect(() => {
+    if (featureFlags?.modules) {
+      const list: TenantModuleFlagConfig[] = Object.entries(featureFlags.modules).map(([id, cfg]) => ({
+        id,
+        label: cfg.label || id,
+        description: cfg.description || '',
+        enabled: cfg.enabled !== false,
+        locked: Boolean(cfg.locked_core),
+        subFeatures: Object.entries(cfg.sub_features || {}).map(([key, val]) => ({
+          key,
+          label: key,
+          enabled: Boolean(val),
+        })),
+      }));
+      setLocalModules(list);
+    }
+  }, [featureFlags]);
+
+  useEffect(() => {
+    if (activeNavId === 'admin' && canManageBilling) {
+      Promise.all([
+        repositories.admin.getSsoGroupMappings().catch(() => null),
+        repositories.admin.getTenantStorageConfig().catch(() => null),
+      ]).then(([ssoRes, stRes]) => {
+        if (ssoRes?.success) setSsoMappings(ssoRes.mappings || []);
+        if (stRes?.success) setStorageConfig(stRes.storage || null);
+      });
+    }
+    if ((activeNavId === 'control_plane' || activePlaneView === 'CONTROL') && session?.rol === 'SAAS_OWNER') {
+      Promise.all([
+        repositories.superAdmin.getGlobalPainHeatmap({}).catch(() => null),
+        repositories.superAdmin.getSolutionsCatalog().catch(() => null),
+        repositories.superAdmin.getCustomerSuccessRadar({}).catch(() => null),
+        repositories.superAdmin.getCommercialLeads({}).catch(() => null),
+      ]).then(([painRes, solRes, radRes, leadRes]) => {
+        if (painRes?.success) setClusters(painRes.clusters || []);
+        if (solRes?.success) setSolutionsCatalog(solRes.solutions || []);
+        if (radRes?.success) setRadarEntries(radRes.radar || []);
+        if (leadRes?.success) setCommercialLeads(leadRes.leads || []);
+      });
+    }
+  }, [activeNavId, activePlaneView, canManageBilling, repositories, session?.rol]);
+
+  const effectivePlants = rawPlants.length > 0 ? rawPlants : workspaceCatalogs.plantas || [];
+  const effectiveAreas = rawAreas.length > 0 ? rawAreas : workspaceCatalogs.areas || [];
+  const effectiveShifts = rawShifts.length > 0 ? rawShifts : workspaceCatalogs.turnos || [];
+
+  const plantNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    effectivePlants.forEach((p) => map.set(p.id_planta, p.nombre_planta));
+    return map;
+  }, [effectivePlants]);
+
+  const protocolNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    rawProtocols.forEach((f) => {
+      if (f.id_formulario) map.set(f.id_formulario, f.nombre_formulario);
+    });
+    return map;
+  }, [rawProtocols]);
+
+  const scopedStations = useMemo(() => {
+    if (!activeSiteId || activeSiteId === 'ALL' || activeSiteId === 'GLOBAL') return rawStations;
+    return rawStations.filter((s) => s.id_planta === activeSiteId);
+  }, [rawStations, activeSiteId]);
+
+  const nextConsecutiveId = useMemo(
+    () =>
+      kpiSnapshot?.nextConsecutiveAssetId ||
+      `ESD-${String(rawStations.length + 1).padStart(4, '0')}`,
+    [kpiSnapshot?.nextConsecutiveAssetId, rawStations.length]
+  );
+
+  const dashboardStations = useMemo(
+    () =>
+      scopedStations.map((s) => ({
+        id_activo: s.id_activo,
+        id_planta: s.id_planta,
+        id_area: s.id_area,
+        descripcion: s.descripcion,
+        tipo_activo: s.tipo_activo,
+        area: s.nombre_area || s.id_area,
+        planta: plantNameMap.get(s.id_planta) || s.id_planta,
+        protocolo:
+          s.protocolo_nombre ||
+          (s.id_formulario_default ? protocolNameMap.get(s.id_formulario_default) : undefined) ||
+          'ANSI/ESD S20.20',
+        estado_auditoria: mapDashboardStatus(s.estado_kpi),
+        ultima_lectura: s.ultima_lectura || undefined,
+        tickets_abiertos: rawTickets.filter((t) => t.id_activo === s.id_activo && t.estado !== 'CERRADO').length,
+        proxima_auditoria: s.proxima_auditoria ? String(s.proxima_auditoria).slice(0, 10) : undefined,
+        coord_x: s.coord_x,
+        coord_y: s.coord_y,
+      })),
+    [scopedStations, plantNameMap, protocolNameMap, rawTickets]
+  );
+
+  const analyticalRecords = useMemo<AnalyticalAuditRecord[]>(() => {
+    const stMap = new Map(scopedStations.map((s) => [s.id_activo, s]));
+    return rawAudits
+      .filter((au) => stMap.has(au.id_activo))
+      .map((au) => {
+        const st = stMap.get(au.id_activo)!;
+        return {
+          id: au.id_auditoria,
+          id_activo: au.id_activo,
+          descripcion_activo: st.descripcion,
+          planta: plantNameMap.get(st.id_planta) || st.id_planta,
+          area: st.nombre_area || st.id_area,
+          turno: normalizeShiftLabel(au.turno),
+          fecha: au.fecha,
+          dictamen: au.dictamen === 'CUMPLE' ? 'CUMPLE' : 'NO CUMPLE',
+          minutos_ciclo: Number(au.minutos_ciclo || 2),
+          motivo: au.motivo || (au.dictamen === 'CUMPLE' ? 'Cumplimiento nominal' : 'Desviación normativa S20.20'),
+          auditor: au.auditor,
+        };
+      });
+  }, [rawAudits, scopedStations, plantNameMap]);
+
+  const inventoryAssets = useMemo<InventoryAssetItem[]>(
+    () =>
+      scopedStations.map((s) => {
+        const protName =
+          s.protocolo_nombre ||
+          (s.id_formulario_default ? protocolNameMap.get(s.id_formulario_default) : undefined) ||
+          'Sin Checklist';
+        return {
+          id_activo: s.id_activo,
+          descripcion: s.descripcion,
+          id_area: s.id_area,
+          area_nombre: s.nombre_area || s.id_area,
+          id_planta: s.id_planta,
+          planta_nombre: plantNameMap.get(s.id_planta) || s.id_planta,
+          id_formulario_default: s.id_formulario_default,
+          protocolo_nombre: protName,
+          tipo_activo: s.tipo_activo,
+          frecuencia_dias: s.frecuencia_dias,
+          tiene_protocolo: Boolean(s.id_formulario_default && protName !== 'Sin Checklist'),
+          tiene_coordenadas: Boolean(s.coord_x && s.coord_y),
+          estado: normalizeAssetStatus(s.estado),
+        };
+      }),
+    [scopedStations, plantNameMap, protocolNameMap]
+  );
+
+  const qualityParams = useMemo<QualityParameterItem[]>(
+    () =>
+      rawMetrics.map((m, idx) => ({
+        id_pregunta: m.id_pregunta || `PRG-${idx + 1}`,
+        enunciado: m.texto_pregunta,
+        tipo_respuesta: (m.tipo_dato as QualityParameterItem['tipo_respuesta']) || 'CIENTIFICA',
+        unidad: m.unidad_medida,
+        rango_resumen:
+          m.valor_min !== null && m.valor_max !== null && m.valor_min !== undefined
+            ? `${m.valor_min} .. ${m.valor_max}`
+            : undefined,
+        tiene_candado: Boolean(
+          m.config?.validacion?.activa || (m.valor_min !== null && m.valor_min !== undefined)
+        ),
+        bloqueo_estricto:
+          m.config?.validacion?.reglas?.some((r) => r.modo_incumplimiento === 'STRICT_BLOCK') ||
+          Boolean(m.obligatoria),
+      })),
+    [rawMetrics]
+  );
+
+  const capaTickets = useMemo<CapaTicketRecord[]>(() => {
+    const assetDesc = new Map(rawStations.map((s) => [s.id_activo, s.descripcion]));
+    return rawTickets.map((t) => {
+      const base = {
+        id_ticket: t.id_ticket,
+        id_activo: t.id_activo,
+        descripcion_activo: assetDesc.get(t.id_activo) || t.id_activo,
+        origen: t.origen || 'AUDITORIA',
+        notas: t.sintoma_notas || '',
+        fecha_creacion: String(t.fecha_creacion || '').slice(0, 10),
+      };
+      if (t.estado === 'CERRADO') {
+        return {
+          ...base,
+          estado: 'CERRADO' as const,
+          causa_raiz: t.causa_raiz || '',
+          notas_reparacion: t.acciones_correctivas || '',
+          medicion_cierre: t.medicion_cierre,
+          reparado_por: t.reparado_por,
+          fecha_cierre: t.fecha_cierre ? String(t.fecha_cierre).slice(0, 10) : undefined,
+          evidencias: t.evidencias,
+        };
+      }
+      return {
+        ...base,
+        estado: 'ABIERTO' as const,
+        causa_raiz: t.causa_raiz || undefined,
+        notas_reparacion: t.acciones_correctivas || undefined,
+      };
+    });
+  }, [rawTickets, rawStations]);
+
+  const openTicketsCount = useMemo(
+    () => capaTickets.filter((t) => t.estado === 'ABIERTO').length,
+    [capaTickets]
+  );
+
+  const navGroups = useMemo<EnterpriseNavGroup[]>(
+    () => [
+      {
+        label: 'Operación',
+        items: [
+          { id: 'dashboard', moduleId: 'dashboard', label: 'Centro de Control', icon: <BrandIcon name="gauge" size={16} /> },
+          { id: 'kiosco', moduleId: 'kiosco', label: 'Auditorías y Kiosco', icon: <BrandIcon name="qr" size={16} /> },
+          { id: 'capa', moduleId: 'capa', label: 'Gestión CAPA', icon: <BrandIcon name="wrench" size={16} />, badgeCount: openTicketsCount },
+          { id: 'estructura', moduleId: 'estructura', label: 'Inventario de Activos', icon: <BrandIcon name="cpu" size={16} /> },
+        ],
+      },
+      {
+        label: 'Ingeniería y Datos',
+        items: [
+          { id: 'calidad', moduleId: 'calidad', label: 'Calidad y Protocolos', icon: <BrandIcon name="clipboardCheck" size={16} /> },
+          { id: 'datahub', moduleId: 'datahub', label: 'DataHub ETL', icon: <BrandIcon name="database" size={16} /> },
+        ],
+      },
+      {
+        label: 'Organización',
+        items: [
+          { id: 'admin', moduleId: 'admin', label: 'Configuración y SSO', icon: <BrandIcon name="settings" size={16} /> },
+          { id: 'billing', moduleId: 'billing', label: 'Suscripción y Facturación', icon: <BrandIcon name="fileCheck" size={16} /> },
+        ],
+      },
+      {
+        label: 'SaaS Owner',
+        items: [
+          { id: 'control_plane', moduleId: 'control_plane', label: 'Control Plane B2B', icon: <BrandIcon name="globe" size={16} />, plane: 'CONTROL' },
+        ],
+      },
+    ],
+    [openTicketsCount]
+  );
+
+  useEffect(() => {
+    if (activePlaneView === 'CONTROL' && session?.rol === 'SAAS_OWNER') {
+      setActiveNavId('control_plane');
+    } else if (activePlaneView === 'TENANT' && activeNavId === 'control_plane') {
+      setActiveNavId('dashboard');
+    }
+  }, [activePlaneView, session?.rol]);
+
+  const handleOpenCapaCertification = async (ticket: CapaTicketRecord) => {
+    setCertifyingTicket(ticket);
+    if (ticket.estado === 'CERRADO') return;
+    const res = await repositories.ai
+      .suggestCapaRootCause({
+        id_ticket: ticket.id_ticket,
+        id_activo: ticket.id_activo,
+        sintoma_notas: ticket.notas,
+      })
+      .catch(() => null);
+    if (res?.success && Array.isArray(res.suggestions)) {
+      setRcaByTicket((prev) => ({ ...prev, [ticket.id_ticket]: res.suggestions }));
+    }
+  };
+
+  const renderMainContent = () => {
+    if (isLoadingAuth) {
+      return (
+        <div className="p-6 text-xs text-[var(--token-text-muted)]">
+          Hidratando sesión OIDC y contexto Cloud PostgreSQL...
+        </div>
+      );
+    }
+
+    if (activeNavId === 'control_plane') {
+      return (
+        <SaaSGlobalPainDashboard
+          clusters={clusters}
+          solutionsCatalog={solutionsCatalog}
+          radarEntries={radarEntries}
+          commercialLeads={commercialLeads}
+          onSaveSolutionCatalog={async (sol) => {
+            const res = await repositories.superAdmin.upsertSolutionCatalogItem(sol);
+            if (res?.success) {
+              toast.success('Solución B2B guardada en Control Plane');
+              const refreshed = await repositories.superAdmin.getSolutionsCatalog();
+              if (refreshed?.success) setSolutionsCatalog(refreshed.solutions || []);
+            }
+          }}
+          onUpdateLeadStatus={async (idSol, nextStatus: CommercialLeadCrmStatus) => {
+            const res = await repositories.superAdmin.updateCommercialLeadStatus(idSol, nextStatus);
+            if (res?.success) {
+              toast.success(`Lead ${idSol} actualizado a ${nextStatus}`);
+              setCommercialLeads((prev) =>
+                prev.map((l) => (l.id_solicitud === idSol ? { ...l, estado_crm: nextStatus } : l))
+              );
+            }
+          }}
+        />
+      );
+    }
+
+    if (activeNavId === 'kiosco') {
+      return (
+        <KioskAuditView
+          stations={scopedStations}
+          preselectedAssetId={selectedKioskAssetId}
+          preselectedMode={selectedKioskMode}
+          onAuditCompleted={async () => {
+            setSelectedKioskMode(undefined);
+            await loadDomainData();
+            await revalidateWorkspace({ forceRefresh: true });
+          }}
+          onOpenCopilot={() => setCopilotOpen(true)}
+        />
+      );
+    }
+
+    if (activeNavId === 'estructura') {
+      return (
+        <AssetsInventoryView
+          assets={inventoryAssets}
+          plants={effectivePlants}
+          areas={effectiveAreas}
+          protocols={rawProtocols}
+          nextConsecutiveId={nextConsecutiveId}
+          onToggleAssetStatus={async (assetId, nextActive) => {
+            const res = await repositories.assets.saveEntity(
+              'DB_Activos',
+              { id_activo: assetId, estado: nextActive ? 'ACTIVO' : 'BAJA' },
+              'id_activo'
+            );
+            if (res?.success) {
+              toast.success(`Estación ${assetId} ${nextActive ? 'activada' : 'pausada (Baja)'}`);
+              await loadDomainData();
+            }
+          }}
+          onEditAsset={() => {}}
+          onSaveEntity={async (table, item, idField) => {
+            const res = await repositories.assets.saveEntity(table, item, idField);
+            if (res?.success) {
+              toast.success(res.message || 'Registro guardado en topología EPA');
+              await loadDomainData();
+              await revalidateWorkspace({ forceRefresh: true });
+              return res.id;
+            }
+          }}
+          onDeleteEntity={async (table, idValue) => {
+            const res = await repositories.assets.deleteEntity(table, idValue);
+            if (res?.success) {
+              toast.success(`Registro ${idValue} eliminado`);
+              await loadDomainData();
+              await revalidateWorkspace({ forceRefresh: true });
+            }
+          }}
+        />
+      );
+    }
+
+    if (activeNavId === 'calidad') {
+      return (
+        <QualityEngineView
+          parameters={qualityParams}
+          rawMetrics={rawMetrics}
+          protocols={rawProtocols}
+          plantShifts={effectiveShifts}
+          onEditParameter={() => {}}
+          onSaveMetric={async (metric) => {
+            const res = await repositories.quality.saveMetric(metric);
+            if (res?.success) {
+              toast.success(res.message || 'Parámetro S20.20 guardado');
+              await loadDomainData();
+            }
+          }}
+          onDeleteMetric={async (idPregunta) => {
+            const res = await repositories.quality.deleteMetric(idPregunta);
+            if (res?.success) {
+              toast.success(`Parámetro ${idPregunta} eliminado`);
+              await loadDomainData();
+            }
+          }}
+          onSaveProtocol={async (protocol) => {
+            const res = await repositories.quality.saveProtocol(protocol);
+            if (res?.success) {
+              toast.success(res.message || 'Checklist guardado');
+              await loadDomainData();
+              await revalidateWorkspace({ forceRefresh: true });
+            }
+          }}
+          onDeleteProtocol={async (idFormulario) => {
+            if (!repositories.quality.deleteProtocol) return;
+            const res = await repositories.quality.deleteProtocol(idFormulario);
+            if (res?.success) {
+              toast.success(`Checklist ${idFormulario} eliminado`);
+              await loadDomainData();
+              await revalidateWorkspace({ forceRefresh: true });
+            }
+          }}
+        />
+      );
+    }
+
+    if (activeNavId === 'capa') {
+      return (
+        <CapaTicketsView
+          tickets={capaTickets}
+          prescriptiveRecommendations={recommendations}
+          rcaSuggestionsByTicket={rcaByTicket}
+          onCertifyTicket={handleOpenCapaCertification}
+          onApplyRcaSuggestion={(tId) => {
+            const target = capaTickets.find((t) => t.id_ticket === tId);
+            if (target) handleOpenCapaCertification(target);
+          }}
+          onActionRecommendation={async (rec) => {
+            await repositories.leads.submitB2BQuoteRequest({
+              id_solucion: rec.id_solucion,
+              origen_disparo: 'TICKET_CAPA',
+              contexto_tecnico_json: rec.contexto_disparo_json,
+            });
+            await repositories.ai.updateRecommendationStatus(rec.id_recomendacion, 'SOLICITADA');
+            toast.success('Solicitud B2B enviada al equipo de Ingeniería ESD');
+            await loadDomainData();
+          }}
+          onDismissRecommendation={async (rec) => {
+            await repositories.ai.updateRecommendationStatus(rec.id_recomendacion, 'DESCARTADA');
+            await loadDomainData();
+          }}
+        />
+      );
+    }
+
+    if (activeNavId === 'datahub') {
+      return <DataHubEtlView />;
+    }
+
+    if (activeNavId === 'billing') {
+      return <TenantBillingPanel onNavigateToCheckout={() => navigateToCommercialRoute('/checkout')} />;
+    }
+
+    if (activeNavId === 'admin') {
+      const tabs: Array<{ id: AdminSubTabKey; label: string; show?: boolean }> = [
+        { id: 'flags', label: 'Feature Flags & Reportes' },
+        { id: 'turnos', label: 'Turnos por Planta' },
+        { id: 'usuarios', label: 'Usuarios RBAC' },
+        { id: 'audit', label: 'Audit Trail ISO' },
+        { id: 'branding', label: 'Identidad & Tema' },
+        { id: 'ia', label: 'Seguridad IA' },
+        { id: 'sso', label: 'SSO Entra ID & BYOS' },
+        { id: 'billing', label: 'Suscripción y Facturación', show: canManageBilling },
+      ];
+
+      return (
+        <div className="space-y-4">
+          <Card className="p-2 flex flex-wrap gap-1.5 w-fit">
+            {tabs
+              .filter((t) => t.show !== false)
+              .map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setAdminSubTab(t.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    adminSubTab === t.id
+                      ? 'bg-[var(--token-brand-primary)] text-white'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+          </Card>
+
+          {adminSubTab === 'flags' && (
+            <FeatureFlagsManager
+              modules={localModules}
+              onToggleModule={(modId) => {
+                setLocalModules((prev) =>
+                  prev.map((m) => (m.id === modId && !m.locked ? { ...m, enabled: !m.enabled } : m))
+                );
+              }}
+              onToggleSubFeature={(modId, subKey) => {
+                setLocalModules((prev) =>
+                  prev.map((m) =>
+                    m.id === modId
+                      ? {
+                          ...m,
+                          subFeatures: m.subFeatures.map((sf) =>
+                            sf.key === subKey ? { ...sf, enabled: !sf.enabled } : sf
+                          ),
+                        }
+                      : m
+                  )
+                );
+              }}
+              onSaveChanges={async () => {
+                const modulesMap: Record<string, unknown> = {};
+                localModules.forEach((m) => {
+                  const subMap: Record<string, boolean> = {};
+                  m.subFeatures.forEach((sf) => {
+                    subMap[sf.key] = sf.enabled;
+                  });
+                  modulesMap[m.id] = {
+                    enabled: m.enabled,
+                    locked_core: m.locked,
+                    label: m.label,
+                    description: m.description,
+                    sub_features: subMap,
+                  };
+                });
+                const res = await repositories.admin.saveBranding({
+                  ui: {
+                    feature_flags: {
+                      schema_version: 'saas-tenant-config-v3',
+                      modules: modulesMap as never,
+                    },
+                  },
+                });
+                if (res?.success) {
+                  toast.success('Feature Flags guardados en PostgreSQL');
+                  await revalidateWorkspace({ forceRefresh: true });
+                }
+              }}
+            />
+          )}
+
+          {adminSubTab === 'turnos' && (
+            <PlantShiftsPanel
+              plants={effectivePlants}
+              onShiftsChanged={async () => {
+                await loadDomainData();
+                await revalidateWorkspace({ forceRefresh: true });
+              }}
+            />
+          )}
+          {adminSubTab === 'usuarios' && <UsersRbacPanel plants={effectivePlants} />}
+          {adminSubTab === 'audit' && <AuditTrailPanel />}
+          {adminSubTab === 'branding' && <BrandingIdentityPanel />}
+          {adminSubTab === 'ia' && <AiSecurityVaultPanel />}
+
+          {adminSubTab === 'sso' && (
+            <SsoFederationGovernancePanel
+              mappings={ssoMappings}
+              storageConfig={storageConfig}
+              availableSites={effectivePlants}
+              onSaveMapping={async (mapping) => {
+                const res = await repositories.admin.saveSsoGroupMapping(mapping);
+                if (res?.success) {
+                  toast.success('Regla SSO guardada');
+                  const refreshed = await repositories.admin.getSsoGroupMappings();
+                  if (refreshed?.success) setSsoMappings(refreshed.mappings || []);
+                }
+              }}
+            />
+          )}
+
+          {adminSubTab === 'billing' && (
+            <TenantBillingPanel onNavigateToCheckout={() => navigateToCommercialRoute('/checkout')} />
+          )}
+        </div>
+      );
+    }
+
+    // Default: Operational Dashboard View
+    return (
+      <OperationalDashboardView
+        stations={dashboardStations}
+        analyticalRecords={analyticalRecords}
+        rawAudits={rawAudits}
+        rawTickets={rawTickets}
+        plants={effectivePlants}
+        areas={effectiveAreas}
+        plantShifts={effectiveShifts}
+        nextConsecutiveId={nextConsecutiveId}
+        predictiveRisks={predictiveRisks}
+        prescriptiveRecommendations={recommendations}
+        onSelectStation={(st) => {
+          setSelectedKioskAssetId(st.id_activo);
+        }}
+        onStartInspection={(st, mode) => {
+          setSelectedKioskAssetId(st.id_activo);
+          setSelectedKioskMode(mode);
+          setActiveNavId('kiosco');
+        }}
+        onSaveCoordinates={async (assetId, coordX, coordY, detectedAreaId) => {
+          const res = await repositories.assets.saveCoordinates(assetId, coordX, coordY, detectedAreaId);
+          if (res?.success) {
+            toast.success(`Coordenadas CAD actualizadas para ${assetId} (${coordX}%, ${coordY}%)`);
+            await loadDomainData();
+          }
+        }}
+        onSaveFloorplanConfig={async (idPlanta, configObj) => {
+          const res = await repositories.assets.saveFloorplanConfig(idPlanta, configObj);
+          if (res?.success) {
+            await loadDomainData();
+            await revalidateWorkspace({ forceRefresh: true });
+          }
+        }}
+        onSaveHotspotTheme={async (bgUrl) => {
+          await repositories.admin.saveBranding({
+            ui: { hotspot_bg_url: bgUrl },
+          });
+        }}
+        onPersistBiConfig={async (cfg) => {
+          await repositories.admin.saveBranding({
+            ui: { bi_builder_config: cfg },
+          });
+        }}
+        onQuickExportDataset={async (dataset, destination = 'CSV_DOWNLOAD') => {
+          const res = await repositories.datahub.exportReport({
+            active_dataset: dataset,
+            output_destination: destination,
+            report_prefix: `ESD_${dataset}`,
+          });
+          if (res?.success) {
+            const content = res.jsonContent || res.csvContent || '';
+            const mime = res.jsonContent ? 'application/json;charset=utf-8;' : 'text/csv;charset=utf-8;';
+            const blob = new Blob([content], { type: mime });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = res.fileName || `ESD_${dataset}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            toast.success(`Exportado ${res.fileName} (${res.rowsExported} filas)`);
+          }
+        }}
+        onNavigateDataHub={() => setActiveNavId('datahub')}
+        onRefreshDashboard={async () => {
+          await loadDomainData();
+          await revalidateWorkspace({ forceRefresh: true });
+        }}
+        onExportSegmentedReport={async (req) => {
+          const res = await repositories.admin.generateCertificate({
+            id_activo: req.id_activo,
+            format: req.format,
+            override: req.override,
+          });
+          if (res?.success) {
+            if (res.url) {
+              const a = document.createElement('a');
+              a.href = res.url;
+              a.download = res.fileName || `Certificado_${req.id_activo}`;
+              a.click();
+            }
+            toast.success(`Expediente ${res.fileName} descargado`, {
+              description: 'Trazabilidad oficial ANSI/ESD S20.20.',
+            });
+          }
+        }}
+        onActionRecommendation={async (rec) => {
+          await repositories.leads.submitB2BQuoteRequest({
+            id_solucion: rec.id_solucion,
+            origen_disparo: 'DASHBOARD_ALERT',
+            contexto_tecnico_json: rec.contexto_disparo_json,
+          });
+          await repositories.ai.updateRecommendationStatus(rec.id_recomendacion, 'SOLICITADA');
+          toast.success('Solicitud B2B registrada en CRM');
+          await loadDomainData();
+        }}
+        onDismissRecommendation={async (rec) => {
+          await repositories.ai.updateRecommendationStatus(rec.id_recomendacion, 'DESCARTADA');
+          await loadDomainData();
+        }}
+      />
+    );
+  };
+
+  return (
+    <>
+      <EnterpriseAppShell
+        activeNavId={activeNavId}
+        onSelectNav={(navId: string, _moduleId: ModuleId) => {
+          if (navId === 'kiosco') {
+            setSelectedKioskAssetId(undefined);
+            setSelectedKioskMode(undefined);
+          }
+          setActiveNavId(navId);
+        }}
+        navGroups={navGroups}
+        onNavigateToCheckout={() => navigateToCommercialRoute('/checkout')}
+        onOpenBillingAdmin={() => {
+          setActiveNavId('admin');
+          setAdminSubTab('billing');
+        }}
+        topBarActions={
+          <LocalCloudToolbar
+            onOpenCopilot={() => setCopilotOpen(true)}
+            onNavigateCommercial={navigateToCommercialRoute}
+            onDataChanged={loadDomainData}
+            onOpenAssetInKiosk={(assetId) => {
+              setSelectedKioskAssetId(assetId);
+              setSelectedKioskMode('AUDITORIA');
+              setActiveNavId('kiosco');
+            }}
+          />
+        }
+      >
+        {renderMainContent()}
+      </EnterpriseAppShell>
+
+      <AgenticCopilotDrawer
+        open={copilotOpen}
+        onClose={() => setCopilotOpen(false)}
+        activeModule={activeNavId}
+        activeAssetId={selectedKioskAssetId}
+        onAskCopilot={(payload) => repositories.ai.queryAgenticCopilot(payload)}
+        onSubmitQuoteRequest={(quote) => repositories.leads.submitB2BQuoteRequest(quote)}
+      />
+
+      <CapaResolutionDrawer
+        ticket={certifyingTicket}
+        rcaSuggestions={certifyingTicket ? rcaByTicket[certifyingTicket.id_ticket] : []}
+        onClose={() => setCertifyingTicket(null)}
+        onUploadPhoto={(payload) => repositories.storage.uploadEvidenceBlob(payload)}
+        onResolve={async (payload) => {
+          const res = await repositories.capa.resolveTicket({
+            id_ticket: payload.id_ticket,
+            causa_raiz: payload.causa_raiz,
+            acciones_correctivas: payload.acciones_correctivas,
+            medicion_cierre: payload.medicion_cierre,
+            medicion_cierre_log10: payload.medicion_cierre_log10,
+            evidencias: payload.evidencias,
+            evidencia_url: payload.evidencias[0],
+            estado: 'CERRADO',
+          });
+          if (res?.success) {
+            toast.success(`Ticket ${payload.id_ticket} certificado y estación liberada`);
+            setCertifyingTicket(null);
+            await loadDomainData();
+          }
+        }}
+      />
+    </>
+  );
+};
+
+export const App: React.FC = () => {
+  return (
+    <EnterpriseRootProvider>
+      <EnterpriseRouter
+        renderWorkspace={({ navigateToCommercialRoute }) => (
+          <WorkspaceScreen navigateToCommercialRoute={navigateToCommercialRoute} />
+        )}
+      />
+    </EnterpriseRootProvider>
+  );
+};
+
+export default App;

@@ -56,9 +56,22 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
     privacy_version: 'v2026.11',
     dpa_version: 'v2026.11',
   });
-  const [currency, setCurrency] = useState<SupportedCurrency>('USD');
-  const [billingCycle, setBillingCycle] = useState<BillingCycle>('ANNUAL');
-  const [selectedPlanCode, setSelectedPlanCode] = useState<string>('PRO_MULTI_SITE');
+  const initialQuery = useMemo(() => {
+    if (typeof window === 'undefined') return {};
+    const params = new URLSearchParams(window.location.search);
+    const qCurrency = String(params.get('currency') || '').toUpperCase();
+    const qCycle = String(params.get('cycle') || '').toUpperCase();
+    const qPlan = String(params.get('plan') || '').toUpperCase();
+    return {
+      currency: (qCurrency === 'USD' || qCurrency === 'MXN' || qCurrency === 'EUR' ? qCurrency : 'USD') as SupportedCurrency,
+      cycle: (qCycle === 'MONTHLY' || qCycle === 'ANNUAL' ? qCycle : 'ANNUAL') as BillingCycle,
+      plan: qPlan || 'PRO_MULTI_SITE',
+    };
+  }, []);
+
+  const [currency, setCurrency] = useState<SupportedCurrency>(initialQuery.currency || 'USD');
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>(initialQuery.cycle || 'ANNUAL');
+  const [selectedPlanCode, setSelectedPlanCode] = useState<string>(initialQuery.plan || 'PRO_MULTI_SITE');
   const [submitting, setSubmitting] = useState(false);
 
   // Estado de /signup
