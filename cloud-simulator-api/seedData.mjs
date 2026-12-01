@@ -1,0 +1,490 @@
+import crypto from 'node:crypto';
+
+export const ROLES = {
+  SAAS_OWNER: {
+    rol: 'SAAS_OWNER',
+    plane: 'CONTROL',
+    modulos: ['control_plane', 'dashboard', 'kiosco', 'estructura', 'calidad', 'capa', 'datahub', 'admin', 'billing', 'copiloto_ia'],
+    permisos: ['*', 'control_plane:*']
+  },
+  CLIENT_ADMIN: {
+    rol: 'CLIENT_ADMIN',
+    plane: 'TENANT',
+    modulos: ['dashboard', 'kiosco', 'estructura', 'calidad', 'capa', 'datahub', 'admin', 'billing', 'copiloto_ia'],
+    permisos: ['tenant:*']
+  },
+  ADMIN: {
+    rol: 'ADMIN',
+    plane: 'TENANT',
+    modulos: ['dashboard', 'kiosco', 'estructura', 'calidad', 'capa', 'datahub', 'admin', 'billing', 'copiloto_ia'],
+    permisos: ['tenant:*']
+  },
+  SUPERVISOR: {
+    rol: 'SUPERVISOR',
+    plane: 'TENANT',
+    modulos: ['dashboard', 'kiosco', 'estructura', 'calidad', 'capa', 'datahub', 'copiloto_ia'],
+    permisos: ['assets:view', 'assets:write', 'quality:view', 'quality:write', 'capa:view', 'capa:resolve', 'reports:generate', 'map:edit']
+  },
+  TECNICO_CAPA: {
+    rol: 'TECNICO_CAPA',
+    plane: 'TENANT',
+    modulos: ['dashboard', 'kiosco', 'capa', 'copiloto_ia'],
+    permisos: ['assets:view', 'capa:view', 'capa:resolve', 'reports:generate']
+  },
+  AUDITOR: {
+    rol: 'AUDITOR',
+    plane: 'TENANT',
+    modulos: ['dashboard', 'kiosco', 'copiloto_ia'],
+    permisos: ['assets:view', 'kiosk:execute']
+  }
+};
+
+export const COMMERCIAL_PLANS = [
+  {
+    plan_codigo: 'STARTER_EPA',
+    nombre_comercial: 'Starter EPA',
+    descripcion: 'Control operativo ANSI/ESD S20.20 para 1 planta con Kiosco, CAPA e Inventario.',
+    trial_days: 14,
+    prices_monthly: { USD: 149, MXN: 2950, EUR: 139 },
+    annual_discount_pct: 20,
+    max_sites: 1,
+    max_users: 25,
+    ai_monthly_quota: 1000,
+    modules_entitled: {
+      dashboard: true, kiosco: true, estructura: true, calidad: true,
+      capa: true, datahub: false, copiloto_ia: true, predictive_log10: false, cad_2d: false
+    }
+  },
+  {
+    plan_codigo: 'PRO_MULTI_SITE',
+    nombre_comercial: 'Pro Multi-Site',
+    descripcion: 'Gobernanza multi-planta, DataHub ETL, Mapa CAD 2D y alertas predictivas log10.',
+    trial_days: 14,
+    prices_monthly: { USD: 399, MXN: 7890, EUR: 369 },
+    annual_discount_pct: 20,
+    max_sites: 5,
+    max_users: 150,
+    ai_monthly_quota: 5000,
+    recommended: true,
+    modules_entitled: {
+      dashboard: true, kiosco: true, estructura: true, calidad: true,
+      capa: true, datahub: true, copiloto_ia: true, predictive_log10: true, cad_2d: true
+    }
+  },
+  {
+    plan_codigo: 'ENTERPRISE_AI',
+    nombre_comercial: 'Enterprise AI',
+    descripcion: 'SSO SAML/OIDC, BYOS, Copiloto Agéntico RAG v2 y plantas ilimitadas bajo SLA.',
+    trial_days: 14,
+    prices_monthly: { USD: 899, MXN: 17750, EUR: 829 },
+    annual_discount_pct: 20,
+    max_sites: 50,
+    max_users: 1000,
+    ai_monthly_quota: 25000,
+    modules_entitled: {
+      dashboard: true, kiosco: true, estructura: true, calidad: true,
+      capa: true, datahub: true, copiloto_ia: true, predictive_log10: true, cad_2d: true
+    }
+  }
+];
+
+function createDefaultFeatureFlags() {
+  return {
+    schema_version: 'saas-tenant-config-v3',
+    modules: {
+      dashboard: { enabled: true, locked_core: true, label: 'Centro de Control ESD', description: 'KPIs operativos y BI Analytics', sub_features: { bi_analytics: true, predictive_log10: true, cad_2d: true } },
+      kiosco: { enabled: true, locked_core: true, label: 'Kiosco de Auditoría', description: 'Captura científica 10^n en piso', sub_features: { quick_check: true } },
+      estructura: { enabled: true, locked_core: false, label: 'Inventario de Activos', description: 'Plantas, áreas y estaciones EPA' },
+      calidad: { enabled: true, locked_core: false, label: 'Calidad y Protocolos', description: 'Parámetros S20.20 y checklists' },
+      capa: { enabled: true, locked_core: false, label: 'Gestión de Fallas CAPA', description: 'Tickets, RCA IA y verificación' },
+      datahub: { enabled: true, locked_core: false, label: 'DataHub ETL', description: 'Exportación Power BI / CSV / JSON' },
+      copiloto_ia: { enabled: true, locked_core: false, label: 'Copiloto Técnico IA', description: 'RAG v2 sobre SOPs internos' },
+      admin: { enabled: true, locked_core: true, label: 'Administración y SSO', description: 'Gobierno Tenant Plane' },
+      billing: { enabled: true, locked_core: true, label: 'Suscripción y Facturación', description: 'Exclusivo CLIENT_ADMIN' },
+      control_plane: { enabled: true, locked_core: true, label: 'Control Plane B2B', description: 'Exclusivo SAAS_OWNER' }
+    }
+  };
+}
+
+export function createInitialDatabase() {
+  const now = new Date();
+  const isoNow = now.toISOString();
+  const addDays = (d) => new Date(now.getTime() + d * 86400000).toISOString();
+
+  const defaultClickwrapHash = crypto
+    .createHash('sha256')
+    .update('TNT-PLEXUS-01|ernesto.quijada@plexus-esd.com|v2026.11')
+    .digest('hex');
+
+  return {
+    syncVersion: Date.now(),
+    activePersonaEmail: 'ernesto.quijada@plexus-esd.com',
+    personas: [
+      {
+        email: 'ernesto.quijada@plexus-esd.com',
+        nombre: 'Ernesto Quijada (SaaS Owner)',
+        rol: 'SAAS_OWNER',
+        tenant_id: 'TNT-PLEXUS-01',
+        org_id: 'ORG-PLEXUS-GLOBAL',
+        id_planta: 'GLOBAL',
+        idp: 'MICROSOFT_ENTRA_OIDC',
+        activo: true,
+        ultimo_acceso: isoNow
+      },
+      {
+        email: 'carlos.mendoza@plexus-esd.com',
+        nombre: 'Carlos Mendoza (Client Admin)',
+        rol: 'CLIENT_ADMIN',
+        tenant_id: 'TNT-PLEXUS-01',
+        org_id: 'ORG-PLEXUS-GLOBAL',
+        id_planta: 'GLOBAL',
+        idp: 'MICROSOFT_ENTRA_OIDC',
+        activo: true,
+        ultimo_acceso: isoNow
+      },
+      {
+        email: 'laura.torres@plexus-esd.com',
+        nombre: 'Laura Torres (Supervisor EPA)',
+        rol: 'SUPERVISOR',
+        tenant_id: 'TNT-PLEXUS-01',
+        org_id: 'ORG-PLEXUS-GLOBAL',
+        id_planta: 'PLT-AZT-01',
+        idp: 'MICROSOFT_ENTRA_OIDC',
+        activo: true,
+        ultimo_acceso: isoNow
+      },
+      {
+        email: 'miguel.vega@plexus-esd.com',
+        nombre: 'Miguel Vega (Especialista CAPA)',
+        rol: 'TECNICO_CAPA',
+        tenant_id: 'TNT-PLEXUS-01',
+        org_id: 'ORG-PLEXUS-GLOBAL',
+        id_planta: 'PLT-AZT-01',
+        idp: 'GOOGLE_WORKSPACE_OIDC',
+        activo: true,
+        ultimo_acceso: isoNow
+      },
+      {
+        email: 'ana.ruiz@plexus-esd.com',
+        nombre: 'Ana Ruiz (Auditor de Piso)',
+        rol: 'AUDITOR',
+        tenant_id: 'TNT-PLEXUS-01',
+        org_id: 'ORG-PLEXUS-GLOBAL',
+        id_planta: 'PLT-AZT-01',
+        idp: 'GOOGLE_WORKSPACE_OIDC',
+        activo: true,
+        ultimo_acceso: isoNow
+      }
+    ],
+    tenants: {
+      'TNT-PLEXUS-01': {
+        tenant_id: 'TNT-PLEXUS-01',
+        org_id: 'ORG-PLEXUS-GLOBAL',
+        razon_social: 'Plexus Manufactura Electrónica S.A. de C.V.',
+        brandingTheme: {
+          primario: '#1e40af',
+          color_primario: '#1e40af',
+          nombre_empresa: 'Plexus EPA Operations',
+          ui: {
+            theme_mode: 'light',
+            color_primario: '#1e40af',
+            feature_flags: createDefaultFeatureFlags(),
+            etl_profiles: [
+              {
+                profile_id: 'prf_s2020_cloud',
+                profile_name: 'Sábana Normativa ANSI/ESD S20.20 (10^n)',
+                button_label: 'Exportar S20.20',
+                icon: 'fa-shield-halved',
+                quick_action_targets: ['dashboard', 'calidad'],
+                active_dataset: 'MASTER_EAV_PIVOT',
+                output_destination: 'CSV_DOWNLOAD',
+                csv_delimiter: ',',
+                scientific_format: 'HUMAN_POW',
+                null_placeholder: 'N/A',
+                date_format: 'ISO_LOCAL',
+                report_prefix: 'S2020_Cloud_Audit',
+                filters: { period: 'TODO', id_planta: 'TODAS', dictamen: 'TODOS', date_from: '', date_to: '' },
+                joins: { include_asset_metadata: true, include_capa_summary: true, include_evaluation_result: true },
+                base_columns: [
+                  { key: 'id_auditoria', label: 'ID Auditoría', alias: 'ID Auditoría', enabled: true },
+                  { key: 'id_activo', label: 'ID Activo', alias: 'ID Activo', enabled: true },
+                  { key: 'descripcion', label: 'Estación EPA', alias: 'Estación EPA', enabled: true },
+                  { key: 'lectura_log10', label: 'Lectura (Ω)', alias: 'Lectura (Ω)', enabled: true },
+                  { key: 'dictamen', label: 'Dictamen', alias: 'Dictamen', enabled: true }
+                ],
+                selected_question_ids: ['PRG-01', 'PRG-02'],
+                auto_include_all_questions: true
+              }
+            ]
+          }
+        },
+        entitlements: {
+          tenant_id: 'TNT-PLEXUS-01',
+          org_id: 'ORG-PLEXUS-GLOBAL',
+          plan_codigo: 'ENTERPRISE_AI',
+          plan_nombre: 'Enterprise AI',
+          estado_suscripcion: 'ACTIVO',
+          currency_code: 'USD',
+          billing_cycle: 'ANNUAL',
+          amount_minor_units: 1001126,
+          trial_ends_at: null,
+          current_period_end: addDays(340),
+          payment_brand: 'VISA',
+          payment_last4: '4242',
+          billing_email: 'finanzas@plexus-esd.com',
+          read_only_mode: false,
+          modules_entitled: COMMERCIAL_PLANS[2].modules_entitled,
+          ai_monthly_quota: 25000
+        },
+        clickwrap: {
+          id_acceptance: 'CLK-84A9C102',
+          org_id: 'ORG-PLEXUS-GLOBAL',
+          tenant_id: 'TNT-PLEXUS-01',
+          signer_email: 'carlos.mendoza@plexus-esd.com',
+          signer_name: 'Carlos Mendoza Ríos',
+          terms_version: 'v2026.11',
+          privacy_version: 'v2026.11',
+          dpa_version: 'v2026.11',
+          accepted_terms: true,
+          accepted_privacy: true,
+          accepted_dpa: true,
+          consent_digest_sha256: defaultClickwrapHash,
+          accepted_at: addDays(-25)
+        },
+        invoices: [
+          {
+            id_invoice: 'INV-2026-0091',
+            tenant_id: 'TNT-PLEXUS-01',
+            plan_codigo: 'ENTERPRISE_AI',
+            currency_code: 'USD',
+            subtotal_minor_units: 863040,
+            tax_minor_units: 138086,
+            total_minor_units: 1001126,
+            status: 'PAID',
+            issued_at: addDays(-25),
+            paid_at: addDays(-25)
+          }
+        ],
+        storageConfig: {
+          tenant_id: 'TNT-PLEXUS-01',
+          storage_provider: 'MANAGED_S3_KMS',
+          kms_key_arn: 'arn:aws:kms:us-east-1:0192837465:key/esd-tenant-plexus',
+          external_drive_root_id: null,
+          enforce_sha256_integrity: true
+        },
+        ssoMappings: [
+          {
+            id_mapping: 'MAP-ENTRA-01',
+            id_sso: 'SSO-ENTRA-PLEXUS',
+            external_group_id: 'aad-grp-esd-admins',
+            external_group_label: 'ESD_Quality_Directors_GDL',
+            mapped_role: 'CLIENT_ADMIN',
+            mapped_site_id: 'GLOBAL',
+            precedence_order: 10,
+            activo: true
+          },
+          {
+            id_mapping: 'MAP-ENTRA-02',
+            id_sso: 'SSO-ENTRA-PLEXUS',
+            external_group_id: 'aad-grp-esd-capa',
+            external_group_label: 'SMT_Maintenance_CAPA',
+            mapped_role: 'TECNICO_CAPA',
+            mapped_site_id: 'PLT-AZT-01',
+            precedence_order: 20,
+            activo: true
+          }
+        ],
+        plantas: [
+          { id_planta: 'PLT-AZT-01', nombre_planta: 'Planta Azteca · Guadalajara', ubicacion: 'Guadalajara, MX', activo: 'ACTIVO', timezone_iana: 'America/Mexico_City' },
+          { id_planta: 'PLT-MYA-02', nombre_planta: 'Planta Maya · Mérida', ubicacion: 'Mérida, MX', activo: 'ACTIVO', timezone_iana: 'America/Merida' }
+        ],
+        turnos: [
+          { id_turno: 'TRN-PLT-AZT-01-T1', id_planta: 'PLT-AZT-01', codigo_turno: 'T1', nombre_turno: 'Matutino', hora_inicio: '06:00', hora_fin: '14:00', cruza_medianoche: false, dias_operacion: [1, 2, 3, 4, 5, 6], orden: 1, activo: true },
+          { id_turno: 'TRN-PLT-AZT-01-T2', id_planta: 'PLT-AZT-01', codigo_turno: 'T2', nombre_turno: 'Vespertino', hora_inicio: '14:00', hora_fin: '22:00', cruza_medianoche: false, dias_operacion: [1, 2, 3, 4, 5, 6], orden: 2, activo: true },
+          { id_turno: 'TRN-PLT-AZT-01-T3', id_planta: 'PLT-AZT-01', codigo_turno: 'T3', nombre_turno: 'Nocturno', hora_inicio: '22:00', hora_fin: '06:00', cruza_medianoche: true, dias_operacion: [1, 2, 3, 4, 5], orden: 3, activo: true },
+          { id_turno: 'TRN-PLT-MYA-02-T1', id_planta: 'PLT-MYA-02', codigo_turno: 'T1', nombre_turno: 'Matutino', hora_inicio: '07:00', hora_fin: '15:00', cruza_medianoche: false, dias_operacion: [1, 2, 3, 4, 5, 6], orden: 1, activo: true },
+          { id_turno: 'TRN-PLT-MYA-02-T2', id_planta: 'PLT-MYA-02', codigo_turno: 'T2', nombre_turno: 'Vespertino', hora_inicio: '15:00', hora_fin: '23:00', cruza_medianoche: false, dias_operacion: [1, 2, 3, 4, 5], orden: 2, activo: true }
+        ],
+        areas: [
+          { id_area: 'AREA-SMT-01', id_planta: 'PLT-AZT-01', nombre_area: 'Línea SMT Alta Velocidad', color_etiqueta: '#1e40af', orden_visual: 1 },
+          { id_area: 'AREA-ENS-02', id_planta: 'PLT-AZT-01', nombre_area: 'Ensamble Final EPA', color_etiqueta: '#059669', orden_visual: 2 },
+          { id_area: 'AREA-ALM-03', id_planta: 'PLT-MYA-02', nombre_area: 'Almacén Componentes Sensibles', color_etiqueta: '#d97706', orden_visual: 1 }
+        ],
+        formularios: [
+          {
+            id_formulario: 'FRM-S2020-DIARIO',
+            nombre_formulario: 'Verificación Inicio de Turno EPA (S20.20)',
+            descripcion: 'Tapetes, muñequeras y puesta a tierra al arranque de cada turno',
+            frecuencia_dias: 1,
+            recurrencia: {
+              frecuencia_tipo: 'POR_TURNO',
+              frecuencia_intervalo: 1,
+              modo_horario: 'INICIO_TURNO',
+              offset_minutos_turno: 15,
+              ventana_tolerancia_minutos: 30,
+              turnos_aplicables: ['ALL'],
+              aviso_previo_minutos: 30,
+              notificar_roles: ['AUDITOR', 'SUPERVISOR'],
+              notificar_canales: ['IN_APP', 'EMAIL']
+            },
+            preguntas_ids: ['PRG-01', 'PRG-02', 'PRG-03'],
+            activo: true
+          },
+          {
+            id_formulario: 'FRM-S2020-MENSUAL',
+            nombre_formulario: 'Auditoría Ionizadores & Suelos',
+            descripcion: 'Balance de voltaje e impedancia superficial',
+            frecuencia_dias: 30,
+            recurrencia: {
+              frecuencia_tipo: 'MENSUAL',
+              frecuencia_intervalo: 1,
+              modo_horario: 'HORA_FIJA',
+              hora_programada: '08:00',
+              aviso_previo_minutos: 2880,
+              notificar_roles: ['SUPERVISOR', 'TECNICO_CAPA'],
+              notificar_canales: ['IN_APP', 'EMAIL']
+            },
+            preguntas_ids: ['PRG-01', 'PRG-04'],
+            activo: true
+          }
+        ],
+        preguntas: [
+          {
+            id_pregunta: 'PRG-01',
+            texto_pregunta: 'Resistencia Punto a Tierra de Tapete EPA (RtG)',
+            tipo_dato: 'CIENTIFICA',
+            valor_min: 1000000,
+            valor_max: 1000000000,
+            unidad_medida: 'Ω',
+            norma_referencia: 'ANSI/ESD S20.20 Tabla 3',
+            obligatoria: true,
+            activo: true,
+            recurrencia: { frecuencia_tipo: 'SEMANAL', frecuencia_intervalo: 1, modo_horario: 'HORA_FIJA', hora_programada: '07:00', aviso_previo_minutos: 1440, notificar_roles: ['AUDITOR', 'SUPERVISOR'], notificar_canales: ['IN_APP'] }
+          },
+          {
+            id_pregunta: 'PRG-02',
+            texto_pregunta: 'Resistencia Correa de Muñeca + Cable (Personnel Grounding)',
+            tipo_dato: 'CIENTIFICA',
+            valor_min: 800000,
+            valor_max: 35000000,
+            unidad_medida: 'Ω',
+            norma_referencia: 'ANSI/ESD S20.20 Tabla 1',
+            obligatoria: true,
+            activo: true,
+            recurrencia: { frecuencia_tipo: 'POR_TURNO', frecuencia_intervalo: 1, modo_horario: 'INICIO_TURNO', offset_minutos_turno: 15, ventana_tolerancia_minutos: 30, turnos_aplicables: ['ALL'], aviso_previo_minutos: 30, notificar_roles: ['AUDITOR', 'SUPERVISOR'], notificar_canales: ['IN_APP', 'EMAIL'] }
+          },
+          {
+            id_pregunta: 'PRG-03',
+            texto_pregunta: 'Etiquetado de Área Protegida EPA e Integridad de Broches',
+            tipo_dato: 'BOOLEANA',
+            valor_min: null,
+            valor_max: null,
+            unidad_medida: 'PASS/FAIL',
+            norma_referencia: 'ESD TR53',
+            obligatoria: true,
+            activo: true,
+            recurrencia: { frecuencia_tipo: 'DIARIA', frecuencia_intervalo: 1, modo_horario: 'HORA_FIJA', hora_programada: '06:30', aviso_previo_minutos: 60, notificar_roles: ['AUDITOR'], notificar_canales: ['IN_APP'] }
+          },
+          {
+            id_pregunta: 'PRG-04',
+            texto_pregunta: 'Voltaje Residual (Offset Balance) de Ionizador',
+            tipo_dato: 'NUMERICA',
+            valor_min: -35,
+            valor_max: 35,
+            unidad_medida: 'V',
+            norma_referencia: 'ANSI/ESD STM3.1',
+            obligatoria: true,
+            activo: true,
+            recurrencia: { frecuencia_tipo: 'MENSUAL', frecuencia_intervalo: 1, modo_horario: 'HORA_FIJA', hora_programada: '08:00', aviso_previo_minutos: 2880, notificar_roles: ['SUPERVISOR', 'TECNICO_CAPA'], notificar_canales: ['IN_APP', 'EMAIL'] }
+          }
+        ],
+        activos: [
+          { id_activo: 'ESD-0001', id_planta: 'PLT-AZT-01', id_area: 'AREA-SMT-01', nombre_area: 'Línea SMT Alta Velocidad', descripcion: 'Estación Soldadura Reflow SMT-01', tipo_activo: 'CAUTIN', id_formulario_default: 'FRM-S2020-DIARIO', estado: 'ACTIVO', estado_kpi: 'CUMPLE', frecuencia_dias: 7, ultima_lectura: '1.4×10^7 Ω', ultima_auditoria: addDays(-1), proxima_auditoria: addDays(6), coord_x: 20, coord_y: 34 },
+          { id_activo: 'ESD-0002', id_planta: 'PLT-AZT-01', id_area: 'AREA-SMT-01', nombre_area: 'Línea SMT Alta Velocidad', descripcion: 'Tapete Pick & Place SMT-04', tipo_activo: 'TAPETE', id_formulario_default: 'FRM-S2020-DIARIO', estado: 'ACTIVO', estado_kpi: 'POR_VENCER', frecuencia_dias: 7, ultima_lectura: '9.2×10^8 Ω', ultima_auditoria: addDays(-6), proxima_auditoria: new Date(now.getTime() + 45 * 60000).toISOString(), coord_x: 38, coord_y: 42 },
+          { id_activo: 'ESD-0003', id_planta: 'PLT-AZT-01', id_area: 'AREA-SMT-01', nombre_area: 'Línea SMT Alta Velocidad', descripcion: 'Ionizador de Banco SIMCO-03', tipo_activo: 'IONIZADOR', id_formulario_default: 'FRM-S2020-MENSUAL', estado: 'ACTIVO', estado_kpi: 'FALLA', frecuencia_dias: 30, ultima_lectura: '+58 V', ultima_auditoria: addDays(-2), proxima_auditoria: addDays(0), coord_x: 64, coord_y: 36 },
+          { id_activo: 'ESD-0004', id_planta: 'PLT-AZT-01', id_area: 'AREA-ENS-02', nombre_area: 'Ensamble Final EPA', descripcion: 'Carrito Conductivo ICT-02', tipo_activo: 'CARRITO', id_formulario_default: 'FRM-S2020-DIARIO', estado: 'ACTIVO', estado_kpi: 'CUMPLE', frecuencia_dias: 7, ultima_lectura: '2.1×10^7 Ω', ultima_auditoria: addDays(-2), proxima_auditoria: addDays(5), coord_x: 28, coord_y: 66 },
+          { id_activo: 'ESD-0005', id_planta: 'PLT-AZT-01', id_area: 'AREA-ENS-02', nombre_area: 'Ensamble Final EPA', descripcion: 'Estación Pulsera Dual ENS-07', tipo_activo: 'PULSERA', id_formulario_default: 'FRM-S2020-DIARIO', estado: 'ACTIVO', estado_kpi: 'VENCIDO', frecuencia_dias: 7, ultima_lectura: '3.2×10^6 Ω', ultima_auditoria: addDays(-10), proxima_auditoria: addDays(-3), coord_x: 72, coord_y: 68 },
+          { id_activo: 'ESD-0006', id_planta: 'PLT-MYA-02', id_area: 'AREA-ALM-03', nombre_area: 'Almacén Componentes Sensibles', descripcion: 'Rack Metálico Aterrizado ALM-01', tipo_activo: 'PISO_CONDUCTIVO', id_formulario_default: 'FRM-S2020-DIARIO', estado: 'ACTIVO', estado_kpi: 'CUMPLE', frecuencia_dias: 7, ultima_lectura: '4.8×10^6 Ω', ultima_auditoria: addDays(-1), proxima_auditoria: addDays(6), coord_x: 48, coord_y: 52 }
+        ],
+        notificaciones: [],
+        tickets: [
+          { id_ticket: 'TKT-101', id_activo: 'ESD-0003', id_planta: 'PLT-AZT-01', id_area: 'AREA-SMT-01', origen: 'VERIFICACION', estado: 'ABIERTO', prioridad: 'CRITICA', fecha_creacion: addDays(-2), sintoma_notas: 'Ionizador SIMCO-03 registra balance +58 V (fuera de límite ±35 V ANSI/ESD S20.20).', causa_raiz: '', acciones_correctivas: '' },
+          { id_ticket: 'TKT-102', id_activo: 'ESD-0002', id_planta: 'PLT-AZT-01', id_area: 'AREA-SMT-01', origen: 'AUDITORIA', estado: 'EN_PROCESO', prioridad: 'ALTA', fecha_creacion: addDays(-4), sintoma_notas: 'Resistencia superficial escalando hacia 9.2 x 10^8 Ω por acumulación de residuo de flux.', causa_raiz: 'Limpieza con solvente no aprobado en turno nocturno.', acciones_correctivas: '' },
+          { id_ticket: 'TKT-098', id_activo: 'ESD-0004', id_planta: 'PLT-AZT-01', id_area: 'AREA-ENS-02', origen: 'AUDITORIA', estado: 'CERRADO', prioridad: 'MEDIA', fecha_creacion: addDays(-12), fecha_cierre: addDays(-10), reparado_por: 'miguel.vega@plexus-esd.com', medicion_cierre: '1.4×10^7 Ω', medicion_cierre_log10: 7.15, sintoma_notas: 'Lectura intermitente en cable banana de mesa ICT-02.', causa_raiz: 'Terminal macho oxidada en punto común de tierra.', acciones_correctivas: 'Reemplazo de cordón de puesta a tierra y verificación RtG 1.4x10^7 Ω.' }
+        ],
+        auditorias: [
+          { id_auditoria: 'AUD-501', id_activo: 'ESD-0001', fecha: addDays(-1), dictamen: 'CUMPLE', auditor: 'ana.ruiz@plexus-esd.com', valor_log10: 7.15, lectura_resumen: '1.4×10^7 Ω', modo_ejecucion: 'AUDITORIA', turno: 'T1 (Matutino)', minutos_ciclo: 2, motivo: 'Cumplimiento nominal' },
+          { id_auditoria: 'AUD-502', id_activo: 'ESD-0002', fecha: addDays(-6), dictamen: 'CUMPLE', auditor: 'ana.ruiz@plexus-esd.com', valor_log10: 8.96, lectura_resumen: '9.2×10^8 Ω', modo_ejecucion: 'AUDITORIA', turno: 'T2 (Vespertino)', minutos_ciclo: 4, motivo: 'Deriva cercana a 10^9 Ω' },
+          { id_auditoria: 'AUD-503', id_activo: 'ESD-0003', fecha: addDays(-2), dictamen: 'FALLA', auditor: 'laura.torres@plexus-esd.com', valor_log10: 1.76, lectura_resumen: '+58 V', modo_ejecucion: 'VERIFICACION', turno: 'T1 (Matutino)', minutos_ciclo: 3, motivo: 'Balance de voltaje fuera de ±35 V' },
+          { id_auditoria: 'AUD-504', id_activo: 'ESD-0004', fecha: addDays(-2), dictamen: 'CUMPLE', auditor: 'ana.ruiz@plexus-esd.com', valor_log10: 7.32, lectura_resumen: '2.1×10^7 Ω', modo_ejecucion: 'AUDITORIA', turno: 'T1 (Matutino)', minutos_ciclo: 2, motivo: 'Cumplimiento nominal' },
+          { id_auditoria: 'AUD-505', id_activo: 'ESD-0005', fecha: addDays(-10), dictamen: 'FALLA', auditor: 'miguel.vega@plexus-esd.com', valor_log10: 9.48, lectura_resumen: '3.0×10^9 Ω', modo_ejecucion: 'AUDITORIA', turno: 'T3 (Nocturno)', minutos_ciclo: 5, motivo: 'Cable de muñequera abierto' },
+          { id_auditoria: 'AUD-506', id_activo: 'ESD-0006', fecha: addDays(-1), dictamen: 'CUMPLE', auditor: 'ana.ruiz@plexus-esd.com', valor_log10: 6.68, lectura_resumen: '4.8×10^6 Ω', modo_ejecucion: 'AUDITORIA', turno: 'T2 (Vespertino)', minutos_ciclo: 2, motivo: 'Cumplimiento nominal' }
+        ],
+        auditLogs: [
+          { id_evento: 'EVT-INIT01', fecha: addDays(-2), usuario: 'laura.torres@plexus-esd.com', modulo: 'KIOSCO', accion: 'VERIFICACION_FALLA', detalle: 'AUD-503 en ESD-0003 (+58 V) -> Ticket TKT-101' },
+          { id_evento: 'EVT-INIT02', fecha: addDays(-10), usuario: 'miguel.vega@plexus-esd.com', modulo: 'CAPA', accion: 'RESOLVER_TICKET', detalle: 'TKT-098 (ESD-0004) certificado con 1.4×10^7 Ω' },
+          { id_evento: 'EVT-INIT03', fecha: addDays(-12), usuario: 'carlos.mendoza@plexus-esd.com', modulo: 'ADMIN', accion: 'ACTUALIZAR_BRANDING', detalle: 'Política de reportes S20.20 activada' }
+        ],
+        iaLogs: [],
+        predictiveRisks: [
+          { id_activo: 'ESD-0002', descripcion: 'Banco Pick & Place SMT-04', id_area: 'AREA-SMT-01', id_pregunta: 'PRG-01', muestras_analizadas: 14, ultima_lectura_log10: 8.96, umbral_min_log10: 6.0, umbral_max_log10: 9.0, pendiente_log10_dia: 0.042, dias_estimados_ttf: 14, probabilidad_falla_30d: 0.78, nivel_riesgo: 'ALTO_PREVENTIVO', calculado_en: isoNow },
+          { id_activo: 'ESD-0003', descripcion: 'Ionizador de Banco SIMCO-03', id_area: 'AREA-SMT-01', id_pregunta: 'PRG-04', muestras_analizadas: 9, ultima_lectura_log10: 1.76, umbral_min_log10: null, umbral_max_log10: 1.54, pendiente_log10_dia: 0.08, dias_estimados_ttf: 0, probabilidad_falla_30d: 0.96, nivel_riesgo: 'CRITICO_INMINENTE', calculado_en: isoNow }
+        ],
+        recommendations: [
+          {
+            id_recomendacion: 'REC-001',
+            id_solucion: 'SOL-MAT-CLEAN-01',
+            categoria: 'PROTOCOLO_LIMPIEZA',
+            titulo_prescriptivo: 'Aplicar Protocolo de Rejuvenecimiento Disipativo en Línea SMT',
+            mensaje_renderizado: 'Se detectó deriva log10 positiva (+0.042/día) en 2 tapetes de SMT. Solicita kit de limpiador certificado sin silicona.',
+            sku_o_servicio_ref: 'ESD-CLN-ACL300',
+            cta_label: 'Solicitar Limpiador Certificado',
+            id_area: 'AREA-SMT-01',
+            estado_ux: 'ACTIVA',
+            contexto_disparo_json: { tipo_activo: 'TAPETE_DISIPATIVO', conteo_fallas_30d: 3, similitud_semantica: 0.91, tickets_origen: ['TKT-102'] },
+            created_at: isoNow
+          }
+        ],
+        sopChunks: [
+          {
+            id_chunk: 'CHK-01',
+            source_doc_id: 'SOP-EPA-014',
+            doc_title: 'SOP-EPA-014 Control de Superficies y Tapetes',
+            section_ref: '§3.2 Tolerancias S20.20',
+            norma_referencia: 'ANSI/ESD S20.20-2021',
+            tipo_activo_aplicable: 'TAPETE_DISIPATIVO',
+            chunk_text: 'Para tapetes de trabajo en línea SMT, la resistencia punto a tierra (RtG) debe permanecer entre 1.0×10^6 Ω y 1.0×10^9 Ω utilizando electrodos de 5 lb (2.27 kg) según ESD STM4.1. Limpiar semanalmente únicamente con limpiador antiestático sin alcohol isopropílico.'
+          },
+          {
+            id_chunk: 'CHK-02',
+            source_doc_id: 'SOP-ION-008',
+            doc_title: 'SOP-ION-008 Calibración de Ionizadores de Banco',
+            section_ref: '§4.1 Limpieza de Emisores',
+            norma_referencia: 'ANSI/ESD STM3.1',
+            tipo_activo_aplicable: 'IONIZADOR',
+            chunk_text: 'Si el voltaje de balance (offset voltage) supera ±35 V, limpiar inmediatamente las agujas emisoras de tungsteno con hisopo libre de pelusa y verificar tiempo de descarga (< 5 s de 1000V a 100V).'
+          }
+        ],
+        quoteRequests: []
+      }
+    },
+    controlPlane: {
+      painClusters: [
+        { id_registro: 'CLU-01', periodo_semana: '2026-W48', region_macro: 'LATAM_NORTH', industria_vertical: 'EMS_AUTOMOTIVE', tipo_senal: 'PREDICTIVE_DRIFT', tipo_activo: 'TAPETE_DISIPATIVO', norma_referencia: 'ANSI/ESD S20.20', cluster_hash: 'h_88a1', etiqueta_canonica: 'Deriva RtG > 10^8.8 Ω en líneas SMT por limpieza con IPA', frecuencia_eventos: 18, conteo_clientes_unicos: 5, metricas_json: { avg_log10_falla: 8.94, mttr_horas_avg: 6.4, max_rag_score: 0.92, solucion_b2b_sugerida: 'Limpiador Antiestático Neutro + Capacitación SOP' } },
+        { id_registro: 'CLU-02', periodo_semana: '2026-W48', region_macro: 'LATAM_NORTH', industria_vertical: 'EMS_MEDICAL', tipo_senal: 'CAPA_CLUSTER', tipo_activo: 'IONIZADOR', norma_referencia: 'ANSI/ESD STM3.1', cluster_hash: 'h_44b2', etiqueta_canonica: 'Desbalance de offset (> ±35V) en ionizadores de banco', frecuencia_eventos: 12, conteo_clientes_unicos: 4, metricas_json: { avg_log10_falla: 1.72, mttr_horas_avg: 4.1, max_rag_score: 0.88, solucion_b2b_sugerida: 'Servicio Calibración STM3.1 + Puntas Tungsteno' } },
+        { id_registro: 'CLU-03', periodo_semana: '2026-W48', region_macro: 'GLOBAL', industria_vertical: 'SEMICONDUCTOR', tipo_senal: 'KNOWLEDGE_GAP', tipo_activo: 'PISO_CONDUCTIVO', norma_referencia: 'ESD STM7.1', cluster_hash: 'h_19c9', etiqueta_canonica: 'Consultas sin SOP interno sobre pisos epóxicos en cuartos limpios ISO-6', frecuencia_eventos: 11, conteo_clientes_unicos: 3, metricas_json: { max_rag_score: 0.44, solucion_b2b_sugerida: 'Pack Plantillas SOP Pisos Conductivos ISO-6' } }
+      ],
+      radarEntries: [
+        { id_radar: 'RAD-01', org_id: 'ORG-PLEXUS-GLOBAL', razon_social: 'Plexus Manufactura Electrónica', tenant_id: 'TNT-PLEXUS-01', id_planta: 'PLT-AZT-01', nombre_planta: 'Planta Azteca · Guadalajara', periodo_corte: '2026-11', total_activos: 5, tasa_rechazo_30d_pct: 18.2, tickets_capa_abiertos: 2, tickets_reincidentes: 1, activos_deriva_critica: 2, copilot_gaps_30d: 1, health_score: 68, sintoma_dominante: 'Deriva en Ionizador SIMCO-03 y tapetes SMT' },
+        { id_radar: 'RAD-02', org_id: 'ORG-PLEXUS-GLOBAL', razon_social: 'Plexus Manufactura Electrónica', tenant_id: 'TNT-PLEXUS-01', id_planta: 'PLT-MYA-02', nombre_planta: 'Planta Maya · Mérida', periodo_corte: '2026-11', total_activos: 1, tasa_rechazo_30d_pct: 0, tickets_capa_abiertos: 0, tickets_reincidentes: 0, activos_deriva_critica: 0, copilot_gaps_30d: 0, health_score: 97, sintoma_dominante: 'Operación Nominal S20.20' }
+      ],
+      solutionsCatalog: [
+        { id_solucion: 'SOL-MAT-CLEAN-01', categoria: 'PROTOCOLO_LIMPIEZA', titulo_prescriptivo: 'Kit Limpiador Disipativo Certificado + Auditoría de Residuos', resumen_tecnico: 'Restaura la conductividad superficial entre 10^6 y 10^8 Ω sin silicona ni IPA.', mensaje_plantilla: 'Recomendado ante deriva log10 positiva en tapetes de trabajo.', sku_o_servicio_ref: 'ESD-CLN-ACL300', precio_referencia_usd: 290, accion_cta_json: { tipo: 'COTIZACION_B2B', label: 'Solicitar Kit Certificado' }, trigger_rules_json: { tipo_activo: 'TAPETE_DISIPATIVO', min_fallas_30d: 2 }, trigger_pattern_text: 'tapete disipativo deriva resistencia alta suciedad flux', similitud_minima: 0.78, prioridad_ranking: 10, activo: true },
+        { id_solucion: 'SOL-ION-CAL-02', categoria: 'SERVICIO_CALIBRACION', titulo_prescriptivo: 'Calibración Trazable NIST + Kit Agujas Tungsteno Ionizador', resumen_tecnico: 'Corrección de voltaje residual STM3.1 dentro de ±15 V.', mensaje_plantilla: 'Ideal cuando el balance supera ±35 V en estaciones críticas.', sku_o_servicio_ref: 'SRV-STM31-NIST', precio_referencia_usd: 450, accion_cta_json: { tipo: 'COTIZACION_B2B', label: 'Agendar Calibración' }, trigger_rules_json: { tipo_activo: 'IONIZADOR', min_fallas_30d: 1 }, trigger_pattern_text: 'ionizador offset balance voltaje residual stm3.1', similitud_minima: 0.75, prioridad_ranking: 20, activo: true }
+      ],
+      commercialLeads: [
+        { id_solicitud: 'LEAD-8801', org_id: 'ORG-PLEXUS-GLOBAL', tenant_id: 'TNT-PLEXUS-01', id_planta: 'PLT-AZT-01', id_solucion: 'SOL-ION-CAL-02', titulo_solucion: 'Calibración Trazable NIST Ionizador', origen_disparo: 'TICKET_CAPA', solicitante_email: 'laura.torres@plexus-esd.com', id_activo_origen: 'ESD-0003', id_ticket_origen: 'TKT-101', contexto_tecnico_json: { tipo_activo: 'IONIZADOR', sintoma_detectado: 'Balance +58V' }, notas_usuario: 'Requerimos servicio esta semana antes de auditoría cliente.', estado_crm: 'ASIGNADA_INGENIERIA', created_at: addDays(-1) }
+      ]
+    }
+  };
+}

@@ -1,0 +1,1788 @@
+import http from 'node:http';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { COMMERCIAL_PLANS, ROLES, createInitialDatabase } from './seedData.mjs';
+import {
+  computeLexicalScore,
+  GLOBAL_STANDARD_KNOWLEDGE,
+  maskApiKey,
+  resolveGeminiApiKey,
+  runAgenticCopilot,
+  runDynamicCapaRcaSuggestions
+} from './copilotEngine.mjs';
+import {
+  computeNextAtomicAssetId,
+  computeNextScheduledAudit,
+  createDefaultLabelTemplates,
+  createDefaultShiftsForPlants,
+  evaluateTenantScheduledNotifications,
+  isShiftOvernight,
+  resolveActiveShift
+} from './scheduleHelpers.mjs';
+import {
+  ALLOWED_WEBHOOK_EVENTS,
+  deliverSingleWebhook,
+  dispatchTenantWebhookEvent,
+  maskWebhookSecret,
+  sanitizeWebhookForResponse,
+  validateWebhookTargetUrl
+} from './webhookEngine.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DATA_DIR = path.join(__dirname, '.data');
+const DB_FILE = path.join(DATA_DIR, 'aurora_local_db.json');
+const PORT = Number(process.env.CLOUD_API_PORT || 4000);
+const JWT_SECRET = process.env.CLOUD_JWT_SECRET || 'esd-cloud-local-hs256-signing-secret-2026';
+
+function ensureTenantOperationalDefaults(db) {
+  let dirty = false;
+  for (const tenant of Object.values(db.tenants || {})) {
+    for (const pl of tenant.plantas || []) {
+      if (!pl.timezone_iana) {
+        pl.timezone_iana = /m[eé]rida/i.test(pl.ubicacion || pl.nombre_planta || '')
+          ? 'America/Merida'
+          : 'America/Mexico_City';
+        dirty = true;
+      }
+    }
+    if (!Array.isArray(tenant.turnos) || tenant.turnos.length === 0) {
+      tenant.turnos = createDefaultShiftsForPlants(tenant.plantas || []);
+      dirty = true;
+    }
+    if (!Array.isArray(tenant.notificaciones)) {
+      tenant.notificaciones = [];
+      dirty = true;
+    }
+    if (!Array.isArray(tenant.labelTemplates) || tenant.labelTemplates.length === 0) {
+      tenant.labelTemplates = createDefaultLabelTemplates();
+      dirty = true;
+    }
+    if (typeof tenant.assetSequenceLast !== 'number') {
+      const { nextNum } = computeNextAtomicAssetId(tenant.activos || [], 0);
+      tenant.assetSequenceLast = Math.max(0, nextNum - 1);
+      dirty = true;
+    }
+    if (!Array.isArray(tenant.webhooks)) {
+      tenant.webhooks = [];
+      dirty = true;
+    }
+    if (!Array.isArray(tenant.webhookDeliveries)) {
+      tenant.webhookDeliveries = [];
+      dirty = true;
+    }
+    const created = evaluateTenantScheduledNotifications(tenant);
+    if (created.length > 0) dirty = true;
+  }
+  return dirty;
+}
+
+function loadDatabase() {
+  try {
+    if (fs.existsSync(DB_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+      if (parsed && parsed.tenants && parsed.personas) {
+        if (ensureTenantOperationalDefaults(parsed)) saveDatabase(parsed);
+        return parsed;
+      }
+    }
+  } catch (err) {
+    console.warn('No se pudo leer DB local, regenerando semilla:', err.message);
+  }
+  const fresh = createInitialDatabase();
+  ensureTenantOperationalDefaults(fresh);
+  saveDatabase(fresh);
+  return fresh;
+}
+
+function saveDatabase(db) {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf8');
+}
+
+function b64UrlEncode(input) {
+  return Buffer.from(input).toString('base64url');
+}
+
+function issueJwtForPersona(persona, tenant) {
+  const roleDef = ROLES[persona.rol] || ROLES.AUDITOR;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const claims = {
+    iss: 'https://cognito-idp.us-east-1.amazonaws.com/us-east-1_ESDLocalCloud',
+    sub: `oidc|${persona.email}`,
+    email: persona.email,
+    aud: 'esd-control-react-spa-client',
+    idp: persona.idp || 'MICROSOFT_ENTRA_OIDC',
+    auth_protocol: 'OIDC_PKCE',
+    federated_domain: persona.email.split('@')[1] || 'plexus-esd.com',
+    'custom:plane': roleDef.plane,
+    'custom:org_id': persona.org_id || tenant?.org_id || 'ORG-DEFAULT',
+    'custom:tenant_id': persona.tenant_id || tenant?.tenant_id || 'TNT-PLEXUS-01',
+    'custom:rol_asignado': roleDef.rol,
+    'custom:id_planta': persona.id_planta || 'GLOBAL',
+    'custom:allowed_sites': persona.id_planta === 'GLOBAL' ? ['GLOBAL'] : [persona.id_planta],
+    'custom:entitlements_ver': String(tenant?.entitlements?.plan_codigo || 'ENTERPRISE_AI'),
+    'custom:modulos_permitidos': roleDef.modulos,
+    'custom:permisos': roleDef.permisos,
+    iat: nowSec,
+    exp: nowSec + 8 * 3600,
+    jti: crypto.randomUUID()
+  };
+  const headerB64 = b64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const payloadB64 = b64UrlEncode(JSON.stringify(claims));
+  const sig = crypto.createHmac('sha256', JWT_SECRET).update(`${headerB64}.${payloadB64}`).digest('base64url');
+  const jwt_token = `${headerB64}.${payloadB64}.${sig}`;
+
+  return {
+    success: true,
+    email: persona.email,
+    rol: roleDef.rol,
+    plane: roleDef.plane,
+    org_id: claims['custom:org_id'],
+    tenant_id: claims['custom:tenant_id'],
+    id_cliente: claims['custom:tenant_id'],
+    id_planta: claims['custom:id_planta'],
+    allowed_sites: claims['custom:allowed_sites'],
+    modulos_permitidos: roleDef.modulos,
+    permisos: roleDef.permisos,
+    jwt_token,
+    jwt_claims: claims,
+    sso_federation: {
+      provider_id: claims.idp,
+      protocol: 'OIDC_PKCE',
+      domain: claims.federated_domain,
+      issuer: claims.iss
+    }
+  };
+}
+
+function verifyJwtToken(rawToken) {
+  if (!rawToken) return { valid: false, reason: 'Token ausente' };
+  const parts = String(rawToken).split('.');
+  if (parts.length !== 3) return { valid: false, reason: 'Formato JWT inválido' };
+  const expectedSig = crypto
+    .createHmac('sha256', JWT_SECRET)
+    .update(`${parts[0]}.${parts[1]}`)
+    .digest('base64url');
+  if (parts[2] !== expectedSig) return { valid: false, reason: 'Firma HMAC-SHA256 inválida' };
+  const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  if (claims.exp && claims.exp < Math.floor(Date.now() / 1000)) {
+    return { valid: false, reason: 'Token expirado' };
+  }
+  return { valid: true, claims };
+}
+
+function resolveRequestContext(db, req, body) {
+  const authHeader = String(req.headers.authorization || '');
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const verified = bearer ? verifyJwtToken(bearer) : { valid: false, claims: null };
+
+  const claimedEmail = verified.valid ? verified.claims.email : db.activePersonaEmail;
+  const persona =
+    db.personas.find((p) => p.email.toLowerCase() === String(claimedEmail || '').toLowerCase()) ||
+    db.personas[0];
+
+  const requestedTenant =
+    (verified.valid && verified.claims['custom:tenant_id']) ||
+    String(req.headers['x-tenant-id'] || body?.tenantId || persona?.tenant_id || 'TNT-PLEXUS-01').trim();
+
+  const tenant = db.tenants[requestedTenant] || db.tenants[persona?.tenant_id] || Object.values(db.tenants)[0];
+  return {
+    persona,
+    tenant,
+    claims: verified.valid ? verified.claims : null,
+    session: issueJwtForPersona(persona, tenant)
+  };
+}
+
+function assertTenantWritable(tenant) {
+  const status = String(tenant?.entitlements?.estado_suscripcion || 'ACTIVO').toUpperCase();
+  if (status === 'PAST_DUE' || status === 'SUSPENDIDO' || status === 'CANCELADO' || tenant?.entitlements?.read_only_mode) {
+    throw new Error(
+      `Cuenta en modo SOLO LECTURA (${status}). Regulariza tu suscripción en Administración -> Suscripción y Facturación o Checkout.`
+    );
+  }
+}
+
+function assertRole(session, allowedRoles) {
+  const r = String(session?.rol || '').toUpperCase();
+  if (r === 'SAAS_OWNER' || r === 'CLIENT_ADMIN' || r === 'ADMIN' || allowedRoles.includes(r)) {
+    return;
+  }
+  throw new Error(`Acceso Restringido (RBAC): el rol '${r}' no tiene permiso para ejecutar esta operación.`);
+}
+
+function computeKpiSnapshot(tenant, siteScope) {
+  const assets = (tenant.activos || []).filter(
+    (a) => !siteScope || siteScope === 'GLOBAL' || a.id_planta === siteScope
+  );
+  const openTickets = (tenant.tickets || []).filter(
+    (t) =>
+      t.estado !== 'CERRADO' &&
+      (!siteScope || siteScope === 'GLOBAL' || t.id_planta === siteScope)
+  );
+  let cumple = 0;
+  let porVencer = 0;
+  let vencidos = 0;
+  let falla = 0;
+  let baja = 0;
+  let sinAuditoria = 0;
+  for (const a of assets) {
+    if (a.estado === 'BAJA') { baja++; continue; }
+    if (a.estado_kpi === 'CUMPLE') cumple++;
+    else if (a.estado_kpi === 'POR_VENCER') porVencer++;
+    else if (a.estado_kpi === 'VENCIDO') vencidos++;
+    else if (a.estado_kpi === 'FALLA') falla++;
+    else sinAuditoria++;
+  }
+  const activeCount = Math.max(1, assets.length - baja);
+  return {
+    total: assets.length,
+    cumple,
+    porVencer,
+    vencidos,
+    falla,
+    baja,
+    sinAuditoria,
+    complianceRate: Math.round((cumple / activeCount) * 100),
+    openTicketsCount: openTickets.length,
+    nextConsecutiveAssetId: computeNextAtomicAssetId(tenant.activos || [], tenant.assetSequenceLast || 0).nextId
+  };
+}
+
+function recordAuditEvent(tenant, session, modulo, accion, detalle) {
+  tenant.auditLogs = Array.isArray(tenant.auditLogs) ? tenant.auditLogs : [];
+  tenant.auditLogs.unshift({
+    id_evento: `EVT-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+    fecha: new Date().toISOString(),
+    usuario: session?.email || 'sistema@local',
+    modulo,
+    accion,
+    detalle: String(detalle || '')
+  });
+  if (tenant.auditLogs.length > 300) tenant.auditLogs = tenant.auditLogs.slice(0, 300);
+}
+
+function enrichAssetForUi(asset, tenant) {
+  const form = (tenant.formularios || []).find((f) => f.id_formulario === asset.id_formulario_default);
+  const lastAud = (tenant.auditorias || []).find((au) => au.id_activo === asset.id_activo);
+  let ultimaLectura = asset.ultima_lectura || lastAud?.lectura_resumen || null;
+  if (!ultimaLectura && lastAud && typeof lastAud.valor_log10 === 'number') {
+    ultimaLectura = asset.tipo_activo === 'IONIZADOR'
+      ? `${Math.round(Math.pow(10, lastAud.valor_log10))} V`
+      : `10^${lastAud.valor_log10.toFixed(2)} Ω`;
+  }
+  return {
+    ...asset,
+    protocolo_nombre: form?.nombre_formulario || 'Sin Checklist',
+    ultima_lectura: ultimaLectura
+  };
+}
+
+async function handleRpcOperation(db, operation, args, ctx) {
+  const { tenant, session } = ctx;
+  const siteScope = args[0]?.id_planta || session.id_planta;
+
+  switch (operation) {
+    /* ── Auth & Bootstrap ── */
+    case 'getUserSession':
+      return session;
+
+    case 'refreshCorporateSsoToken': {
+      const preferredIdp = String(args[0] || ctx.persona.idp || 'MICROSOFT_ENTRA_OIDC');
+      ctx.persona.idp = preferredIdp;
+      saveDatabase(db);
+      return issueJwtForPersona(ctx.persona, tenant);
+    }
+
+    case 'verifyCorporateJwtToken':
+      return verifyJwtToken(String(args[0] || ''));
+
+    case 'getInitialWorkspacePayload': {
+      const scopedPlant = args[0]?.id_planta || session.id_planta || 'GLOBAL';
+      const kpiSnapshot = computeKpiSnapshot(tenant, scopedPlant);
+      return {
+        success: true,
+        userSession: session,
+        brandingTheme: tenant.brandingTheme,
+        entitlements: tenant.entitlements,
+        catalogos: {
+          plantas: tenant.plantas,
+          areas: tenant.areas,
+          turnos: tenant.turnos || [],
+          formularios: tenant.formularios
+        },
+        kpiSnapshot,
+        openTicketsCount: kpiSnapshot.openTicketsCount,
+        syncVersion: db.syncVersion,
+        cacheHit: false,
+        cachedAt: new Date().toISOString()
+      };
+    }
+
+    case 'getDashboardData': {
+      const plantFilter = session.id_planta;
+      const assets = (tenant.activos || [])
+        .filter((a) => !plantFilter || plantFilter === 'GLOBAL' || a.id_planta === plantFilter)
+        .map((a) => enrichAssetForUi(a, tenant));
+      const assetIdSet = new Set(assets.map((a) => a.id_activo));
+      const auditorias = (tenant.auditorias || []).filter((au) => assetIdSet.has(au.id_activo));
+      const kpis = computeKpiSnapshot(tenant, plantFilter);
+      return {
+        success: true,
+        kpis,
+        activos: assets,
+        auditorias,
+        catalogos: {
+          plantas: tenant.plantas,
+          areas: tenant.areas,
+          turnos: tenant.turnos || [],
+          formularios: tenant.formularios
+        },
+        tema: tenant.brandingTheme,
+        entitlements: tenant.entitlements,
+        userSession: session,
+        openTicketsCount: kpis.openTicketsCount,
+        syncVersion: db.syncVersion
+      };
+    }
+
+    case 'getSyncDelta': {
+      const clientVer = Number(args[0] || 0);
+      return {
+        success: true,
+        changed: clientVer > 0 && db.syncVersion > clientVer,
+        version: db.syncVersion,
+        modulo: 'CLOUD_SIMULATOR'
+      };
+    }
+
+    /* ── Assets & Topology ── */
+    case 'getEstructuraData':
+      return {
+        success: true,
+        plantas: tenant.plantas,
+        areas: tenant.areas,
+        activos: (tenant.activos || []).map((a) => enrichAssetForUi(a, tenant)),
+        formularios: tenant.formularios
+      };
+
+    case 'saveEstructuraItem': {
+      assertRole(session, ['SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const [tabla, item = {}, idField = 'id_activo'] = args;
+      const mapTable = { DB_Activos: 'activos', DB_Areas: 'areas', DB_Plantas: 'plantas' };
+      const key = mapTable[tabla] || 'activos';
+      const list = tenant[key] || [];
+      const defaultPrefix = key === 'plantas' ? 'PLT-' : key === 'areas' ? 'AREA-' : 'ESD-';
+      let idVal = String(item[idField] || '').trim();
+      if (!idVal) {
+        if (key === 'activos') {
+          const seq = computeNextAtomicAssetId(list, tenant.assetSequenceLast || 0, 'ESD');
+          tenant.assetSequenceLast = seq.nextNum;
+          idVal = seq.nextId;
+        } else {
+          idVal = `${defaultPrefix}${String(list.length + 1).padStart(4, '0')}`;
+        }
+      } else if (key === 'activos') {
+        const m = idVal.match(/^ESD-(\d{1,6})$/i);
+        if (m) {
+          tenant.assetSequenceLast = Math.max(tenant.assetSequenceLast || 0, parseInt(m[1], 10));
+        }
+      }
+      const idx = list.findIndex((row) => row[idField] === idVal);
+      const areaObj = tenant.areas.find((ar) => ar.id_area === item.id_area);
+      const enriched = {
+        ...item,
+        [idField]: idVal,
+        ...(key === 'activos'
+          ? {
+              nombre_area: item.nombre_area || areaObj?.nombre_area || 'Área EPA',
+              id_planta: item.id_planta || areaObj?.id_planta || tenant.plantas[0]?.id_planta || 'PLT-AZT-01',
+              estado: item.estado || (idx >= 0 ? list[idx].estado : 'ACTIVO'),
+              estado_kpi: item.estado_kpi || (idx >= 0 ? list[idx].estado_kpi : 'SIN_AUDITORIA'),
+              tipo_activo: item.tipo_activo || (idx >= 0 ? list[idx].tipo_activo : 'TAPETE_DISIPATIVO'),
+              frecuencia_dias: Number(item.frecuencia_dias || (idx >= 0 ? list[idx].frecuencia_dias : 7) || 7)
+            }
+          : key === 'areas'
+            ? {
+                color_etiqueta: item.color_etiqueta || '#1e40af',
+                id_planta: item.id_planta || tenant.plantas[0]?.id_planta || 'PLT-AZT-01'
+              }
+            : {
+                activo: item.activo !== undefined ? item.activo : 'ACTIVO'
+              })
+      };
+      if (idx >= 0) list[idx] = { ...list[idx], ...enriched };
+      else list.push(enriched);
+      tenant[key] = list;
+      recordAuditEvent(tenant, session, 'ESTRUCTURA', idx >= 0 ? 'ACTUALIZAR' : 'CREAR', `${tabla}: ${idVal}`);
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return {
+        success: true,
+        id: idVal,
+        data: enriched,
+        message: key === 'activos'
+          ? `Estación ${idVal} creada con folio consecutivo atómico y código QR/128 listo.`
+          : 'Registro guardado en Aurora PostgreSQL Local.'
+      };
+    }
+
+    case 'deleteEstructuraItem': {
+      assertRole(session, ['SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const [tabla, idVal] = args;
+      if (tabla === 'DB_Activos') {
+        tenant.activos = tenant.activos.filter((a) => a.id_activo !== idVal);
+      } else if (tabla === 'DB_Areas') {
+        tenant.areas = tenant.areas.filter((a) => a.id_area !== idVal);
+      } else if (tabla === 'DB_Plantas') {
+        tenant.plantas = tenant.plantas.filter((p) => p.id_planta !== idVal);
+      }
+      recordAuditEvent(tenant, session, 'ESTRUCTURA', 'ELIMINAR', `${tabla}: ${idVal}`);
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return { success: true, id: idVal };
+    }
+
+    case 'saveStationCoordinates': {
+      assertRole(session, ['SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const [idActivo, x, y, areaId] = args;
+      const asset = tenant.activos.find((a) => a.id_activo === idActivo);
+      if (asset) {
+        asset.coord_x = Number(x);
+        asset.coord_y = Number(y);
+        if (areaId) asset.id_area = areaId;
+      }
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return { success: true, id: idActivo };
+    }
+
+    case 'saveFloorplanConfig': {
+      assertRole(session, ['SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const [idPlanta, configObj] = args;
+      const plant = tenant.plantas.find((p) => p.id_planta === idPlanta);
+      if (plant) plant.config_mapa = configObj;
+      saveDatabase(db);
+      return { success: true, id: idPlanta };
+    }
+
+    /* ── Quality & Protocols ── */
+    case 'getCalidadData':
+      return {
+        success: true,
+        preguntas: tenant.preguntas,
+        formularios: tenant.formularios
+      };
+
+    case 'savePregunta': {
+      assertRole(session, ['SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const metric = args[0] || {};
+      const id = String(metric.id_pregunta || '').trim() || `PRG-${String(tenant.preguntas.length + 1).padStart(2, '0')}`;
+      const idx = tenant.preguntas.findIndex((p) => p.id_pregunta === id);
+      const saved = { ...metric, id_pregunta: id };
+      if (idx >= 0) tenant.preguntas[idx] = { ...tenant.preguntas[idx], ...saved };
+      else tenant.preguntas.push(saved);
+      recordAuditEvent(tenant, session, 'CALIDAD', idx >= 0 ? 'ACTUALIZAR_PREGUNTA' : 'CREAR_PREGUNTA', `${id}: ${metric.texto_pregunta || ''}`);
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return { success: true, id, message: 'Parámetro normativo actualizado.' };
+    }
+
+    case 'deletePregunta': {
+      assertRole(session, ['SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const targetId = String(args[0] || '');
+      tenant.preguntas = tenant.preguntas.filter((p) => p.id_pregunta !== targetId);
+      for (const f of tenant.formularios || []) {
+        if (Array.isArray(f.preguntas_ids)) f.preguntas_ids = f.preguntas_ids.filter((pid) => pid !== targetId);
+        if (Array.isArray(f.relaciones)) f.relaciones = f.relaciones.filter((r) => r.id_pregunta !== targetId);
+      }
+      recordAuditEvent(tenant, session, 'CALIDAD', 'ELIMINAR_PREGUNTA', targetId);
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return { success: true, id: targetId };
+    }
+
+    case 'saveFormulario': {
+      assertRole(session, ['SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const protocol = args[0] || {};
+      const id = String(protocol.id_formulario || '').trim() || `FRM-${Date.now().toString().slice(-5)}`;
+      const idx = tenant.formularios.findIndex((f) => f.id_formulario === id);
+      const relaciones = Array.isArray(protocol.relaciones) ? protocol.relaciones : undefined;
+      const preguntasIds = Array.isArray(protocol.preguntas_ids)
+        ? protocol.preguntas_ids
+        : relaciones
+          ? relaciones.map((r) => r.id_pregunta)
+          : [];
+      const saved = { ...protocol, id_formulario: id, preguntas_ids: preguntasIds, ...(relaciones ? { relaciones } : {}) };
+      if (idx >= 0) tenant.formularios[idx] = { ...tenant.formularios[idx], ...saved };
+      else tenant.formularios.push(saved);
+      recordAuditEvent(tenant, session, 'CALIDAD', idx >= 0 ? 'ACTUALIZAR_CHECKLIST' : 'CREAR_CHECKLIST', `${id}: ${protocol.nombre_formulario || ''}`);
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return { success: true, id, message: 'Checklist normativo guardado.' };
+    }
+
+    case 'deleteFormulario': {
+      assertRole(session, ['SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const targetId = String(args[0] || '');
+      tenant.formularios = tenant.formularios.filter((f) => f.id_formulario !== targetId);
+      recordAuditEvent(tenant, session, 'CALIDAD', 'ELIMINAR_CHECKLIST', targetId);
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return { success: true, id: targetId };
+    }
+
+    /* ── Kiosk & CAPA ── */
+    case 'getAssetForKiosk': {
+      const code = String(args[0] || '').trim().toUpperCase();
+      const activo = tenant.activos.find((a) => a.id_activo.toUpperCase() === code);
+      if (!activo) return { success: false, error: `Estación '${code}' no encontrada en el inventario.` };
+      const formulario =
+        tenant.formularios.find((f) => f.id_formulario === activo.id_formulario_default) || tenant.formularios[0];
+      const qIds = Array.isArray(formulario?.preguntas_ids) ? formulario.preguntas_ids : [];
+      const preguntas = qIds.length > 0
+        ? qIds.map((qid) => tenant.preguntas.find((p) => p.id_pregunta === qid)).filter(Boolean)
+        : tenant.preguntas;
+      return { success: true, activo: enrichAssetForUi(activo, tenant), formulario, preguntas };
+    }
+
+    case 'saveKioskAudit': {
+      assertRole(session, ['AUDITOR', 'SUPERVISOR', 'TECNICO_CAPA']);
+      assertTenantWritable(tenant);
+      const payload = args[0] || {};
+      const activo = tenant.activos.find((a) => a.id_activo === payload.id_activo);
+      if (!activo) return { success: false, error: 'Activo no encontrado.' };
+      const answers = Array.isArray(payload.respuestas) ? payload.respuestas : [];
+      const hasFailure = answers.some((r) => r.cumple === false);
+      const auditId = `AUD-${Math.floor(600 + Math.random() * 9000)}`;
+      const nowIso = new Date().toISOString();
+      const modo = payload.modo_ejecucion === 'VERIFICACION' ? 'VERIFICACION' : 'AUDITORIA';
+
+      const firstQuant = answers.find((a) => typeof a.valor_log10 === 'number') || answers[0];
+      const lecturaResumen = firstQuant ? String(firstQuant.valor_medido || '') : 'PASS';
+      const nowDate = new Date();
+      const plant = (tenant.plantas || []).find((p) => p.id_planta === activo.id_planta);
+      const plantTz = plant?.timezone_iana || 'America/Mexico_City';
+      const plantShifts = (tenant.turnos || []).filter((t) => t.id_planta === activo.id_planta);
+      const activeShift = resolveActiveShift(nowDate, plantShifts, plantTz);
+      const turno = activeShift
+        ? `${activeShift.nombre_turno} (${activeShift.codigo_turno})`
+        : nowDate.getHours() < 14
+          ? 'Matutino (T1)'
+          : nowDate.getHours() < 22
+            ? 'Vespertino (T2)'
+            : 'Nocturno (T3)';
+
+      const form = (tenant.formularios || []).find((f) => f.id_formulario === (payload.id_formulario || activo.id_formulario_default));
+      const firstQ = Array.isArray(form?.preguntas_ids) && form.preguntas_ids.length > 0
+        ? (tenant.preguntas || []).find((p) => p.id_pregunta === form.preguntas_ids[0])
+        : null;
+      const effectiveRule = form?.recurrencia || firstQ?.recurrencia || firstQ?.config?.recurrencia || {
+        frecuencia_tipo: 'PERSONALIZADA',
+        frecuencia_intervalo: activo.frecuencia_dias || form?.frecuencia_dias || 7,
+        modo_horario: 'FLEXIBLE',
+        aviso_previo_minutos: 1440
+      };
+
+      activo.ultima_auditoria = nowIso;
+      activo.ultima_lectura = lecturaResumen;
+      if (modo === 'AUDITORIA' && !hasFailure) {
+        const nextCalc = computeNextScheduledAudit(nowDate, effectiveRule, plantShifts, plantTz);
+        activo.proxima_auditoria = nextCalc.nextScheduledAtIso;
+      }
+      activo.estado_kpi = hasFailure ? 'FALLA' : 'CUMPLE';
+
+      tenant.auditorias.unshift({
+        id_auditoria: auditId,
+        id_activo: activo.id_activo,
+        fecha: nowIso,
+        dictamen: hasFailure ? 'FALLA' : 'CUMPLE',
+        auditor: session.email,
+        valor_log10: answers.find((a) => typeof a.valor_log10 === 'number')?.valor_log10 ?? null,
+        lectura_resumen: lecturaResumen,
+        modo_ejecucion: modo,
+        id_turno: activeShift?.id_turno || null,
+        turno,
+        minutos_ciclo: Math.max(1, Number(payload.minutos_ciclo || 2)),
+        motivo: hasFailure ? (payload.notas_generales || 'Desviación normativa S20.20') : 'Cumplimiento nominal',
+        respuestas: answers
+      });
+
+      evaluateTenantScheduledNotifications(tenant, nowDate);
+
+      let ticketId = null;
+      if (hasFailure) {
+        ticketId = `TKT-${Math.floor(200 + Math.random() * 900)}`;
+        const failedSummary = answers
+          .filter((a) => a.cumple === false)
+          .map((a) => `${a.id_pregunta}: ${a.valor_medido}`)
+          .join(' | ');
+        tenant.tickets.unshift({
+          id_ticket: ticketId,
+          id_activo: activo.id_activo,
+          id_planta: activo.id_planta,
+          id_area: activo.id_area,
+          origen: modo,
+          estado: 'ABIERTO',
+          prioridad: 'ALTA',
+          fecha_creacion: nowIso,
+          sintoma_notas: payload.notas_generales || `Falla detectada en ${modo}: ${failedSummary || 'Fuera de tolerancia S20.20'}.`,
+          causa_raiz: '',
+          acciones_correctivas: ''
+        });
+      }
+      recordAuditEvent(tenant, session, 'KIOSCO', `${modo}_${hasFailure ? 'FALLA' : 'CUMPLE'}`, `${auditId} en ${activo.id_activo} (${lecturaResumen})`);
+      await dispatchTenantWebhookEvent(tenant, 'audit.completed', {
+        id_auditoria: auditId,
+        id_activo: activo.id_activo,
+        descripcion: activo.descripcion,
+        dictamen: hasFailure ? 'FALLA' : 'CUMPLE',
+        lectura_resumen: lecturaResumen,
+        turno,
+        auditor: session.email
+      }, { dryRun: true });
+      if (hasFailure) {
+        await dispatchTenantWebhookEvent(tenant, 'audit.failed', {
+          id_auditoria: auditId,
+          id_activo: activo.id_activo,
+          lectura_resumen: lecturaResumen,
+          id_ticket: ticketId
+        }, { dryRun: true });
+        await dispatchTenantWebhookEvent(tenant, 'capa.created', {
+          id_ticket: ticketId,
+          id_activo: activo.id_activo,
+          prioridad: 'ALTA',
+          origen: modo
+        }, { dryRun: true });
+      }
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return {
+        success: true,
+        id: auditId,
+        message: hasFailure
+          ? `${modo} ${auditId} con FALLA: se abrió ticket CAPA ${ticketId}.`
+          : `${modo} ${auditId} APROBADA (CUMPLE ANSI/ESD S20.20).`
+      };
+    }
+
+    case 'getTicketsData':
+      return { success: true, tickets: tenant.tickets };
+
+    case 'resolveTicket': {
+      assertRole(session, ['TECNICO_CAPA', 'SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const payload = args[0] || {};
+      const ticket = tenant.tickets.find((t) => t.id_ticket === payload.id_ticket);
+      if (!ticket) return { success: false, error: 'Ticket CAPA no encontrado.' };
+      ticket.causa_raiz = payload.causa_raiz || ticket.causa_raiz;
+      ticket.acciones_correctivas = payload.acciones_correctivas || ticket.acciones_correctivas;
+      if (payload.medicion_cierre) ticket.medicion_cierre = payload.medicion_cierre;
+      if (typeof payload.medicion_cierre_log10 === 'number') {
+        ticket.medicion_cierre_log10 = payload.medicion_cierre_log10;
+      }
+      if (Array.isArray(payload.evidencias)) {
+        ticket.evidencias = payload.evidencias;
+        ticket.evidencia_url = payload.evidencias[0] || ticket.evidencia_url;
+      } else if (payload.evidencia_url) {
+        ticket.evidencia_url = payload.evidencia_url;
+        ticket.evidencias = [payload.evidencia_url];
+      }
+      ticket.estado = payload.estado || 'CERRADO';
+      if (ticket.estado === 'CERRADO') {
+        ticket.fecha_cierre = new Date().toISOString();
+        ticket.reparado_por = session.email;
+        const asset = tenant.activos.find((a) => a.id_activo === ticket.id_activo);
+        if (asset) {
+          asset.estado_kpi = 'CUMPLE';
+          if (ticket.medicion_cierre) asset.ultima_lectura = ticket.medicion_cierre;
+        }
+      }
+      recordAuditEvent(tenant, session, 'CAPA', 'RESOLVER_TICKET', `${ticket.id_ticket} (${ticket.id_activo}) -> ${ticket.estado}`);
+      if (ticket.estado === 'CERRADO') {
+        await dispatchTenantWebhookEvent(tenant, 'capa.closed', {
+          id_ticket: ticket.id_ticket,
+          id_activo: ticket.id_activo,
+          causa_raiz: ticket.causa_raiz,
+          medicion_cierre: ticket.medicion_cierre || null,
+          reparado_por: session.email
+        }, { dryRun: true });
+      }
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return { success: true, id: ticket.id_ticket, message: `Ticket ${ticket.id_ticket} certificado y actualizado a ${ticket.estado}.` };
+    }
+
+    /* ── DataHub ETL ── */
+    case 'getEtlPreviewData':
+    case 'exportFlatReport': {
+      const cfg = args[0] || {};
+      const dataset = String(cfg.active_dataset || 'MASTER_EAV_PIVOT').toUpperCase();
+      const filterPlanta = cfg.filters?.id_planta && cfg.filters.id_planta !== 'TODAS' ? cfg.filters.id_planta : null;
+      const filterDictamen = cfg.filters?.dictamen || 'TODOS';
+      const plantMap = new Map((tenant.plantas || []).map((p) => [p.id_planta, p.nombre_planta]));
+      const assetMap = new Map((tenant.activos || []).map((a) => [a.id_activo, a]));
+
+      let headers = [];
+      let rows = [];
+
+      if (dataset === 'ASSETS_INVENTORY') {
+        headers = ['ID Activo', 'Descripción', 'Tipo', 'Planta', 'Área EPA', 'Protocolo', 'Estado', 'Estatus S20.20', 'Última Lectura'];
+        rows = (tenant.activos || [])
+          .filter((a) => !filterPlanta || a.id_planta === filterPlanta)
+          .map((a) => {
+            const enriched = enrichAssetForUi(a, tenant);
+            return [
+              enriched.id_activo,
+              enriched.descripcion,
+              enriched.tipo_activo,
+              plantMap.get(enriched.id_planta) || enriched.id_planta,
+              enriched.nombre_area || enriched.id_area,
+              enriched.protocolo_nombre,
+              enriched.estado,
+              enriched.estado_kpi,
+              enriched.ultima_lectura || 'N/A'
+            ];
+          });
+      } else if (dataset === 'CAPA_TICKETS') {
+        headers = ['ID Ticket', 'ID Activo', 'Estación', 'Origen', 'Estado', 'Prioridad', 'Fecha Apertura', 'Síntoma', 'Causa Raíz', 'Acción Correctiva', 'Medición Cierre'];
+        rows = (tenant.tickets || [])
+          .filter((t) => !filterPlanta || t.id_planta === filterPlanta)
+          .map((t) => [
+            t.id_ticket,
+            t.id_activo,
+            assetMap.get(t.id_activo)?.descripcion || t.id_activo,
+            t.origen || 'AUDITORIA',
+            t.estado,
+            t.prioridad || 'ALTA',
+            String(t.fecha_creacion || '').slice(0, 10),
+            t.sintoma_notas || '',
+            t.causa_raiz || '',
+            t.acciones_correctivas || '',
+            t.medicion_cierre || ''
+          ]);
+      } else if (dataset === 'AUDIT_TRAIL_ISO') {
+        headers = ['ID Evento', 'Fecha ISO', 'Usuario', 'Módulo', 'Acción', 'Detalle'];
+        rows = (tenant.auditLogs || []).map((ev) => [ev.id_evento, ev.fecha, ev.usuario, ev.modulo, ev.accion, ev.detalle]);
+      } else if (dataset === 'QUALITY_CATALOG') {
+        headers = ['ID Parámetro', 'Enunciado', 'Tipo Dato', 'Mínimo', 'Máximo', 'Unidad', 'Norma', 'Obligatoria'];
+        rows = (tenant.preguntas || []).map((q) => [
+          q.id_pregunta,
+          q.texto_pregunta,
+          q.tipo_dato,
+          q.valor_min ?? 'N/A',
+          q.valor_max ?? 'N/A',
+          q.unidad_medida || '',
+          q.norma_referencia || 'ANSI/ESD S20.20',
+          q.obligatoria ? 'SÍ' : 'NO'
+        ]);
+      } else {
+        headers = ['ID Auditoría', 'Fecha', 'ID Activo', 'Estación EPA', 'Planta', 'Modo', 'Turno', 'Lectura', 'log10', 'Dictamen', 'Auditor'];
+        rows = (tenant.auditorias || [])
+          .filter((au) => {
+            const a = assetMap.get(au.id_activo);
+            if (filterPlanta && a?.id_planta !== filterPlanta) return false;
+            if (filterDictamen === 'SOLO_CUMPLE' && au.dictamen !== 'CUMPLE') return false;
+            if (filterDictamen === 'SOLO_FALLAS' && au.dictamen === 'CUMPLE') return false;
+            return true;
+          })
+          .map((au) => {
+            const a = assetMap.get(au.id_activo);
+            return [
+              au.id_auditoria,
+              String(au.fecha || '').slice(0, 10),
+              au.id_activo,
+              a?.descripcion || au.id_activo,
+              plantMap.get(a?.id_planta) || a?.id_planta || 'N/A',
+              au.modo_ejecucion || 'AUDITORIA',
+              au.turno || 'T1 (Matutino)',
+              au.lectura_resumen || (au.valor_log10 != null ? `10^${au.valor_log10}` : 'N/A'),
+              au.valor_log10 ?? 'N/A',
+              au.dictamen,
+              au.auditor
+            ];
+          });
+      }
+
+      if (operation === 'getEtlPreviewData') {
+        return { success: true, headers, rows, totalRows: rows.length, totalCols: headers.length };
+      }
+
+      const delim = cfg.csv_delimiter || ',';
+      const destination = cfg.output_destination || 'CSV_DOWNLOAD';
+      const prefix = cfg.report_prefix || `ESD_${dataset}`;
+      const stamp = new Date().toISOString().slice(0, 10);
+
+      if (destination === 'JSON_DOWNLOAD') {
+        const objects = rows.map((r) => Object.fromEntries(headers.map((h, i) => [h, r[i]])));
+        return {
+          success: true,
+          destination: 'JSON_DOWNLOAD',
+          fileName: `${prefix}_${stamp}.json`,
+          jsonContent: JSON.stringify({ dataset, generated_at: new Date().toISOString(), rows: objects }, null, 2),
+          rowsExported: rows.length,
+          columnsExported: headers.length
+        };
+      }
+
+      const esc = (v) => {
+        const s = String(v ?? '');
+        return s.includes(delim) || s.includes('"') || s.includes('\n') ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const csvLines = [headers.map(esc).join(delim), ...rows.map((r) => r.map(esc).join(delim))];
+      return {
+        success: true,
+        destination: 'CSV_DOWNLOAD',
+        fileName: `${prefix}_${stamp}.csv`,
+        csvContent: csvLines.join('\n'),
+        rowsExported: rows.length,
+        columnsExported: headers.length
+      };
+    }
+
+    /* ── Admin, SSO, BYOS, Billing & Clickwrap ── */
+    case 'getAdminData':
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      return {
+        success: true,
+        usuarios: db.personas.filter((p) => p.tenant_id === tenant.tenant_id || p.rol === 'SAAS_OWNER'),
+        plantas: tenant.plantas
+      };
+
+    case 'saveUser': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      const usr = args[0] || {};
+      const email = String(usr.email || '').trim().toLowerCase();
+      if (!email.includes('@')) return { success: false, error: 'Email inválido.' };
+      const idx = db.personas.findIndex((p) => p.email.toLowerCase() === email);
+      const record = {
+        email,
+        nombre: usr.nombre || email.split('@')[0],
+        rol: usr.rol || 'AUDITOR',
+        tenant_id: tenant.tenant_id,
+        org_id: tenant.org_id,
+        id_planta: usr.id_planta || 'GLOBAL',
+        idp: 'MICROSOFT_ENTRA_OIDC',
+        activo: usr.activo !== false,
+        ultimo_acceso: new Date().toISOString()
+      };
+      if (idx >= 0) db.personas[idx] = { ...db.personas[idx], ...record };
+      else db.personas.push(record);
+      recordAuditEvent(tenant, session, 'ADMIN', idx >= 0 ? 'ACTUALIZAR_USUARIO' : 'CREAR_USUARIO', `${email} (${record.rol})`);
+      saveDatabase(db);
+      return { success: true, id: email, message: `Usuario ${email} guardado con rol ${record.rol}.` };
+    }
+
+    case 'deleteUser': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      const email = String(args[0] || '').trim().toLowerCase();
+      if (!email) return { success: false, error: 'Email requerido.' };
+      if (email === session.email.toLowerCase()) {
+        return { success: false, error: 'No puedes eliminar tu propia sesión activa.' };
+      }
+      db.personas = db.personas.filter((p) => p.email.toLowerCase() !== email);
+      recordAuditEvent(tenant, session, 'ADMIN', 'ELIMINAR_USUARIO', email);
+      saveDatabase(db);
+      return { success: true, id: email, message: `Usuario ${email} eliminado.` };
+    }
+
+    case 'getAuditTrail': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR']);
+      return { success: true, logs: tenant.auditLogs || [] };
+    }
+
+    case 'getAPIConfig': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      const rawKey = resolveGeminiApiKey(db);
+      return {
+        success: true,
+        hasKey: Boolean(rawKey),
+        maskedKey: maskApiKey(rawKey),
+        source: db?.aiConfig?.geminiApiKey ? 'Bóveda Local' : rawKey ? 'Variable .env' : 'Sin configurar'
+      };
+    }
+
+    case 'saveAPIConfig': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      const rawKey = String(args[0] || '').trim();
+      if (!rawKey || rawKey.includes('••••')) {
+        return { success: false, error: 'Ingresa una API Key válida de Google AI Studio (Gemini).' };
+      }
+      db.aiConfig = {
+        ...(db.aiConfig || {}),
+        geminiApiKey: rawKey,
+        updatedAt: new Date().toISOString(),
+        updatedBy: session.email
+      };
+      recordAuditEvent(tenant, session, 'IA', 'ACTUALIZAR_API_KEY', 'Gemini API Key actualizada en bóveda local');
+      saveDatabase(db);
+      return {
+        success: true,
+        hasKey: true,
+        maskedKey: maskApiKey(rawKey),
+        source: 'Bóveda Local'
+      };
+    }
+
+    case 'getCopilotAnalytics': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR']);
+      const logs = tenant.iaLogs || [];
+      const stats = {
+        total: logs.length,
+        knowledgeGaps: logs.filter((l) => l.is_knowledge_gap).length,
+        positivos: logs.filter((l) => /positiv/i.test(l.sentimiento || '')).length,
+        neutrales: logs.filter((l) => /neutral/i.test(l.sentimiento || 'Neutral')).length,
+        frustrados: logs.filter((l) => /frustrad|negativ/i.test(l.sentimiento || '')).length
+      };
+      return { success: true, logs: logs.slice(0, 50), stats };
+    }
+
+    case 'getBrandingTheme':
+      return { success: true, theme: tenant.brandingTheme };
+
+    /* ── Turnos por Planta (CRUD) y Notificaciones Recurrentes ── */
+    case 'getPlantShifts': {
+      const idPlanta = String(args[0] || '').trim();
+      const list = (tenant.turnos || [])
+        .filter((t) => !idPlanta || idPlanta === 'GLOBAL' || t.id_planta === idPlanta)
+        .sort((a, b) => (a.orden ?? 99) - (b.orden ?? 99));
+      return { success: true, turnos: list };
+    }
+
+    case 'savePlantShift': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const shift = args[0] || {};
+      const idPlanta = String(shift.id_planta || tenant.plantas?.[0]?.id_planta || 'PLT-AZT-01').trim();
+      if (shift.timezone_iana) {
+        const pl = (tenant.plantas || []).find((p) => p.id_planta === idPlanta);
+        if (pl) pl.timezone_iana = String(shift.timezone_iana).trim();
+      }
+      if (!Array.isArray(tenant.turnos)) tenant.turnos = [];
+      const codigo = String(shift.codigo_turno || `T${tenant.turnos.filter((t) => t.id_planta === idPlanta).length + 1}`).trim().toUpperCase();
+      const idTurno = String(shift.id_turno || '').trim() || `TRN-${idPlanta}-${codigo}`;
+      const record = {
+        id_turno: idTurno,
+        id_planta: idPlanta,
+        codigo_turno: codigo,
+        nombre_turno: String(shift.nombre_turno || codigo).trim(),
+        hora_inicio: String(shift.hora_inicio || '06:00').trim(),
+        hora_fin: String(shift.hora_fin || '14:00').trim(),
+        cruza_medianoche: isShiftOvernight(shift),
+        dias_operacion: Array.isArray(shift.dias_operacion) && shift.dias_operacion.length > 0
+          ? shift.dias_operacion.map(Number)
+          : [1, 2, 3, 4, 5, 6],
+        orden: Number(shift.orden || 1),
+        activo: shift.activo !== false
+      };
+      const idx = tenant.turnos.findIndex((t) => t.id_turno === idTurno);
+      if (idx >= 0) tenant.turnos[idx] = record;
+      else tenant.turnos.push(record);
+      recordAuditEvent(tenant, session, 'ADMIN', idx >= 0 ? 'ACTUALIZAR_TURNO' : 'CREAR_TURNO', `${idPlanta} · ${record.codigo_turno} (${record.hora_inicio}-${record.hora_fin})`);
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return { success: true, id: idTurno, data: record, message: `Turno ${record.nombre_turno} (${record.codigo_turno}) guardado.` };
+    }
+
+    case 'deletePlantShift': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      const idTurno = String(args[0] || '').trim();
+      tenant.turnos = (tenant.turnos || []).filter((t) => t.id_turno !== idTurno);
+      recordAuditEvent(tenant, session, 'ADMIN', 'ELIMINAR_TURNO', idTurno);
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return { success: true, id: idTurno, message: 'Turno eliminado.' };
+    }
+
+    case 'getEsdNotifications': {
+      const filters = args[0] || {};
+      const created = evaluateTenantScheduledNotifications(tenant, new Date());
+      if (created.length > 0) saveDatabase(db);
+      const idPlanta = String(filters.id_planta || '').trim();
+      const soloNoLeidas = Boolean(filters.solo_no_leidas);
+      const list = (tenant.notificaciones || []).filter((n) => {
+        if (idPlanta && idPlanta !== 'GLOBAL' && n.id_planta !== idPlanta) return false;
+        if (soloNoLeidas && n.estado === 'LEIDA') return false;
+        return true;
+      });
+      const unreadCount = (tenant.notificaciones || []).filter((n) => n.estado !== 'LEIDA').length;
+      return { success: true, notificaciones: list.slice(0, 50), unreadCount };
+    }
+
+    case 'evaluateScheduledNotifications': {
+      const created = evaluateTenantScheduledNotifications(tenant, new Date());
+      if (created.length > 0) {
+        recordAuditEvent(tenant, session, 'CALIDAD', 'EVALUAR_NOTIFICACIONES', `${created.length} alertas recurrentes generadas`);
+        saveDatabase(db);
+      }
+      return {
+        success: true,
+        generadas: created.length,
+        notificaciones: (tenant.notificaciones || []).slice(0, 50)
+      };
+    }
+
+    case 'markNotificationRead': {
+      const idNtf = String(args[0] || '').trim();
+      if (idNtf === 'ALL') {
+        for (const n of tenant.notificaciones || []) n.estado = 'LEIDA';
+      } else {
+        const target = (tenant.notificaciones || []).find((n) => n.id_notificacion === idNtf);
+        if (target) target.estado = 'LEIDA';
+      }
+      saveDatabase(db);
+      return { success: true, id: idNtf };
+    }
+
+    /* ── Plantillas de Etiquetas QR / Code 128 / Híbrido ── */
+    case 'getLabelTemplates': {
+      if (!Array.isArray(tenant.labelTemplates) || tenant.labelTemplates.length === 0) {
+        tenant.labelTemplates = createDefaultLabelTemplates();
+      }
+      return { success: true, plantillas: tenant.labelTemplates };
+    }
+
+    case 'saveLabelTemplate': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const tpl = args[0] || {};
+      if (!Array.isArray(tenant.labelTemplates)) {
+        tenant.labelTemplates = createDefaultLabelTemplates();
+      }
+      const id = String(tpl.id_plantilla || '').trim() || `TPL-CUSTOM-${Date.now().toString().slice(-6)}`;
+      const record = {
+        ...tpl,
+        id_plantilla: id,
+        nombre: String(tpl.nombre || 'Plantilla Personalizada').trim(),
+        tipo_papel: tpl.tipo_papel || 'CUSTOM',
+        simbologia: tpl.simbologia || 'HYBRID',
+        ancho_mm: Number(tpl.ancho_mm || 50),
+        alto_mm: Number(tpl.alto_mm || 25),
+        columnas_hoja: Math.max(1, Number(tpl.columnas_hoja || 1)),
+        filas_hoja: Math.max(1, Number(tpl.filas_hoja || 1)),
+        updated_at: new Date().toISOString()
+      };
+      if (record.es_default) {
+        tenant.labelTemplates.forEach((t) => { t.es_default = false; });
+      }
+      const idx = tenant.labelTemplates.findIndex((t) => t.id_plantilla === id);
+      if (idx >= 0) tenant.labelTemplates[idx] = record;
+      else tenant.labelTemplates.push(record);
+      recordAuditEvent(tenant, session, 'ADMIN', idx >= 0 ? 'ACTUALIZAR_PLANTILLA_QR' : 'CREAR_PLANTILLA_QR', `${id}: ${record.nombre} (${record.simbologia})`);
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return { success: true, id, data: record, message: `Plantilla "${record.nombre}" guardada.` };
+    }
+
+    case 'deleteLabelTemplate': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const targetId = String(args[0] || '').trim();
+      tenant.labelTemplates = (tenant.labelTemplates || []).filter((t) => t.id_plantilla !== targetId || t.es_sistema);
+      recordAuditEvent(tenant, session, 'ADMIN', 'ELIMINAR_PLANTILLA_QR', targetId);
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return { success: true, id: targetId, message: 'Plantilla personalizada eliminada.' };
+    }
+
+    /* ── Conexiones Webhook Salientes (DataHub Push Events) ── */
+    case 'getTenantWebhooks': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR']);
+      return {
+        success: true,
+        webhooks: (tenant.webhooks || []).map(sanitizeWebhookForResponse),
+        deliveries: (tenant.webhookDeliveries || []).slice(0, 40)
+      };
+    }
+
+    case 'saveTenantWebhook': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      const payload = args[0] || {};
+      const urlCheck = validateWebhookTargetUrl(payload.target_url);
+      if (!urlCheck.valid) return { success: false, error: urlCheck.error };
+
+      if (!Array.isArray(tenant.webhooks)) tenant.webhooks = [];
+      const id = String(payload.id_webhook || '').trim() || `WHK-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+      const existingIdx = tenant.webhooks.findIndex((w) => w.id_webhook === id);
+      const existing = existingIdx >= 0 ? tenant.webhooks[existingIdx] : null;
+      const incomingSecret = String(payload.auth_secret || '').trim();
+      const effectiveSecret = incomingSecret && !incomingSecret.includes('••••')
+        ? incomingSecret
+        : existing?.auth_secret_raw || '';
+
+      const events = Array.isArray(payload.subscribed_events)
+        ? payload.subscribed_events.filter((e) => ALLOWED_WEBHOOK_EVENTS.includes(e))
+        : ['audit.completed', 'audit.failed'];
+
+      const saved = {
+        id_webhook: id,
+        nombre: String(payload.nombre || 'Conexión Webhook').trim(),
+        target_url: urlCheck.normalizedUrl,
+        auth_type: payload.auth_type || 'HMAC_SHA256',
+        auth_header_name: String(payload.auth_header_name || (payload.auth_type === 'BEARER' ? 'Authorization' : payload.auth_type === 'API_KEY' ? 'X-API-Key' : 'X-ESD-Signature-256')).trim(),
+        auth_secret_raw: effectiveSecret,
+        auth_secret_masked: maskWebhookSecret(effectiveSecret),
+        subscribed_events: events.length > 0 ? events : ['audit.completed'],
+        activo: payload.activo !== false,
+        timeout_ms: Math.min(15000, Math.max(1000, Number(payload.timeout_ms || 5000))),
+        max_retries: Math.min(5, Math.max(0, Number(payload.max_retries ?? 3))),
+        updated_at: new Date().toISOString()
+      };
+
+      if (existingIdx >= 0) tenant.webhooks[existingIdx] = saved;
+      else tenant.webhooks.unshift(saved);
+
+      recordAuditEvent(tenant, session, 'DATAHUB', existingIdx >= 0 ? 'ACTUALIZAR_WEBHOOK' : 'CREAR_WEBHOOK', `${id}: ${saved.nombre} (${saved.subscribed_events.join(', ')})`);
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return {
+        success: true,
+        id,
+        data: sanitizeWebhookForResponse(saved),
+        message: `Webhook "${saved.nombre}" guardado con aislamiento RLS.`
+      };
+    }
+
+    case 'deleteTenantWebhook': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      const id = String(args[0] || '').trim();
+      tenant.webhooks = (tenant.webhooks || []).filter((w) => w.id_webhook !== id);
+      recordAuditEvent(tenant, session, 'DATAHUB', 'ELIMINAR_WEBHOOK', id);
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return { success: true, id, message: 'Conexión Webhook eliminada.' };
+    }
+
+    case 'testTenantWebhook': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      const id = String(args[0] || '').trim();
+      const wh = (tenant.webhooks || []).find((w) => w.id_webhook === id);
+      if (!wh) return { success: false, error: 'Webhook no encontrado.' };
+      const delivery = await deliverSingleWebhook(
+        wh,
+        'webhook.test',
+        {
+          tenant_id: tenant.tenant_id,
+          message: 'Prueba de conectividad saliente desde ESD Control SaaS (DataHub)',
+          sample_asset: 'ESD-0001',
+          norm: 'ANSI/ESD S20.20'
+        },
+        { isTest: true }
+      );
+      if (!Array.isArray(tenant.webhookDeliveries)) tenant.webhookDeliveries = [];
+      tenant.webhookDeliveries.unshift(delivery);
+      tenant.webhookDeliveries = tenant.webhookDeliveries.slice(0, 80);
+      saveDatabase(db);
+      return { success: true, delivery };
+    }
+
+    case 'saveBrandingTheme': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      const payload = args[0] || {};
+      tenant.brandingTheme = {
+        ...tenant.brandingTheme,
+        ...payload,
+        ui: {
+          ...(tenant.brandingTheme?.ui || {}),
+          ...(payload.ui || {})
+        }
+      };
+      recordAuditEvent(tenant, session, 'ADMIN', 'ACTUALIZAR_BRANDING', 'Branding / Feature Flags actualizados');
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return { success: true, message: 'Branding y Feature Flags guardados en Postgres Local.' };
+    }
+
+    case 'generateStationCertificate': {
+      const reqPayload = args[0] || {};
+      const assetId = reqPayload.id_activo || 'ESTACION';
+      const fmt = String(reqPayload.format || 'PDF').toUpperCase();
+      const asset = (tenant.activos || []).find((a) => a.id_activo === assetId);
+      const enriched = asset ? enrichAssetForUi(asset, tenant) : null;
+      const audits = (tenant.auditorias || []).filter((au) => au.id_activo === assetId).slice(0, 15);
+      const tickets = (tenant.tickets || []).filter((t) => t.id_activo === assetId).slice(0, 15);
+      const plant = (tenant.plantas || []).find((p) => p.id_planta === asset?.id_planta);
+      const sections = reqPayload.override?.sections || { general_info: true, technical_readings: true, capa_resolutions: true };
+
+      if (fmt === 'XLSX') {
+        const csvLines = [
+          'Seccion,Fecha,ID,Detalle,Resultado',
+          ...(sections.general_info && enriched
+            ? [`GENERAL,${new Date().toISOString().slice(0, 10)},${enriched.id_activo},"${enriched.descripcion} (${plant?.nombre_planta || ''})",${enriched.estado_kpi}`]
+            : []),
+          ...(sections.technical_readings
+            ? audits.map((au) => `LECTURA,${String(au.fecha).slice(0, 10)},${au.id_auditoria},"${au.lectura_resumen || au.valor_log10 || 'N/A'} (${au.modo_ejecucion || 'AUDITORIA'})",${au.dictamen}`)
+            : []),
+          ...(sections.capa_resolutions
+            ? tickets.map((t) => `CAPA,${String(t.fecha_creacion).slice(0, 10)},${t.id_ticket},"RCA: ${(t.causa_raiz || 'Pendiente').replace(/"/g, '""')}",${t.estado}`)
+            : [])
+        ].join('\n');
+        return {
+          success: true,
+          fileName: `Expediente_S2020_${assetId}.csv`,
+          format: 'XLSX',
+          url: `data:text/csv;charset=utf-8,${encodeURIComponent(csvLines)}`
+        };
+      }
+
+      const htmlReport = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Certificado ANSI/ESD S20.20 · ${assetId}</title><style>body{font-family:system-ui,sans-serif;max-width:860px;margin:24px auto;color:#0f172a;padding:20px}h1{font-size:20px;color:#1e40af;border-bottom:2px solid #1e40af;padding-bottom:8px}h2{font-size:14px;margin-top:20px;color:#334155;text-transform:uppercase}table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}th{background:#f1f5f9}.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-weight:700;font-size:11px;background:#dcfce7;color:#166534}</style></head><body><h1>Certificado Oficial de Trazabilidad ANSI/ESD S20.20</h1><p><strong>Organización:</strong> ${tenant.razon_social} (${tenant.tenant_id}) · <strong>Emitido:</strong> ${new Date().toISOString()}</p>${sections.general_info && enriched ? `<h2>1. Información General y Vigencia</h2><table><tr><th>Estación</th><td>${enriched.id_activo} — ${enriched.descripcion}</td><th>Estatus S20.20</th><td><span class="badge">${enriched.estado_kpi}</span></td></tr><tr><th>Planta / Área</th><td>${plant?.nombre_planta || enriched.id_planta} · ${enriched.nombre_area || enriched.id_area}</td><th>Protocolo</th><td>${enriched.protocolo_nombre}</td></tr><tr><th>Última Lectura</th><td>${enriched.ultima_lectura || 'Sin registro'}</td><th>Próxima Vigencia</th><td>${String(enriched.proxima_auditoria || 'N/A').slice(0, 10)}</td></tr></table>` : ''}${sections.technical_readings ? `<h2>2. Lecturas Técnicas y Auditorías (${audits.length})</h2><table><thead><tr><th>Folio</th><th>Fecha</th><th>Modo</th><th>Lectura</th><th>Dictamen</th><th>Auditor</th></tr></thead><tbody>${audits.map((au) => `<tr><td>${au.id_auditoria}</td><td>${String(au.fecha).slice(0, 10)}</td><td>${au.modo_ejecucion || 'AUDITORIA'}</td><td>${au.lectura_resumen || au.valor_log10 || 'N/A'}</td><td>${au.dictamen}</td><td>${au.auditor}</td></tr>`).join('') || '<tr><td colspan="6">Sin auditorías registradas</td></tr>'}</tbody></table>` : ''}${sections.capa_resolutions ? `<h2>3. Historial de Resoluciones CAPA (${tickets.length})</h2><table><thead><tr><th>Ticket</th><th>Fecha</th><th>Estado</th><th>Causa Raíz</th><th>Acción Correctiva</th></tr></thead><tbody>${tickets.map((t) => `<tr><td>${t.id_ticket}</td><td>${String(t.fecha_creacion).slice(0, 10)}</td><td>${t.estado}</td><td>${t.causa_raiz || '—'}</td><td>${t.acciones_correctivas || '—'}</td></tr>`).join('') || '<tr><td colspan="5">Sin incidencias CAPA</td></tr>'}</tbody></table>` : ''}</body></html>`;
+      return {
+        success: true,
+        fileName: `Certificado_S2020_${assetId}.html`,
+        format: 'PDF',
+        url: `data:text/html;charset=utf-8,${encodeURIComponent(htmlReport)}`
+      };
+    }
+
+    case 'getTenantEntitlements':
+      return { success: true, entitlements: tenant.entitlements };
+
+    case 'updateTenantEntitlements': {
+      assertRole(session, ['SAAS_OWNER']);
+      tenant.entitlements = { ...tenant.entitlements, ...(args[0] || {}) };
+      saveDatabase(db);
+      return { success: true };
+    }
+
+    case 'getSsoGroupMappings':
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      return { success: true, mappings: tenant.ssoMappings || [] };
+
+    case 'saveSsoGroupMapping': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      const m = args[0] || {};
+      const idMap = m.id_mapping || `MAP-${Date.now().toString().slice(-4)}`;
+      tenant.ssoMappings = tenant.ssoMappings || [];
+      tenant.ssoMappings.push({ ...m, id_mapping: idMap });
+      saveDatabase(db);
+      return { success: true, id_mapping: idMap };
+    }
+
+    case 'getTenantStorageConfig':
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      return { success: true, storage: tenant.storageConfig };
+
+    case 'saveTenantStorageConfig': {
+      assertRole(session, ['SAAS_OWNER']);
+      tenant.storageConfig = { ...tenant.storageConfig, ...(args[0] || {}) };
+      saveDatabase(db);
+      return { success: true };
+    }
+
+    case 'getCommercialPlansCatalog':
+      return {
+        success: true,
+        currencies: ['USD', 'MXN', 'EUR'],
+        legal_versions: { terms_version: 'v2026.11', privacy_version: 'v2026.11', dpa_version: 'v2026.11' },
+        plans: COMMERCIAL_PLANS
+      };
+
+    case 'provisionCommercialTrialSignup': {
+      const p = args[0] || {};
+      const company = String(p.company_name || '').trim();
+      const email = String(p.admin_email || '').trim().toLowerCase();
+      const signer = String(p.signer_name || '').trim();
+      const consent = p.legal_consent || p.consent || {};
+      if (!company || !email.includes('@') || !signer) {
+        return { success: false, error: 'Empresa, correo administrador y firmante son obligatorios.' };
+      }
+      if (!consent.accepted_terms || !consent.accepted_privacy || !consent.accepted_dpa) {
+        return { success: false, error: 'Debes aceptar Términos, Privacidad y DPA (Clickwrap obligatorio).' };
+      }
+
+      const plan = COMMERCIAL_PLANS.find((pl) => pl.plan_codigo === p.plan_codigo) || COMMERCIAL_PLANS[1];
+      const currency = ['USD', 'MXN', 'EUR'].includes(String(p.currency_code || '').toUpperCase())
+        ? String(p.currency_code).toUpperCase()
+        : 'USD';
+      const cycle = String(p.billing_cycle || '').toUpperCase() === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY';
+      const monthlyMajor = plan.prices_monthly[currency] || plan.prices_monthly.USD;
+      const subtotalMinor = cycle === 'ANNUAL'
+        ? Math.round(monthlyMajor * 12 * (1 - plan.annual_discount_pct / 100) * 100)
+        : Math.round(monthlyMajor * 100);
+      const totalMinor = subtotalMinor + Math.round(subtotalMinor * 0.16);
+
+      const newTenantId = `TNT-${company.replace(/[^A-Za-z0-9]/g, '').slice(0, 5).toUpperCase() || 'NEW'}-${Math.floor(10 + Math.random() * 89)}`;
+      const newOrgId = `ORG-${newTenantId}`;
+      const nowIso = new Date().toISOString();
+      const trialEnd = new Date(Date.now() + 14 * 86400000).toISOString();
+      const digest = crypto.createHash('sha256').update(`${newTenantId}|${email}|v2026.11|${nowIso}`).digest('hex');
+
+      const baseClone = createInitialDatabase().tenants['TNT-PLEXUS-01'];
+      const newTenant = {
+        ...baseClone,
+        tenant_id: newTenantId,
+        org_id: newOrgId,
+        razon_social: company,
+        brandingTheme: {
+          ...baseClone.brandingTheme,
+          nombre_empresa: company
+        },
+        entitlements: {
+          tenant_id: newTenantId,
+          org_id: newOrgId,
+          plan_codigo: plan.plan_codigo,
+          plan_nombre: plan.nombre_comercial,
+          estado_suscripcion: 'TRIAL',
+          currency_code: currency,
+          billing_cycle: cycle,
+          amount_minor_units: totalMinor,
+          trial_ends_at: trialEnd,
+          current_period_end: trialEnd,
+          billing_email: email,
+          read_only_mode: false,
+          modules_entitled: plan.modules_entitled,
+          ai_monthly_quota: plan.ai_monthly_quota
+        },
+        clickwrap: {
+          id_acceptance: `CLK-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+          org_id: newOrgId,
+          tenant_id: newTenantId,
+          signer_email: email,
+          signer_name: signer,
+          terms_version: consent.terms_version || 'v2026.11',
+          privacy_version: consent.privacy_version || 'v2026.11',
+          dpa_version: consent.dpa_version || 'v2026.11',
+          accepted_terms: true,
+          accepted_privacy: true,
+          accepted_dpa: true,
+          consent_digest_sha256: digest,
+          accepted_at: nowIso
+        },
+        invoices: [],
+        plantas: [
+          { id_planta: `PLT-${newTenantId}-01`, nombre_planta: `${company} · Planta Principal`, ubicacion: 'Cloud Trial Site', activo: 'ACTIVO' }
+        ],
+        areas: [
+          { id_area: 'AREA-EPA-01', id_planta: `PLT-${newTenantId}-01`, nombre_area: 'Línea EPA Inicial', color_etiqueta: '#1e40af' }
+        ],
+        activos: baseClone.activos.slice(0, 3).map((a) => ({ ...a, id_planta: `PLT-${newTenantId}-01`, id_area: 'AREA-EPA-01' }))
+      };
+
+      const newAdminPersona = {
+        email,
+        nombre: signer,
+        rol: 'CLIENT_ADMIN',
+        tenant_id: newTenantId,
+        org_id: newOrgId,
+        id_planta: 'GLOBAL',
+        idp: 'MICROSOFT_ENTRA_OIDC',
+        activo: true,
+        ultimo_acceso: nowIso
+      };
+
+      db.tenants[newTenantId] = newTenant;
+      db.personas = [newAdminPersona, ...db.personas.filter((x) => x.email !== email)];
+      db.activePersonaEmail = email;
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+
+      const userSession = issueJwtForPersona(newAdminPersona, newTenant);
+      return {
+        success: true,
+        tenant_id: newTenantId,
+        org_id: newOrgId,
+        redirect_route: '/',
+        userSession,
+        jwt_token: userSession.jwt_token,
+        entitlements: newTenant.entitlements,
+        clickwrap: newTenant.clickwrap
+      };
+    }
+
+    case 'completeCommercialCheckout': {
+      const p = args[0] || {};
+      const targetTenant = (p.tenant_id && db.tenants[p.tenant_id]) || tenant;
+      const plan = COMMERCIAL_PLANS.find((pl) => pl.plan_codigo === p.plan_codigo) || COMMERCIAL_PLANS[1];
+      const currency = ['USD', 'MXN', 'EUR'].includes(String(p.currency_code || '').toUpperCase())
+        ? String(p.currency_code).toUpperCase()
+        : 'USD';
+      const cycle = String(p.billing_cycle || '').toUpperCase() === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY';
+      const monthlyMajor = plan.prices_monthly[currency] || plan.prices_monthly.USD;
+      const subtotalMinor = cycle === 'ANNUAL'
+        ? Math.round(monthlyMajor * 12 * (1 - plan.annual_discount_pct / 100) * 100)
+        : Math.round(monthlyMajor * 100);
+      const taxMinor = Math.round(subtotalMinor * 0.16);
+      const totalMinor = subtotalMinor + taxMinor;
+      const nowIso = new Date().toISOString();
+      const periodEnd = new Date(Date.now() + (cycle === 'ANNUAL' ? 365 : 30) * 86400000).toISOString();
+
+      targetTenant.entitlements = {
+        ...targetTenant.entitlements,
+        plan_codigo: plan.plan_codigo,
+        plan_nombre: plan.nombre_comercial,
+        estado_suscripcion: 'ACTIVO',
+        currency_code: currency,
+        billing_cycle: cycle,
+        amount_minor_units: totalMinor,
+        current_period_end: periodEnd,
+        payment_brand: String(p.card_brand || 'VISA').toUpperCase(),
+        payment_last4: String(p.card_last4 || '4242').slice(-4),
+        billing_email: p.billing_email || targetTenant.entitlements.billing_email || session.email,
+        read_only_mode: false,
+        modules_entitled: plan.modules_entitled,
+        ai_monthly_quota: plan.ai_monthly_quota
+      };
+
+      const invoice = {
+        id_invoice: `INV-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+        tenant_id: targetTenant.tenant_id,
+        plan_codigo: plan.plan_codigo,
+        currency_code: currency,
+        subtotal_minor_units: subtotalMinor,
+        tax_minor_units: taxMinor,
+        total_minor_units: totalMinor,
+        status: 'PAID',
+        issued_at: nowIso,
+        paid_at: nowIso
+      };
+      targetTenant.invoices = [invoice, ...(targetTenant.invoices || [])];
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+
+      return {
+        success: true,
+        redirect_route: '/',
+        entitlements: targetTenant.entitlements,
+        invoice
+      };
+    }
+
+    case 'getTenantBillingOverview':
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      return {
+        success: true,
+        subscription: tenant.entitlements,
+        invoices: tenant.invoices || [],
+        clickwrap: tenant.clickwrap || null,
+        plans: COMMERCIAL_PLANS
+      };
+
+    case 'updateTenantSubscriptionState': {
+      assertRole(session, ['SAAS_OWNER']);
+      const p = args[0] || {};
+      const target = (p.tenant_id && db.tenants[p.tenant_id]) || tenant;
+      const nextStatus = String(p.estado_suscripcion || 'ACTIVO').toUpperCase();
+      target.entitlements.estado_suscripcion = nextStatus;
+      target.entitlements.read_only_mode = ['PAST_DUE', 'SUSPENDIDO', 'CANCELADO'].includes(nextStatus);
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return { success: true, entitlements: target.entitlements };
+    }
+
+    /* ── Storage BYOS & Leads ── */
+    case 'uploadEvidenceBlob': {
+      assertTenantWritable(tenant);
+      const p = args[0] || {};
+      const sha256 = crypto.createHash('sha256').update(String(p.base64Data || p.fileName || '')).digest('hex');
+      return {
+        success: true,
+        url: `s3://esd-evidences-local/${tenant.tenant_id}/${p.id_ticket || 'CAPA'}/${p.fileName || 'evidence.png'}`,
+        sha256,
+        provider: tenant.storageConfig?.storage_provider || 'MANAGED_S3_KMS'
+      };
+    }
+
+    case 'uploadSopDocument': {
+      assertRole(session, ['SUPERVISOR', 'CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      const p = args[0] || {};
+      const sha256 = crypto.createHash('sha256').update(String(p.base64Data || p.fileName || '')).digest('hex');
+      return { success: true, url: `s3://esd-sops-local/${tenant.tenant_id}/${p.fileName || 'sop.pdf'}`, sha256 };
+    }
+
+    case 'getSignedPreviewUrl':
+      return { success: true, signedUrl: String(args[0] || '') };
+
+    case 'submitB2BQuoteRequest': {
+      const p = args[0] || {};
+      const idSolicitud = `LEAD-${Math.floor(1000 + Math.random() * 8999)}`;
+      const sol = db.controlPlane.solutionsCatalog.find((s) => s.id_solucion === p.id_solucion);
+      const lead = {
+        id_solicitud: idSolicitud,
+        org_id: tenant.org_id,
+        tenant_id: tenant.tenant_id,
+        id_planta: session.id_planta || 'GLOBAL',
+        id_solucion: p.id_solucion,
+        titulo_solucion: sol?.titulo_prescriptivo || p.id_solucion,
+        origen_disparo: p.origen_disparo || 'COPILOTO_IA',
+        solicitante_email: session.email,
+        id_activo_origen: p.id_activo_origen || null,
+        id_ticket_origen: p.id_ticket_origen || null,
+        contexto_tecnico_json: p.contexto_tecnico_json || {},
+        notas_usuario: p.notas_usuario || '',
+        estado_crm: 'NUEVA',
+        created_at: new Date().toISOString()
+      };
+      tenant.quoteRequests.unshift(lead);
+      db.controlPlane.commercialLeads.unshift(lead);
+      saveDatabase(db);
+      return { success: true, id_solicitud: idSolicitud };
+    }
+
+    case 'getTenantQuoteRequests':
+      return { success: true, requests: tenant.quoteRequests || [] };
+
+    /* ── AI Copilot RAG v2, RCA, Predictive log10 & Prescriptive ── */
+    case 'queryCopilotRagV2': {
+      const q = String(args[0]?.pregunta || '').trim();
+      const sopScored = (tenant.sopChunks || []).map((c) => {
+        const sim = computeLexicalScore(q, `${c.doc_title} ${c.section_ref} ${c.chunk_text}`);
+        return {
+          source_scope: 'TENANT_SOP',
+          priority_tier: 1,
+          citation_ref: `${c.source_doc_id} ${c.section_ref}`,
+          doc_title: c.doc_title,
+          excerpt_text: c.chunk_text,
+          similitud_coseno: sim,
+          weighted_score: Number((sim * 1.25).toFixed(4))
+        };
+      });
+      const stdScored = GLOBAL_STANDARD_KNOWLEDGE.map((s) => {
+        const sim = computeLexicalScore(q, `${s.citation_ref} ${s.doc_title} ${s.excerpt_text}`);
+        return {
+          source_scope: 'GLOBAL_STANDARD',
+          priority_tier: 2,
+          citation_ref: s.citation_ref,
+          doc_title: s.doc_title,
+          excerpt_text: s.excerpt_text,
+          similitud_coseno: sim,
+          weighted_score: sim
+        };
+      });
+      const citations = [...sopScored, ...stdScored]
+        .filter((c) => c.similitud_coseno >= 0.15)
+        .sort((a, b) => b.weighted_score - a.weighted_score)
+        .slice(0, 4);
+      const maxSim = citations[0]?.similitud_coseno || 0;
+      const isGap = maxSim < 0.35;
+      return {
+        success: true,
+        respuesta: isGap
+          ? 'No encontré un SOP o cláusula normativa con respaldo suficiente para esta consulta.'
+          : `[${citations[0].citation_ref}] ${citations[0].excerpt_text}`,
+        citations,
+        max_similarity: maxSim,
+        is_knowledge_gap: isGap
+      };
+    }
+
+    case 'queryAgenticCopilot': {
+      const result = await runAgenticCopilot(db, tenant, session, args[0] || {});
+      saveDatabase(db);
+      return result;
+    }
+
+    case 'suggestCapaRootCause': {
+      return {
+        success: true,
+        suggestions: runDynamicCapaRcaSuggestions(tenant, args[0] || {})
+      };
+    }
+
+    case 'upsertTenantSopChunk': {
+      assertRole(session, ['SUPERVISOR', 'CLIENT_ADMIN']);
+      assertTenantWritable(tenant);
+      const chunk = args[0] || {};
+      const id = `CHK-${Date.now().toString().slice(-4)}`;
+      tenant.sopChunks.push({ id_chunk: id, ...chunk });
+      recordAuditEvent(tenant, session, 'IA', 'CREAR_SOP_CHUNK', `${id}: ${chunk.doc_title || ''}`);
+      saveDatabase(db);
+      return { success: true, id_chunk: id };
+    }
+
+    case 'getPredictiveDriftAlerts':
+      return {
+        success: true,
+        predictions: tenant.predictiveRisks || [],
+        alerts: tenant.predictiveRisks || []
+      };
+
+    case 'getPrescriptiveRecommendations':
+      return {
+        success: true,
+        recommendations: (tenant.recommendations || []).filter((r) => r.estado_ux !== 'DESCARTADA')
+      };
+
+    case 'updateRecommendationStatus': {
+      const [idRec, estado] = args;
+      const rec = (tenant.recommendations || []).find((r) => r.id_recomendacion === idRec);
+      if (rec) rec.estado_ux = estado;
+      saveDatabase(db);
+      return { success: true };
+    }
+
+    /* ── Control Plane SuperAdmin B2B ── */
+    case 'getGlobalPainHeatmap':
+      assertRole(session, ['SAAS_OWNER']);
+      return { success: true, clusters: db.controlPlane.painClusters };
+
+    case 'getCustomerSuccessRadar':
+      assertRole(session, ['SAAS_OWNER']);
+      return { success: true, radar: db.controlPlane.radarEntries };
+
+    case 'getCommercialLeads':
+      assertRole(session, ['SAAS_OWNER']);
+      return { success: true, leads: db.controlPlane.commercialLeads };
+
+    case 'updateCommercialLeadStatus': {
+      assertRole(session, ['SAAS_OWNER']);
+      const [idSol, nextStatus] = args;
+      const lead = db.controlPlane.commercialLeads.find((l) => l.id_solicitud === idSol);
+      if (lead) lead.estado_crm = nextStatus;
+      saveDatabase(db);
+      return { success: true };
+    }
+
+    case 'getSolutionsCatalog':
+      return { success: true, solutions: db.controlPlane.solutionsCatalog };
+
+    case 'upsertSolutionCatalogItem': {
+      assertRole(session, ['SAAS_OWNER']);
+      const sol = args[0] || {};
+      const idx = db.controlPlane.solutionsCatalog.findIndex((s) => s.id_solucion === sol.id_solucion);
+      if (idx >= 0) db.controlPlane.solutionsCatalog[idx] = sol;
+      else db.controlPlane.solutionsCatalog.unshift(sol);
+      saveDatabase(db);
+      return { success: true, id_solucion: sol.id_solucion };
+    }
+
+    default:
+      return { success: false, error: `Operación RPC Cloud no implementada: '${operation}'.` };
+  }
+}
+
+function sendJson(res, statusCode, data) {
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Tenant-ID',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
+  });
+  res.end(JSON.stringify(data));
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      try {
+        const raw = Buffer.concat(chunks).toString('utf8').trim();
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch (err) {
+        reject(err);
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Tenant-ID',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
+    });
+    res.end();
+    return;
+  }
+
+  const url = new URL(req.url || '/', `http://localhost:${PORT}`);
+  const db = loadDatabase();
+
+  try {
+    if (req.method === 'GET' && url.pathname === '/v1/health') {
+      sendJson(res, 200, {
+        success: true,
+        service: 'esd-cloud-aurora-local-gateway',
+        tenantsCount: Object.keys(db.tenants).length,
+        activePersona: db.activePersonaEmail,
+        syncVersion: db.syncVersion
+      });
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/v1/dev/personas') {
+      sendJson(res, 200, {
+        success: true,
+        activePersonaEmail: db.activePersonaEmail,
+        personas: db.personas,
+        tenants: Object.values(db.tenants).map((t) => ({
+          tenant_id: t.tenant_id,
+          razon_social: t.razon_social,
+          estado_suscripcion: t.entitlements?.estado_suscripcion,
+          plan_codigo: t.entitlements?.plan_codigo
+        }))
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/dev/switch-persona') {
+      const body = await readJsonBody(req);
+      const found = db.personas.find((p) => p.email.toLowerCase() === String(body.email || '').toLowerCase());
+      if (!found) {
+        sendJson(res, 404, { success: false, error: 'Persona demo no encontrada.' });
+        return;
+      }
+      db.activePersonaEmail = found.email;
+      const tenant = db.tenants[body.tenant_id || found.tenant_id] || Object.values(db.tenants)[0];
+      if (body.tenant_id && tenant) {
+        found.tenant_id = tenant.tenant_id;
+        found.org_id = tenant.org_id;
+      }
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      sendJson(res, 200, { success: true, session: issueJwtForPersona(found, tenant) });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/dev/reset') {
+      const fresh = createInitialDatabase();
+      saveDatabase(fresh);
+      sendJson(res, 200, { success: true, message: 'Base de datos Cloud local reiniciada con datos semilla.' });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname.startsWith('/v1/rpc/')) {
+      const operation = url.pathname.slice('/v1/rpc/'.length).trim();
+      const body = await readJsonBody(req);
+      const args = Array.isArray(body.arguments) ? body.arguments : [];
+      const ctx = resolveRequestContext(db, req, body);
+      const result = await handleRpcOperation(db, operation, args, ctx);
+      sendJson(res, 200, result);
+      return;
+    }
+
+    sendJson(res, 404, { success: false, error: `Ruta no encontrada: ${url.pathname}` });
+  } catch (err) {
+    sendJson(res, 200, { success: false, error: err.message || 'Error interno en Cloud Simulator API.' });
+  }
+});
+
+server.listen(PORT, () => {
+  console.log(`\n☁️  ESD Cloud Production Simulator (API Gateway + Aurora Postgres Local)`);
+  console.log(`    Endpoint RPC : http://localhost:${PORT}/v1/rpc/:operation`);
+  console.log(`    Estado Salud : http://localhost:${PORT}/v1/health`);
+  console.log(`    Persistencia : ${DB_FILE}\n`);
+});
