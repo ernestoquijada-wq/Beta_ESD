@@ -107,7 +107,7 @@ describe('Unit 4 — Make it Right (CRAP < 10, DRY, Type System Discipline)', ()
 
   describe('3. Typed Vite Env Helper (DRY / No import.meta as any)', () => {
     it('returns fallback cleanly in Node runtime without throwing', () => {
-      assert.equal(getViteEnv('VITE_API_PROVIDER', 'GAS_BRIDGE'), 'GAS_BRIDGE');
+      assert.equal(getViteEnv('VITE_API_PROVIDER', 'AWS_POSTGRES_REST'), 'AWS_POSTGRES_REST');
     });
   });
 });

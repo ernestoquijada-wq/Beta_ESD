@@ -10,7 +10,6 @@
  *   - IdentityBrokerService (RBAC / Site Scope / JWT exp / Cloud fail-closed)
  *   - biAnalyticsCore (Pareto CICLO / buckets / Heatmap thresholds)
  *   - workspaceContextHelpers (Cross-tenant SWR cache / billing lock / entitlements)
- *   - GAS RLS & ANSI Certificate guards (1_Config.js / 5_Mod_Admin.js)
  *
  * Uso:
  *   node scripts/mutate-critical.mjs [--min-score=85] [--json]
@@ -44,12 +43,6 @@ const ALL_UNIT_TESTS_MAP = {
   ],
   workspaceHelpers: [
     'tests/unit5b-workspace-helpers.test.ts',
-    'tests/unit8-mutation-killers.test.ts',
-  ],
-  gasRls: [
-    'tests/unit3-gas-backend.test.mjs',
-    'tests/unit3b-gas-hardening.test.mjs',
-    'tests/unit6-palanca2-certificates-and-crapper.test.mjs',
     'tests/unit8-mutation-killers.test.ts',
   ],
 };
@@ -316,44 +309,6 @@ export const CRITICAL_MUTANTS = [
     target: "if (moduleId === 'control_plane') return planeScope === 'CONTROL';",
     replacement: "if (moduleId === 'control_plane') return true;",
   },
-
-  // F. GAS RLS & ANSI Certificate Security Guards
-  {
-    id: 'RLS-01',
-    module: 'GAS_RLS_Config',
-    file: '1_Config.js',
-    suite: 'gasRls',
-    description: 'requireControlPlane_ allows non-CONTROL/non-SAAS_OWNER sessions',
-    target: "if (session.success === false || (session.plane !== 'CONTROL' && session.rol !== 'SAAS_OWNER')) {",
-    replacement: 'if (session.success === false) {',
-  },
-  {
-    id: 'RLS-02',
-    module: 'GAS_RLS_Config',
-    file: '1_Config.js',
-    suite: 'gasRls',
-    description: 'getScopedRlsContext_ skips tenant isolation on Cat_Plantas',
-    target: "if (tenantId && rowCliente && rowCliente !== 'CLI-001' && rowCliente !== tenantId) continue;",
-    replacement: "if (false && tenantId && rowCliente && rowCliente !== 'CLI-001' && rowCliente !== tenantId) continue;",
-  },
-  {
-    id: 'RLS-03',
-    module: 'GAS_RLS_Config',
-    file: '1_Config.js',
-    suite: 'gasRls',
-    description: 'getScopedRlsContext_ skips plantScope isolation on Cat_Plantas',
-    target: 'if (plantScope && idPlanta !== plantScope) continue;',
-    replacement: 'if (false && plantScope && idPlanta !== plantScope) continue;',
-  },
-  {
-    id: 'CERT-01',
-    module: 'GAS_Admin_Certificate',
-    file: '5_Mod_Admin.js',
-    suite: 'gasRls',
-    description: 'ANSI certificate RLS scope check bypassed',
-    target: 'if (rls.enforceScope && !rls.allowedAssetIds.has(canonicalId)) {',
-    replacement: 'if (false && rls.enforceScope && !rls.allowedAssetIds.has(canonicalId)) {',
-  },
 ];
 
 function copyDirFiltered(srcDir, dstDir) {
@@ -373,17 +328,16 @@ function copyDirFiltered(srcDir, dstDir) {
 function createShadowWorkspace() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'esd-mutator-'));
 
-  // Copy root GAS .js files & package.json
-  for (const entry of fs.readdirSync(ROOT, { withFileTypes: true })) {
-    if (entry.isFile() && (entry.name.endsWith('.js') || entry.name === 'package.json')) {
-      fs.copyFileSync(path.join(ROOT, entry.name), path.join(tmpDir, entry.name));
-    }
-  }
+  // Copy package.json
+  fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(tmpDir, 'package.json'));
 
-  // Copy source, test, docs, and script directories
+  // Copy Cloud-Native source, test, docs, and API directories
   copyDirFiltered(path.join(ROOT, 'src'), path.join(tmpDir, 'src'));
   copyDirFiltered(path.join(ROOT, 'frontend-react', 'src'), path.join(tmpDir, 'frontend-react', 'src'));
   copyDirFiltered(path.join(ROOT, 'tests'), path.join(tmpDir, 'tests'));
+  if (fs.existsSync(path.join(ROOT, 'cloud-simulator-api'))) {
+    copyDirFiltered(path.join(ROOT, 'cloud-simulator-api'), path.join(tmpDir, 'cloud-simulator-api'));
+  }
   if (fs.existsSync(path.join(ROOT, 'docs'))) {
     copyDirFiltered(path.join(ROOT, 'docs'), path.join(tmpDir, 'docs'));
   }

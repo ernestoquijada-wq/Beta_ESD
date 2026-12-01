@@ -1,27 +1,29 @@
 {
   "name": "esd-control-saas-monorepo",
-  "version": "3.0.0-beta.1",
+  "version": "3.1.0",
   "private": true,
-  "description": "ESD Control SaaS — Plataforma Híbrida ANSI/ESD S20.20 (GAS Beta + React/TS + Planos Cloud PostgreSQL/pgvector)",
+  "description": "ESD Control SaaS — Plataforma Cloud-Native ANSI/ESD S20.20 (React + TypeScript + REST API + PostgreSQL/pgvector + FORCE RLS)",
   "engines": {
     "node": ">=22.0.0",
     "npm": ">=10.0.0"
   },
   "scripts": {
-    "test": "node --import ./tests/ts-resolve-hook.mjs --test tests/unit1-core-services.test.ts tests/unit2-frontend.test.ts tests/unit3-gas-backend.test.mjs tests/unit3b-gas-hardening.test.mjs tests/unit4-make-it-right.test.ts tests/unit5-monoliths.test.mjs tests/unit5b-workspace-helpers.test.ts tests/unit6-palanca2-certificates-and-crapper.test.mjs tests/unit6b-collection-and-audit.test.ts tests/unit7-domain-unification.test.ts tests/unit8-mutation-killers.test.ts",
-    "test:coverage": "node --experimental-test-coverage --test-coverage-exclude=\"tests/**\" --test-coverage-exclude=\"landing-site/**\" --test-coverage-exclude=\"frontend-react/node_modules/**\" --import ./tests/ts-resolve-hook.mjs --test tests/unit1-core-services.test.ts tests/unit2-frontend.test.ts tests/unit3-gas-backend.test.mjs tests/unit3b-gas-hardening.test.mjs tests/unit4-make-it-right.test.ts tests/unit5-monoliths.test.mjs tests/unit5b-workspace-helpers.test.ts tests/unit6-palanca2-certificates-and-crapper.test.mjs tests/unit6b-collection-and-audit.test.ts tests/unit7-domain-unification.test.ts tests/unit8-mutation-killers.test.ts",
+    "dev": "npm --prefix frontend-react run dev",
+    "dev:api": "node cloud-simulator-api/server.mjs",
+    "dev:frontend": "npm --prefix frontend-react run dev",
+    "dev:landing": "npm --prefix landing-site run dev",
+    "test": "node --import ./tests/ts-resolve-hook.mjs --test tests/unit1-core-services.test.ts tests/unit2-frontend.test.ts tests/unit4-make-it-right.test.ts tests/unit5b-workspace-helpers.test.ts tests/unit6b-collection-and-audit.test.ts tests/unit7-domain-unification.test.ts tests/unit8-mutation-killers.test.ts tests/unit9-local-cloud-parity.test.mjs tests/unit10-zones-icons-shifts-recurrence.test.ts tests/unit11-ola2-qr-barcode-templates.test.ts tests/unit12-ola3-icons-webhooks-kiosk.test.ts",
+    "test:coverage": "node --experimental-test-coverage --test-coverage-exclude=\"tests/**\" --test-coverage-exclude=\"landing-site/**\" --test-coverage-exclude=\"frontend-react/node_modules/**\" --import ./tests/ts-resolve-hook.mjs --test tests/unit1-core-services.test.ts tests/unit2-frontend.test.ts tests/unit4-make-it-right.test.ts tests/unit5b-workspace-helpers.test.ts tests/unit6b-collection-and-audit.test.ts tests/unit7-domain-unification.test.ts tests/unit8-mutation-killers.test.ts tests/unit9-local-cloud-parity.test.mjs tests/unit10-zones-icons-shifts-recurrence.test.ts tests/unit11-ola2-qr-barcode-templates.test.ts tests/unit12-ola3-icons-webhooks-kiosk.test.ts",
     "test:mutate": "node scripts/mutate-critical.mjs --min-score=90",
     "test:core": "node --import ./tests/ts-resolve-hook.mjs --test tests/unit1-core-services.test.ts tests/unit4-make-it-right.test.ts tests/unit7-domain-unification.test.ts tests/unit8-mutation-killers.test.ts",
-    "test:frontend": "node --import ./tests/ts-resolve-hook.mjs --test tests/unit2-frontend.test.ts tests/unit5b-workspace-helpers.test.ts tests/unit6b-collection-and-audit.test.ts",
-    "test:gas": "node --test tests/unit3-gas-backend.test.mjs tests/unit3b-gas-hardening.test.mjs tests/unit5-monoliths.test.mjs tests/unit6-palanca2-certificates-and-crapper.test.mjs",
+    "test:frontend": "node --import ./tests/ts-resolve-hook.mjs --test tests/unit2-frontend.test.ts tests/unit5b-workspace-helpers.test.ts tests/unit6b-collection-and-audit.test.ts tests/unit10-zones-icons-shifts-recurrence.test.ts tests/unit11-ola2-qr-barcode-templates.test.ts tests/unit12-ola3-icons-webhooks-kiosk.test.ts",
+    "test:cloud": "node --import ./tests/ts-resolve-hook.mjs --test tests/unit9-local-cloud-parity.test.mjs tests/unit12-ola3-icons-webhooks-kiosk.test.ts",
     "audit:ub": "node scripts/audit-ub.mjs --strict",
     "install:frontend": "npm --prefix frontend-react install",
     "install:landing": "npm --prefix landing-site install",
-    "dev:frontend": "npm --prefix frontend-react run dev",
-    "dev:landing": "npm --prefix landing-site run dev",
     "build:frontend": "npm --prefix frontend-react run build",
     "build:landing": "npm --prefix landing-site run build",
-    "typecheck:core": "node ./frontend-react/node_modules/typescript/bin/tsc --noEmit --target ES2022 --module ESNext --moduleResolution bundler --strict --skipLibCheck src/domain/contracts/sharedDomain.ts src/auth/AuthService.ts src/infrastructure/container.ts src/core/transport/GasTransportClient.ts src/core/transport/HttpRestClient.ts src/domain/services/ZeroPiiPrivacyFunnel.ts src/domain/services/PostgresAiPipelineService.ts src/domain/services/AgenticCopilotService.ts src/core/ai/B2BIntelligenceGateway.ts",
+    "typecheck:core": "node ./frontend-react/node_modules/typescript/bin/tsc --noEmit --target ES2022 --module ESNext --moduleResolution bundler --strict --skipLibCheck src/domain/contracts/sharedDomain.ts src/auth/AuthService.ts src/infrastructure/container.ts src/core/transport/HttpRestClient.ts src/domain/services/ZeroPiiPrivacyFunnel.ts src/domain/services/PostgresAiPipelineService.ts src/domain/services/AgenticCopilotService.ts src/core/ai/B2BIntelligenceGateway.ts",
     "typecheck:frontend": "npm --prefix frontend-react run typecheck",
     "typecheck:landing": "npm --prefix landing-site run typecheck"
   }

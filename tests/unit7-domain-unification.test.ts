@@ -22,7 +22,6 @@ const STRICT_CONTRACT_FILES = [
   'src/domain/repositories/IRepositories.ts',
   'src/infrastructure/container.ts',
   'src/core/transport/ITransportClient.ts',
-  'src/core/transport/GasTransportClient.ts',
   'src/core/transport/HttpRestClient.ts',
   'src/domain/services/ZeroPiiPrivacyFunnel.ts',
   'src/domain/services/PostgresAiPipelineService.ts',
@@ -31,7 +30,6 @@ const STRICT_CONTRACT_FILES = [
   'frontend-react/src/core/types/domain.ts',
   'frontend-react/src/core/contracts/IRepositories.ts',
   'frontend-react/src/core/adapters/AwsPostgresRestAdapter.ts',
-  'frontend-react/src/core/adapters/GasBridgeAdapter.ts',
   'frontend-react/src/core/adapters/RepositoryContainer.ts',
 ];
 

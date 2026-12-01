@@ -1,8 +1,5 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import vm from 'node:vm';
 
 import { AuthService } from '../src/auth/AuthService';
 import {
@@ -44,77 +41,6 @@ function makeMemoryStorage(): StorageLike {
       map.delete(k);
     },
   };
-}
-
-function makeGasConfigSandbox(options: {
-  sessionEmail: string;
-  userRows: unknown[][];
-  plantRows: unknown[][];
-  areaRows: unknown[][];
-  assetRows: unknown[][];
-}) {
-  const makeSheet = (rows: unknown[][]) => ({
-    getLastRow: () => rows.length,
-    getDataRange: () => ({ getValues: () => rows }),
-  });
-
-  const sheets: Record<string, ReturnType<typeof makeSheet>> = {
-    Cat_Usuarios: makeSheet(options.userRows),
-    Cat_Plantas: makeSheet(options.plantRows),
-    Cat_Areas: makeSheet(options.areaRows),
-    DB_Activos: makeSheet(options.assetRows),
-  };
-
-  const ss = {
-    getSheetByName: (name: string) => sheets[name] || null,
-  };
-
-  const sandbox: Record<string, unknown> = {
-    console,
-    Date,
-    Math,
-    JSON,
-    Set,
-    Map,
-    Array,
-    Object,
-    String,
-    Number,
-    Boolean,
-    Error,
-    RegExp,
-    Session: {
-      getActiveUser: () => ({ getEmail: () => options.sessionEmail }),
-      getEffectiveUser: () => ({ getEmail: () => options.sessionEmail }),
-      getScriptTimeZone: () => 'UTC',
-    },
-    PropertiesService: {
-      getScriptProperties: () => ({
-        getProperty: (k: string) => (k === 'JWT_SIGNING_SECRET' ? 'test-secret-32-chars-minimum-xyz' : null),
-        setProperty: () => {},
-      }),
-    },
-    CacheService: {
-      getScriptCache: () => ({ get: () => null, put: () => {}, remove: () => {} }),
-    },
-    Utilities: {
-      base64EncodeWebSafe: (v: string | number[]) =>
-        Buffer.from(typeof v === 'string' ? v : Uint8Array.from(v)).toString('base64url'),
-      computeHmacSha256Signature: () => [1, 2, 3, 4],
-      getUuid: () => 'uuid-1234-5678',
-      formatDate: () => '2026-11-30',
-    },
-    SpreadsheetApp: {
-      getActiveSpreadsheet: () => ss,
-      openById: () => ss,
-    },
-    logAuditTrail_: () => {},
-  };
-
-  const ctx = vm.createContext(sandbox);
-  const configSrc = fs.readFileSync(path.join(process.cwd(), '1_Config.js'), 'utf8');
-  vm.runInContext(configSrc, ctx, { filename: '1_Config.js' });
-  return { ctx, ss };
 }
 
 describe('Unit 8 — Palanca 1: Mutation Killers (Security, Boundaries & Math)', () => {
@@ -363,71 +289,6 @@ describe('Unit 8 — Palanca 1: Mutation Killers (Security, Boundaries & Math)',
       } as unknown as CorporateJwtClaims;
 
       assert.equal(readCachedWorkspacePayload(betaClaims, storage), null);
-    });
-  });
-
-  describe('6. GAS RLS & Control Plane killers (RLS-01, RLS-02)', () => {
-    it('requireControlPlane_ rejects a TENANT-plane CLIENT_ADMIN session', () => {
-      const { ctx } = makeGasConfigSandbox({
-        sessionEmail: 'client.admin@acme.com',
-        userRows: [
-          ['email', 'nombre', 'rol', 'id_cliente', 'id_planta', 'activo'],
-          ['client.admin@acme.com', 'Client Admin', 'CLIENT_ADMIN', 'TNT-ACME', 'PLT-ACME-1', 'SI'],
-        ],
-        plantRows: [
-          ['id_planta', 'id_cliente', 'nombre'],
-          ['PLT-ACME-1', 'TNT-ACME', 'Planta ACME'],
-        ],
-        areaRows: [['id_area', 'id_planta', 'nombre']],
-        assetRows: [['id_activo', 'id_area', 'id_form', 'desc', 'estado']],
-      });
-
-      assert.throws(() => {
-        vm.runInContext('requireControlPlane_()', ctx);
-      }, /Control Plane|Acceso Denegado/i);
-    });
-
-    it('getScopedRlsContext_ isolates Cat_Plantas by tenant_id even when plant scope is GLOBAL', () => {
-      const { ctx, ss } = makeGasConfigSandbox({
-        sessionEmail: 'multiplant.admin@acme.com',
-        userRows: [['email', 'nombre', 'rol', 'id_cliente', 'id_planta', 'activo']],
-        plantRows: [
-          ['id_planta', 'id_cliente', 'nombre'],
-          ['PLT-ACME-1', 'TNT-ACME', 'ACME Planta 1'],
-          ['PLT-OTHER-9', 'TNT-RIVAL', 'Rival Planta 9'],
-        ],
-        areaRows: [
-          ['id_area', 'id_planta', 'nombre'],
-          ['AREA-ACME', 'PLT-ACME-1', 'SMT ACME'],
-          ['AREA-RIVAL', 'PLT-OTHER-9', 'SMT Rival'],
-        ],
-        assetRows: [
-          ['id_activo', 'id_area', 'id_form', 'desc', 'estado'],
-          ['ESD-ACME-1', 'AREA-ACME', 'FRM-1', 'Mesa ACME', 'ACTIVO'],
-          ['ESD-RIVAL-9', 'AREA-RIVAL', 'FRM-1', 'Mesa Rival', 'ACTIVO'],
-        ],
-      });
-
-      (ctx as Record<string, unknown>).__testSs = ss;
-      const scoped = vm.runInContext(
-        `(() => {
-          const rls = getScopedRlsContext_(__testSs, {
-            plane: 'TENANT',
-            rol: 'CLIENT_ADMIN',
-            tenant_id: 'TNT-ACME',
-            id_cliente: 'TNT-ACME',
-            id_planta: 'GLOBAL'
-          });
-          return {
-            plants: Array.from(rls.allowedPlantIds),
-            assets: Array.from(rls.allowedAssetIds)
-          };
-        })()`,
-        ctx
-      ) as { plants: string[]; assets: string[] };
-
-      assert.deepEqual(scoped.plants, ['PLT-ACME-1']);
-      assert.deepEqual(scoped.assets, ['ESD-ACME-1']);
     });
   });
 });

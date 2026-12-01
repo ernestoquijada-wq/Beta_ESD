@@ -1,4 +1,4 @@
-name: ub-mode Quality & Security Gate
+name: ub-mode Quality & Security Gate (Cloud-Native)
 
 on:
   push:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   ub-mode-gate:
-    name: Typecheck, Coverage, Crapper/DRYer & Critical Mutator
+    name: Typecheck, SQL Migrations, Coverage, Crapper/DRYer & Mutator
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -45,11 +45,18 @@ jobs:
           npm run typecheck:frontend
           npm run typecheck:landing
 
-      - name: Gate 2 — Full Test Suite & Native Coverage (Units 1–8)
+      - name: Gate 2 — Production Build & PostgreSQL SQL Migrations Integrity
+        run: |
+          npm run build:frontend
+          npm run build:landing
+          test -f database/aws_aurora_multitenant_schema.sql
+          ls -1 database/migrations/*.sql | wc -l
+
+      - name: Gate 3 — Cloud-Native Test Suite & Native Coverage (Units 1–12)
         run: npm run test:coverage
 
-      - name: Gate 3 — Complexity & DRYer Duplication Audit (0 duplicates >= 0.80)
+      - name: Gate 4 — Complexity & DRYer Duplication Audit (0 duplicates >= 0.80)
         run: npm run audit:ub
 
-      - name: Gate 4 — Critical Security & Math Mutation Testing (>= 90% killed)
+      - name: Gate 5 — Critical Security & Math Mutation Testing (>= 90% killed)
         run: npm run test:mutate

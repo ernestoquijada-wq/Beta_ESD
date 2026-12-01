@@ -1,12 +1,30 @@
-# ESD Control SaaS — Plataforma Enterprise ANSI/ESD S20.20 (Versión Beta Híbrida)
+# ESD Control SaaS — Plataforma Enterprise ANSI/ESD S20.20 (Local & Cloud-Native)
 
-Plataforma SaaS multi-tenant para gestión normativa **ANSI/ESD S20.20**, trazabilidad de auditorías en notación científica ($M \times 10^n\;\Omega$), analítica predictiva determinística de deriva $\log_{10}$, gestión de fallas **CAPA**, Copiloto IA con RAG jerárquico y motor comercial B2B con privacidad **Zero-PII**.
+Plataforma SaaS multi-tenant para gestión normativa **ANSI/ESD S20.20**, trazabilidad de auditorías en notación científica ($M \times 10^n\;\Omega$), analítica predictiva determinística de deriva $\log_{10}$, gestión de fallas **CAPA**, etiquetado industrial multi-simbología (**QR / Code 128 / Híbrido**), captura multimedia en vivo en Kiosco, Webhooks salientes firmados (`HMAC-SHA256`), Copiloto IA con RAG jerárquico y motor comercial B2B con privacidad **Zero-PII**.
 
-> **Estado del Repositorio:** Versión **Beta Operativa Híbrida** lista para transferencia técnica (*Handover*). Funciona hoy sobre **Google Apps Script + Google Sheets** e incluye la arquitectura desacoplada en **React + TypeScript** y los planos SQL completos para migrar a **AWS Aurora PostgreSQL + pgvector + FORCE RLS**.
+> **Línea Oficial (`main`):** A partir de `v3.1.0`, la rama **`main`** es **100% Local & Cloud-Native** (**React 18 + TypeScript + REST API + PostgreSQL 16 / pgvector + FORCE RLS**), utilizando exclusivamente `AwsPostgresRestAdapter.ts` / `HttpRestClient.ts` como canal oficial de transporte.
 
 ---
 
-## Inicio Rápido (3 minutos)
+## Rama Histórica de Google Apps Script (`legacy/gas-edition`)
+
+La edición híbrida anterior sobre **Google Apps Script + Google Sheets** se conservó intacta en una rama y etiqueta dedicadas por si requieres consultarla, auditarla o retomarla en el futuro:
+
+```bash
+# Consultar la rama dedicada de Google Apps Script
+git fetch origin
+git checkout legacy/gas-edition
+
+# O inspeccionar el punto exacto congelado en el tag anotado
+git checkout v1.0-gas-beta
+
+# Regresar a la línea oficial Local & Cloud-Native
+git checkout main
+```
+
+---
+
+## Inicio Rápido Local (3 minutos)
 
 ```powershell
 # 1. Copiar plantillas de entorno (sin credenciales reales)
@@ -14,26 +32,32 @@ Copy-Item .env.example .env
 Copy-Item frontend-react\.env.example frontend-react\.env
 Copy-Item landing-site\.env.example landing-site\.env
 
-# 2. Ejecutar la suite automatizada completa (51 pruebas: Core TS + Frontend + GAS VM)
-npm test
+# 2. Instalar dependencias de frontend y landing (primera vez)
+npm run install:frontend
+npm run install:landing
 
-# 3. Levantar la Landing Comercial local (puerto 5175)
-cd landing-site && npm install && npm run dev
+# 3. Levantar todo el entorno local en un clic (Windows: API :4000 + App :5174 + Landing :5175)
+.\scripts\start-cloud-local.cmd
+
+# O levantar cada servicio por separado:
+npm run dev:api        # API REST Local (simula API Gateway + Aurora Postgres en :4000)
+npm run dev:frontend   # Enterprise React App en http://localhost:5174
+npm run dev:landing    # Landing Comercial Pública en http://localhost:5175
 ```
 
-**Requisitos base:** Node.js `>= 22.0.0`, npm `>= 10.0.0`, Git `>= 2.40`, PowerShell `5.1+/7+`, `@google/clasp` (solo para entornos GAS).
+**Requisitos base:** Node.js `>= 22.0.0`, npm `>= 10.0.0`, Git `>= 2.40`.
 
 ---
 
-## Arquitectura Híbrida: Qué Incluye Este Repo vs. Cloud Externo
+## Arquitectura Cloud-Native (`main`)
 
-| Componente | Incluido en este Repositorio (Beta Actual) | Infraestructura Cloud Target (Externa / Fase Final) |
+| Componente | Entorno Local de Desarrollo | Infraestructura Cloud Productiva |
 |---|---|---|
-| **Backend** | Google Apps Script (`0_Setup_Database.js` – `8_Mod_IA.js`) + puente JSON-RPC `doPost(e)` | API intermedia **Node.js / AWS Lambda + API Gateway** |
-| **Base de Datos** | Operación en Google Sheets + **5 scripts SQL** (`database/`) para PostgreSQL 16+ (`pgvector` + `FORCE RLS`) | **AWS Aurora / RDS PostgreSQL** o **Supabase** |
-| **Frontend** | Workspace **React + TypeScript** (`frontend-react/`) + **Landing Page** (`landing-site/`) | CDN productivo (**AWS CloudFront + S3** / Vercel) |
-| **Desacoplamiento** | Repository Pattern (`IRepositories.ts`, `GasBridgeAdapter.ts`, `AwsPostgresRestAdapter.ts`) + Core TS (`src/`) | Pipeline CI/CD en nube |
-| **Identidad / Storage / Pagos** | `IdentityBrokerService.ts` (Fail-Closed + PKCE), Drive restringido al dominio, flujo comercial Beta | **AWS Cognito / Auth0 / WorkOS** (Entra ID / Google SSO), **AWS S3** y **Stripe** |
+| **Backend REST** | Simulador REST local (`cloud-simulator-api/server.mjs` en `:4000`) + Motor Webhooks `HMAC-SHA256` | API **Node.js / AWS Lambda + API Gateway** |
+| **Base de Datos** | Esquema base + **7 migraciones SQL** (`database/migrations/001..007`) | **AWS Aurora / RDS PostgreSQL 16+** (`pgvector` + `FORCE RLS`) |
+| **Frontend** | Workspace **React 18 + TypeScript** (`frontend-react/`) + **Landing** (`landing-site/`) | CDN productivo (**AWS CloudFront + S3** / Vercel) |
+| **Transporte Oficial** | `AwsPostgresRestAdapter.ts` / `HttpRestClient.ts` (`VITE_API_PROVIDER=AWS_POSTGRES_REST`) | REST/JSON autenticado con JWT OIDC + `X-Tenant-ID` |
+| **Identidad / Storage / Pagos** | `IdentityBrokerService.ts` (Fail-Closed + PKCE) + Persona Switcher local | **AWS Cognito / Auth0 / WorkOS** (Entra ID / Google SSO), **AWS S3** y **Stripe** |
 
 ---
 
@@ -41,36 +65,17 @@ cd landing-site && npm install && npm run dev
 
 ```text
 .
-├── 0_Setup_Database.js .. 8_Mod_IA.js   # Backend operativo Beta (Google Apps Script)
-├── Index.html, View_*.html, Logic_*.html # Vistas operativas Beta integradas en GAS
-├── src/                                  # Servicios Core TypeScript (Auth, Zero-PII, AI Pipeline, Copilot, Gateway)
-├── frontend-react/                       # SPA corporativa modular (React 18 + TS + Tailwind + Adapters)
+├── src/                                  # Servicios Core TypeScript (Auth, Zero-PII, AI Pipeline, Copilot, HttpRestClient)
+├── frontend-react/                       # SPA corporativa modular (React 18 + TS + Tailwind + AwsPostgresRestAdapter)
 ├── landing-site/                         # Sitio público de marketing desacoplado (React + Vite)
-├── database/                             # Esquema PostgreSQL multi-tenant + migraciones 001..004 (pgvector + FORCE RLS)
-├── scripts/provision-preview.ps1         # Aprovisionador aislado de entornos GAS (DEMO / CLEAN)
-├── tests/                                # Suite TDD (51 pruebas: unit1..unit5b)
-├── docs/handover/                        # Paquete completo de transferencia técnica
-├── .gitignore                            # Bloqueo estricto de secretos, .env, .clasp.json, node_modules y previews
-├── .env.example                          # Plantilla de variables backend / Cloud Target
-└── clasp.example.json                    # Plantilla segura para vinculación local de clasp
+├── cloud-simulator-api/                  # Servidor REST local (:4000) + Motor Webhooks HMAC-SHA256 / SSRF Guard
+├── database/                             # Esquema PostgreSQL multi-tenant + migraciones 001..007 (pgvector + FORCE RLS)
+├── scripts/                              # Utilidades locales y gates ub-mode (start-cloud-local.cmd, audit-ub.mjs, mutate-critical.mjs)
+├── tests/                                # Suite automatizada Cloud-Native (unit1..unit12)
+├── docs/handover/                        # Paquete de documentación y transferencia técnica
+├── .github/workflows/ub-mode-gate.yml    # CI Gate automático (Typecheck, Builds, Coverage, DRYer, Mutation Testing)
+└── .env.example                          # Plantilla de variables backend / Cloud-Native
 ```
-
----
-
-## Paquete de Transferencia Técnica (`docs/handover/`)
-
-Lee estos 5 documentos en orden si estás llegando al proyecto desde cero:
-
-1. **[01 — Arquitectura Híbrida, 3 Planos y Destino Cloud](docs/handover/01-arquitectura-hibrida-y-cloud.md)**
-   Problema industrial ANSI/ESD S20.20, comparativa explícita Beta vs. Cloud Target, Control Plane / Tenant Plane / Superficie Comercial y catálogo de migraciones SQL.
-2. **[02 — Mapa Funcional y Matriz RBAC](docs/handover/02-mapa-funcional-y-rbac.md)**
-   Detalle de los 8 módulos operativos + tabla exacta de permisos por rol (`SAAS_OWNER`, `CLIENT_ADMIN`, `SUPERVISOR`, `TECNICO_CAPA`, `AUDITOR`).
-3. **[03 — Instalación y Pruebas Locales](docs/handover/03-instalacion-y-pruebas-locales.md)**
-   Prerrequisitos, levantamiento de Vite (`landing-site/` y `frontend-react/`), ejecución de `npm test` y creación de entornos aislados GAS en modo `DEMO` con `provision-preview.ps1`.
-4. **[04 — Hoja de Ruta y Buenas Prácticas](docs/handover/04-hoja-de-ruta-y-buenas-practicas.md)**
-   Qué está estable en Beta, qué falta construir para AWS/Stripe/SSO, metodología `ub-mode`, Design Tokens, ramas `main` vs. `staging` y candados `FORCE RLS`.
-5. **[05 — Guía de Conexión a Git y Checklist Pre-Push](docs/handover/05-guia-git-y-publicacion.md)**
-   Checklist de higiene de secretos y comandos exactos para inicializar y subir el repositorio.
 
 ---
 
@@ -78,10 +83,14 @@ Lee estos 5 documentos en orden si estás llegando al proyecto desde cero:
 
 | Comando | Descripción |
 |---|---|
-| `npm test` | Ejecuta las 51 pruebas automatizadas (Core TS + Frontend React Core + GAS Backend en VM) |
-| `npm run test:core` | Pruebas de `AuthService`, `ZeroPiiPrivacyFunnel`, `PostgresAiPipelineService`, `B2BIntelligenceGateway` y `AgenticCopilotService` |
-| `npm run test:frontend` | Pruebas de `IdentityBrokerService` (fail-closed), analítica Pareto `CICLO` y política de reintentos |
-| `npm run test:gas` | Pruebas de `doPost` JWT, aislamiento multi-tenant RLS, CAPA idempotente, ETL y branding |
+| `npm run dev` / `npm run dev:frontend` | Levanta la aplicación React Enterprise en `http://localhost:5174` |
+| `npm run dev:api` | Levanta la API REST local en `http://localhost:4000` (`/v1/health`, `/v1/rpc/*`) |
 | `npm run dev:landing` | Levanta la Landing Comercial en `http://localhost:5175` |
-| `npm run typecheck:landing` | Verifica tipos TypeScript de `landing-site/` |
-| `.\scripts\provision-preview.ps1 -Mode DEMO -EnvName "DEMO-LOCAL"` | Crea un entorno GAS + Sheets 100% aislado sin tocar producción |
+| `npm test` | Ejecuta toda la suite automatizada Cloud-Native (Core TS + React + Cloud API + Olas 1–3) |
+| `npm run audit:ub` | Ejecuta el gate de complejidad ciclomática y duplicación DRYer (`0` duplicados `>= 0.80`) |
+| `npm run test:mutate` | Ejecuta pruebas de mutación en seguridad y matemáticas críticas (`>= 90%` mutantes eliminados) |
+| `npm run typecheck:core` | Verifica tipos estrictos TypeScript en `src/` |
+| `npm run typecheck:frontend` | Verifica tipos estrictos TypeScript en `frontend-react/` |
+| `npm run typecheck:landing` | Verifica tipos estrictos TypeScript en `landing-site/` |
+| `npm run build:frontend` | Compila el bundle productivo Vite de `frontend-react/` |
+| `npm run build:landing` | Compila el bundle productivo Vite de `landing-site/` |

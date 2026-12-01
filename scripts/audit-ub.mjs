@@ -22,9 +22,10 @@ const tsPath = fs.existsSync(path.join(ROOT, 'landing-site', 'node_modules', 'ty
 const ts = require(tsPath);
 
 const SCAN_ROOTS = [
-  { dir: ROOT, recursive: false, exts: ['.js'] },
   { dir: path.join(ROOT, 'src'), recursive: true, exts: ['.ts'] },
   { dir: path.join(ROOT, 'frontend-react', 'src'), recursive: true, exts: ['.ts', '.tsx'] },
+  { dir: path.join(ROOT, 'landing-site', 'src'), recursive: true, exts: ['.ts', '.tsx'] },
+  { dir: path.join(ROOT, 'cloud-simulator-api'), recursive: true, exts: ['.mjs'] },
 ];
 
 function collectFiles(dir, recursive, exts, out = []) {
