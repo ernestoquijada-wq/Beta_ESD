@@ -79,6 +79,16 @@ npm run dev:landing    # Landing Comercial Pública en http://localhost:5175
 
 ---
 
+## Documentación Técnica (`docs/handover/`)
+
+1. **[01 — Arquitectura Local & Cloud-Native y 3 Planos](docs/handover/01-arquitectura-hibrida-y-cloud.md)** — Pilares ANSI/ESD S20.20, transporte único REST y catálogo completo de migraciones SQL (`001`..`007`).
+2. **[02 — Mapa Funcional y Matriz RBAC](docs/handover/02-mapa-funcional-y-rbac.md)** — Detalle de todos los módulos operativos (incl. Kiosco Multimedia, Etiquetas QR/Code 128 y Webhooks HMAC) y permisos por rol.
+3. **[03 — Instalación y Pruebas Locales](docs/handover/03-instalacion-y-pruebas-locales.md)** — Guía paso a paso para levantar `:4000`, `:5174` y `:5175` y ejecutar los 5 gates de calidad.
+4. **[04 — Hoja de Ruta y Buenas Prácticas](docs/handover/04-hoja-de-ruta-y-buenas-practicas.md)** — Estado `v3.1.0`, próximos pasos para despliegue AWS/Stripe/SSO y reglas `ub-mode` / `FORCE RLS`.
+5. **[05 — Guía de Flujo Git y Checklist Pre-Push](docs/handover/05-guia-git-y-publicacion.md)** — Estrategia de ramas (`main`, `staging`, `legacy/gas-edition`) y verificación pre-push.
+
+---
+
 ## Comandos Principales
 
 | Comando | Descripción |

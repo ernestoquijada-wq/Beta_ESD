@@ -1,6 +1,6 @@
-# 3. Guía de Instalación y Pruebas Locales (Paso a Paso desde Cero)
+# 3. Guía de Instalación y Pruebas Locales (100% Local & Cloud-Native)
 
-Esta guía permite a cualquier desarrollador clonar el repositorio, instalar dependencias, ejecutar la suite automatizada de pruebas, levantar los frontends locales en Vite y desplegar un entorno aislado de Google Apps Script en modo `DEMO` sin tocar producción.
+Esta guía permite a cualquier desarrollador clonar el repositorio, instalar dependencias, ejecutar todos los gates de calidad y levantar el entorno local completo (**API REST `:4000` + App Enterprise `:5174` + Landing Comercial `:5175`**) en menos de 3 minutos.
 
 ---
 
@@ -8,12 +8,10 @@ Esta guía permite a cualquier desarrollador clonar el repositorio, instalar dep
 
 | Herramienta | Versión Mínima | Uso en el Proyecto | Verificación |
 |---|---|---|---|
-| **Node.js** | `>= 22.0.0` (probado en `v26.13.0`) | Runner nativo `node:test`, Vite y TypeScript | `node -v` |
+| **Node.js** | `>= 22.0.0` (probado en `v26.13.0`) | Runner nativo `node:test`, API REST local, Vite y TypeScript | `node -v` |
 | **npm** | `>= 10.0.0` | Instalación de dependencias en `frontend-react/` y `landing-site/` | `npm -v` |
-| **Git** | `>= 2.40` | Control de versiones | `git --version` |
-| **PowerShell** | `5.1+` o `7+` (Windows) | Script de aprovisionamiento `scripts/provision-preview.ps1` | `$PSVersionTable.PSVersion` |
-| **@google/clasp** | `>= 2.4.2` | Vinculación y despliegue de entornos aislados GAS | `clasp -v` |
-| **Navegador** | Chrome / Edge / Firefox actual | Pruebas locales de React/Vite y WebApp GAS | — |
+| **Git** | `>= 2.40` | Control de versiones y cambio entre `main` / `legacy/gas-edition` | `git --version` |
+| **Navegador** | Chrome / Edge / Firefox actual | Pruebas locales de React/Vite, cámara/video en vivo y visor Lightbox | — |
 
 > [!TIP]
 > **Nota para Windows con ExecutionPolicy restringida:** Si PowerShell bloquea `npm.ps1` por firma digital, utiliza `npm.cmd` (por ejemplo, `npm.cmd install`) o habilita ejecución para el usuario actual con `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
@@ -23,110 +21,101 @@ Esta guía permite a cualquier desarrollador clonar el repositorio, instalar dep
 ## 3.2 Paso 1 — Clonar el Repositorio y Configurar Variables Locales
 
 ```powershell
-git clone <URL_DEL_REPOSITORIO> esd-control-saas
+git clone https://github.com/ernestoquijada-wq/Beta_ESD.git esd-control-saas
 cd esd-control-saas
 
-# Copiar plantillas de entorno (NUNCA editar ni commitear secretos reales)
+# Copiar plantillas de entorno (NUNCA commitear archivos .env con secretos reales)
 Copy-Item .env.example .env
 Copy-Item frontend-react\.env.example frontend-react\.env
 Copy-Item landing-site\.env.example landing-site\.env
+
+# Instalar dependencias de ambos frontends
+npm run install:frontend
+npm run install:landing
+```
+
+El archivo `frontend-react/.env.example` ya viene listo para desarrollo local Cloud-Native:
+```env
+VITE_API_PROVIDER=AWS_POSTGRES_REST
+VITE_AWS_API_BASE_URL=http://localhost:4000/v1
+VITE_IDENTITY_BROKER_ISSUER=http://localhost:4000/oauth2
+VITE_OIDC_CLIENT_ID=esd-control-react-spa-client
+VITE_OIDC_REDIRECT_URI=http://localhost:5174/auth/callback
+VITE_DEFAULT_TENANT_ID=TNT-PLEXUS-01
+VITE_ENABLE_LOCAL_PERSONA_SWITCHER=true
+VITE_LANDING_URL=http://localhost:5175/
 ```
 
 ---
 
-## 3.3 Paso 2 — Ejecutar la Suite Automatizada de Pruebas (51 Pruebas)
+## 3.3 Paso 2 — Ejecutar Todos los Gates de Calidad Locales
 
-Antes de levantar servidores o modificar código, valida que todo el núcleo funcione en tu máquina:
+Antes de levantar servidores o abrir un Pull Request, valida que todas las compuertas estén en verde:
 
 ```powershell
-# Ejecuta las 7 suites: Core TS (19) + Frontend React Core (8) + Backend GAS en VM (24)
+# 1. Compilación estricta TypeScript en los 3 paquetes (core, frontend, landing)
+npm run typecheck:core
+npm run typecheck:frontend
+npm run typecheck:landing
+
+# 2. Suite automatizada completa Cloud-Native (87 pruebas: unit1..unit12)
 npm test
+
+# 3. Auditoría ub-mode (Crapper & DRYer: exige 0 duplicados >= 0.80)
+npm run audit:ub
+
+# 4. Mutation Testing de seguridad y matemáticas críticas (exige >= 90%, actual: 100%)
+npm run test:mutate
+
+# 5. Builds productivos Vite
+npm run build:frontend
+npm run build:landing
 ```
 
-Si prefieres ejecutarlas por separado:
-
+Si prefieres ejecutar subconjuntos de pruebas:
 ```powershell
-npm run test:core      # AuthService, ZeroPiiPrivacyFunnel (CRAP<10), PostgresAiPipeline, B2BGateway, AgenticCopilot
-npm run test:frontend  # IdentityBrokerService (Fail-Closed), Pareto CICLO, Adapter Policy, WorkspaceContextHelpers
-npm run test:gas       # doPost JWT, RBAC, Multi-Tenant RLS, Kiosco, CAPA idempotente, ETL, Dashboard, Branding, IA y Locks
+npm run test:core      # AuthService, ZeroPiiPrivacyFunnel, PostgresAiPipeline, B2BGateway, AgenticCopilot, Domain/Zero-any, Mutation Killers
+npm run test:frontend  # IdentityBrokerService, Pareto CICLO, Adapter Policy, WorkspaceContext, Zonas/Turnos/Recurrencia, QR/Code128, Evidencia Multimedia
+npm run test:cloud     # Copiloto IA local, Webhooks HMAC-SHA256 + SSRF Guard y paridad Cloud
 ```
-
-> **Resultado esperado:** `51 pass, 0 fail` en ~2 segundos. No requiere conexión a internet ni credenciales externas.
 
 ---
 
-## 3.4 Paso 3 — Levantar los Frontends Locales (React + Vite)
+## 3.4 Paso 3 — Levantar el Entorno Local Completo
 
-### A) Landing Page Comercial (`landing-site/` — Puerto `5175`)
-
+### Opción A — Inicio Unificado en Windows (1 clic)
 ```powershell
-cd landing-site
-npm install
-npm run typecheck
-npm run dev
+.\scripts\start-cloud-local.cmd
 ```
-Abre `http://localhost:5175` en tu navegador. Edita `landing-site/.env` para apuntar los botones de *Login* y *Prueba Gratis* a tu WebApp local o Preview GAS.
+Esto abre 3 terminales coordinadas:
+- **API REST Local (`:4000`)** — `http://localhost:4000/v1/health`
+- **Enterprise React App (`:5174`)** — `http://localhost:5174/`
+- **Landing Comercial (`:5175`)** — `http://localhost:5175/`
 
-### B) Workspace Enterprise React (`frontend-react/` — Puerto `5173`)
-
+### Opción B — Inicio Manual en 3 Terminales (Windows / macOS / Linux)
 ```powershell
-cd frontend-react
-npm install
-npm run typecheck
-npm run dev
+# Terminal 1: API REST Local (simula API Gateway + Aurora PostgreSQL)
+npm run dev:api
+
+# Terminal 2: Aplicación Enterprise React + TypeScript
+npm run dev:frontend
+
+# Terminal 3: Landing Comercial Pública
+npm run dev:landing
 ```
-
-Configura `frontend-react/.env` según el backend con el que quieras probar:
-- **Modo Beta (Google Apps Script Bridge):**
-  ```env
-  VITE_API_PROVIDER=GAS_BRIDGE
-  VITE_GAS_WEBAPP_URL=https://script.google.com/macros/s/<TU_DEPLOYMENT_DEMO>/exec
-  ```
-- **Modo Cloud Target (cuando exista API Gateway / Node.js local):**
-  ```env
-  VITE_API_PROVIDER=AWS_POSTGRES_REST
-  VITE_AWS_API_BASE_URL=http://localhost:3000/v1
-  ```
-
-> [!NOTE]
-> `frontend-react/` ya incluye `package.json`, `tsconfig.json`, `vite.config.ts`, `tailwind.config.js`, `postcss.config.js`, todos los adaptadores (`src/core/`) y módulos (`src/features/`). En la versión Beta actual, la aplicación montada en vivo corre desde `Index.html` en GAS; al iniciar el desarrollo del cutover a Cloud SPA, el primer paso en `frontend-react/` será conectar el punto de entrada `index.html` + `src/main.tsx` montando `EnterpriseRootProvider` → `EnterpriseRouter` → `EnterpriseAppShell`.
 
 ---
 
-## 3.5 Paso 4 — Aprovisionar un Entorno Aislado en Google Apps Script (`DEMO`)
+## 3.5 Consultar la Edición Histórica de Google Apps Script (Opcional)
 
-> [!CAUTION]
-> **Regla de Oro:** Nunca apuntes `.clasp.json` a producción durante desarrollo. Usa siempre `scripts/provision-preview.ps1 -Mode DEMO`, que crea un proyecto GAS completamente nuevo, respalda tu `.clasp.json` original y lo restaura automáticamente en el bloque `finally`.
+La versión anterior de Apps Script ya no forma parte de `main`, pero permanece respaldada e intacta en GitHub:
 
-1. **Instala e inicia sesión en `clasp`:**
-   ```powershell
-   npm install -g @google/clasp
-   clasp login
-   ```
-   Asegúrate de tener habilitada la **Google Apps Script API** en `https://script.google.com/home/usersettings`.
+```bash
+git fetch origin
+git checkout legacy/gas-edition   # Rama completa de la edición GAS
+# o
+git checkout v1.0-gas-beta        # Tag anotado del punto exacto congelado
 
-2. **Crea tu `.clasp.json` base local (si aún no existe):**
-   ```powershell
-   Copy-Item clasp.example.json .clasp.json
-   ```
-
-3. **Ejecuta el aprovisionador en modo `DEMO`:**
-   ```powershell
-   .\scripts\provision-preview.ps1 `
-     -Mode DEMO `
-     -EnvName "DEMO-DEV-LOCAL" `
-     -OrgName "ACME Electronics Sandbox"
-   ```
-
-4. **Qué hace automáticamente el script:**
-   - Respalda `.clasp.json` en `.clasp.prod.backup.json` (excluido por `.gitignore`).
-   - Crea un proyecto Google Apps Script aislado (`clasp create --type webapp`).
-   - Sube únicamente los archivos GAS definidos en `.claspignore` (`clasp push --force`).
-   - Intenta ejecutar `provisionFreshEnvironment` en modo `DEMO` (genera una Google Sheet aislada con plantas, activos, auditorías y tickets de ejemplo).
-   - Publica una WebApp Preview (`clasp deploy`) y guarda el manifiesto local en `previews/DEMO-DEV-LOCAL.env.json` (también ignorado por Git).
-   - Restaura tu `.clasp.json` original al finalizar.
-
-5. **Si `clasp run` reporta falta de proyecto GCP vinculado (normal en cuentas estándar):**
-   - Abre la URL `https://script.google.com/d/<NUEVO_SCRIPT_ID>/edit` impresa en consola.
-   - Selecciona la función `provisionDemoSandbox` en la barra superior y haz clic en **Ejecutar** una sola vez.
-   - Copia la URL `/exec` de **Implementar → Administrar implementaciones** y pégala en `frontend-react/.env` (`VITE_GAS_WEBAPP_URL`) o `landing-site/.env`.
+# Volver a la línea oficial Local & Cloud-Native
+git checkout main
+```
