@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { DrawerDialog, Switch } from '../../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../../shared/ui/EnterpriseSelect';
 
 export interface BiScheduleRule {
   id: string;
@@ -336,15 +337,16 @@ export const BiBuilderDrawer: React.FC<BiBuilderDrawerProps> = ({
                 className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
               />
               <div className="grid grid-cols-3 gap-2">
-                <select
+                <EnterpriseSelect
+                  searchable={false}
                   value={newSchFreq}
-                  onChange={(e) => setNewSchFreq(e.target.value as BiScheduleRule['frecuencia'])}
-                  className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-semibold"
-                >
-                  <option value="DIARIO">Diario</option>
-                  <option value="SEMANAL">Semanal</option>
-                  <option value="MENSUAL">Mensual</option>
-                </select>
+                  onChange={(v) => setNewSchFreq(v as BiScheduleRule['frecuencia'])}
+                  options={[
+                    { value: 'DIARIO', label: 'Diario' },
+                    { value: 'SEMANAL', label: 'Semanal' },
+                    { value: 'MENSUAL', label: 'Mensual' },
+                  ]}
+                />
                 <input
                   type="time"
                   value={newSchHora}

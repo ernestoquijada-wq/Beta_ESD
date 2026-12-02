@@ -10,6 +10,7 @@ import type {
   QualityQuestionOption,
 } from '../../core/types/domain';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import { EsdAssetIcon, getEsdAssetCategoryMeta } from '../../shared/ui/EsdAssetIcon';
 import { EvidenceCaptureField } from './components/EvidenceCaptureField';
 import {
@@ -916,18 +917,18 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
             )}
 
             {currentStep.question.tipo_dato === 'DESPLEGABLE' && (
-              <select
+              <EnterpriseSelect
+                size="md"
                 value={currentInput.val1}
-                onChange={(e) => setCurrentInput({ val1: e.target.value })}
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm font-bold"
-              >
-                <option value="">Selecciona una opción...</option>
-                {(currentStep.question.config?.opciones || []).map((op, i) => (
-                  <option key={i} value={op.label}>
-                    {op.label}
-                  </option>
-                ))}
-              </select>
+                placeholder="Selecciona una opción..."
+                onChange={(v) => setCurrentInput({ val1: v })}
+                options={(currentStep.question.config?.opciones || []).map((op) => ({
+                  value: op.label,
+                  label: op.label,
+                  badge: op.evaluacion === 'FAIL' ? 'FALLA' : undefined,
+                  badgeTone: op.evaluacion === 'FAIL' ? 'rose' : 'emerald',
+                }))}
+              />
             )}
 
             {currentStep.question.tipo_dato === 'ESCALA_LINEAL' && (

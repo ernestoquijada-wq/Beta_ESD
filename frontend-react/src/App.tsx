@@ -375,12 +375,14 @@ const WorkspaceScreen: React.FC<{
   );
 
   const capaTickets = useMemo<CapaTicketRecord[]>(() => {
-    const assetDesc = new Map(rawStations.map((s) => [s.id_activo, s.descripcion]));
+    const assetMap = new Map(rawStations.map((s) => [s.id_activo, s]));
     return rawTickets.map((t) => {
+      const asset = assetMap.get(t.id_activo);
       const base = {
         id_ticket: t.id_ticket,
         id_activo: t.id_activo,
-        descripcion_activo: assetDesc.get(t.id_activo) || t.id_activo,
+        descripcion_activo: asset?.descripcion || t.id_activo,
+        tipo_activo: asset?.tipo_activo,
         origen: t.origen || 'AUDITORIA',
         notas: t.sintoma_notas || '',
         fecha_creacion: String(t.fecha_creacion || '').slice(0, 10),
@@ -391,6 +393,11 @@ const WorkspaceScreen: React.FC<{
           estado: 'CERRADO' as const,
           causa_raiz: t.causa_raiz || '',
           notas_reparacion: t.acciones_correctivas || '',
+          causa_raiz_categoria: t.causa_raiz_categoria,
+          componente_afectado: t.componente_afectado,
+          accion_correctiva_tipo: t.accion_correctiva_tipo,
+          ai_quality_score: t.ai_quality_score,
+          ai_assisted_draft: t.ai_assisted_draft,
           medicion_cierre: t.medicion_cierre,
           reparado_por: t.reparado_por,
           fecha_cierre: t.fecha_cierre ? String(t.fecha_cierre).slice(0, 10) : undefined,
@@ -923,6 +930,13 @@ const WorkspaceScreen: React.FC<{
             id_ticket: payload.id_ticket,
             causa_raiz: payload.causa_raiz,
             acciones_correctivas: payload.acciones_correctivas,
+            causa_raiz_categoria: payload.causa_raiz_categoria,
+            componente_afectado: payload.componente_afectado,
+            accion_correctiva_tipo: payload.accion_correctiva_tipo,
+            lectura_post_mantisa: payload.lectura_post_mantisa,
+            lectura_post_exponente: payload.lectura_post_exponente,
+            ai_quality_score: payload.ai_quality_score,
+            ai_assisted_draft: payload.ai_assisted_draft,
             medicion_cierre: payload.medicion_cierre,
             medicion_cierre_log10: payload.medicion_cierre_log10,
             evidencias: payload.evidencias,

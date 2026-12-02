@@ -7,6 +7,7 @@ import type {
   SupportedCurrency,
 } from '../../core/types/domain';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 
 export type CommercialRoute = '/pricing' | '/signup' | '/checkout';
 
@@ -260,18 +261,19 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
           </div>
 
           <div className="flex items-center gap-2">
-            <select
-              aria-label="Moneda de facturación"
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value as SupportedCurrency)}
-              className="px-2.5 py-1.5 rounded-md border border-[var(--token-border-subtle)] bg-[var(--token-surface-elevated)] text-xs font-semibold"
-            >
-              {(['USD', 'MXN', 'EUR'] as SupportedCurrency[]).map((c) => (
-                <option key={c} value={c}>
-                  {CURRENCY_LABELS[c].label}
-                </option>
-              ))}
-            </select>
+            <div className="w-36">
+              <EnterpriseSelect
+                size="xs"
+                searchable={false}
+                ariaLabel="Moneda de facturación"
+                value={currency}
+                onChange={(v) => setCurrency(v as SupportedCurrency)}
+                options={(['USD', 'MXN', 'EUR'] as SupportedCurrency[]).map((c) => ({
+                  value: c,
+                  label: CURRENCY_LABELS[c].label,
+                }))}
+              />
+            </div>
 
             <div className="inline-flex rounded-md border border-[var(--token-border-subtle)] bg-[var(--token-surface-elevated)] p-0.5 text-xs">
               {(['MONTHLY', 'ANNUAL'] as BillingCycle[]).map((cycle) => (
@@ -405,17 +407,16 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
                   </div>
                   <div>
                     <label className="block text-xs font-semibold mb-1">Plan seleccionado</label>
-                    <select
+                    <EnterpriseSelect
+                      searchable={false}
                       value={selectedPlanCode}
-                      onChange={(e) => setSelectedPlanCode(e.target.value)}
-                      className="w-full px-3 py-2 rounded-md border border-[var(--token-border-subtle)] bg-[var(--token-surface-canvas)] text-xs font-semibold"
-                    >
-                      {plans.map((p) => (
-                        <option key={p.plan_codigo} value={p.plan_codigo}>
-                          {p.nombre_comercial} ({formatCurrencyAmount(computeEffectiveMonthly(p), currency)}/mes)
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(v) => setSelectedPlanCode(v)}
+                      options={plans.map((p) => ({
+                        value: p.plan_codigo,
+                        label: p.nombre_comercial,
+                        meta: `${formatCurrencyAmount(computeEffectiveMonthly(p), currency)}/mes`,
+                      }))}
+                    />
                   </div>
                 </div>
 
@@ -500,17 +501,12 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
                     <label className="block font-semibold mb-1">Plan a activar</label>
-                    <select
+                    <EnterpriseSelect
+                      searchable={false}
                       value={selectedPlanCode}
-                      onChange={(e) => setSelectedPlanCode(e.target.value)}
-                      className="w-full px-3 py-2 rounded-md border border-[var(--token-border-subtle)] bg-[var(--token-surface-canvas)] font-semibold"
-                    >
-                      {plans.map((p) => (
-                        <option key={p.plan_codigo} value={p.plan_codigo}>
-                          {p.nombre_comercial}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(v) => setSelectedPlanCode(v)}
+                      options={plans.map((p) => ({ value: p.plan_codigo, label: p.nombre_comercial }))}
+                    />
                   </div>
                   <div>
                     <label className="block font-semibold mb-1">Correo fiscal / facturación</label>
@@ -525,15 +521,16 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
                   </div>
                   <div>
                     <label className="block font-semibold mb-1">Red de tarjeta</label>
-                    <select
+                    <EnterpriseSelect
+                      searchable={false}
                       value={cardBrand}
-                      onChange={(e) => setCardBrand(e.target.value)}
-                      className="w-full px-3 py-2 rounded-md border border-[var(--token-border-subtle)] bg-[var(--token-surface-canvas)]"
-                    >
-                      <option value="VISA">Visa Corporativa</option>
-                      <option value="MASTERCARD">Mastercard Empresarial</option>
-                      <option value="AMEX">American Express</option>
-                    </select>
+                      onChange={(v) => setCardBrand(v)}
+                      options={[
+                        { value: 'VISA', label: 'Visa Corporativa' },
+                        { value: 'MASTERCARD', label: 'Mastercard Empresarial' },
+                        { value: 'AMEX', label: 'American Express' },
+                      ]}
+                    />
                   </div>
                   <div>
                     <label className="block font-semibold mb-1">Últimos 4 dígitos (Tokenizado)</label>

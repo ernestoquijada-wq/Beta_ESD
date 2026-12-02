@@ -88,6 +88,29 @@ export function validateLocalStepUpMfa(storageConfig, mfa, action = 'CAPA_CLOSUR
   return { ok: true, enforced: true, mfa_verified_at_utc: verifiedAt.toISOString(), mfa_method: method };
 }
 
+const GENERIC_CAPA_RE =
+  /^(ok|listo|reparado|arreglado|resuelto|fixed|done|ya\s+qued[oó]|sin\s+novedad|equipo\s+reparado|todo\s+bien)[\s.!]*$/i;
+
+export function validateLocalCapaQualityGate(payload) {
+  const causa = String(payload?.causa_raiz || '').trim();
+  const accion = String(payload?.acciones_correctivas || '').trim();
+  if (causa.length < 15 || GENERIC_CAPA_RE.test(causa)) {
+    return {
+      ok: false,
+      code: 'CAPA_QUALITY_GATE_FAILED',
+      error: 'AI Quality Gatekeeper: La Causa Raíz es demasiado vaga o genérica. Describe el hallazgo técnico concreto.',
+    };
+  }
+  if (accion.length < 15 || GENERIC_CAPA_RE.test(accion)) {
+    return {
+      ok: false,
+      code: 'CAPA_QUALITY_GATE_FAILED',
+      error: 'AI Quality Gatekeeper: La Acción Correctiva es demasiado vaga o genérica. Detalla la intervención y verificación.',
+    };
+  }
+  return { ok: true };
+}
+
 export function buildLocalPresignedWormGrant(storageConfig, tenantId, req, serverNow = new Date()) {
   const sha256 = String(req?.content_sha256 || '').trim().toLowerCase();
   if (storageConfig?.enforce_sha256_integrity !== false && !SHA256_RE.test(sha256)) {

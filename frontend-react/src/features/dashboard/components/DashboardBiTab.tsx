@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActiveFilterChip, BrandIcon, Card } from '../../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../../shared/ui/EnterpriseSelect';
 import type {
   CapaTicketDto,
   DashboardAuditRecordDto,
@@ -395,38 +396,39 @@ export const DashboardBiTab: React.FC<DashboardBiTabProps> = ({
         {/* Fila 2: Dropdowns + Botones de Exportación Rápida + DataHub */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <select
-              value={protocolFilter}
-              onChange={(e) => setProtocolFilter(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700"
-            >
-              <option value="TODOS">Todos los Protocolos ESD</option>
-              {uniqueProtocols.map((p) => (
-                <option key={p} value={p}>{p}</option>
-              ))}
-            </select>
-            <select
-              value={auditorFilter}
-              onChange={(e) => setAuditorFilter(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700"
-            >
-              <option value="TODOS">Todos los Auditores</option>
-              {uniqueAuditors.map((au) => (
-                <option key={au} value={au}>{au}</option>
-              ))}
-            </select>
-            <select
-              value={shiftFilter}
-              onChange={(e) => setShiftFilter(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700"
-            >
-              <option value="TODOS">Todos los Turnos ({configuredShiftLabels.length})</option>
-              {configuredShiftLabels.map((shLabel) => (
-                <option key={shLabel} value={shLabel}>
-                  {shLabel}
-                </option>
-              ))}
-            </select>
+            <div className="min-w-[190px]">
+              <EnterpriseSelect
+                size="xs"
+                value={protocolFilter}
+                onChange={(v) => setProtocolFilter(v)}
+                options={[
+                  { value: 'TODOS', label: 'Todos los Protocolos ESD' },
+                  ...uniqueProtocols.map((p) => ({ value: p, label: p })),
+                ]}
+              />
+            </div>
+            <div className="min-w-[180px]">
+              <EnterpriseSelect
+                size="xs"
+                value={auditorFilter}
+                onChange={(v) => setAuditorFilter(v)}
+                options={[
+                  { value: 'TODOS', label: 'Todos los Auditores' },
+                  ...uniqueAuditors.map((au) => ({ value: au, label: au })),
+                ]}
+              />
+            </div>
+            <div className="min-w-[175px]">
+              <EnterpriseSelect
+                size="xs"
+                value={shiftFilter}
+                onChange={(v) => setShiftFilter(v)}
+                options={[
+                  { value: 'TODOS', label: `Todos los Turnos (${configuredShiftLabels.length})` },
+                  ...configuredShiftLabels.map((shLabel) => ({ value: shLabel, label: shLabel })),
+                ]}
+              />
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">

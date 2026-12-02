@@ -9,6 +9,7 @@ import {
   computeNextScheduledAudit,
   describeRecurrenceRule,
 } from '../../../../../src/domain/services/RecurrenceScheduler';
+import { EnterpriseSelect } from '../../../shared/ui/EnterpriseSelect';
 
 export interface RecurrenceConfigEditorProps {
   value: RecurrenceRuleConfig;
@@ -126,10 +127,10 @@ export const RecurrenceConfigEditor: React.FC<RecurrenceConfigEditorProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div>
           <label className="block text-[11px] font-bold text-slate-700 mb-1">Frecuencia de Verificación</label>
-          <select
+          <EnterpriseSelect
             value={value.frecuencia_tipo}
-            onChange={(e) => {
-              const nextFreq = e.target.value as RecurrenceFrequencyType;
+            onChange={(raw) => {
+              const nextFreq = raw as RecurrenceFrequencyType;
               const nextMode: RecurrenceScheduleMode =
                 nextFreq === 'POR_TURNO'
                   ? 'INICIO_TURNO'
@@ -143,31 +144,24 @@ export const RecurrenceConfigEditor: React.FC<RecurrenceConfigEditorProps> = ({
                 aviso_previo_minutos: nextFreq === 'POR_TURNO' ? 30 : value.aviso_previo_minutos,
               });
             }}
-            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold"
-          >
-            {FREQUENCY_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+            options={FREQUENCY_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
+          />
         </div>
 
         <div>
           <label className="block text-[11px] font-bold text-slate-700 mb-1">Modo de Programación Horaria</label>
-          <select
+          <EnterpriseSelect
+            searchable={false}
             value={value.modo_horario}
-            onChange={(e) =>
-              onChange({ ...value, modo_horario: e.target.value as RecurrenceScheduleMode })
-            }
-            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold"
-          >
-            {value.frecuencia_tipo === 'POR_TURNO' && (
-              <option value="INICIO_TURNO">Al iniciar el turno (+ offset en minutos)</option>
-            )}
-            <option value="HORA_FIJA">Horario específico fijo (HH:mm de la planta)</option>
-            <option value="FLEXIBLE">Flexible (intervalo desde la última auditoría)</option>
-          </select>
+            onChange={(raw) => onChange({ ...value, modo_horario: raw as RecurrenceScheduleMode })}
+            options={[
+              ...(value.frecuencia_tipo === 'POR_TURNO'
+                ? [{ value: 'INICIO_TURNO', label: 'Al iniciar el turno (+ offset en minutos)' }]
+                : []),
+              { value: 'HORA_FIJA', label: 'Horario específico fijo (HH:mm de la planta)' },
+              { value: 'FLEXIBLE', label: 'Flexible (intervalo desde la última auditoría)' },
+            ]}
+          />
         </div>
       </div>
 
@@ -287,17 +281,14 @@ export const RecurrenceConfigEditor: React.FC<RecurrenceConfigEditorProps> = ({
 
         <div className={value.modo_horario === 'HORA_FIJA' ? '' : 'sm:col-span-2'}>
           <label className="block text-[11px] font-bold text-slate-700 mb-1">Notificación Preventiva</label>
-          <select
-            value={value.aviso_previo_minutos || 60}
-            onChange={(e) => onChange({ ...value, aviso_previo_minutos: Number(e.target.value) })}
-            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold"
-          >
-            {LEAD_TIME_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+          <EnterpriseSelect
+            value={String(value.aviso_previo_minutos || 60)}
+            onChange={(raw) => onChange({ ...value, aviso_previo_minutos: Number(raw) })}
+            options={LEAD_TIME_OPTIONS.map((opt) => ({
+              value: String(opt.value),
+              label: opt.label,
+            }))}
+          />
         </div>
       </div>
 

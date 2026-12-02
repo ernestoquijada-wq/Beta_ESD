@@ -1,5 +1,6 @@
 import React from 'react';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import type {
   B2BCommercialLead,
   CommercialLeadCrmStatus,
@@ -132,22 +133,23 @@ export const CustomerSuccessRadarPanel: React.FC<CustomerSuccessRadarPanelProps>
                 </div>
 
                 {onUpdateLeadStatus ? (
-                  <select
-                    value={lead.estado_crm}
-                    onChange={(e) =>
-                      onUpdateLeadStatus(
-                        lead.id_solicitud,
-                        e.target.value as CommercialLeadCrmStatus
-                      )
-                    }
-                    className="rounded-lg border border-[var(--token-border-subtle)] bg-[var(--token-surface-card)] px-2 py-1 text-xs font-semibold"
-                  >
-                    <option value="NUEVA">NUEVA</option>
-                    <option value="ASIGNADA_INGENIERIA">ASIGNADA_INGENIERIA</option>
-                    <option value="COTIZACION_ENVIADA">COTIZACION_ENVIADA</option>
-                    <option value="CERRADA_GANADA">CERRADA_GANADA</option>
-                    <option value="DESCARTADA">DESCARTADA</option>
-                  </select>
+                  <div className="w-48 shrink-0">
+                    <EnterpriseSelect
+                      size="xs"
+                      searchable={false}
+                      value={lead.estado_crm}
+                      onChange={(v) =>
+                        onUpdateLeadStatus(lead.id_solicitud, v as CommercialLeadCrmStatus)
+                      }
+                      options={[
+                        { value: 'NUEVA', label: 'NUEVA', badgeTone: 'blue' },
+                        { value: 'ASIGNADA_INGENIERIA', label: 'ASIGNADA_INGENIERIA', badgeTone: 'amber' },
+                        { value: 'COTIZACION_ENVIADA', label: 'COTIZACION_ENVIADA', badgeTone: 'blue' },
+                        { value: 'CERRADA_GANADA', label: 'CERRADA_GANADA', badgeTone: 'emerald' },
+                        { value: 'DESCARTADA', label: 'DESCARTADA', badgeTone: 'rose' },
+                      ]}
+                    />
+                  </div>
                 ) : (
                   <span className="rounded bg-[var(--token-surface-subtle)] px-2 py-1 text-[11px] font-bold">
                     {lead.estado_crm}

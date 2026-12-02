@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useEnterpriseContext } from '../../../core/context/EnterpriseProviders';
+import { EnterpriseSelect } from '../../../shared/ui/EnterpriseSelect';
 import type {
   LabelPaperType,
   LabelSymbologyMode,
@@ -311,20 +312,21 @@ export const LabelTemplateStudioModal: React.FC<LabelTemplateStudioModalProps> =
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Formato / Papel</label>
-                <select
+                <EnterpriseSelect
+                  searchable={false}
                   value={draft.tipo_papel}
-                  onChange={(e) => {
-                    const nextPaper = e.target.value as LabelPaperType;
+                  onChange={(raw) => {
+                    const nextPaper = raw as LabelPaperType;
                     const dims = getPaperPresetDimensions(nextPaper);
                     setDraft({ ...draft, tipo_papel: nextPaper, ...dims });
                   }}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-900"
-                >
-                  <option value="TERMICA_50x25">Térmica Compacta (50 × 25 mm)</option>
-                  <option value="TERMICA_100x50">Térmica Industrial (100 × 50 mm)</option>
-                  <option value="CARTA_GRID">Hoja Carta Cuadrícula (2 × 5)</option>
-                  <option value="CUSTOM">Medidas Personalizadas (mm)</option>
-                </select>
+                  options={[
+                    { value: 'TERMICA_50x25', label: 'Térmica Compacta (50 × 25 mm)' },
+                    { value: 'TERMICA_100x50', label: 'Térmica Industrial (100 × 50 mm)' },
+                    { value: 'CARTA_GRID', label: 'Hoja Carta Cuadrícula (2 × 5)' },
+                    { value: 'CUSTOM', label: 'Medidas Personalizadas (mm)' },
+                  ]}
+                />
               </div>
             </div>
 

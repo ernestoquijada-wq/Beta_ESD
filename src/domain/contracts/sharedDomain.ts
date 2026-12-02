@@ -1198,6 +1198,67 @@ export interface QualityCatalogResponse {
   error?: string;
 }
 
+export type CapaRootCauseCategory =
+  | 'DESGASTE_NATURAL'
+  | 'CONEXION_TIERRA'
+  | 'CONTAMINACION_LIMPIEZA'
+  | 'DANO_FISICO'
+  | 'DESCALIBRACION'
+  | 'FALLA_COMPONENTE';
+
+export type CapaCorrectiveActionType =
+  | 'LIMPIEZA'
+  | 'REEMPLAZO_PIEZA'
+  | 'REAJUSTE'
+  | 'RECALIBRACION'
+  | 'BAJA_ACTIVO';
+
+export interface CapaComponentOption {
+  codigo: string;
+  nombre: string;
+  tipo_activo: string;
+}
+
+export interface CapaStructuredClosureInput {
+  causa_raiz_categoria?: CapaRootCauseCategory | string;
+  componente_afectado?: string;
+  accion_correctiva_tipo?: CapaCorrectiveActionType | string;
+  causa_raiz: string;
+  acciones_correctivas: string;
+  lectura_post_mantisa?: number | null;
+  lectura_post_exponente?: number | null;
+  min_ohm?: number;
+  max_ohm?: number;
+}
+
+export interface CapaQualityGateResult {
+  passed: boolean;
+  score: number;
+  validacion_post_ok: boolean;
+  medicion_cierre_formatted: string;
+  medicion_cierre_log10: number | null;
+  issues: string[];
+}
+
+export interface CapaTechnicalDraftRequest {
+  id_ticket: string;
+  id_activo: string;
+  descripcion_activo?: string;
+  tipo_activo?: string;
+  sintoma_inicial?: string;
+  causa_raiz_categoria: CapaRootCauseCategory;
+  componente_afectado: string;
+  accion_correctiva_tipo: CapaCorrectiveActionType;
+  medicion_cierre?: string;
+  sop_referencia?: string;
+}
+
+export interface CapaTechnicalDraftResponse {
+  causa_raiz: string;
+  acciones_correctivas: string;
+  ai_assisted_draft: true;
+}
+
 export interface CapaTicketDto {
   id_ticket: string;
   id_activo: string;
@@ -1211,8 +1272,13 @@ export interface CapaTicketDto {
   sintoma_notas?: string;
   causa_raiz?: string;
   acciones_correctivas?: string;
+  causa_raiz_categoria?: CapaRootCauseCategory;
+  componente_afectado?: string;
+  accion_correctiva_tipo?: CapaCorrectiveActionType;
   medicion_cierre?: string;
   medicion_cierre_log10?: number | null;
+  ai_quality_score?: number | null;
+  ai_assisted_draft?: boolean;
   reparado_por?: string;
   evidencia_url?: string;
   evidencias?: string[];
@@ -1228,6 +1294,13 @@ export interface ResolveCapaTicketPayload {
   id_ticket: string;
   causa_raiz: string;
   acciones_correctivas: string;
+  causa_raiz_categoria?: CapaRootCauseCategory;
+  componente_afectado?: string;
+  accion_correctiva_tipo?: CapaCorrectiveActionType;
+  lectura_post_mantisa?: number | null;
+  lectura_post_exponente?: number | null;
+  ai_quality_score?: number;
+  ai_assisted_draft?: boolean;
   evidencia_url?: string;
   evidencias?: string[];
   medicion_cierre?: string;

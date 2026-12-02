@@ -1,7 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { DrawerDialog } from '../../../shared/ui/EnterpriseDesignSystem';
-import type { CapaRcaSuggestion } from '../../../core/types/domain';
+import { EnterpriseSelect } from '../../../shared/ui/EnterpriseSelect';
+import type {
+  CapaCorrectiveActionType,
+  CapaRcaSuggestion,
+  CapaRootCauseCategory,
+} from '../../../core/types/domain';
+import {
+  CAPA_ACTION_TYPE_CATALOG,
+  CAPA_ROOT_CAUSE_CATALOG,
+  evaluateCapaClosureQuality,
+  generateTechnicalCapaDraft,
+  getComponentsForAssetCategory,
+} from '../../../../../src/domain/services/CapaQualityGatekeeperService';
 import type { CapaTicketRecord } from '../CapaTicketsView';
 import { CapaRcaSuggestionsPanel } from './CapaRcaSuggestionsPanel';
 
@@ -19,6 +31,13 @@ export interface CapaResolutionDrawerProps {
     id_ticket: string;
     causa_raiz: string;
     acciones_correctivas: string;
+    causa_raiz_categoria: CapaRootCauseCategory;
+    componente_afectado: string;
+    accion_correctiva_tipo: CapaCorrectiveActionType;
+    lectura_post_mantisa: number | null;
+    lectura_post_exponente: number | null;
+    ai_quality_score: number;
+    ai_assisted_draft: boolean;
     medicion_cierre: string;
     medicion_cierre_log10: number | null;
     evidencias: string[];
@@ -38,21 +57,82 @@ export const CapaResolutionDrawer: React.FC<CapaResolutionDrawerProps> = ({
   onUploadPhoto,
   onResolve,
 }) => {
+  const [causaCategoria, setCausaCategoria] = useState<CapaRootCauseCategory>('CONEXION_TIERRA');
+  const [componenteAfectado, setComponenteAfectado] = useState('');
+  const [accionTipo, setAccionTipo] = useState<CapaCorrectiveActionType>('REEMPLAZO_PIEZA');
   const [val1, setVal1] = useState('1.4');
   const [val2, setVal2] = useState('7');
   const [causaRaiz, setCausaRaiz] = useState('');
   const [acciones, setAcciones] = useState('');
+  const [aiAssistedDraft, setAiAssistedDraft] = useState(false);
   const [photos, setPhotos] = useState<LocalPhoto[]>([]);
   const [saving, setSaving] = useState(false);
 
+  const componentOptions = useMemo(
+    () => getComponentsForAssetCategory(ticket?.tipo_activo, ticket?.descripcion_activo),
+    [ticket?.tipo_activo, ticket?.descripcion_activo]
+  );
+
   useEffect(() => {
     if (!ticket) return;
+    setCausaCategoria('CONEXION_TIERRA');
+    setComponenteAfectado(componentOptions[0]?.codigo || '');
+    setAccionTipo('REEMPLAZO_PIEZA');
     setCausaRaiz(ticket.causa_raiz || '');
     setAcciones(ticket.notas_reparacion || '');
+    setAiAssistedDraft(false);
     setVal1('1.4');
     setVal2('7');
     setPhotos([]);
   }, [ticket?.id_ticket]);
+
+  const parsedMantissa = val1.trim() !== '' && Number.isFinite(Number(val1)) ? Number(val1) : null;
+  const parsedExponent = val2.trim() !== '' && Number.isFinite(Number(val2)) ? Number(val2) : null;
+
+  const gateResult = useMemo(
+    () =>
+      evaluateCapaClosureQuality({
+        causa_raiz_categoria: causaCategoria,
+        componente_afectado: componenteAfectado,
+        accion_correctiva_tipo: accionTipo,
+        causa_raiz: causaRaiz,
+        acciones_correctivas: acciones,
+        lectura_post_mantisa: parsedMantissa,
+        lectura_post_exponente: parsedExponent,
+      }),
+    [causaCategoria, componenteAfectado, accionTipo, causaRaiz, acciones, parsedMantissa, parsedExponent]
+  );
+
+  const handleGenerateAiDraft = () => {
+    if (!ticket) return;
+    if (!componenteAfectado) {
+      toast.warning('Selecciona primero el Componente Afectado.');
+      return;
+    }
+    const medicionPreview =
+      accionTipo === 'BAJA_ACTIVO'
+        ? 'N/A (Baja definitiva)'
+        : parsedMantissa !== null && parsedExponent !== null
+          ? `${parsedMantissa} × 10^${parsedExponent} Ω`
+          : undefined;
+
+    const draft = generateTechnicalCapaDraft({
+      id_ticket: ticket.id_ticket,
+      id_activo: ticket.id_activo,
+      descripcion_activo: ticket.descripcion_activo,
+      tipo_activo: ticket.tipo_activo,
+      sintoma_inicial: ticket.notas,
+      causa_raiz_categoria: causaCategoria,
+      componente_afectado: componenteAfectado,
+      accion_correctiva_tipo: accionTipo,
+      medicion_cierre: medicionPreview,
+      sop_referencia: 'ANSI/ESD S20.20 / SOP Interno EPA',
+    });
+    setCausaRaiz(draft.causa_raiz);
+    setAcciones(draft.acciones_correctivas);
+    setAiAssistedDraft(true);
+    toast.success('Reporte técnico auditable redactado — revisa y confirma antes de cerrar.');
+  };
 
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -74,21 +154,16 @@ export const CapaResolutionDrawer: React.FC<CapaResolutionDrawerProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ticket) return;
-    const m = Number(val1);
-    if (!val1.trim() || !Number.isFinite(m)) {
-      toast.warning('Captura la nueva medición post-reparación antes de cerrar el ticket.');
+
+    if (!gateResult.passed) {
+      toast.error('Bloqueado por AI Quality Gatekeeper', {
+        description: gateResult.issues[0] || 'Completa los 4 campos estructurados y la evidencia técnica.',
+      });
       return;
     }
+
     setSaving(true);
     try {
-      const hasExp = val2.trim() !== '' && Number.isFinite(Number(val2));
-      const exp = hasExp ? Number(val2) : null;
-      const numericVal = exp !== null ? m * Math.pow(10, exp) : m;
-      const medicionCierre = exp !== null ? `${m} × 10^${exp} Ω` : `${m}`;
-      const medicionLog10 = Number.isFinite(numericVal) && numericVal !== 0
-        ? Number(Math.log10(Math.max(1e-6, Math.abs(numericVal))).toFixed(2))
-        : null;
-
       const uploadedUrls: string[] = [];
       for (const ph of photos) {
         if (onUploadPhoto) {
@@ -108,8 +183,15 @@ export const CapaResolutionDrawer: React.FC<CapaResolutionDrawerProps> = ({
         id_ticket: ticket.id_ticket,
         causa_raiz: causaRaiz.trim(),
         acciones_correctivas: acciones.trim(),
-        medicion_cierre: medicionCierre,
-        medicion_cierre_log10: medicionLog10,
+        causa_raiz_categoria: causaCategoria,
+        componente_afectado: componenteAfectado,
+        accion_correctiva_tipo: accionTipo,
+        lectura_post_mantisa: accionTipo === 'BAJA_ACTIVO' ? null : parsedMantissa,
+        lectura_post_exponente: accionTipo === 'BAJA_ACTIVO' ? null : parsedExponent,
+        ai_quality_score: gateResult.score,
+        ai_assisted_draft: aiAssistedDraft,
+        medicion_cierre: gateResult.medicion_cierre_formatted,
+        medicion_cierre_log10: gateResult.medicion_cierre_log10,
         evidencias: uploadedUrls,
       });
     } finally {
@@ -125,7 +207,7 @@ export const CapaResolutionDrawer: React.FC<CapaResolutionDrawerProps> = ({
       onClose={onClose}
       title={
         ticket
-          ? `${isClosed ? 'Expediente CAPA Certificado' : 'Resolver Ticket CAPA'} · ${ticket.id_ticket}`
+          ? `${isClosed ? 'Expediente CAPA Certificado' : 'Cierre Estructurado CAPA'} · ${ticket.id_ticket}`
           : ''
       }
       subtitle={ticket ? `${ticket.id_activo} · ${ticket.descripcion_activo}` : undefined}
@@ -154,59 +236,204 @@ export const CapaResolutionDrawer: React.FC<CapaResolutionDrawerProps> = ({
                 />
               )}
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Nueva Medición de Verificación Post-Reparación *
-                </label>
-                <div className="flex items-center justify-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5">
-                  <div className="text-center flex-1">
-                    <label className="block text-[11px] font-bold text-emerald-800 mb-1">Valor Principal</label>
-                    <input
-                      type="number"
-                      step="any"
-                      required
-                      value={val1}
-                      onChange={(e) => setVal1(e.target.value)}
-                      placeholder="1.4"
-                      className="w-full rounded-lg border border-emerald-300 bg-white py-2 text-center font-mono text-lg font-extrabold text-emerald-900"
+              {/* TAXONOMÍA OBLIGATORIA EN 4 CAMPOS ESTRUCTURADOS */}
+              <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-blue-950">
+                    Taxonomía Estructurada CAPA (4 Campos Obligatorios)
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-white border border-blue-200 text-[10px] font-bold text-blue-800">
+                    Cero "Basura en BD"
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      1. Categoría de Causa Raíz *
+                    </label>
+                    <EnterpriseSelect
+                      value={causaCategoria}
+                      onChange={(v) => setCausaCategoria(v as CapaRootCauseCategory)}
+                      options={CAPA_ROOT_CAUSE_CATALOG.map((c) => ({
+                        value: c.value,
+                        label: c.label,
+                        description: c.description,
+                      }))}
                     />
                   </div>
-                  <span className="font-mono font-extrabold text-emerald-700 pt-4">× 10^</span>
-                  <div className="text-center w-24">
-                    <label className="block text-[11px] font-bold text-emerald-800 mb-1">Exp. (Opc.)</label>
-                    <input
-                      type="number"
-                      value={val2}
-                      onChange={(e) => setVal2(e.target.value)}
-                      placeholder="7"
-                      className="w-full rounded-lg border border-emerald-300 bg-white py-2 text-center font-mono text-lg font-extrabold text-emerald-900"
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      2. Componente Afectado (contextualizado al activo) *
+                    </label>
+                    <EnterpriseSelect
+                      searchable
+                      value={componenteAfectado}
+                      placeholder="Selecciona componente afectado..."
+                      onChange={(v) => setComponenteAfectado(v)}
+                      options={componentOptions.map((c) => ({
+                        value: c.codigo,
+                        label: c.nombre,
+                        meta: c.codigo,
+                        badge: c.tipo_activo,
+                        badgeTone: c.tipo_activo === 'GENERAL' ? 'slate' : 'blue',
+                      }))}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      3. Tipo de Acción Correctiva *
+                    </label>
+                    <EnterpriseSelect
+                      value={accionTipo}
+                      onChange={(v) => setAccionTipo(v as CapaCorrectiveActionType)}
+                      options={CAPA_ACTION_TYPE_CATALOG.map((a) => ({
+                        value: a.value,
+                        label: a.label,
+                        description: a.description,
+                      }))}
                     />
                   </div>
                 </div>
+
+                {/* Campo 4: Lectura científica post-verificación */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-bold text-slate-700">
+                      4. Lectura de Verificación Post-Reparación (M × 10^n) *
+                    </label>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                        gateResult.validacion_post_ok
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-rose-50 text-rose-700 border-rose-200'
+                      }`}
+                    >
+                      {gateResult.validacion_post_ok ? 'DENTRO DE NORMA S20.20' : 'FUERA DE NORMA'}
+                    </span>
+                  </div>
+
+                  {accionTipo === 'BAJA_ACTIVO' ? (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] font-semibold text-amber-900">
+                      Baja definitiva seleccionada: la lectura post-verificación se marca como N/A y el activo saldrá de operación.
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+                      <div className="text-center flex-1">
+                        <label className="block text-[11px] font-bold text-emerald-800 mb-1">Mantisa (M)</label>
+                        <input
+                          type="number"
+                          step="any"
+                          required
+                          value={val1}
+                          onChange={(e) => setVal1(e.target.value)}
+                          placeholder="1.4"
+                          className="w-full rounded-lg border border-emerald-300 bg-white py-1.5 text-center font-mono text-base font-extrabold text-emerald-900"
+                        />
+                      </div>
+                      <span className="font-mono font-extrabold text-emerald-700 pt-4">× 10^</span>
+                      <div className="text-center w-24">
+                        <label className="block text-[11px] font-bold text-emerald-800 mb-1">Exp. (n)</label>
+                        <input
+                          type="number"
+                          required
+                          value={val2}
+                          onChange={(e) => setVal2(e.target.value)}
+                          placeholder="7"
+                          className="w-full rounded-lg border border-emerald-300 bg-white py-1.5 text-center font-mono text-base font-extrabold text-emerald-900"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* BOTÓN DE REDACCIÓN TÉCNICA ASISTIDA EN 1 CLIC */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2.5">
+                <div className="text-[11px] text-indigo-950">
+                  <p className="font-extrabold">Asistente de Redacción Técnica ISO / S20.20</p>
+                  <p className="text-indigo-700">Genera una nota auditable a partir de los 4 campos y la lectura verificada.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleGenerateAiDraft}
+                  className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs cursor-pointer shrink-0"
+                >
+                  ✨ Redactar Reporte Técnico en 1 Clic
+                </button>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Causa Raíz (RCA) *</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Descripción Técnica de Causa Raíz (RCA) *
+                </label>
                 <textarea
                   rows={3}
                   required
                   value={causaRaiz}
-                  onChange={(e) => setCausaRaiz(e.target.value)}
-                  placeholder="Describe la causa raíz técnica detectada..."
+                  onChange={(e) => {
+                    setCausaRaiz(e.target.value);
+                    setAiAssistedDraft(false);
+                  }}
+                  placeholder="Detalla la causa raíz física/eléctrica (evita notas genéricas como 'equipo reparado' o 'listo')..."
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Acción Correctiva Implementada *</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Acción Correctiva y Verificación Ejecutada *
+                </label>
                 <textarea
                   rows={3}
                   required
                   value={acciones}
-                  onChange={(e) => setAcciones(e.target.value)}
-                  placeholder="Describe reemplazo, limpieza o recalibración aplicada..."
+                  onChange={(e) => {
+                    setAcciones(e.target.value);
+                    setAiAssistedDraft(false);
+                  }}
+                  placeholder="Detalla la intervención ejecutada sobre el componente y la verificación final en norma..."
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                 />
+              </div>
+
+              {/* AI QUALITY GATEKEEPER EN TIEMPO REAL */}
+              <div
+                className={`rounded-xl border p-3 text-xs space-y-2 ${
+                  gateResult.passed
+                    ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
+                    : 'border-amber-200 bg-amber-50/80 text-amber-950'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-extrabold">
+                    AI Quality Gatekeeper · Puntaje de Calidad: {gateResult.score}/100
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                      gateResult.passed ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white'
+                    }`}
+                  >
+                    {gateResult.passed ? 'APROBADO PARA CIERRE' : 'REQUIERE DETALLE TÉCNICO'}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-white/80 overflow-hidden">
+                  <div
+                    className={`h-full transition-all ${
+                      gateResult.passed ? 'bg-emerald-600' : gateResult.score >= 50 ? 'bg-amber-500' : 'bg-rose-500'
+                    }`}
+                    style={{ width: `${gateResult.score}%` }}
+                  />
+                </div>
+                {gateResult.issues.length > 0 && (
+                  <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-amber-900">
+                    {gateResult.issues.map((iss, idx) => (
+                      <li key={idx}>{iss}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -248,8 +475,8 @@ export const CapaResolutionDrawer: React.FC<CapaResolutionDrawerProps> = ({
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
-                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                  disabled={saving || !gateResult.passed}
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-45 cursor-pointer"
                 >
                   {saving ? 'Certificando...' : 'Certificar y Cerrar CAPA'}
                 </button>
@@ -257,6 +484,31 @@ export const CapaResolutionDrawer: React.FC<CapaResolutionDrawerProps> = ({
             </form>
           ) : (
             <div className="space-y-3">
+              {(ticket.causa_raiz_categoria || ticket.componente_afectado || ticket.accion_correctiva_tipo) && (
+                <div className="flex flex-wrap gap-1.5">
+                  {ticket.causa_raiz_categoria && (
+                    <span className="px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-[10px] font-bold text-blue-800">
+                      RCA: {ticket.causa_raiz_categoria}
+                    </span>
+                  )}
+                  {ticket.componente_afectado && (
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700">
+                      Componente: {ticket.componente_afectado}
+                    </span>
+                  )}
+                  {ticket.accion_correctiva_tipo && (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-800">
+                      Acción: {ticket.accion_correctiva_tipo}
+                    </span>
+                  )}
+                  {typeof ticket.ai_quality_score === 'number' && (
+                    <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[10px] font-bold text-indigo-800">
+                      AI Gatekeeper: {ticket.ai_quality_score}/100
+                    </span>
+                  )}
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
                   <span className="text-[11px] font-semibold text-emerald-800 block">Medición Post-Reparación</span>

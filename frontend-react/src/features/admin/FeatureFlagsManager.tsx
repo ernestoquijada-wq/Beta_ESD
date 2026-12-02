@@ -11,6 +11,7 @@ import {
   ViewToggle,
   useKpiFilter,
 } from '../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import type {
   ReportExportFormat,
   ReportExportPolicy,
@@ -306,21 +307,22 @@ export const FeatureFlagsManager: React.FC<FeatureFlagsManagerProps> = ({
               <label className="block text-xs font-medium text-[var(--token-text-secondary)] mb-1">
                 Ventana histórica
               </label>
-              <select
+              <EnterpriseSelect
+                searchable={false}
                 value={activePolicy.time_scope}
-                onChange={(e) =>
+                onChange={(v) =>
                   updatePolicy({
-                    time_scope: e.target.value as ReportExportTimeScope,
+                    time_scope: v as ReportExportTimeScope,
                   })
                 }
-                className="w-full bg-[var(--token-surface-card)] border border-[var(--token-border-subtle)] rounded-[var(--token-radius-md)] px-3 py-2 text-xs text-[var(--token-text-primary)]"
-              >
-                <option value="LAST_30_DAYS">Últimos 30 días</option>
-                <option value="LAST_90_DAYS">Últimos 90 días (Trimestral)</option>
-                <option value="LAST_10_AUDITS">Últimas 10 auditorías</option>
-                <option value="LAST_12_MONTHS">Últimos 12 meses</option>
-                <option value="ALL_HISTORY">Historial completo</option>
-              </select>
+                options={[
+                  { value: 'LAST_30_DAYS', label: 'Últimos 30 días' },
+                  { value: 'LAST_90_DAYS', label: 'Últimos 90 días (Trimestral)' },
+                  { value: 'LAST_10_AUDITS', label: 'Últimas 10 auditorías' },
+                  { value: 'LAST_12_MONTHS', label: 'Últimos 12 meses' },
+                  { value: 'ALL_HISTORY', label: 'Historial completo' },
+                ]}
+              />
             </div>
 
             <div className="pt-2 border-t border-[var(--token-border-subtle)] flex items-center justify-between gap-3">

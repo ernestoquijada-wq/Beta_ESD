@@ -5,6 +5,7 @@ import {
   DrawerDialog,
   Switch,
 } from '../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import {
   ModuleCollectionScaffold,
   type KpiCardDescriptor,
@@ -624,17 +625,16 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Tipo de Respuesta *</label>
-                  <select
+                  <EnterpriseSelect
+                    searchable
                     value={metricDraft.tipo_dato}
-                    onChange={(e) => setMetricDraft({ ...metricDraft, tipo_dato: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
-                  >
-                    {RESPONSE_TYPE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setMetricDraft({ ...metricDraft, tipo_dato: v })}
+                    options={RESPONSE_TYPE_OPTIONS.map((opt) => ({
+                      value: opt.value,
+                      label: opt.label,
+                      meta: opt.value,
+                    }))}
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Norma de Referencia</label>
@@ -1217,38 +1217,38 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
                 <span className="text-xs font-bold text-slate-800">
                   Métricas asignadas ({(protocolDraft.relaciones || []).length})
                 </span>
-                <select
-                  defaultValue=""
-                  onChange={(e) => {
-                    const pid = e.target.value;
-                    if (!pid) return;
-                    const m = metricById.get(pid);
-                    const nextRel: QualityProtocolRelation = {
-                      id_pregunta: pid,
-                      num_iteraciones: 1,
-                      limite_inferior: m?.valor_min != null ? String(m.valor_min) : '',
-                      limite_superior: m?.valor_max != null ? String(m.valor_max) : '',
-                      tolerancia: 0.85,
-                      aplica_auditoria: true,
-                      aplica_verificacion: true,
-                    };
-                    setProtocolDraft({
-                      ...protocolDraft,
-                      relaciones: [...(protocolDraft.relaciones || []), nextRel],
-                    });
-                    e.target.value = '';
-                  }}
-                  className="rounded-lg bg-[var(--token-brand-primary)] text-white text-xs font-bold px-3 py-1.5 cursor-pointer"
-                >
-                  <option value="" className="bg-white text-slate-800">
-                    + Agregar pregunta al checklist...
-                  </option>
-                  {rawMetrics.map((m) => (
-                    <option key={m.id_pregunta} value={m.id_pregunta} className="bg-white text-slate-800">
-                      {m.id_pregunta} · {m.texto_pregunta} ({m.tipo_dato})
-                    </option>
-                  ))}
-                </select>
+                <div className="w-72">
+                  <EnterpriseSelect
+                    searchable
+                    value=""
+                    placeholder="+ Agregar pregunta al checklist..."
+                    searchPlaceholder="Buscar pregunta o código..."
+                    onChange={(pid) => {
+                      if (!pid) return;
+                      const m = metricById.get(pid);
+                      const nextRel: QualityProtocolRelation = {
+                        id_pregunta: pid,
+                        num_iteraciones: 1,
+                        limite_inferior: m?.valor_min != null ? String(m.valor_min) : '',
+                        limite_superior: m?.valor_max != null ? String(m.valor_max) : '',
+                        tolerancia: 0.85,
+                        aplica_auditoria: true,
+                        aplica_verificacion: true,
+                      };
+                      setProtocolDraft({
+                        ...protocolDraft,
+                        relaciones: [...(protocolDraft.relaciones || []), nextRel],
+                      });
+                    }}
+                    options={rawMetrics.map((m) => ({
+                      value: m.id_pregunta || '',
+                      label: m.texto_pregunta,
+                      meta: m.id_pregunta,
+                      badge: m.tipo_dato,
+                      badgeTone: 'blue',
+                    }))}
+                  />
+                </div>
               </div>
 
               {(protocolDraft.relaciones || []).length === 0 ? (

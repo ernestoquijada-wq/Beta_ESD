@@ -11,6 +11,7 @@ import type {
   WorkspacePlantCatalogItem,
 } from '../../core/types/domain';
 import { Card } from '../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 
 const ASSIGNABLE_ROLES: CorporateRole[] = ['CLIENT_ADMIN', 'SUPERVISOR', 'TECNICO_CAPA', 'AUDITOR'];
 
@@ -93,28 +94,23 @@ export const UsersRbacPanel: React.FC<{ plants: WorkspacePlantCatalogItem[] }> =
           <div className="grid grid-cols-2 gap-2.5">
             <div>
               <label className="block font-bold text-slate-700 mb-1">Rol RBAC</label>
-              <select
+              <EnterpriseSelect
                 value={rol}
-                onChange={(e) => setRol(e.target.value as CorporateRole)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-semibold"
-              >
-                {ASSIGNABLE_ROLES.map((r) => (
-                  <option key={r} value={r}>{r}</option>
-                ))}
-              </select>
+                onChange={(v) => setRol(v as CorporateRole)}
+                searchable={false}
+                options={ASSIGNABLE_ROLES.map((r) => ({ value: r, label: r }))}
+              />
             </div>
             <div>
               <label className="block font-bold text-slate-700 mb-1">Planta Asignada</label>
-              <select
+              <EnterpriseSelect
                 value={idPlanta}
-                onChange={(e) => setIdPlanta(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-semibold"
-              >
-                <option value="GLOBAL">GLOBAL (Todas)</option>
-                {plants.map((pl) => (
-                  <option key={pl.id_planta} value={pl.id_planta}>{pl.nombre_planta}</option>
-                ))}
-              </select>
+                onChange={(v) => setIdPlanta(v)}
+                options={[
+                  { value: 'GLOBAL', label: 'GLOBAL (Todas)', badge: 'MULTI', badgeTone: 'blue' },
+                  ...plants.map((pl) => ({ value: pl.id_planta, label: pl.nombre_planta, meta: pl.id_planta })),
+                ]}
+              />
             </div>
           </div>
           <button
@@ -646,29 +642,22 @@ export const PlantShiftsPanel: React.FC<{
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <select
-            value={selectedPlantId}
-            onChange={(e) => setSelectedPlantId(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-bold text-slate-800"
-          >
-            {plants.map((pl) => (
-              <option key={pl.id_planta} value={pl.id_planta}>
-                {pl.nombre_planta}
-              </option>
-            ))}
-          </select>
-          <select
-            value={timezoneIana}
-            onChange={(e) => setTimezoneIana(e.target.value)}
-            title="Zona horaria IANA de la planta"
-            className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-xs text-slate-700"
-          >
-            {IANA_TIMEZONES.map((tz) => (
-              <option key={tz} value={tz}>
-                {tz}
-              </option>
-            ))}
-          </select>
+          <div className="min-w-[200px]">
+            <EnterpriseSelect
+              value={selectedPlantId}
+              onChange={(v) => setSelectedPlantId(v)}
+              options={plants.map((pl) => ({ value: pl.id_planta, label: pl.nombre_planta, meta: pl.id_planta }))}
+            />
+          </div>
+          <div className="min-w-[210px]">
+            <EnterpriseSelect
+              value={timezoneIana}
+              onChange={(v) => setTimezoneIana(v)}
+              searchable
+              ariaLabel="Zona horaria IANA de la planta"
+              options={IANA_TIMEZONES.map((tz) => ({ value: tz, label: tz }))}
+            />
+          </div>
         </div>
       </Card>
 

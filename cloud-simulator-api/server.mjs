@@ -32,6 +32,7 @@ import {
 import {
   buildLocalPresignedWormGrant,
   validateLocalCalibrationInterlock,
+  validateLocalCapaQualityGate,
   validateLocalStepUpMfa
 } from './complianceInterlocks.mjs';
 
@@ -703,6 +704,10 @@ async function handleRpcOperation(db, operation, args, ctx) {
       const serverNow = new Date();
       let mfaCheck = { ok: true, enforced: false, mfa_verified_at_utc: null, mfa_method: null };
       if (targetState === 'CERRADO') {
+        const qualityCheck = validateLocalCapaQualityGate(payload);
+        if (!qualityCheck.ok) {
+          return { success: false, code: qualityCheck.code, error: qualityCheck.error };
+        }
         mfaCheck = validateLocalStepUpMfa(tenant.storageConfig, payload.step_up_mfa, 'CAPA_CLOSURE', serverNow);
         if (!mfaCheck.ok) {
           return { success: false, code: mfaCheck.code, error: mfaCheck.error };
@@ -710,6 +715,11 @@ async function handleRpcOperation(db, operation, args, ctx) {
       }
       ticket.causa_raiz = payload.causa_raiz || ticket.causa_raiz;
       ticket.acciones_correctivas = payload.acciones_correctivas || ticket.acciones_correctivas;
+      if (payload.causa_raiz_categoria) ticket.causa_raiz_categoria = payload.causa_raiz_categoria;
+      if (payload.componente_afectado) ticket.componente_afectado = payload.componente_afectado;
+      if (payload.accion_correctiva_tipo) ticket.accion_correctiva_tipo = payload.accion_correctiva_tipo;
+      if (typeof payload.ai_quality_score === 'number') ticket.ai_quality_score = payload.ai_quality_score;
+      if (typeof payload.ai_assisted_draft === 'boolean') ticket.ai_assisted_draft = payload.ai_assisted_draft;
       if (payload.medicion_cierre) ticket.medicion_cierre = payload.medicion_cierre;
       if (typeof payload.medicion_cierre_log10 === 'number') {
         ticket.medicion_cierre_log10 = payload.medicion_cierre_log10;

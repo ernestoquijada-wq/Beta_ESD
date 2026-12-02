@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
 import type { EtlPreviewResponse, SavedEtlProfile } from '../../core/types/domain';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import { DataHubBiReportBuilderPanel } from './components/DataHubBiReportBuilderPanel';
 import { DataHubWebhooksPanel } from './components/DataHubWebhooksPanel';
 
@@ -243,54 +244,62 @@ export const DataHubEtlView: React.FC = () => {
           </div>
           <div>
             <label className="block text-[11px] font-bold text-slate-600 mb-1">Planta</label>
-            <select
+            <EnterpriseSelect
+              size="xs"
               value={filterPlanta}
-              onChange={(e) => setFilterPlanta(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
-            >
-              <option value="TODAS">Todas las Plantas</option>
-              {(workspaceCatalogs.plantas || []).map((pl) => (
-                <option key={pl.id_planta} value={pl.id_planta}>
-                  {pl.nombre_planta}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setFilterPlanta(v)}
+              options={[
+                { value: 'TODAS', label: 'Todas las Plantas' },
+                ...(workspaceCatalogs.plantas || []).map((pl) => ({
+                  value: pl.id_planta,
+                  label: pl.nombre_planta,
+                })),
+              ]}
+            />
           </div>
           <div>
             <label className="block text-[11px] font-bold text-slate-600 mb-1">Dictamen</label>
-            <select
+            <EnterpriseSelect
+              size="xs"
+              searchable={false}
               value={filterDictamen}
-              onChange={(e) => setFilterDictamen(e.target.value as 'TODOS' | 'SOLO_CUMPLE' | 'SOLO_FALLAS')}
-              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
-            >
-              <option value="TODOS">Todos</option>
-              <option value="SOLO_CUMPLE">Solo Cumple</option>
-              <option value="SOLO_FALLAS">Solo Fallas</option>
-            </select>
+              onChange={(v) => setFilterDictamen(v as 'TODOS' | 'SOLO_CUMPLE' | 'SOLO_FALLAS')}
+              options={[
+                { value: 'TODOS', label: 'Todos' },
+                { value: 'SOLO_CUMPLE', label: 'Solo Cumple', badgeTone: 'emerald' },
+                { value: 'SOLO_FALLAS', label: 'Solo Fallas', badgeTone: 'rose' },
+              ]}
+            />
           </div>
           <div>
             <label className="block text-[11px] font-bold text-slate-600 mb-1">Formato Destino</label>
-            <select
+            <EnterpriseSelect
+              size="xs"
+              searchable={false}
               value={destination}
-              onChange={(e) => setDestination(e.target.value as 'CSV_DOWNLOAD' | 'JSON_DOWNLOAD')}
-              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
-            >
-              <option value="CSV_DOWNLOAD">CSV (Excel / Power BI)</option>
-              <option value="JSON_DOWNLOAD">JSON (API / Data Lake)</option>
-            </select>
+              onChange={(v) => setDestination(v as 'CSV_DOWNLOAD' | 'JSON_DOWNLOAD')}
+              options={[
+                { value: 'CSV_DOWNLOAD', label: 'CSV (Excel / Power BI)' },
+                { value: 'JSON_DOWNLOAD', label: 'JSON (API / Data Lake)' },
+              ]}
+            />
           </div>
           <div>
             <label className="block text-[11px] font-bold text-slate-600 mb-1">Delimitador / Prefijo</label>
             <div className="flex gap-1.5">
-              <select
-                value={delimiter}
-                onChange={(e) => setDelimiter(e.target.value as ',' | ';' | '\t')}
-                className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-mono"
-              >
-                <option value=",">,</option>
-                <option value=";">;</option>
-                <option value={'\t'}>TAB</option>
-              </select>
+              <div className="w-20 shrink-0">
+                <EnterpriseSelect
+                  size="xs"
+                  searchable={false}
+                  value={delimiter}
+                  onChange={(v) => setDelimiter(v as ',' | ';' | '\t')}
+                  options={[
+                    { value: ',', label: ',' },
+                    { value: ';', label: ';' },
+                    { value: '\t', label: 'TAB' },
+                  ]}
+                />
+              </div>
               <input
                 type="text"
                 value={reportPrefix}

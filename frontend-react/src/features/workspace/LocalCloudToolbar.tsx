@@ -5,6 +5,7 @@ import { getViteEnv } from '../../core/config/viteEnv';
 import type { CommercialRoute } from '../commercial/CommercialOnboardingPortal';
 import type { SubscriptionStatus } from '../../core/types/domain';
 import { NotificationsBellPopover } from './NotificationsBellPopover';
+import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 
 interface PersonaSummary {
   email: string;
@@ -92,45 +93,48 @@ export const LocalCloudToolbar: React.FC<LocalCloudToolbarProps> = ({
     <div className="flex flex-wrap items-center gap-2">
       {enabled && personas.length > 0 && (
         <div className="hidden xl:flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px]">
-          <span className="font-mono font-bold text-slate-500">Cloud QA:</span>
-          <select
-            aria-label="Cambiar rol demo"
-            value={session?.email || ''}
-            onChange={(e) => switchPersona(e.target.value)}
-            className="bg-transparent font-semibold text-slate-800 outline-none cursor-pointer"
-          >
-            {personas.map((p) => (
-              <option key={p.email} value={p.email}>
-                {p.rol} · {p.email.split('@')[0]}
-              </option>
-            ))}
-          </select>
+          <span className="font-mono font-bold text-slate-500 shrink-0">Cloud QA:</span>
+          <div className="w-44">
+            <EnterpriseSelect
+              size="xs"
+              ariaLabel="Cambiar rol demo"
+              value={session?.email || ''}
+              onChange={(email) => switchPersona(email)}
+              options={personas.map((p) => ({
+                value: p.email,
+                label: `${p.rol} · ${p.email.split('@')[0]}`,
+                meta: p.email,
+              }))}
+            />
+          </div>
           {tenants.length > 1 && (
-            <select
-              aria-label="Cambiar tenant demo"
-              value={session?.tenant_id || ''}
-              onChange={(e) => switchPersona(session?.email || personas[0].email, e.target.value)}
-              className="border-l border-slate-300 pl-1.5 bg-transparent font-mono text-slate-700 outline-none cursor-pointer"
-            >
-              {tenants.map((t) => (
-                <option key={t.tenant_id} value={t.tenant_id}>
-                  {t.tenant_id}
-                </option>
-              ))}
-            </select>
+            <div className="w-36">
+              <EnterpriseSelect
+                size="xs"
+                searchable={false}
+                ariaLabel="Cambiar tenant demo"
+                value={session?.tenant_id || ''}
+                onChange={(tid) => switchPersona(session?.email || personas[0].email, tid)}
+                options={tenants.map((t) => ({ value: t.tenant_id, label: t.tenant_id }))}
+              />
+            </div>
           )}
           {planeScope === 'CONTROL' && (
-            <select
-              aria-label="Simular estado suscripción"
-              value={subscriptionStatus}
-              onChange={(e) => toggleSubState(e.target.value as SubscriptionStatus)}
-              className="border-l border-slate-300 pl-1.5 bg-transparent font-mono font-bold text-[#1e40af] outline-none cursor-pointer"
-            >
-              <option value="ACTIVO">Sub: ACTIVO</option>
-              <option value="TRIAL">Sub: TRIAL</option>
-              <option value="PAST_DUE">Sub: PAST_DUE</option>
-              <option value="SUSPENDIDO">Sub: SUSPENDIDO</option>
-            </select>
+            <div className="w-32">
+              <EnterpriseSelect
+                size="xs"
+                searchable={false}
+                ariaLabel="Simular estado suscripción"
+                value={subscriptionStatus}
+                onChange={(v) => toggleSubState(v as SubscriptionStatus)}
+                options={[
+                  { value: 'ACTIVO', label: 'Sub: ACTIVO', badgeTone: 'emerald' },
+                  { value: 'TRIAL', label: 'Sub: TRIAL', badgeTone: 'blue' },
+                  { value: 'PAST_DUE', label: 'Sub: PAST_DUE', badgeTone: 'amber' },
+                  { value: 'SUSPENDIDO', label: 'Sub: SUSPENDIDO', badgeTone: 'rose' },
+                ]}
+              />
+            </div>
           )}
         </div>
       )}

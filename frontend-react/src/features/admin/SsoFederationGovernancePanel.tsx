@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import type {
   SsoGroupMapping,
   TenantPlaneRole,
@@ -95,29 +96,28 @@ export const SsoFederationGovernancePanel: React.FC<
             placeholder="Nombre legible (ej. SG-ESD-GDL)"
             className="rounded-lg border border-[var(--token-border-subtle)] bg-[var(--token-surface-card)] px-2.5 py-1.5"
           />
-          <select
+          <EnterpriseSelect
+            searchable={false}
             value={role}
-            onChange={(e) => setRole(e.target.value as TenantPlaneRole)}
-            className="rounded-lg border border-[var(--token-border-subtle)] bg-[var(--token-surface-card)] px-2.5 py-1.5"
-          >
-            <option value="CLIENT_ADMIN">CLIENT_ADMIN</option>
-            <option value="SUPERVISOR">SUPERVISOR</option>
-            <option value="TECNICO_CAPA">TECNICO_CAPA</option>
-            <option value="AUDITOR">AUDITOR</option>
-          </select>
+            onChange={(v) => setRole(v as TenantPlaneRole)}
+            options={[
+              { value: 'CLIENT_ADMIN', label: 'CLIENT_ADMIN' },
+              { value: 'SUPERVISOR', label: 'SUPERVISOR' },
+              { value: 'TECNICO_CAPA', label: 'TECNICO_CAPA' },
+              { value: 'AUDITOR', label: 'AUDITOR' },
+            ]}
+          />
           <div className="flex gap-2">
-            <select
-              value={siteId}
-              onChange={(e) => setSiteId(e.target.value)}
-              className="flex-1 rounded-lg border border-[var(--token-border-subtle)] bg-[var(--token-surface-card)] px-2 py-1.5"
-            >
-              <option value="GLOBAL">GLOBAL (Todas las Plantas)</option>
-              {availableSites.map((s) => (
-                <option key={s.id_planta} value={s.id_planta}>
-                  {s.nombre_planta}
-                </option>
-              ))}
-            </select>
+            <div className="flex-1">
+              <EnterpriseSelect
+                value={siteId}
+                onChange={(v) => setSiteId(v)}
+                options={[
+                  { value: 'GLOBAL', label: 'GLOBAL (Todas las Plantas)', badge: 'ALL', badgeTone: 'blue' },
+                  ...availableSites.map((s) => ({ value: s.id_planta, label: s.nombre_planta, meta: s.id_planta })),
+                ]}
+              />
+            </div>
             <button
               type="submit"
               disabled={saving}

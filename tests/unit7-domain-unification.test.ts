@@ -28,6 +28,7 @@ const STRICT_CONTRACT_FILES = [
   'src/domain/services/AgenticCopilotService.ts',
   'src/domain/services/StorageBrokerService.ts',
   'src/domain/services/ComplianceInterlocksService.ts',
+  'src/domain/services/CapaQualityGatekeeperService.ts',
   'src/core/ai/B2BIntelligenceGateway.ts',
   'frontend-react/src/core/types/domain.ts',
   'frontend-react/src/core/contracts/IRepositories.ts',

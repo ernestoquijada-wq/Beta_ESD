@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import type {
   B2BSolutionCatalogItem,
   PrescriptiveCategory,
@@ -77,19 +78,18 @@ export const SaaSSolutionCatalogEditor: React.FC<SaaSSolutionCatalogEditorProps>
           placeholder="ID (ej. SOL-CLEAN-FLUX-SMT)"
           className="rounded-lg border border-[var(--token-border-subtle)] bg-[var(--token-surface-card)] px-2.5 py-1.5 font-mono"
         />
-        <select
+        <EnterpriseSelect
+          searchable={false}
           value={draft.categoria}
-          onChange={(e) =>
-            setDraft({ ...draft, categoria: e.target.value as PrescriptiveCategory })
-          }
-          className="rounded-lg border border-[var(--token-border-subtle)] bg-[var(--token-surface-card)] px-2.5 py-1.5"
-        >
-          <option value="PROTOCOLO_LIMPIEZA">PROTOCOLO_LIMPIEZA</option>
-          <option value="CONSUMIBLE_CERTIFICADO">CONSUMIBLE_CERTIFICADO</option>
-          <option value="SERVICIO_CALIBRACION">SERVICIO_CALIBRACION</option>
-          <option value="CAPACITACION_SOP">CAPACITACION_SOP</option>
-          <option value="UPGRADE_EQUIPO">UPGRADE_EQUIPO</option>
-        </select>
+          onChange={(v) => setDraft({ ...draft, categoria: v as PrescriptiveCategory })}
+          options={[
+            { value: 'PROTOCOLO_LIMPIEZA', label: 'PROTOCOLO_LIMPIEZA' },
+            { value: 'CONSUMIBLE_CERTIFICADO', label: 'CONSUMIBLE_CERTIFICADO' },
+            { value: 'SERVICIO_CALIBRACION', label: 'SERVICIO_CALIBRACION' },
+            { value: 'CAPACITACION_SOP', label: 'CAPACITACION_SOP' },
+            { value: 'UPGRADE_EQUIPO', label: 'UPGRADE_EQUIPO' },
+          ]}
+        />
         <input
           type="text"
           value={draft.sku_o_servicio_ref || ''}

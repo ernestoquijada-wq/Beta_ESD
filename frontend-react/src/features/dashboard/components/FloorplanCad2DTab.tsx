@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Card } from '../../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../../shared/ui/EnterpriseSelect';
 import {
   EsdAssetIcon,
   getEsdAssetCategoryMeta,
@@ -346,22 +347,21 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           {/* Selector de Planta */}
           {plants.length > 0 && (
-            <select
-              value={selectedPlantId}
-              onChange={(e) => {
-                setSelectedPlantId(e.target.value);
-                setCustomZones(null);
-                handleResetView();
-              }}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 hover:border-slate-400"
-            >
-              <option value="ALL">Plano: Todas las Plantas</option>
-              {plants.map((pl) => (
-                <option key={pl.id_planta} value={pl.id_planta}>
-                  Plano: {pl.nombre_planta}
-                </option>
-              ))}
-            </select>
+            <div className="min-w-[205px]">
+              <EnterpriseSelect
+                size="xs"
+                value={selectedPlantId}
+                onChange={(v) => {
+                  setSelectedPlantId(v);
+                  setCustomZones(null);
+                  handleResetView();
+                }}
+                options={[
+                  { value: 'ALL', label: 'Plano: Todas las Plantas' },
+                  ...plants.map((pl) => ({ value: pl.id_planta, label: `Plano: ${pl.nombre_planta}` })),
+                ]}
+              />
+            </div>
           )}
 
           {/* Segmented Control 2D / 3D */}

@@ -5,7 +5,9 @@ import {
   type KpiCardDescriptor,
 } from '../../shared/ui/ModuleCollectionScaffold';
 import type {
+  CapaCorrectiveActionType,
   CapaRcaSuggestion,
+  CapaRootCauseCategory,
   PrescriptiveRecommendation,
 } from '../../core/types/domain';
 import { PrescriptiveRecommendationBanner } from '../dashboard/components/PrescriptiveRecommendationBanner';
@@ -15,6 +17,7 @@ interface CapaTicketBase {
   id_ticket: string;
   id_activo: string;
   descripcion_activo: string;
+  tipo_activo?: string;
   origen: string;
   notas: string;
   fecha_creacion: string;
@@ -31,6 +34,11 @@ export interface ClosedCapaTicketRecord extends CapaTicketBase {
   estado: 'CERRADO';
   causa_raiz: string;
   notas_reparacion?: string;
+  causa_raiz_categoria?: CapaRootCauseCategory;
+  componente_afectado?: string;
+  accion_correctiva_tipo?: CapaCorrectiveActionType;
+  ai_quality_score?: number | null;
+  ai_assisted_draft?: boolean;
   medicion_cierre?: string;
   reparado_por?: string;
   fecha_cierre?: string;

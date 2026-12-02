@@ -11,6 +11,7 @@ import {
   normalizeEsdAssetCategory,
 } from '../../shared/ui/EsdAssetIcon';
 import { EsdIconGlossary } from '../../shared/ui/EsdIconGlossary';
+import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import { VisualIconPickerGrid } from '../../shared/ui/VisualIconPickerGrid';
 import {
   ModuleCollectionScaffold,
@@ -388,58 +389,50 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
             <Card className="p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Planta Industrial</label>
-                <select
+                <EnterpriseSelect
                   value={filterPlanta}
-                  onChange={(e) => {
-                    setFilterPlanta(e.target.value);
+                  onChange={(v) => {
+                    setFilterPlanta(v);
                     setFilterArea('TODAS');
                     setPage(1);
                   }}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium"
-                >
-                  <option value="TODAS">Todas las Plantas ({plants.length})</option>
-                  {plants.map((pl) => (
-                    <option key={pl.id_planta} value={pl.id_planta}>
-                      {pl.nombre_planta}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: 'TODAS', label: `Todas las Plantas (${plants.length})` },
+                    ...plants.map((pl) => ({ value: pl.id_planta, label: pl.nombre_planta, meta: pl.id_planta })),
+                  ]}
+                />
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Área / Cuadrante EPA</label>
-                <select
+                <EnterpriseSelect
                   value={filterArea}
-                  onChange={(e) => {
-                    setFilterArea(e.target.value);
+                  onChange={(v) => {
+                    setFilterArea(v);
                     setPage(1);
                   }}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium"
-                >
-                  <option value="TODAS">Todas las Áreas ({cascadingAreas.length})</option>
-                  {cascadingAreas.map((ar) => (
-                    <option key={ar.id_area} value={ar.id_area}>
-                      {ar.nombre_area}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: 'TODAS', label: `Todas las Áreas (${cascadingAreas.length})` },
+                    ...cascadingAreas.map((ar) => ({ value: ar.id_area, label: ar.nombre_area })),
+                  ]}
+                />
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Protocolo Asignado</label>
-                <select
+                <EnterpriseSelect
                   value={filterProtocolo}
-                  onChange={(e) => {
-                    setFilterProtocolo(e.target.value);
+                  onChange={(v) => {
+                    setFilterProtocolo(v);
                     setPage(1);
                   }}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium"
-                >
-                  <option value="TODOS">Todos los Protocolos ({protocols.length})</option>
-                  {protocols.map((pr) => (
-                    <option key={pr.id_formulario} value={pr.id_formulario}>
-                      {pr.nombre_formulario}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: 'TODOS', label: `Todos los Protocolos (${protocols.length})` },
+                    ...protocols.map((pr) => ({
+                      value: pr.id_formulario || '',
+                      label: pr.nombre_formulario,
+                      meta: pr.id_formulario || '',
+                    })),
+                  ]}
+                />
               </div>
             </Card>
           )}
@@ -838,18 +831,11 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Planta Perteneciente *</label>
-                  <select
-                    required
+                  <EnterpriseSelect
                     value={String(draft.id_planta || '')}
-                    onChange={(e) => setDraft({ ...draft, id_planta: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
-                  >
-                    {plants.map((pl) => (
-                      <option key={pl.id_planta} value={pl.id_planta}>
-                        {pl.nombre_planta}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setDraft({ ...draft, id_planta: v })}
+                    options={plants.map((pl) => ({ value: pl.id_planta, label: pl.nombre_planta, meta: pl.id_planta }))}
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Color Distintivo del Cuadrante</label>
@@ -895,55 +881,43 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">1. Planta Industrial *</label>
-                    <select
-                      required
+                    <EnterpriseSelect
                       value={String(draft.id_planta || '')}
-                      onChange={(e) => {
-                        const nextPl = e.target.value;
+                      onChange={(nextPl) => {
                         const firstAr = areas.find((a) => a.id_planta === nextPl);
                         setDraft({ ...draft, id_planta: nextPl, id_area: firstAr?.id_area || '' });
                       }}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
-                    >
-                      {plants.map((pl) => (
-                        <option key={pl.id_planta} value={pl.id_planta}>
-                          {pl.nombre_planta}
-                        </option>
-                      ))}
-                    </select>
+                      options={plants.map((pl) => ({ value: pl.id_planta, label: pl.nombre_planta, meta: pl.id_planta }))}
+                    />
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">2. Área / Cuadrante EPA *</label>
-                    <select
-                      required
+                    <EnterpriseSelect
                       value={String(draft.id_area || '')}
-                      onChange={(e) => setDraft({ ...draft, id_area: e.target.value })}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
-                    >
-                      <option value="">Selecciona área...</option>
-                      {modalAreas.map((ar) => (
-                        <option key={ar.id_area} value={ar.id_area}>
-                          {ar.nombre_area}
-                        </option>
-                      ))}
-                    </select>
+                      placeholder="Selecciona área..."
+                      onChange={(v) => setDraft({ ...draft, id_area: v })}
+                      options={[
+                        { value: '', label: 'Selecciona área...' },
+                        ...modalAreas.map((ar) => ({ value: ar.id_area, label: ar.nombre_area })),
+                      ]}
+                    />
                   </div>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">3. Protocolo / Checklist</label>
-                  <select
+                  <EnterpriseSelect
                     value={String(draft.id_formulario_default || '')}
-                    onChange={(e) => setDraft({ ...draft, id_formulario_default: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
-                  >
-                    <option value="">Sin Checklist</option>
-                    {protocols.map((pr) => (
-                      <option key={pr.id_formulario} value={pr.id_formulario}>
-                        {pr.nombre_formulario}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setDraft({ ...draft, id_formulario_default: v })}
+                    options={[
+                      { value: '', label: 'Sin Checklist' },
+                      ...protocols.map((pr) => ({
+                        value: pr.id_formulario || '',
+                        label: pr.nombre_formulario,
+                        meta: pr.id_formulario || '',
+                      })),
+                    ]}
+                  />
                 </div>
 
                 {/* AJUSTE 1: Visual Icon Picker Grid (sin <select> de texto plano) */}

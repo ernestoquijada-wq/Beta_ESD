@@ -8,6 +8,7 @@ import type {
   WebhookEventType,
 } from '../../../core/types/domain';
 import { Card } from '../../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../../shared/ui/EnterpriseSelect';
 
 const WEBHOOK_EVENTS: Array<{ id: WebhookEventType; label: string; desc: string }> = [
   { id: 'audit.completed', label: 'audit.completed', desc: 'Al finalizar cualquier auditoría en Kiosco' },
@@ -191,22 +192,23 @@ export const DataHubWebhooksPanel: React.FC = () => {
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Autenticación</label>
-                <select
+                <EnterpriseSelect
+                  searchable={false}
                   value={authType}
-                  onChange={(e) => {
-                    const next = e.target.value as WebhookAuthType;
+                  onChange={(raw) => {
+                    const next = raw as WebhookAuthType;
                     setAuthType(next);
                     if (next === 'HMAC_SHA256') setAuthHeader('X-ESD-Signature-256');
                     else if (next === 'BEARER') setAuthHeader('Authorization');
                     else if (next === 'API_KEY') setAuthHeader('X-API-Key');
                   }}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-semibold"
-                >
-                  <option value="HMAC_SHA256">Firma HMAC-SHA256</option>
-                  <option value="BEARER">Bearer Token</option>
-                  <option value="API_KEY">Header X-API-Key</option>
-                  <option value="NONE">Sin autenticación</option>
-                </select>
+                  options={[
+                    { value: 'HMAC_SHA256', label: 'Firma HMAC-SHA256', badge: 'REC', badgeTone: 'emerald' },
+                    { value: 'BEARER', label: 'Bearer Token' },
+                    { value: 'API_KEY', label: 'Header X-API-Key' },
+                    { value: 'NONE', label: 'Sin autenticación', badgeTone: 'amber' },
+                  ]}
+                />
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Cabecera HTTP</label>

@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import { EsdAssetIcon, getEsdAssetCategoryMeta } from '../../shared/ui/EsdAssetIcon';
 import {
   ModuleCollectionScaffold,
@@ -356,45 +357,39 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Planta Industrial</label>
-                  <select
+                  <EnterpriseSelect
                     value={opPlantFilter}
-                    onChange={(e) => {
-                      setOpPlantFilter(e.target.value);
+                    onChange={(v) => {
+                      setOpPlantFilter(v);
                       setOpAreaFilter('TODAS');
                     }}
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold"
-                  >
-                    <option value="TODAS">Todas las Plantas ({plants.length})</option>
-                    {plants.map((pl) => (
-                      <option key={pl.id_planta} value={pl.id_planta}>{pl.nombre_planta}</option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: 'TODAS', label: `Todas las Plantas (${plants.length})` },
+                      ...plants.map((pl) => ({ value: pl.id_planta, label: pl.nombre_planta, meta: pl.id_planta })),
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Área / Cuadrante EPA</label>
-                  <select
+                  <EnterpriseSelect
                     value={opAreaFilter}
-                    onChange={(e) => setOpAreaFilter(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold"
-                  >
-                    <option value="TODAS">Todas las Áreas ({cascadingAreasOp.length})</option>
-                    {cascadingAreasOp.map((ar) => (
-                      <option key={ar.id_area} value={ar.id_area}>{ar.nombre_area}</option>
-                    ))}
-                  </select>
+                    onChange={(v) => setOpAreaFilter(v)}
+                    options={[
+                      { value: 'TODAS', label: `Todas las Áreas (${cascadingAreasOp.length})` },
+                      ...cascadingAreasOp.map((ar) => ({ value: ar.id_area, label: ar.nombre_area })),
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Protocolo Normativo</label>
-                  <select
+                  <EnterpriseSelect
                     value={opProtocolFilter}
-                    onChange={(e) => setOpProtocolFilter(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold"
-                  >
-                    <option value="TODOS">Todos los Protocolos</option>
-                    {uniqueProtocols.map((p) => (
-                      <option key={p} value={p}>{p}</option>
-                    ))}
-                  </select>
+                    onChange={(v) => setOpProtocolFilter(v)}
+                    options={[
+                      { value: 'TODOS', label: 'Todos los Protocolos' },
+                      ...uniqueProtocols.map((p) => ({ value: p, label: p })),
+                    ]}
+                  />
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">

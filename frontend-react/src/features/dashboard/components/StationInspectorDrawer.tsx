@@ -4,6 +4,7 @@ import {
   BrandIcon,
   DrawerDialog,
 } from '../../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../../shared/ui/EnterpriseSelect';
 import type {
   CapaTicketDto,
   DashboardAuditRecordDto,
@@ -178,18 +179,20 @@ export const StationInspectorDrawer: React.FC<StationInspectorDrawerProps> = ({
                   </div>
                   <div>
                     <label className="text-[11px] font-medium text-[var(--token-text-secondary)] block mb-1">Ventana Histórica</label>
-                    <select
+                    <EnterpriseSelect
+                      size="xs"
+                      searchable={false}
                       value={exportDraft.time_scope}
                       disabled={!reportExportPolicy.allow_user_override_in_drawer}
-                      onChange={(e) => setExportDraft((p) => ({ ...p, time_scope: e.target.value as ReportExportTimeScope }))}
-                      className="w-full rounded-[var(--token-radius-md)] border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] px-2.5 py-1.5 text-xs"
-                    >
-                      <option value="LAST_30_DAYS">Últimos 30 días</option>
-                      <option value="LAST_90_DAYS">Últimos 90 días</option>
-                      <option value="LAST_10_AUDITS">Últimas 10 evaluaciones</option>
-                      <option value="LAST_12_MONTHS">Últimos 12 meses</option>
-                      <option value="ALL_HISTORY">Historial completo</option>
-                    </select>
+                      onChange={(v) => setExportDraft((p) => ({ ...p, time_scope: v as ReportExportTimeScope }))}
+                      options={[
+                        { value: 'LAST_30_DAYS', label: 'Últimos 30 días' },
+                        { value: 'LAST_90_DAYS', label: 'Últimos 90 días' },
+                        { value: 'LAST_10_AUDITS', label: 'Últimas 10 evaluaciones' },
+                        { value: 'LAST_12_MONTHS', label: 'Últimos 12 meses' },
+                        { value: 'ALL_HISTORY', label: 'Historial completo' },
+                      ]}
+                    />
                   </div>
                   <div className="space-y-1.5 text-xs">
                     <label className="flex items-center gap-2 cursor-pointer">

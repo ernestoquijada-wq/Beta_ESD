@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useEnterpriseContext } from '../../../core/context/EnterpriseProviders';
 import { Card, Switch } from '../../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../../shared/ui/EnterpriseSelect';
 import {
   DEFAULT_BI_BUILDER_CONFIG,
   type BiBuilderConfig,
@@ -174,23 +175,25 @@ export const DataHubBiReportBuilderPanel: React.FC = () => {
                 className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono font-bold"
               />
             </label>
-            <label className="block">
+            <div className="block">
               <span className="font-bold text-slate-600 block mb-1">Granularidad Gráfica</span>
-              <select
+              <EnterpriseSelect
+                size="xs"
+                searchable={false}
                 value={config.default_granularity}
-                onChange={(e) =>
+                onChange={(v) =>
                   setConfig({
                     ...config,
-                    default_granularity: e.target.value as 'DIA' | 'SEM' | 'MES',
+                    default_granularity: v as 'DIA' | 'SEM' | 'MES',
                   })
                 }
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-bold"
-              >
-                <option value="DIA">Diaria (DÍA)</option>
-                <option value="SEM">Semanal (SEM)</option>
-                <option value="MES">Mensual (MES)</option>
-              </select>
-            </label>
+                options={[
+                  { value: 'DIA', label: 'Diaria (DÍA)' },
+                  { value: 'SEM', label: 'Semanal (SEM)' },
+                  { value: 'MES', label: 'Mensual (MES)' },
+                ]}
+              />
+            </div>
           </div>
         </div>
       </Card>
@@ -219,15 +222,17 @@ export const DataHubBiReportBuilderPanel: React.FC = () => {
           <div className="grid grid-cols-3 gap-2">
             <div>
               <label className="block font-bold text-slate-700 mb-1">Frecuencia</label>
-              <select
+              <EnterpriseSelect
+                size="xs"
+                searchable={false}
                 value={schedFreq}
-                onChange={(e) => setSchedFreq(e.target.value as typeof schedFreq)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-semibold"
-              >
-                <option value="DIARIO">Diario</option>
-                <option value="SEMANAL">Semanal</option>
-                <option value="MENSUAL">Mensual</option>
-              </select>
+                onChange={(v) => setSchedFreq(v as typeof schedFreq)}
+                options={[
+                  { value: 'DIARIO', label: 'Diario' },
+                  { value: 'SEMANAL', label: 'Semanal' },
+                  { value: 'MENSUAL', label: 'Mensual' },
+                ]}
+              />
             </div>
             <div>
               <label className="block font-bold text-slate-700 mb-1">Hora</label>
@@ -240,15 +245,17 @@ export const DataHubBiReportBuilderPanel: React.FC = () => {
             </div>
             <div>
               <label className="block font-bold text-slate-700 mb-1">Formato</label>
-              <select
+              <EnterpriseSelect
+                size="xs"
+                searchable={false}
                 value={schedFormat}
-                onChange={(e) => setSchedFormat(e.target.value as typeof schedFormat)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-bold"
-              >
-                <option value="PDF">PDF</option>
-                <option value="CSV">CSV</option>
-                <option value="JSON">JSON</option>
-              </select>
+                onChange={(v) => setSchedFormat(v as typeof schedFormat)}
+                options={[
+                  { value: 'PDF', label: 'PDF' },
+                  { value: 'CSV', label: 'CSV' },
+                  { value: 'JSON', label: 'JSON' },
+                ]}
+              />
             </div>
           </div>
           <div className="grid grid-cols-3 gap-2">
