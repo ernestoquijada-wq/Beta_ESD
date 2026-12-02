@@ -1704,6 +1704,13 @@ export interface DualCommercialRadarResponse {
 
 export type RtlsTechnology = 'BLE' | 'RFID_UHF' | 'UWB';
 
+export type RtlsVendorProfile =
+  | 'NATIVE_JSON'
+  | 'ZEBRA_FX'
+  | 'IMPINJ_R700'
+  | 'CISCO_MERAKI_ARUBA'
+  | 'MINEW_KONTAKT';
+
 export type RtlsGatewayRole = 'ZONA_READER' | 'PORTAL_ACCESO_EPA' | 'ANCLA_UWB';
 
 export type RtlsGatewayConnectionState = 'ONLINE' | 'OFFLINE' | 'DEGRADED';
@@ -1729,6 +1736,7 @@ export interface RtlsGatewayDto {
   id_area?: string | null;
   nombre_area?: string;
   nombre: string;
+  fabricante?: RtlsVendorProfile;
   tecnologia: RtlsTechnology;
   rol_fisico: RtlsGatewayRole;
   x_pct: number;
@@ -1745,6 +1753,7 @@ export interface RtlsGatewaySavePayload {
   id_planta: string;
   id_area?: string | null;
   nombre: string;
+  fabricante?: RtlsVendorProfile;
   tecnologia: RtlsTechnology;
   rol_fisico: RtlsGatewayRole;
   x_pct: number;
@@ -1752,6 +1761,17 @@ export interface RtlsGatewaySavePayload {
   raw_api_key?: string;
   estado_conexion?: RtlsGatewayConnectionState;
   activo?: boolean;
+}
+
+export interface RtlsVendorTestResultDto {
+  success: boolean;
+  vendor_used: RtlsVendorProfile;
+  raw_vendor_payload: Record<string, unknown>;
+  translated_events: RtlsIngestEventInput[];
+  processed_events: number;
+  geofence_alerts_triggered?: number;
+  message?: string;
+  error?: string;
 }
 
 export interface RtlsAssetTagDto {

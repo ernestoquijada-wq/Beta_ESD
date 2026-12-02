@@ -5,9 +5,11 @@ import path from 'node:path';
 
 import {
   RTLS_LOW_BATTERY_THRESHOLD_PCT,
+  RTLS_VENDOR_CATALOG,
   detectSignalLostTags,
   evaluateRtlsTelemetryEvent,
   hashGatewayApiKey,
+  normalizeVendorTelemetryPayload,
   verifyGatewayApiKey,
 } from '../src/domain/services/RtlsTelemetryService';
 import type { RtlsAssetTagDto, RtlsGatewayDto } from '../src/domain/contracts/sharedDomain';
@@ -17,9 +19,11 @@ import {
   authenticateRtlsGateway,
   buildRtlsLiveSnapshot,
   ingestRtlsTelemetryBatch,
+  normalizeVendorPayload,
   saveRtlsAssetTagRecord,
   saveRtlsGatewayRecord,
   simulateRtlsTelemetryScenario,
+  testRtlsGatewayVendorConnection,
 } from '../cloud-simulator-api/rtlsEngine.mjs';
 
 const ROOT = process.cwd();
@@ -284,6 +288,117 @@ describe('Unit 17 — Sprint 4: Motor RTLS IoT (BLE / RFID UHF / UWB), Geocercas
       assert.ok(snap.summary.total_gateways >= 4);
       assert.ok(snap.summary.signal_lost_tags >= 1);
       assert.ok(snap.gateways.every((g: Record<string, unknown>) => !('api_key_hash' in g)));
+    });
+  });
+
+  describe('4. Traductores Plug & Play de Fabricantes (Zebra, Impinj, Cisco Meraki, Minew)', () => {
+    it('traduce payloads reales de Zebra, Impinj, Cisco Meraki y Minew en RtlsTelemetryService', () => {
+      assert.equal(RTLS_VENDOR_CATALOG.length, 5);
+
+      // 1) Zebra FX9600 / FX7500 (tag_reads / idHex)
+      const zebra = normalizeVendorTelemetryPayload({
+        gateway_id: 'GW-ZEBRA-1',
+        tag_reads: [{ idHex: '3034257BF7194E4000001A85', peakRssi: -46, antenna: 2, direction: 'EXIT' }],
+      });
+      assert.equal(zebra.vendor_detected, 'ZEBRA_FX');
+      assert.equal(zebra.events.length, 1);
+      assert.equal(zebra.events[0].tag_mac_epc, 'EPC:3034257BF7194E4000001A85');
+      assert.equal(zebra.events[0].rssi_dbm, -46);
+      assert.equal(zebra.events[0].portal_direction, 'EXIT');
+
+      // 2) Impinj Speedway / R700 (tagInventoryEvent / epcHex / peakRssiCdbm -> dBm)
+      const impinj = normalizeVendorTelemetryPayload({
+        gateway_id: 'GW-IMPINJ-1',
+        tagInventoryEvent: { epcHex: '3034257BF7194E4000001A85', peakRssiCdbm: -5200, antennaPort: 1 },
+      });
+      assert.equal(impinj.vendor_detected, 'IMPINJ_R700');
+      assert.equal(impinj.events.length, 1);
+      assert.equal(impinj.events[0].tag_mac_epc, 'EPC:3034257BF7194E4000001A85');
+      assert.equal(impinj.events[0].rssi_dbm, -52);
+
+      // 3) Cisco Meraki / Aruba (observations / clientMac)
+      const meraki = normalizeVendorTelemetryPayload({
+        gateway_id: 'GW-MERAKI-1',
+        data: {
+          apMac: '00:18:0A:11:22:33',
+          observations: [{ clientMac: 'A4:C1:38:9F:11:03', rssi: -60, battery: 81, x: 35, y: 42 }],
+        },
+      });
+      assert.equal(meraki.vendor_detected, 'CISCO_MERAKI_ARUBA');
+      assert.equal(meraki.events.length, 1);
+      assert.equal(meraki.events[0].tag_mac_epc, 'BLE:A4:C1:38:9F:11:03');
+      assert.equal(meraki.events[0].battery_pct, 81);
+      assert.equal(meraki.events[0].live_x, 35);
+
+      // 4) Minew / Kontakt.io (mac / battery — objeto devices y arreglo raíz)
+      const minewObj = normalizeVendorTelemetryPayload({
+        gateway_id: 'GW-MINEW-1',
+        devices: [{ mac: 'A4:C1:38:9F:11:03', rssi: -64, battery: 12 }],
+      });
+      assert.equal(minewObj.vendor_detected, 'MINEW_KONTAKT');
+      assert.equal(minewObj.events[0].tag_mac_epc, 'BLE:A4:C1:38:9F:11:03');
+      assert.equal(minewObj.events[0].battery_pct, 12);
+
+      const minewArr = normalizeVendorTelemetryPayload([{ mac: 'A4:C1:38:9F:11:03', rssi: -59, battery: 77 }]);
+      assert.equal(minewArr.vendor_detected, 'MINEW_KONTAKT');
+      assert.equal(minewArr.events[0].battery_pct, 77);
+    });
+
+    it('ingesta payloads reales de Zebra, Impinj, Meraki y Minew directo en rtlsEngine y valida testRtlsGatewayVendorConnection', () => {
+      const db = createInitialDatabase();
+      const tenant = db.tenants['TNT-PLEXUS-01'];
+      const rfidGw = tenant.rtlsGateways.find((g: { id_gateway: string }) => g.id_gateway === 'GW-EPA-RFID-PORTAL-01');
+      const bleGw = tenant.rtlsGateways.find((g: { id_gateway: string }) => g.id_gateway === 'GW-SMT-BLE-01');
+
+      // Zebra payload crudo con idHex sin prefijo -> hace match automático con EPC:3034... y dispara alerta EXIT
+      const zebraIngest = ingestRtlsTelemetryBatch(db, tenant, rfidGw, {
+        tag_reads: [{ idHex: '3034257BF7194E4000001A85', peakRssi: -43, direction: 'EXIT' }],
+      });
+      assert.equal(zebraIngest.success, true);
+      assert.equal(zebraIngest.processed_events, 1);
+      assert.equal(zebraIngest.geofence_alerts_triggered, 1);
+
+      // Impinj payload crudo -> match automático + conversión centi-dBm
+      const impinjNorm = normalizeVendorPayload({
+        tagInventoryEvent: { epcHex: '3034257BF7194E4000001A85', peakRssiCdbm: -4900, portalDirection: 'ENTER' },
+      });
+      assert.equal(impinjNorm.vendor_detected, 'IMPINJ_R700');
+      assert.equal(impinjNorm.events[0].rssi_dbm, -49);
+      const impinjIngest = ingestRtlsTelemetryBatch(db, tenant, rfidGw, {
+        tagInventoryEvent: { epcHex: '3034257BF7194E4000001A85', peakRssiCdbm: -4900, portalDirection: 'ENTER' },
+      });
+      assert.equal(impinjIngest.processed_events, 1);
+
+      // Cisco Meraki payload crudo -> actualiza coordenadas y batería de ESD-0003
+      const merakiIngest = ingestRtlsTelemetryBatch(db, tenant, bleGw, {
+        data: {
+          observations: [{ clientMac: 'A4:C1:38:9F:11:03', rssi: -57, battery: 74, x: 44, y: 55 }],
+        },
+      });
+      assert.equal(merakiIngest.processed_events, 1);
+      const bleTag = tenant.rtlsTags.find((t: { id_activo: string }) => t.id_activo === 'ESD-0003');
+      assert.equal(bleTag.bateria_pct, 74);
+      assert.equal(bleTag.live_x, 44);
+
+      // Minew payload crudo con batería < 15% -> dispara alerta LOW_BATTERY
+      const minewIngest = ingestRtlsTelemetryBatch(db, tenant, bleGw, {
+        devices: [{ mac: 'A4:C1:38:9F:11:03', rssi: -66, battery: 11 }],
+      });
+      assert.equal(minewIngest.processed_events, 1);
+      assert.equal(minewIngest.low_battery_alerts_triggered, 1);
+
+      // Botón "Probar Conexión con Payload Real de esta Marca"
+      for (const [gwId, vendor] of [
+        ['GW-EPA-RFID-PORTAL-01', 'ZEBRA_FX'],
+        ['GW-EPA-RFID-PORTAL-01', 'IMPINJ_R700'],
+        ['GW-SMT-BLE-01', 'CISCO_MERAKI_ARUBA'],
+        ['GW-SMT-BLE-01', 'MINEW_KONTAKT'],
+      ]) {
+        const testRes = testRtlsGatewayVendorConnection(db, tenant, { id_gateway: gwId, fabricante: vendor });
+        assert.equal(testRes.success, true, `Fallo prueba de marca ${vendor}`);
+        assert.equal(testRes.vendor_used, vendor);
+        assert.equal(testRes.processed_events, 1);
+      }
     });
   });
 });

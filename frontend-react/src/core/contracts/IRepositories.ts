@@ -57,6 +57,8 @@ import {
   RtlsLiveSnapshotDto,
   RtlsSimulationActionPayload,
   RtlsTelemetryEventDto,
+  RtlsVendorProfile,
+  RtlsVendorTestResultDto,
   SaveBrandingPayload,
   SavedEtlProfile,
   SopDocumentDto,
@@ -404,6 +406,10 @@ export interface IRtlsRepository {
     tag?: RtlsAssetTagDto;
     error?: string;
   }>;
+  testGatewayVendorConnection(payload: {
+    id_gateway: string;
+    fabricante?: RtlsVendorProfile;
+  }): Promise<RtlsVendorTestResultDto>;
 }
 
 export interface IEnterpriseRepositories {

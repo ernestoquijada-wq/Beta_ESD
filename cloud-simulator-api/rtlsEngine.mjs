@@ -30,6 +30,187 @@ function clampPct(val, fallback = 50) {
   return Number(Math.max(2, Math.min(98, n)).toFixed(2));
 }
 
+function stripTagPrefix(raw) {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/^(?:EPC|BLE|UWB):/, '');
+}
+
+function toFiniteNumber(val) {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'string' && val.trim() !== '') {
+    const n = Number(val);
+    if (Number.isFinite(n)) return n;
+  }
+  return undefined;
+}
+
+/**
+ * Traduce automáticamente payloads JSON reales de Zebra FX9600/FX7500,
+ * Impinj Speedway/R700, Cisco Meraki/Aruba, Minew/Kontakt.io o formato Nativo
+ * hacia nuestro arreglo interno `events[]`.
+ */
+export function normalizeVendorPayload(rawBody, vendorHint = 'NATIVE_JSON') {
+  if (Array.isArray(rawBody)) {
+    const events = rawBody
+      .filter((r) => r && typeof r === 'object' && (r.mac || r.clientMac))
+      .map((r) => ({
+        tag_mac_epc: String(r.mac || r.clientMac).trim().toUpperCase(),
+        rssi_dbm: toFiniteNumber(r.rssi),
+        battery_pct: toFiniteNumber(r.battery ?? r.batteryLevel),
+        live_x: toFiniteNumber(r.x ?? r.live_x),
+        live_y: toFiniteNumber(r.y ?? r.live_y)
+      }));
+    return { vendor_detected: 'MINEW_KONTAKT', events };
+  }
+
+  if (!rawBody || typeof rawBody !== 'object') {
+    return { vendor_detected: vendorHint || 'NATIVE_JSON', events: [] };
+  }
+
+  const nestedData = rawBody.data && typeof rawBody.data === 'object' ? rawBody.data : null;
+
+  // 1. Zebra FX9600 / FX7500 (tag_reads / idHex)
+  const zebraReads = Array.isArray(rawBody.tag_reads)
+    ? rawBody.tag_reads
+    : Array.isArray(nestedData?.tag_reads)
+      ? nestedData.tag_reads
+      : null;
+  if (zebraReads) {
+    const events = zebraReads
+      .filter((r) => r && (r.idHex || r.epc))
+      .map((r) => {
+        const hex = String(r.idHex || r.epc).trim().toUpperCase();
+        const dirRaw = String(r.direction || r.portal_direction || '').toUpperCase();
+        return {
+          tag_mac_epc: hex.startsWith('EPC:') ? hex : `EPC:${hex}`,
+          rssi_dbm: toFiniteNumber(r.peakRssi ?? r.rssi),
+          live_x: toFiniteNumber(r.x ?? r.live_x),
+          live_y: toFiniteNumber(r.y ?? r.live_y),
+          portal_direction: ['EXIT', 'ENTER', 'PASS'].includes(dirRaw) ? dirRaw : undefined
+        };
+      });
+    return { vendor_detected: 'ZEBRA_FX', events };
+  }
+
+  // 2. Impinj Speedway / R700 (tagInventoryEvent / epcHex / peakRssiCdbm)
+  const impinjList = Array.isArray(rawBody.tagInventoryEvents)
+    ? rawBody.tagInventoryEvents
+    : rawBody.tagInventoryEvent && typeof rawBody.tagInventoryEvent === 'object'
+      ? [rawBody.tagInventoryEvent]
+      : null;
+  if (impinjList) {
+    const events = impinjList
+      .filter((r) => r && (r.epcHex || r.epc))
+      .map((r) => {
+        const hex = String(r.epcHex || r.epc).trim().toUpperCase();
+        const cdbm = toFiniteNumber(r.peakRssiCdbm);
+        const dirRaw = String(r.portalDirection || r.direction || '').toUpperCase();
+        return {
+          tag_mac_epc: hex.startsWith('EPC:') ? hex : `EPC:${hex}`,
+          rssi_dbm: cdbm !== undefined ? Math.round(cdbm / 100) : toFiniteNumber(r.rssi),
+          portal_direction: ['EXIT', 'ENTER', 'PASS'].includes(dirRaw) ? dirRaw : undefined
+        };
+      });
+    return { vendor_detected: 'IMPINJ_R700', events };
+  }
+
+  // 3. Cisco Meraki / Aruba (observations / clientMac)
+  const merakiObs = Array.isArray(nestedData?.observations)
+    ? nestedData.observations
+    : Array.isArray(rawBody.observations)
+      ? rawBody.observations
+      : null;
+  if (merakiObs) {
+    const events = merakiObs
+      .filter((r) => r && (r.clientMac || r.mac))
+      .map((r) => {
+        const mac = String(r.clientMac || r.mac).trim().toUpperCase();
+        const loc = r.location && typeof r.location === 'object' ? r.location : null;
+        return {
+          tag_mac_epc: mac.startsWith('BLE:') ? mac : `BLE:${mac}`,
+          rssi_dbm: toFiniteNumber(r.rssi),
+          battery_pct: toFiniteNumber(r.battery ?? r.batteryLevel),
+          live_x: toFiniteNumber(r.x ?? loc?.x),
+          live_y: toFiniteNumber(r.y ?? loc?.y)
+        };
+      });
+    return { vendor_detected: 'CISCO_MERAKI_ARUBA', events };
+  }
+
+  // 4. Minew / Kontakt.io (devices / items / mac + battery)
+  const minewList = Array.isArray(rawBody.devices)
+    ? rawBody.devices
+    : Array.isArray(rawBody.items)
+      ? rawBody.items
+      : typeof rawBody.mac === 'string'
+        ? [rawBody]
+        : null;
+  if (minewList) {
+    const events = minewList
+      .filter((r) => r && r.mac)
+      .map((r) => {
+        const mac = String(r.mac).trim().toUpperCase();
+        return {
+          tag_mac_epc: mac.startsWith('BLE:') ? mac : `BLE:${mac}`,
+          rssi_dbm: toFiniteNumber(r.rssi),
+          battery_pct: toFiniteNumber(r.battery ?? r.batteryLevel),
+          live_x: toFiniteNumber(r.x ?? r.live_x),
+          live_y: toFiniteNumber(r.y ?? r.live_y)
+        };
+      });
+    return { vendor_detected: 'MINEW_KONTAKT', events };
+  }
+
+  // 5. Formato Nativo estándar
+  const nativeList = Array.isArray(rawBody.events) ? rawBody.events : [];
+  return { vendor_detected: vendorHint || 'NATIVE_JSON', events: nativeList };
+}
+
+export function buildSampleVendorPayloadLocal(vendor, gatewayId, sampleTagMacEpc = 'EPC:3034257BF7194E4000001A85') {
+  const cleanHex = stripTagPrefix(sampleTagMacEpc);
+  if (vendor === 'ZEBRA_FX') {
+    return {
+      gateway_id: gatewayId,
+      type: 'SIMPLE',
+      timestamp: new Date().toISOString(),
+      tag_reads: [{ idHex: cleanHex, peakRssi: -47, antenna: 1, direction: 'PASS' }]
+    };
+  }
+  if (vendor === 'IMPINJ_R700') {
+    return {
+      gateway_id: gatewayId,
+      hostname: 'impinj-r700-epa-01',
+      timestamp: new Date().toISOString(),
+      tagInventoryEvent: { epcHex: cleanHex, antennaPort: 1, peakRssiCdbm: -5100 }
+    };
+  }
+  if (vendor === 'CISCO_MERAKI_ARUBA') {
+    return {
+      gateway_id: gatewayId,
+      version: '3.0',
+      type: 'BluetoothDevicesSeen',
+      data: {
+        apMac: '00:18:0A:88:11:22',
+        observations: [{ clientMac: cleanHex, rssi: -58, battery: 86, x: 36, y: 48 }]
+      }
+    };
+  }
+  if (vendor === 'MINEW_KONTAKT') {
+    return {
+      gateway_id: gatewayId,
+      gatewayMac: 'AC:23:3F:C0:01:02',
+      devices: [{ mac: cleanHex, rssi: -61, battery: 79, x: 41, y: 52 }]
+    };
+  }
+  return {
+    gateway_id: gatewayId,
+    protocol: 'UWB',
+    events: [{ tag_mac_epc: sampleTagMacEpc, live_x: 42, live_y: 46, rssi_dbm: -50, battery_pct: 92 }]
+  };
+}
+
 export function ensureTenantRtlsState(tenant) {
   if (!Array.isArray(tenant.rtlsGateways)) tenant.rtlsGateways = [];
   if (!Array.isArray(tenant.rtlsTags)) tenant.rtlsTags = [];
@@ -71,9 +252,10 @@ export function authenticateRtlsGateway(db, gatewayId, rawGatewayKey, preferredT
  */
 export function ingestRtlsTelemetryBatch(db, tenant, gateway, batchPayload, nowIso = new Date().toISOString()) {
   ensureTenantRtlsState(tenant);
-  const eventsInput = Array.isArray(batchPayload?.events) ? batchPayload.events : [];
+  const normalized = normalizeVendorPayload(batchPayload, gateway?.fabricante || 'NATIVE_JSON');
+  const eventsInput = normalized.events;
   if (eventsInput.length === 0) {
-    return { success: false, code: 'EMPTY_EVENTS', error: 'El arreglo events no puede estar vacío.' };
+    return { success: false, code: 'EMPTY_EVENTS', error: 'No se detectaron lecturas de tags válidas en el payload recibido.' };
   }
 
   gateway.estado_conexion = 'ONLINE';
@@ -85,10 +267,13 @@ export function ingestRtlsTelemetryBatch(db, tenant, gateway, batchPayload, nowI
 
   for (const ev of eventsInput) {
     const mac = String(ev?.tag_mac_epc || ev?.tag_id || '').trim().toUpperCase();
+    const macStripped = stripTagPrefix(mac);
     const tag = tenant.rtlsTags.find(
       (t) =>
         t.activo !== false &&
-        (String(t.tag_mac_epc).toUpperCase() === mac || String(t.id_tag).toUpperCase() === mac)
+        (String(t.tag_mac_epc).toUpperCase() === mac ||
+          stripTagPrefix(t.tag_mac_epc) === macStripped ||
+          String(t.id_tag).toUpperCase() === mac)
     );
     if (!tag) continue;
 
@@ -314,12 +499,17 @@ export function saveRtlsGatewayRecord(tenant, payload) {
     (existingIdx < 0 ? `gw_${crypto.randomBytes(12).toString('hex')}` : null);
 
   const prev = existingIdx >= 0 ? tenant.rtlsGateways[existingIdx] : null;
+  const allowedVendors = ['NATIVE_JSON', 'ZEBRA_FX', 'IMPINJ_R700', 'CISCO_MERAKI_ARUBA', 'MINEW_KONTAKT'];
+  const vendor = allowedVendors.includes(payload?.fabricante)
+    ? payload.fabricante
+    : prev?.fabricante || (tech === 'RFID_UHF' ? 'ZEBRA_FX' : tech === 'BLE' ? 'CISCO_MERAKI_ARUBA' : 'NATIVE_JSON');
   const record = {
     id_gateway: idGateway,
     tenant_id: tenant.tenant_id,
     id_planta: String(payload?.id_planta || tenant.plantas?.[0]?.id_planta || 'PLT-AZT-01'),
     id_area: payload?.id_area || null,
     nombre,
+    fabricante: vendor,
     tecnologia: tech,
     rol_fisico: role,
     x_pct: clampPct(payload?.x_pct, 50),
@@ -528,4 +718,46 @@ export function acknowledgeRtlsTagAlert(tenant, idTag) {
     asset.estado = 'ACTIVO';
   }
   return { success: true, tag };
+}
+
+/**
+ * Prueba en vivo del traductor de fabricante para un Gateway específico:
+ * construye un payload JSON real de la marca elegida (Zebra, Impinj, Meraki, Minew o Nativo),
+ * lo traduce con `normalizeVendorPayload` y lo ingesta en tiempo real.
+ */
+export function testRtlsGatewayVendorConnection(db, tenant, payload) {
+  ensureTenantRtlsState(tenant);
+  const idGateway = String(payload?.id_gateway || '').trim();
+  const gateway = tenant.rtlsGateways.find((g) => g.id_gateway === idGateway);
+  if (!gateway) {
+    return { success: false, error: `Gateway '${idGateway}' no encontrado en el tenant.` };
+  }
+
+  const vendor = payload?.fabricante || gateway.fabricante || 'NATIVE_JSON';
+  const matchingTag =
+    tenant.rtlsTags.find((t) => t.activo !== false && t.tecnologia === gateway.tecnologia) ||
+    tenant.rtlsTags.find((t) => t.activo !== false);
+
+  const sampleTagMac =
+    matchingTag?.tag_mac_epc ||
+    (gateway.tecnologia === 'RFID_UHF'
+      ? 'EPC:3034257BF7194E4000001A85'
+      : 'BLE:A4:C1:38:9F:11:03');
+
+  const rawVendorPayload = buildSampleVendorPayloadLocal(vendor, gateway.id_gateway, sampleTagMac);
+  const translated = normalizeVendorPayload(rawVendorPayload, vendor);
+  const ingestRes = ingestRtlsTelemetryBatch(db, tenant, gateway, rawVendorPayload);
+
+  return {
+    success: true,
+    vendor_used: translated.vendor_detected,
+    raw_vendor_payload: rawVendorPayload,
+    translated_events: translated.events,
+    processed_events: ingestRes.processed_events || 0,
+    geofence_alerts_triggered: ingestRes.geofence_alerts_triggered || 0,
+    message:
+      ingestRes.processed_events > 0
+        ? `Conexión verificada: payload ${translated.vendor_detected} traducido e ingestado (${ingestRes.processed_events} lectura en vivo para ${matchingTag?.id_activo || sampleTagMac}).`
+        : `Traductor ${translated.vendor_detected} verificado (${translated.events.length} lectura traducida). Vincula un tag ${sampleTagMac} para reflejarlo en el plano.`
+  };
 }

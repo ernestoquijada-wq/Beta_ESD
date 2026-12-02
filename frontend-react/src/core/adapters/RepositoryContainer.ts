@@ -194,7 +194,9 @@ export function createEnterpriseRepositoryContainer(): {
       simulateTelemetry: (payload) =>
         adapter.invoke('simulateRtlsTelemetry', [payload]),
       acknowledgeAlert: (idTag) =>
-        adapter.invoke('acknowledgeRtlsAlert', [idTag])
+        adapter.invoke('acknowledgeRtlsAlert', [idTag]),
+      testGatewayVendorConnection: (payload) =>
+        adapter.invoke('testRtlsGatewayVendorConnection', [payload])
     }
   };
 

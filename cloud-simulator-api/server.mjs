@@ -55,7 +55,8 @@ import {
   ingestRtlsTelemetryBatch,
   saveRtlsAssetTagRecord,
   saveRtlsGatewayRecord,
-  simulateRtlsTelemetryScenario
+  simulateRtlsTelemetryScenario,
+  testRtlsGatewayVendorConnection
 } from './rtlsEngine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -2069,6 +2070,24 @@ async function handleRpcOperation(db, operation, args, ctx) {
       return res;
     }
 
+    case 'testRtlsGatewayVendorConnection': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR', 'TECNICO_CAPA', 'SAAS_OWNER']);
+      assertTenantWritable(tenant);
+      const res = testRtlsGatewayVendorConnection(db, tenant, args[0] || {});
+      if (res.success) {
+        recordAuditEvent(
+          tenant,
+          session,
+          'RTLS',
+          'PROBAR_CONEXION_FABRICANTE',
+          `${args[0]?.id_gateway || ''} (${res.vendor_used})`
+        );
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
     default:
       return { success: false, error: `Operación RPC Cloud no implementada: '${operation}'.` };
   }
@@ -2078,7 +2097,7 @@ function sendJson(res, statusCode, data) {
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Tenant-ID, X-Gateway-Key',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Tenant-ID, X-Gateway-Key, X-Gateway-ID',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
   });
   res.end(JSON.stringify(data));
@@ -2104,7 +2123,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Tenant-ID, X-Gateway-Key',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Tenant-ID, X-Gateway-Key, X-Gateway-ID',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
     });
     res.end();
@@ -2218,7 +2237,11 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const rawGatewayKey = String(req.headers['x-gateway-key'] || '').trim();
       const preferredTenant = String(req.headers['x-tenant-id'] || '').trim() || undefined;
-      const auth = authenticateRtlsGateway(db, body.gateway_id, rawGatewayKey, preferredTenant);
+      const resolvedGatewayId =
+        body?.gateway_id ||
+        url.searchParams.get('gateway_id') ||
+        String(req.headers['x-gateway-id'] || '').trim();
+      const auth = authenticateRtlsGateway(db, resolvedGatewayId, rawGatewayKey, preferredTenant);
       if (!auth.ok) {
         const status = auth.code === 'GATEWAY_NOT_FOUND' ? 404 : 401;
         sendJson(res, status, { success: false, code: auth.code, error: auth.error });

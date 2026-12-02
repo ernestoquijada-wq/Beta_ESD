@@ -150,6 +150,8 @@ export type {
   RtlsTelemetryEventDto,
   RtlsTelemetryEventType,
   RtlsTrackingStatus,
+  RtlsVendorProfile,
+  RtlsVendorTestResultDto,
   SaveBrandingPayload,
   SavedEtlProfile,
   SegmentedStationExportRequest,

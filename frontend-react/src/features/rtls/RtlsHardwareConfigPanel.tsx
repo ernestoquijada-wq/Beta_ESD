@@ -10,14 +10,22 @@ import { EnterpriseSelect, type EnterpriseSelectOption } from '../../shared/ui/E
 import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
 import type {
   RtlsAssetTagDto,
+  RtlsGatewayDto,
   RtlsGatewayRole,
   RtlsLiveSnapshotDto,
   RtlsSimulationActionPayload,
   RtlsTechnology,
   RtlsTrackingStatus,
+  RtlsVendorProfile,
   WorkspaceAreaCatalogItem,
   WorkspacePlantCatalogItem,
 } from '../../core/types/domain';
+import {
+  RTLS_VENDOR_CATALOG,
+  getVendorMetadata,
+} from '../../../../src/domain/services/RtlsTelemetryService';
+import { RtlsPlugAndPlayConnectDrawer } from './components/RtlsPlugAndPlayConnectDrawer';
+import { RtlsCompatibleHardwareGuideDrawer } from './components/RtlsCompatibleHardwareGuideDrawer';
 
 export interface RtlsHardwareConfigPanelProps {
   plants?: WorkspacePlantCatalogItem[];
@@ -31,6 +39,14 @@ export interface RtlsHardwareConfigPanelProps {
   }>;
   onRtlsChanged?: () => Promise<void> | void;
 }
+
+const VENDOR_OPTIONS: EnterpriseSelectOption[] = RTLS_VENDOR_CATALOG.map((v) => ({
+  value: v.vendor,
+  label: v.label,
+  description: v.description,
+  badge: v.defaultTech === 'RFID_UHF' ? 'RFID' : v.defaultTech,
+  badgeTone: v.defaultTech === 'RFID_UHF' ? 'blue' : v.defaultTech === 'BLE' ? 'emerald' : 'slate',
+}));
 
 const TECH_OPTIONS: EnterpriseSelectOption[] = [
   { value: 'RFID_UHF', label: 'RFID UHF (Pasivo EPC-96)', description: 'Portales de acceso EPA sin batería en tag', badge: 'RFID', badgeTone: 'blue' },
@@ -73,6 +89,7 @@ export const RtlsHardwareConfigPanel: React.FC<RtlsHardwareConfigPanelProps> = (
 
   // Formulario Gateway
   const [gwNombre, setGwNombre] = useState('');
+  const [gwVendor, setGwVendor] = useState<RtlsVendorProfile>('ZEBRA_FX');
   const [gwTech, setGwTech] = useState<RtlsTechnology>('RFID_UHF');
   const [gwRole, setGwRole] = useState<RtlsGatewayRole>('PORTAL_ACCESO_EPA');
   const [gwPlanta, setGwPlanta] = useState(effectivePlants[0]?.id_planta || 'PLT-AZT-01');
@@ -81,6 +98,10 @@ export const RtlsHardwareConfigPanel: React.FC<RtlsHardwareConfigPanelProps> = (
   const [gwY, setGwY] = useState('22');
   const [issuedGatewayKey, setIssuedGatewayKey] = useState<string | null>(null);
   const [savingGw, setSavingGw] = useState(false);
+
+  // Modales Plug & Play y Guía de Hardware Compatible
+  const [connectDrawerGateway, setConnectDrawerGateway] = useState<RtlsGatewayDto | null>(null);
+  const [hardwareGuideOpen, setHardwareGuideOpen] = useState(false);
 
   // Formulario Tag
   const [tagAssetId, setTagAssetId] = useState(assets[0]?.id_activo || 'ESD-0005');
@@ -174,6 +195,7 @@ export const RtlsHardwareConfigPanel: React.FC<RtlsHardwareConfigPanelProps> = (
     try {
       const res = await repositories.rtls.saveGateway({
         nombre: gwNombre.trim(),
+        fabricante: gwVendor,
         tecnologia: gwTech,
         rol_fisico: gwRole,
         id_planta: gwPlanta || effectivePlants[0]?.id_planta || 'PLT-AZT-01',
@@ -182,8 +204,10 @@ export const RtlsHardwareConfigPanel: React.FC<RtlsHardwareConfigPanelProps> = (
         y_pct: Number(gwY) || 50,
       });
       if (res?.success && res.gateway) {
-        if (res.issued_api_key) setIssuedGatewayKey(res.issued_api_key);
-        toast.success(`Gateway ${res.gateway.id_gateway} registrado en infraestructura RTLS`);
+        const freshKey = res.issued_api_key || null;
+        setIssuedGatewayKey(freshKey);
+        setConnectDrawerGateway(res.gateway);
+        toast.success(`Gateway ${res.gateway.id_gateway} registrado · Abre las instrucciones Plug & Play`);
         setGwNombre('');
         await loadSnapshot();
         await onRtlsChanged?.();
@@ -342,12 +366,18 @@ export const RtlsHardwareConfigPanel: React.FC<RtlsHardwareConfigPanelProps> = (
           ))}
         </div>
 
-        <div className="flex items-center gap-2 text-[10px] font-mono text-[var(--token-text-muted)] px-2">
-          <span>Endpoint IoT: POST /v1/telemetry/rtls (X-Gateway-Key)</span>
+        <div className="flex flex-wrap items-center gap-2 px-1">
+          <button
+            type="button"
+            onClick={() => setHardwareGuideOpen(true)}
+            className="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-extrabold cursor-pointer transition-colors"
+          >
+            💡 ¿No tienes hardware? Ver Kits Compatibles
+          </button>
           <button
             type="button"
             onClick={loadSnapshot}
-            className="px-2 py-1 rounded border border-[var(--token-border-strong)] bg-white text-[var(--token-text-primary)] font-sans font-semibold cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg border border-[var(--token-border-strong)] bg-white text-[var(--token-text-primary)] text-xs font-semibold cursor-pointer"
           >
             ↻ Actualizar
           </button>
@@ -617,6 +647,23 @@ export const RtlsHardwareConfigPanel: React.FC<RtlsHardwareConfigPanelProps> = (
                     />
                   </div>
                   <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Fabricante / Formato de Antena
+                    </label>
+                    <EnterpriseSelect
+                      searchable
+                      value={gwVendor}
+                      onChange={(v) => {
+                        const nextVendor = v as RtlsVendorProfile;
+                        setGwVendor(nextVendor);
+                        const meta = getVendorMetadata(nextVendor);
+                        setGwTech(meta.defaultTech);
+                        setGwRole(meta.defaultRole);
+                      }}
+                      options={VENDOR_OPTIONS}
+                    />
+                  </div>
+                  <div>
                     <label className="block text-[11px] font-bold text-slate-700 mb-1">Tecnología</label>
                     <EnterpriseSelect
                       value={gwTech}
@@ -649,36 +696,38 @@ export const RtlsHardwareConfigPanel: React.FC<RtlsHardwareConfigPanelProps> = (
                       options={areaOptions}
                     />
                   </div>
-                  <div className="grid grid-cols-3 gap-2 items-end">
+                  <div className="md:col-span-3 grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-600 mb-1">X (%)</label>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-1">Ubicación X (%)</label>
                       <input
                         type="number"
                         min={2}
                         max={98}
                         value={gwX}
                         onChange={(e) => setGwX(e.target.value)}
-                        className="w-full rounded-lg border border-[var(--token-border-strong)] px-2 py-2 font-mono text-xs"
+                        className="w-full rounded-lg border border-[var(--token-border-strong)] px-2.5 py-2 font-mono text-xs"
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-600 mb-1">Y (%)</label>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-1">Ubicación Y (%)</label>
                       <input
                         type="number"
                         min={2}
                         max={98}
                         value={gwY}
                         onChange={(e) => setGwY(e.target.value)}
-                        className="w-full rounded-lg border border-[var(--token-border-strong)] px-2 py-2 font-mono text-xs"
+                        className="w-full rounded-lg border border-[var(--token-border-strong)] px-2.5 py-2 font-mono text-xs"
                       />
                     </div>
-                    <button
-                      type="submit"
-                      disabled={savingGw}
-                      className="py-2 rounded-lg bg-[var(--token-brand-primary)] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                    >
-                      {savingGw ? '...' : '+ Alta'}
-                    </button>
+                    <div className="sm:col-span-2">
+                      <button
+                        type="submit"
+                        disabled={savingGw}
+                        className="w-full py-2 rounded-lg bg-[var(--token-brand-primary)] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {savingGw ? 'Registrando...' : '+ Alta y Mostrar Instrucciones Plug & Play'}
+                      </button>
+                    </div>
                   </div>
                 </form>
 
@@ -695,39 +744,57 @@ export const RtlsHardwareConfigPanel: React.FC<RtlsHardwareConfigPanelProps> = (
               </Card>
 
               <Card className="divide-y divide-[var(--token-border-subtle)] overflow-hidden">
-                {(snapshot?.gateways || []).map((gw) => (
-                  <div key={gw.id_gateway} className="p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-                    <div className="space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                        <span className="font-bold text-[var(--token-text-primary)]">{gw.nombre}</span>
-                        <span className="font-mono text-[11px] text-[var(--token-brand-primary)]">{gw.id_gateway}</span>
-                        <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${TECH_BADGE[gw.tecnologia]}`}>
-                          {gw.tecnologia}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">
-                          {gw.rol_fisico}
-                        </span>
+                {(snapshot?.gateways || []).map((gw) => {
+                  const vMeta = getVendorMetadata(gw.fabricante);
+                  return (
+                    <div key={gw.id_gateway} className="p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                          <span className="font-bold text-[var(--token-text-primary)]">{gw.nombre}</span>
+                          <span className="font-mono text-[11px] text-[var(--token-brand-primary)]">{gw.id_gateway}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-bold">
+                            {vMeta.shortLabel}
+                          </span>
+                          <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${TECH_BADGE[gw.tecnologia]}`}>
+                            {gw.tecnologia}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">
+                            {gw.rol_fisico}
+                          </span>
+                        </div>
+                        <div className="text-[11px] font-mono text-[var(--token-text-muted)]">
+                          Coords: ({gw.x_pct}%, {gw.y_pct}%) · Área: {gw.nombre_area || 'Acceso General'} · Key:{' '}
+                          {gw.api_key_masked || 'gw_••••'}
+                        </div>
                       </div>
-                      <div className="text-[11px] font-mono text-[var(--token-text-muted)]">
-                        Coords: ({gw.x_pct}%, {gw.y_pct}%) · Área: {gw.nombre_area || 'Acceso General'} · Key:{' '}
-                        {gw.api_key_masked || 'gw_••••'}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIssuedGatewayKey(null);
+                            setConnectDrawerGateway(gw);
+                          }}
+                          className="px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] font-bold cursor-pointer"
+                        >
+                          🔌 Conectar Antena
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await repositories.rtls.deleteGateway(gw.id_gateway);
+                            toast.success(`Gateway ${gw.id_gateway} eliminado`);
+                            await loadSnapshot();
+                            await onRtlsChanged?.();
+                          }}
+                          className="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold cursor-pointer"
+                        >
+                          Eliminar
+                        </button>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await repositories.rtls.deleteGateway(gw.id_gateway);
-                        toast.success(`Gateway ${gw.id_gateway} eliminado`);
-                        await loadSnapshot();
-                        await onRtlsChanged?.();
-                      }}
-                      className="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold cursor-pointer"
-                    >
-                      Eliminar
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </Card>
             </div>
           )}
@@ -776,6 +843,48 @@ export const RtlsHardwareConfigPanel: React.FC<RtlsHardwareConfigPanelProps> = (
           )}
         </>
       )}
+
+      {/* Modal de Instrucciones Plug & Play por Fabricante */}
+      <RtlsPlugAndPlayConnectDrawer
+        gateway={connectDrawerGateway}
+        issuedApiKey={issuedGatewayKey}
+        onClose={() => setConnectDrawerGateway(null)}
+        onTestVendorConnection={async (gw) => {
+          const res = await repositories.rtls.testGatewayVendorConnection({
+            id_gateway: gw.id_gateway,
+            fabricante: gw.fabricante,
+          });
+          await loadSnapshot();
+          await onRtlsChanged?.();
+          return res;
+        }}
+        onRotateGatewayKey={async (gw) => {
+          const randomKey = `gw_${Math.random().toString(16).slice(2, 10)}${Date.now().toString(16)}`;
+          const res = await repositories.rtls.saveGateway({
+            id_gateway: gw.id_gateway,
+            id_planta: gw.id_planta,
+            id_area: gw.id_area,
+            nombre: gw.nombre,
+            fabricante: gw.fabricante,
+            tecnologia: gw.tecnologia,
+            rol_fisico: gw.rol_fisico,
+            x_pct: gw.x_pct,
+            y_pct: gw.y_pct,
+            raw_api_key: randomKey,
+          });
+          if (res?.success) {
+            await loadSnapshot();
+            return res.issued_api_key || randomKey;
+          }
+          return null;
+        }}
+      />
+
+      {/* Guía Visual de Kits de Hardware Compatibles */}
+      <RtlsCompatibleHardwareGuideDrawer
+        open={hardwareGuideOpen}
+        onClose={() => setHardwareGuideOpen(false)}
+      />
     </div>
   );
 };
