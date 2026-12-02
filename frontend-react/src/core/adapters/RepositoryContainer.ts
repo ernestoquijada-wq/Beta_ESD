@@ -118,7 +118,15 @@ export function createEnterpriseRepositoryContainer(): {
       getTriajePolicy: () =>
         adapter.invoke('getTriajePolicy', [], { silent: true }),
       saveTriajePolicy: (policy) =>
-        adapter.invoke('saveTriajePolicy', [policy])
+        adapter.invoke('saveTriajePolicy', [policy]),
+      getTenantAiGovernance: () =>
+        adapter.invoke('getTenantAiGovernance', [], { silent: true }),
+      saveTenantAiGovernance: (payload) =>
+        adapter.invoke('saveTenantAiGovernance', [payload]),
+      getReportExportPolicy: () =>
+        adapter.invoke('getReportExportPolicy', [], { silent: true }),
+      saveReportExportPolicy: (policy) =>
+        adapter.invoke('saveReportExportPolicy', [policy])
     },
     billing: {
       getPlansCatalog: () => adapter.invoke('getCommercialPlansCatalog', [], { silent: true }),
@@ -178,7 +186,21 @@ export function createEnterpriseRepositoryContainer(): {
       saveTenantStorageConfig: (config) =>
         adapter.invoke('saveTenantStorageConfig', [config]),
       getDualCommercialRadar: () =>
-        adapter.invoke('getDualCommercialRadar', [], { silent: true })
+        adapter.invoke('getDualCommercialRadar', [], { silent: true }),
+      getSaasStaffAndPods: () =>
+        adapter.invoke('getSaasStaffAndPods', [], { silent: true }),
+      saveRegionalPod: (pod) =>
+        adapter.invoke('saveRegionalPod', [pod]),
+      saveSaasStaffMember: (staff) =>
+        adapter.invoke('saveSaasStaffMember', [staff]),
+      getAiPlatformConfig: () =>
+        adapter.invoke('getAiPlatformConfig', [], { silent: true }),
+      saveAiModelRegistryEntry: (entry) =>
+        adapter.invoke('saveAiModelRegistryEntry', [entry]),
+      deleteAiModelRegistryEntry: (registryId) =>
+        adapter.invoke('deleteAiModelRegistryEntry', [registryId]),
+      saveAiPlatformPolicy: (policy) =>
+        adapter.invoke('saveAiPlatformPolicy', [policy])
     },
     rtls: {
       getLiveSnapshot: (idPlanta) =>

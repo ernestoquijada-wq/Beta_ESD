@@ -163,7 +163,16 @@ export class IdentityBrokerService {
       return this.jwtClaims['custom:plane'];
     }
     const role = this.getRole();
-    if (role === 'SAAS_OWNER' || role === 'SAAS_CS_ANALYST' || role === 'SAAS_SUPPORT') {
+    if (
+      role === 'SAAS_OWNER' ||
+      role === 'SAAS_SALES_B2B' ||
+      role === 'SAAS_MARKETING_GROWTH' ||
+      role === 'SAAS_SUPPORT_L1' ||
+      role === 'SAAS_SUPPORT_L2' ||
+      role === 'SAAS_PRODUCT_ANALYST' ||
+      role === 'SAAS_CS_ANALYST' ||
+      role === 'SAAS_SUPPORT'
+    ) {
       return 'CONTROL';
     }
     return 'TENANT';

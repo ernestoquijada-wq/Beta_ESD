@@ -68,6 +68,7 @@ import {
 import { SsoFederationGovernancePanel } from './features/admin/SsoFederationGovernancePanel';
 import { TenantBillingPanel } from './features/admin/TenantBillingPanel';
 import { SaaSGlobalPainDashboard } from './features/admin/SaaSGlobalPainDashboard';
+import { SaasPlatformOrchestrationPanel } from './features/admin/SaasPlatformOrchestrationPanel';
 import {
   AiSecurityVaultPanel,
   AuditTrailPanel,
@@ -75,6 +76,11 @@ import {
   PlantShiftsPanel,
   UsersRbacPanel,
 } from './features/admin/AdminGovernancePanels';
+import {
+  canSaasRolePerform,
+  isControlPlaneRole,
+  normalizeControlPlaneRole,
+} from '../../src/domain/services/SaasOrchestrationService';
 import { AgenticCopilotDrawer } from './features/copilot/AgenticCopilotDrawer';
 import { LocalCloudToolbar } from './features/workspace/LocalCloudToolbar';
 import type { CommercialRoute } from './features/commercial/CommercialOnboardingPortal';
@@ -103,6 +109,7 @@ function normalizeAssetStatus(raw?: string): InventoryAssetItem['estado'] {
 }
 
 type AdminSubTabKey = 'flags' | 'turnos' | 'usuarios' | 'audit' | 'branding' | 'ia' | 'sso' | 'billing';
+type ControlPlaneSubTabKey = 'radar_b2b' | 'ai_registry' | 'staff_pods';
 
 const WorkspaceScreen: React.FC<{
   navigateToCommercialRoute: (route: CommercialRoute) => void;
@@ -152,6 +159,7 @@ const WorkspaceScreen: React.FC<{
 
   // Admin & Governance State
   const [adminSubTab, setAdminSubTab] = useState<AdminSubTabKey>('flags');
+  const [controlPlaneTab, setControlPlaneTab] = useState<ControlPlaneSubTabKey>('radar_b2b');
   const [localModules, setLocalModules] = useState<TenantModuleFlagConfig[]>([]);
   const [ssoMappings, setSsoMappings] = useState<SsoGroupMapping[]>([]);
   const [storageConfig, setStorageConfig] = useState<TenantStorageConfig | null>(null);
@@ -256,7 +264,7 @@ const WorkspaceScreen: React.FC<{
         if (triajePolRes?.success) setTriajePolicy(triajePolRes.policy || null);
       });
     }
-    if ((activeNavId === 'control_plane' || activePlaneView === 'CONTROL') && session?.rol === 'SAAS_OWNER') {
+    if ((activeNavId === 'control_plane' || activePlaneView === 'CONTROL') && canSaasRolePerform(session?.rol, 'RADAR_B2B')) {
       Promise.all([
         repositories.superAdmin.getGlobalPainHeatmap({}).catch(() => null),
         repositories.superAdmin.getSolutionsCatalog().catch(() => null),
@@ -477,7 +485,7 @@ const WorkspaceScreen: React.FC<{
   );
 
   useEffect(() => {
-    if (activePlaneView === 'CONTROL' && session?.rol === 'SAAS_OWNER') {
+    if (activePlaneView === 'CONTROL' && isControlPlaneRole(session?.rol)) {
       setActiveNavId('control_plane');
     } else if (activePlaneView === 'TENANT' && activeNavId === 'control_plane') {
       setActiveNavId('dashboard');
@@ -523,31 +531,125 @@ const WorkspaceScreen: React.FC<{
     }
 
     if (activeNavId === 'control_plane') {
+      if (!isControlPlaneRole(session?.rol)) {
+        return (
+          <Card className="p-6 border-rose-200 bg-rose-50/60 space-y-2">
+            <h2 className="text-sm font-extrabold text-rose-900">
+              Acceso Restringido — Aislamiento Tenant vs. Control Plane
+            </h2>
+            <p className="text-xs text-rose-700">
+              Tu sesión actual pertenece al Tenant Plane ({session?.rol}). El Control Plane está estrictamente reservado para roles internos SaaS.
+            </p>
+          </Card>
+        );
+      }
+
+      const canonicalSaasRole = normalizeControlPlaneRole(session?.rol);
+      const canSeeRadar = canSaasRolePerform(session?.rol, 'RADAR_B2B');
+      const canSeeAiPlatform = canSaasRolePerform(session?.rol, 'AI_PLATFORM_REGISTRY');
+      const canSeeStaffPods = canSaasRolePerform(session?.rol, 'STAFF_PODS_ADMIN');
+
+      const cpTabs: Array<{ id: ControlPlaneSubTabKey; label: string; show: boolean }> = [
+        { id: 'radar_b2b', label: 'Radar Comercial B2B Dual', show: canSeeRadar },
+        { id: 'ai_registry', label: 'IA Multi-Modelo (Capa 1)', show: canSeeAiPlatform },
+        { id: 'staff_pods', label: 'Staff Departamental & Pods', show: canSeeStaffPods },
+      ];
+      const visibleCpTabs = cpTabs.filter((t) => t.show);
+      const effectiveCpTab = visibleCpTabs.some((t) => t.id === controlPlaneTab)
+        ? controlPlaneTab
+        : visibleCpTabs[0]?.id;
+
       return (
-        <SaaSGlobalPainDashboard
-          clusters={clusters}
-          solutionsCatalog={solutionsCatalog}
-          radarEntries={radarEntries}
-          commercialLeads={commercialLeads}
-          dualCommercialRadar={dualCommercialRadar}
-          onSaveSolutionCatalog={async (sol) => {
-            const res = await repositories.superAdmin.upsertSolutionCatalogItem(sol);
-            if (res?.success) {
-              toast.success('Solución B2B guardada en Control Plane');
-              const refreshed = await repositories.superAdmin.getSolutionsCatalog();
-              if (refreshed?.success) setSolutionsCatalog(refreshed.solutions || []);
-            }
-          }}
-          onUpdateLeadStatus={async (idSol, nextStatus: CommercialLeadCrmStatus) => {
-            const res = await repositories.superAdmin.updateCommercialLeadStatus(idSol, nextStatus);
-            if (res?.success) {
-              toast.success(`Lead ${idSol} actualizado a ${nextStatus}`);
-              setCommercialLeads((prev) =>
-                prev.map((l) => (l.id_solicitud === idSol ? { ...l, estado_crm: nextStatus } : l))
-              );
-            }
-          }}
-        />
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {visibleCpTabs.length > 0 ? (
+              <Card className="p-1.5 flex flex-wrap gap-1 w-fit">
+                {visibleCpTabs.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setControlPlaneTab(t.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                      effectiveCpTab === t.id
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </Card>
+            ) : (
+              <div />
+            )}
+            <span className="px-2.5 py-1 rounded-full bg-slate-900 text-white font-mono text-[11px] font-bold">
+              Control Plane · {canonicalSaasRole}
+            </span>
+          </div>
+
+          {effectiveCpTab === 'radar_b2b' && canSeeRadar && (
+            <SaaSGlobalPainDashboard
+              clusters={clusters}
+              solutionsCatalog={solutionsCatalog}
+              radarEntries={radarEntries}
+              commercialLeads={commercialLeads}
+              dualCommercialRadar={dualCommercialRadar}
+              onSaveSolutionCatalog={async (sol) => {
+                const res = await repositories.superAdmin.upsertSolutionCatalogItem(sol);
+                if (res?.success) {
+                  toast.success('Solución B2B guardada en Control Plane');
+                  const refreshed = await repositories.superAdmin.getSolutionsCatalog();
+                  if (refreshed?.success) setSolutionsCatalog(refreshed.solutions || []);
+                }
+              }}
+              onUpdateLeadStatus={async (idSol, nextStatus: CommercialLeadCrmStatus) => {
+                const res = await repositories.superAdmin.updateCommercialLeadStatus(idSol, nextStatus);
+                if (res?.success) {
+                  toast.success(`Lead ${idSol} actualizado a ${nextStatus}`);
+                  setCommercialLeads((prev) =>
+                    prev.map((l) => (l.id_solicitud === idSol ? { ...l, estado_crm: nextStatus } : l))
+                  );
+                }
+              }}
+            />
+          )}
+
+          {effectiveCpTab === 'ai_registry' && canSeeAiPlatform && (
+            <SaasPlatformOrchestrationPanel key="cp-ai" initialTab="ai_registry" />
+          )}
+
+          {effectiveCpTab === 'staff_pods' && canSeeStaffPods && (
+            <SaasPlatformOrchestrationPanel key="cp-staff" initialTab="staff_pods" />
+          )}
+
+          {visibleCpTabs.length === 0 && (
+            <Card className="p-6 space-y-2 border-indigo-200 bg-indigo-50/50">
+              <h2 className="text-sm font-extrabold text-slate-900">
+                Espacio Departamental Control Plane — {canonicalSaasRole}
+              </h2>
+              <p className="text-xs text-slate-600">
+                Tu sesión está estrictamente aislada por RBAC departamental: solo tienes acceso a las capacidades asignadas a tu departamento (sin exposición a configuraciones técnicas de planta ni a modelos LLM globales).
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1 text-[11px] font-mono">
+                {canSaasRolePerform(session?.rol, 'CMS_STUDIO') && (
+                  <span className="px-2 py-0.5 rounded bg-white border border-indigo-200 text-indigo-700 font-bold">
+                    CMS_STUDIO · PRICING_PLANS (Sprint 4)
+                  </span>
+                )}
+                {canSaasRolePerform(session?.rol, 'HELPDESK_REGIONAL') && (
+                  <span className="px-2 py-0.5 rounded bg-white border border-sky-200 text-sky-700 font-bold">
+                    HELPDESK_REGIONAL · {canSaasRolePerform(session?.rol, 'JIT_CONFIG_ASSIST') ? 'JIT_CONFIG_ASSIST (L2)' : 'JIT_DIAG_READ (L1)'} (Sprint 3)
+                  </span>
+                )}
+                {canSaasRolePerform(session?.rol, 'UX_FRICTION_ANALYTICS') && (
+                  <span className="px-2 py-0.5 rounded bg-white border border-emerald-200 text-emerald-700 font-bold">
+                    UX_FRICTION_ANALYTICS · Telemetría Anonimizada (Sprint 3)
+                  </span>
+                )}
+              </div>
+            </Card>
+          )}
+        </div>
       );
     }
 
@@ -714,12 +816,12 @@ const WorkspaceScreen: React.FC<{
 
     if (activeNavId === 'admin') {
       const tabs: Array<{ id: AdminSubTabKey; label: string; show?: boolean }> = [
-        { id: 'flags', label: 'Feature Flags & Reportes' },
+        { id: 'flags', label: 'Feature Flags' },
         { id: 'turnos', label: 'Turnos por Planta' },
         { id: 'usuarios', label: 'Usuarios RBAC' },
         { id: 'audit', label: 'Audit Trail ISO' },
         { id: 'branding', label: 'Identidad & Tema' },
-        { id: 'ia', label: 'Seguridad IA' },
+        { id: 'ia', label: 'IA Corporativa & BYOM' },
         { id: 'sso', label: 'SSO Entra ID & BYOS' },
         { id: 'billing', label: 'Suscripción y Facturación', show: canManageBilling },
       ];
@@ -748,6 +850,7 @@ const WorkspaceScreen: React.FC<{
           {adminSubTab === 'flags' && (
             <FeatureFlagsManager
               modules={localModules}
+              onNavigateToDataHub={() => setActiveNavId('datahub')}
               onToggleModule={(modId) => {
                 setLocalModules((prev) =>
                   prev.map((m) => (m.id === modId && !m.locked ? { ...m, enabled: !m.enabled } : m))

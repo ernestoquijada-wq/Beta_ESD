@@ -2,6 +2,8 @@ import {
   AdminDirectoryResponse,
   AdminUserSavePayload,
   AiApiConfigResponse,
+  AiModelRegistryEntryDto,
+  AiPlatformPolicyDto,
   ApiOperationResult,
   AssetLifecycleProfileDto,
   AuditTrailEntryDto,
@@ -49,6 +51,8 @@ import {
   QualityMetricPayload,
   QualityProtocolPayload,
   RadarSaludTenant,
+  RegionalPodDto,
+  ReportExportPolicy,
   ResolveCapaTicketPayload,
   RtlsAssetTagDto,
   RtlsAssetTagSavePayload,
@@ -59,6 +63,7 @@ import {
   RtlsTelemetryEventDto,
   RtlsVendorProfile,
   RtlsVendorTestResultDto,
+  SaasStaffMemberDto,
   SaveBrandingPayload,
   SavedEtlProfile,
   SopDocumentDto,
@@ -67,6 +72,8 @@ import {
   SubscriptionStatus,
   SupportedCurrency,
   TelemetrySignalType,
+  TenantAiGovernancePolicyDto,
+  TenantAiGovernanceSavePayload,
   TenantBillingOverview,
   TenantEntitlements,
   TenantStorageConfig,
@@ -236,6 +243,26 @@ export interface IAdminRepository {
     policy?: TriajePolicyConfig;
     error?: string;
   }>;
+  getTenantAiGovernance?(): Promise<{
+    success: boolean;
+    policy?: TenantAiGovernancePolicyDto;
+    error?: string;
+  }>;
+  saveTenantAiGovernance?(payload: TenantAiGovernanceSavePayload): Promise<{
+    success: boolean;
+    policy?: TenantAiGovernancePolicyDto;
+    error?: string;
+  }>;
+  getReportExportPolicy?(): Promise<{
+    success: boolean;
+    policy?: ReportExportPolicy;
+    error?: string;
+  }>;
+  saveReportExportPolicy?(policy: ReportExportPolicy): Promise<{
+    success: boolean;
+    policy?: ReportExportPolicy;
+    error?: string;
+  }>;
 }
 
 export interface IKioskRepository {
@@ -350,6 +377,39 @@ export interface ISuperAdminAnalyticsRepository {
     config: TenantStorageConfig
   ): Promise<{ success: boolean }>;
   getDualCommercialRadar(): Promise<DualCommercialRadarResponse>;
+  getSaasStaffAndPods(): Promise<{
+    success: boolean;
+    pods: RegionalPodDto[];
+    staff: SaasStaffMemberDto[];
+    error?: string;
+  }>;
+  saveRegionalPod(pod: RegionalPodDto): Promise<{
+    success: boolean;
+    pod?: RegionalPodDto;
+    error?: string;
+  }>;
+  saveSaasStaffMember(staff: Partial<SaasStaffMemberDto>): Promise<{
+    success: boolean;
+    staff?: SaasStaffMemberDto;
+    error?: string;
+  }>;
+  getAiPlatformConfig(): Promise<{
+    success: boolean;
+    registry: AiModelRegistryEntryDto[];
+    policies: AiPlatformPolicyDto[];
+    error?: string;
+  }>;
+  saveAiModelRegistryEntry(entry: Partial<AiModelRegistryEntryDto>): Promise<{
+    success: boolean;
+    entry?: AiModelRegistryEntryDto;
+    error?: string;
+  }>;
+  deleteAiModelRegistryEntry(registryId: string): Promise<ApiOperationResult>;
+  saveAiPlatformPolicy(policy: AiPlatformPolicyDto): Promise<{
+    success: boolean;
+    policy?: AiPlatformPolicyDto;
+    error?: string;
+  }>;
 }
 
 export interface IBillingRepository {

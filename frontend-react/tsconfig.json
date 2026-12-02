@@ -13,5 +13,9 @@
     "jsx": "react-jsx",
     "strict": true
   },
-  "include": ["src", "../src/domain/contracts/sharedDomain.ts"]
+  "include": [
+    "src",
+    "../src/domain/contracts/sharedDomain.ts",
+    "../src/domain/services/SaasOrchestrationService.ts"
+  ]
 }

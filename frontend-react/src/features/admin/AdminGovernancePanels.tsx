@@ -5,15 +5,24 @@ import type {
   AdminDirectoryResponse,
   AiApiConfigResponse,
   AiLogEntryDto,
+  AiModelProviderType,
   AuditTrailEntryDto,
   CorporateRole,
   PlantShiftDto,
+  TenantAiGovernancePolicyDto,
+  TenantAiOperationalTone,
+  TenantPlaneRole,
   WorkspacePlantCatalogItem,
 } from '../../core/types/domain';
-import { Card } from '../../shared/ui/EnterpriseDesignSystem';
+import { Card, Switch } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
+import {
+  AI_PROVIDER_CATALOG,
+  TENANT_ASSIGNABLE_ROLES,
+  filterDirectoryForTenantPlane,
+} from '../../../../src/domain/services/SaasOrchestrationService';
 
-const ASSIGNABLE_ROLES: CorporateRole[] = ['CLIENT_ADMIN', 'SUPERVISOR', 'TECNICO_CAPA', 'AUDITOR'];
+const ASSIGNABLE_ROLES: ReadonlyArray<TenantPlaneRole> = TENANT_ASSIGNABLE_ROLES;
 
 export const UsersRbacPanel: React.FC<{ plants: WorkspacePlantCatalogItem[] }> = ({ plants }) => {
   const { repositories } = useEnterpriseContext();
@@ -29,7 +38,9 @@ export const UsersRbacPanel: React.FC<{ plants: WorkspacePlantCatalogItem[] }> =
     setLoading(true);
     try {
       const res = await repositories.admin.getDirectory();
-      if (res?.success) setUsers(res.usuarios || []);
+      if (res?.success) {
+        setUsers(filterDirectoryForTenantPlane(res.usuarios || []));
+      }
     } finally {
       setLoading(false);
     }
@@ -124,8 +135,11 @@ export const UsersRbacPanel: React.FC<{ plants: WorkspacePlantCatalogItem[] }> =
       </Card>
 
       <Card className="lg:col-span-7 overflow-hidden">
-        <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-700">
-          Directorio Corporativo ({users.length} usuarios)
+        <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-700">
+          <span>Directorio Corporativo ({users.length} usuarios)</span>
+          <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+            Aislamiento Tenant Plane Activo · Cuentas SaaS ocultas
+          </span>
         </div>
         {loading ? (
           <div className="p-5 text-xs text-slate-500">Cargando directorio...</div>
@@ -369,26 +383,77 @@ export const BrandingIdentityPanel: React.FC = () => {
 export const AiSecurityVaultPanel: React.FC = () => {
   const { repositories } = useEnterpriseContext();
   const [apiStatus, setApiStatus] = useState<AiApiConfigResponse | null>(null);
+  const [govPolicy, setGovPolicy] = useState<TenantAiGovernancePolicyDto | null>(null);
+  const [byomRawKey, setByomRawKey] = useState('');
+  const [savingGov, setSavingGov] = useState(false);
   const [newKey, setNewKey] = useState('');
   const [saving, setSaving] = useState(false);
   const [logs, setLogs] = useState<AiLogEntryDto[]>([]);
   const [stats, setStats] = useState<{ total: number; knowledgeGaps: number; positivos: number; neutrales: number; frustrados: number } | null>(null);
 
   const loadAll = async () => {
-    const [cfg, ana] = await Promise.all([
+    const [cfg, ana, gov] = await Promise.all([
       repositories.admin.getAiApiConfig?.().catch(() => null),
       repositories.admin.getCopilotAnalytics?.().catch(() => null),
+      repositories.admin.getTenantAiGovernance?.().catch(() => null),
     ]);
     if (cfg?.success) setApiStatus(cfg);
     if (ana?.success) {
       setLogs(ana.logs || []);
       setStats(ana.stats || null);
     }
+    if (gov?.success && gov.policy) {
+      setGovPolicy(gov.policy);
+    }
   };
 
   useEffect(() => {
     loadAll();
   }, []);
+
+  const handleSaveGovernance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!govPolicy || !repositories.admin.saveTenantAiGovernance) return;
+    setSavingGov(true);
+    try {
+      const res = await repositories.admin.saveTenantAiGovernance({
+        copilot_enabled: govPolicy.copilot_enabled,
+        allowed_roles: govPolicy.allowed_roles,
+        operational_tone: govPolicy.operational_tone,
+        strict_sop_only_mode: govPolicy.strict_sop_only_mode,
+        byom_enabled: govPolicy.byom_enabled,
+        byom_provider_type: govPolicy.byom_provider_type,
+        byom_endpoint_url: govPolicy.byom_endpoint_url,
+        byom_model_id: govPolicy.byom_model_id,
+        byom_api_key_raw: byomRawKey.trim() || undefined,
+      });
+      if (res?.success && res.policy) {
+        setGovPolicy(res.policy);
+        setByomRawKey('');
+        toast.success('Gobernanza IA (Capa Cliente + BYOM) guardada', {
+          description: res.policy.byom_enabled
+            ? `Enrutamiento BYOM activo hacia ${res.policy.byom_provider_type} (${res.policy.byom_model_id}).`
+            : 'Usando motor Multi-Modelo gestionado por la plataforma bajo FORCE RLS.',
+        });
+      } else {
+        toast.error(res?.error || 'No se pudo guardar la configuración IA.');
+      }
+    } finally {
+      setSavingGov(false);
+    }
+  };
+
+  const toggleAllowedRole = (role: TenantPlaneRole) => {
+    if (!govPolicy) return;
+    const exists = govPolicy.allowed_roles.includes(role);
+    const nextRoles = exists
+      ? govPolicy.allowed_roles.filter((r) => r !== role)
+      : [...govPolicy.allowed_roles, role];
+    setGovPolicy({
+      ...govPolicy,
+      allowed_roles: nextRoles.length > 0 ? nextRoles : ['CLIENT_ADMIN'],
+    });
+  };
 
   const handleSaveKey = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -397,8 +462,8 @@ export const AiSecurityVaultPanel: React.FC = () => {
     try {
       const res = await repositories.admin.saveAiApiConfig(newKey.trim());
       if (res?.success) {
-        toast.success('Gemini API Key guardada en bóveda local', {
-          description: 'El Copiloto IA ahora usará Gemini en cascada con grounding en vivo.',
+        toast.success('API Key de bóveda local actualizada', {
+          description: 'El Copiloto IA ahora usará inferencia en vivo con grounding S20.20.',
         });
         setNewKey('');
         await loadAll();
@@ -410,12 +475,186 @@ export const AiSecurityVaultPanel: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      {govPolicy && (
+        <Card className="p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Gobernanza IA Corporativa — Capa Cliente &amp; BYOM (Bring Your Own Model)
+              </h3>
+              <p className="text-xs text-slate-500">
+                Controla qué roles usan el Copiloto, el tono operativo y opcionalmente conecta tu propio endpoint corporativo HTTPS. El motor gestionado y las cuotas globales (Capa 1) son gobernados en el Control Plane.
+              </p>
+            </div>
+            <span className="px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-[11px] font-bold shrink-0">
+              {govPolicy.byom_enabled ? `BYOM: ${govPolicy.byom_provider_type}` : 'Motor Gestionado SaaS'}
+            </span>
+          </div>
+
+          <form onSubmit={handleSaveGovernance} className="space-y-4 text-xs">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div className="lg:col-span-6 space-y-3">
+                <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <div>
+                    <div className="font-bold text-slate-900">Habilitar Copiloto IA en este Tenant</div>
+                    <div className="text-[11px] text-slate-500">Interruptor maestro de visibilidad para todas las plantas.</div>
+                  </div>
+                  <Switch
+                    checked={govPolicy.copilot_enabled}
+                    onChange={(next) => setGovPolicy({ ...govPolicy, copilot_enabled: next })}
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1.5">Roles del Cliente Autorizados</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {ASSIGNABLE_ROLES.map((r) => {
+                      const active = govPolicy.allowed_roles.includes(r);
+                      return (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => toggleAllowedRole(r)}
+                          className={`px-3 py-2 rounded-lg border text-left font-mono text-[11px] font-bold cursor-pointer transition ${
+                            active
+                              ? 'bg-[var(--token-brand-tint)] border-[var(--token-brand-primary)] text-[var(--token-brand-primary)]'
+                              : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                          }`}
+                        >
+                          {active ? '✓ ' : '○ '}
+                          {r}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Tono Operativo del Copiloto</label>
+                  <EnterpriseSelect
+                    searchable={false}
+                    value={govPolicy.operational_tone}
+                    onChange={(v) =>
+                      setGovPolicy({ ...govPolicy, operational_tone: v as TenantAiOperationalTone })
+                    }
+                    options={[
+                      { value: 'TECNICO_AUDITOR', label: 'Técnico Auditor (ANSI/ESD S20.20)' },
+                      { value: 'OPERATIVO_CONCISO', label: 'Operativo Conciso (Acción en Piso)' },
+                      { value: 'DIDACTICO_PISO', label: 'Didáctico Piso (Entrenamiento de Auditores)' },
+                    ]}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <div>
+                    <div className="font-bold text-slate-900">Modo Estricto Solo SOPs Internos (Nivel 1)</div>
+                    <div className="text-[11px] text-slate-500">
+                      Restringe respuestas cuando no exista un procedimiento N1 indexado para tu empresa.
+                    </div>
+                  </div>
+                  <Switch
+                    checked={govPolicy.strict_sop_only_mode}
+                    onChange={(next) => setGovPolicy({ ...govPolicy, strict_sop_only_mode: next })}
+                  />
+                </div>
+              </div>
+
+              <div className="lg:col-span-6 space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="font-bold text-slate-900">BYOM — Conectar Endpoint / Modelo Propio</div>
+                    <div className="text-[11px] text-slate-500">
+                      Usa tu propia instancia (Azure OpenAI, Bedrock, Gemini, OpenAI, Anthropic o vLLM privado HTTPS).
+                    </div>
+                  </div>
+                  <Switch
+                    checked={govPolicy.byom_enabled}
+                    onChange={(next) => setGovPolicy({ ...govPolicy, byom_enabled: next })}
+                  />
+                </div>
+
+                <div className={govPolicy.byom_enabled ? 'space-y-3' : 'space-y-3 opacity-50 pointer-events-none'}>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Proveedor BYOM</label>
+                    <EnterpriseSelect
+                      searchable={false}
+                      value={govPolicy.byom_provider_type || ''}
+                      placeholder="Selecciona proveedor..."
+                      onChange={(v) =>
+                        setGovPolicy({
+                          ...govPolicy,
+                          byom_provider_type: (v || null) as AiModelProviderType | null,
+                        })
+                      }
+                      options={AI_PROVIDER_CATALOG.map((p) => ({
+                        value: p.provider,
+                        label: p.label,
+                        meta: p.requiresEndpointUrl ? 'Requiere URL HTTPS' : 'API Gestionada',
+                      }))}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Identificador de Modelo (model_id)</label>
+                    <input
+                      type="text"
+                      value={govPolicy.byom_model_id || ''}
+                      onChange={(e) => setGovPolicy({ ...govPolicy, byom_model_id: e.target.value })}
+                      placeholder="Ej. deployment-esd-prod / modelo vigente de tu proveedor"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Endpoint URL Privado (HTTPS · Anti-SSRF)</label>
+                    <input
+                      type="url"
+                      value={govPolicy.byom_endpoint_url || ''}
+                      onChange={(e) => setGovPolicy({ ...govPolicy, byom_endpoint_url: e.target.value })}
+                      placeholder="https://mi-empresa.openai.azure.com/openai/deployments/..."
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Credencial API BYOM (cifrada KMS · nunca se retorna en texto plano)
+                    </label>
+                    <input
+                      type="password"
+                      value={byomRawKey}
+                      onChange={(e) => setByomRawKey(e.target.value)}
+                      placeholder={
+                        govPolicy.byom_has_api_key
+                          ? `Configurada (${govPolicy.byom_api_key_masked}) — escribe para rotar`
+                          : 'Pega aquí tu API Key o Bearer Token'
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={savingGov}
+                className="px-4 py-2 rounded-lg bg-[var(--token-brand-primary)] text-white font-bold cursor-pointer disabled:opacity-50"
+              >
+                {savingGov ? 'Guardando Gobernanza IA...' : 'Guardar Gobernanza IA & BYOM'}
+              </button>
+            </div>
+          </form>
+        </Card>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <Card className="lg:col-span-6 p-4 space-y-3">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Bóveda Gemini API Key (Copiloto IA)</h3>
+            <h3 className="text-sm font-bold text-slate-900">Bóveda API Key Local (Fallback Demo)</h3>
             <p className="text-xs text-slate-500">
-              Conecta Google AI Studio para activar inferencia generativa en cascada (`gemini-2.5-flash` → `2.5-pro`). Sin llave, opera el motor local determinístico S20.20.
+              Conecta una llave de inferencia local si operas en modo simulador offline. Sin llave, opera el motor determinístico S20.20.
             </p>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs flex items-center justify-between">
@@ -429,7 +668,7 @@ export const AiSecurityVaultPanel: React.FC = () => {
               type="password"
               value={newKey}
               onChange={(e) => setNewKey(e.target.value)}
-              placeholder="AIzaSy..."
+              placeholder="API Key..."
               className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
             />
             <button

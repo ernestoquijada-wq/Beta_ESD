@@ -7,6 +7,48 @@ export const ROLES = {
     modulos: ['control_plane', 'dashboard', 'kiosco', 'estructura', 'calidad', 'sops', 'capa', 'datahub', 'admin', 'billing', 'copiloto_ia'],
     permisos: ['*', 'control_plane:*']
   },
+  SAAS_SALES_B2B: {
+    rol: 'SAAS_SALES_B2B',
+    plane: 'CONTROL',
+    modulos: ['control_plane'],
+    permisos: ['control_plane:radar_b2b']
+  },
+  SAAS_MARKETING_GROWTH: {
+    rol: 'SAAS_MARKETING_GROWTH',
+    plane: 'CONTROL',
+    modulos: ['control_plane'],
+    permisos: ['control_plane:cms_studio', 'control_plane:pricing_plans']
+  },
+  SAAS_SUPPORT_L1: {
+    rol: 'SAAS_SUPPORT_L1',
+    plane: 'CONTROL',
+    modulos: ['control_plane'],
+    permisos: ['control_plane:helpdesk_regional', 'control_plane:jit_diag_read']
+  },
+  SAAS_SUPPORT_L2: {
+    rol: 'SAAS_SUPPORT_L2',
+    plane: 'CONTROL',
+    modulos: ['control_plane'],
+    permisos: ['control_plane:helpdesk_regional', 'control_plane:jit_diag_read', 'control_plane:jit_config_assist']
+  },
+  SAAS_PRODUCT_ANALYST: {
+    rol: 'SAAS_PRODUCT_ANALYST',
+    plane: 'CONTROL',
+    modulos: ['control_plane'],
+    permisos: ['control_plane:ux_friction_analytics']
+  },
+  SAAS_SUPPORT: {
+    rol: 'SAAS_SUPPORT_L1',
+    plane: 'CONTROL',
+    modulos: ['control_plane'],
+    permisos: ['control_plane:helpdesk_regional', 'control_plane:jit_diag_read']
+  },
+  SAAS_CS_ANALYST: {
+    rol: 'SAAS_PRODUCT_ANALYST',
+    plane: 'CONTROL',
+    modulos: ['control_plane'],
+    permisos: ['control_plane:ux_friction_analytics']
+  },
   CLIENT_ADMIN: {
     rol: 'CLIENT_ADMIN',
     plane: 'TENANT',
@@ -172,6 +214,61 @@ export function createInitialDatabase() {
         org_id: 'ORG-PLEXUS-GLOBAL',
         id_planta: 'PLT-AZT-01',
         idp: 'GOOGLE_WORKSPACE_OIDC',
+        activo: true,
+        ultimo_acceso: isoNow
+      },
+      {
+        email: 'sofia.ramirez@esdcloud.io',
+        nombre: 'Sofía Ramírez (SaaS Ventas B2B)',
+        rol: 'SAAS_SALES_B2B',
+        tenant_id: 'TNT-PLEXUS-01',
+        org_id: 'ORG-PLEXUS-GLOBAL',
+        id_planta: 'GLOBAL',
+        idp: 'MICROSOFT_ENTRA_OIDC',
+        activo: true,
+        ultimo_acceso: isoNow
+      },
+      {
+        email: 'diego.castillo@esdcloud.io',
+        nombre: 'Diego Castillo (SaaS Marketing & CMS)',
+        rol: 'SAAS_MARKETING_GROWTH',
+        tenant_id: 'TNT-PLEXUS-01',
+        org_id: 'ORG-PLEXUS-GLOBAL',
+        id_planta: 'GLOBAL',
+        idp: 'MICROSOFT_ENTRA_OIDC',
+        activo: true,
+        ultimo_acceso: isoNow
+      },
+      {
+        email: 'valeria.soto@esdcloud.io',
+        nombre: 'Valeria Soto (SaaS Soporte L1 · MX-BAJIO)',
+        rol: 'SAAS_SUPPORT_L1',
+        tenant_id: 'TNT-PLEXUS-01',
+        org_id: 'ORG-PLEXUS-GLOBAL',
+        id_planta: 'GLOBAL',
+        idp: 'MICROSOFT_ENTRA_OIDC',
+        activo: true,
+        ultimo_acceso: isoNow
+      },
+      {
+        email: 'hector.navarro@esdcloud.io',
+        nombre: 'Héctor Navarro (SaaS Soporte L2 · MX-NORTE)',
+        rol: 'SAAS_SUPPORT_L2',
+        tenant_id: 'TNT-PLEXUS-01',
+        org_id: 'ORG-PLEXUS-GLOBAL',
+        id_planta: 'GLOBAL',
+        idp: 'MICROSOFT_ENTRA_OIDC',
+        activo: true,
+        ultimo_acceso: isoNow
+      },
+      {
+        email: 'camila.morales@esdcloud.io',
+        nombre: 'Camila Morales (SaaS Product & UX Analyst)',
+        rol: 'SAAS_PRODUCT_ANALYST',
+        tenant_id: 'TNT-PLEXUS-01',
+        org_id: 'ORG-PLEXUS-GLOBAL',
+        id_planta: 'GLOBAL',
+        idp: 'MICROSOFT_ENTRA_OIDC',
         activo: true,
         ultimo_acceso: isoNow
       }

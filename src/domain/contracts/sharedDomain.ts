@@ -14,7 +14,19 @@
 
 export type PlaneScope = 'CONTROL' | 'TENANT';
 
-export type ControlPlaneRole = 'SAAS_OWNER' | 'SAAS_CS_ANALYST' | 'SAAS_SUPPORT';
+export type CanonicalControlPlaneRole =
+  | 'SAAS_OWNER'
+  | 'SAAS_SALES_B2B'
+  | 'SAAS_MARKETING_GROWTH'
+  | 'SAAS_SUPPORT_L1'
+  | 'SAAS_SUPPORT_L2'
+  | 'SAAS_PRODUCT_ANALYST';
+
+/** Incluye alias retrocompatibles (`SAAS_CS_ANALYST` -> `SAAS_PRODUCT_ANALYST`, `SAAS_SUPPORT` -> `SAAS_SUPPORT_L1`) */
+export type ControlPlaneRole =
+  | CanonicalControlPlaneRole
+  | 'SAAS_CS_ANALYST'
+  | 'SAAS_SUPPORT';
 
 export type TenantPlaneRole = 'CLIENT_ADMIN' | 'ADMIN' | 'SUPERVISOR' | 'TECNICO_CAPA' | 'AUDITOR';
 
@@ -1885,4 +1897,125 @@ export interface RtlsSimulationActionPayload {
   id_gateway?: string;
   live_x?: number;
   live_y?: number;
+}
+
+/* --------------------------------------------------------------------------
+ * 8. OLA 5 (SPRINT 1): RBAC DEPARTAMENTAL, PODS REGIONALES, IA MULTI-MODELO + BYOM
+ * -------------------------------------------------------------------------- */
+
+export type ControlPlaneCapability =
+  | 'RADAR_B2B'
+  | 'CMS_STUDIO'
+  | 'PRICING_PLANS'
+  | 'AI_PLATFORM_REGISTRY'
+  | 'HELPDESK_REGIONAL'
+  | 'JIT_DIAG_READ'
+  | 'JIT_CONFIG_ASSIST'
+  | 'UX_FRICTION_ANALYTICS'
+  | 'STAFF_PODS_ADMIN';
+
+export interface RegionalPodDto {
+  pod_code: string;
+  nombre: string;
+  timezone_default: string;
+  idiomas: string[];
+  activo: boolean;
+}
+
+export interface SaasStaffMemberDto {
+  staff_id: string;
+  email: string;
+  nombre_completo: string;
+  saas_role: CanonicalControlPlaneRole;
+  assigned_pods: string[];
+  mfa_enforced: boolean;
+  activo: boolean;
+  updated_at?: string;
+}
+
+export interface TenantSupportJitGrantDto {
+  grant_id: string;
+  tenant_id: string;
+  id_ticket_soporte?: string | null;
+  granted_by_email: string;
+  allowed_pod_code: string;
+  assigned_staff_id?: string | null;
+  access_scope: 'READ_ONLY_DIAG' | 'CONFIG_ASSIST';
+  reason: string;
+  expires_at_utc: string;
+  revoked_at_utc?: string | null;
+  created_at: string;
+}
+
+export type AiModelProviderType =
+  | 'GOOGLE_GEMINI'
+  | 'OPENAI'
+  | 'ANTHROPIC'
+  | 'AZURE_OPENAI'
+  | 'AWS_BEDROCK'
+  | 'OPENAI_COMPATIBLE';
+
+export type AiModelTaskTier = 'LIGHT_GATEKEEPER' | 'DEEP_REASONING' | 'EMBEDDING';
+
+export interface AiModelRegistryEntryDto {
+  registry_id: string;
+  provider_type: AiModelProviderType;
+  model_id: string;
+  display_name: string;
+  task_tier: AiModelTaskTier;
+  endpoint_base_url?: string | null;
+  max_context_tokens: number;
+  cost_tier_label: string;
+  activo: boolean;
+  updated_by?: string;
+  updated_at?: string;
+}
+
+export interface AiPlatformPolicyDto {
+  plan_codigo: string;
+  light_model_registry_id: string | null;
+  reasoning_model_registry_id: string | null;
+  fallback_registry_ids: string[];
+  monthly_token_quota: number;
+  max_output_tokens: number;
+  master_system_prompt: string;
+  enable_product_guide: boolean;
+  enable_industry_bp_n4: boolean;
+  updated_by?: string;
+  updated_at?: string;
+}
+
+export type TenantAiOperationalTone =
+  | 'TECNICO_AUDITOR'
+  | 'OPERATIVO_CONCISO'
+  | 'DIDACTICO_PISO';
+
+export interface TenantAiGovernancePolicyDto {
+  tenant_id: string;
+  copilot_enabled: boolean;
+  allowed_roles: TenantPlaneRole[];
+  operational_tone: TenantAiOperationalTone;
+  strict_sop_only_mode: boolean;
+  active_sop_ids: string[];
+  byom_enabled: boolean;
+  byom_provider_type?: AiModelProviderType | null;
+  byom_endpoint_url?: string | null;
+  byom_model_id?: string | null;
+  byom_has_api_key?: boolean;
+  byom_api_key_masked?: string | null;
+  updated_by?: string;
+  updated_at?: string;
+}
+
+export interface TenantAiGovernanceSavePayload {
+  copilot_enabled: boolean;
+  allowed_roles: TenantPlaneRole[];
+  operational_tone: TenantAiOperationalTone;
+  strict_sop_only_mode: boolean;
+  active_sop_ids?: string[];
+  byom_enabled: boolean;
+  byom_provider_type?: AiModelProviderType | null;
+  byom_endpoint_url?: string | null;
+  byom_model_id?: string | null;
+  byom_api_key_raw?: string;
 }

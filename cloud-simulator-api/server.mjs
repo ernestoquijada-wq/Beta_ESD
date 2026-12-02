@@ -58,6 +58,22 @@ import {
   simulateRtlsTelemetryScenario,
   testRtlsGatewayVendorConnection
 } from './rtlsEngine.mjs';
+import {
+  assertTenantUserMutationAllowed,
+  deleteAiModelRegistryEntryRecord,
+  ensureOla5ControlPlaneState,
+  filterTenantDirectory,
+  getReportExportPolicyRecord,
+  isControlPlaneRole,
+  normalizeControlPlaneRole,
+  saveAiModelRegistryEntryRecord,
+  saveAiPlatformPolicyRecord,
+  saveRegionalPodRecord,
+  saveReportExportPolicyRecord,
+  saveSaasStaffMemberRecord,
+  saveTenantAiGovernanceRecord,
+  serializeTenantAiGovernance
+} from './ola5Sprint1Engine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '.data');
@@ -104,6 +120,7 @@ function ensureTenantOperationalDefaults(db) {
     const created = evaluateTenantScheduledNotifications(tenant);
     if (created.length > 0) dirty = true;
   }
+  if (ensureOla5ControlPlaneState(db)) dirty = true;
   return dirty;
 }
 
@@ -238,7 +255,12 @@ function assertTenantWritable(tenant) {
 
 function assertRole(session, allowedRoles) {
   const r = String(session?.rol || '').toUpperCase();
-  if (r === 'SAAS_OWNER' || r === 'CLIENT_ADMIN' || r === 'ADMIN' || allowedRoles.includes(r)) {
+  const canonical = normalizeControlPlaneRole(r) || r;
+  if (canonical === 'SAAS_OWNER' || allowedRoles.includes(r) || allowedRoles.includes(canonical)) {
+    return;
+  }
+  const controlPlaneOnly = allowedRoles.length > 0 && allowedRoles.every((role) => isControlPlaneRole(role));
+  if (!controlPlaneOnly && (r === 'CLIENT_ADMIN' || r === 'ADMIN')) {
     return;
   }
   throw new Error(`Acceso Restringido (RBAC): el rol '${r}' no tiene permiso para ejecutar esta operación.`);
@@ -913,7 +935,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
       assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
       return {
         success: true,
-        usuarios: db.personas.filter((p) => p.tenant_id === tenant.tenant_id || p.rol === 'SAAS_OWNER'),
+        usuarios: filterTenantDirectory(db.personas, tenant.tenant_id),
         plantas: tenant.plantas
       };
 
@@ -924,10 +946,16 @@ async function handleRpcOperation(db, operation, args, ctx) {
       const email = String(usr.email || '').trim().toLowerCase();
       if (!email.includes('@')) return { success: false, error: 'Email inválido.' };
       const idx = db.personas.findIndex((p) => p.email.toLowerCase() === email);
+      const existing = idx >= 0 ? db.personas[idx] : null;
+      const requestedRole = String(usr.rol || 'AUDITOR').trim().toUpperCase();
+      assertTenantUserMutationAllowed(session, requestedRole, existing);
+      if (existing && existing.tenant_id !== tenant.tenant_id && !isControlPlaneRole(session.rol)) {
+        return { success: false, error: 'TENANT_ISOLATION_VIOLATION: Usuario pertenece a otro tenant.' };
+      }
       const record = {
         email,
         nombre: usr.nombre || email.split('@')[0],
-        rol: usr.rol || 'AUDITOR',
+        rol: requestedRole,
         tenant_id: tenant.tenant_id,
         org_id: tenant.org_id,
         id_planta: usr.id_planta || 'GLOBAL',
@@ -949,6 +977,13 @@ async function handleRpcOperation(db, operation, args, ctx) {
       if (!email) return { success: false, error: 'Email requerido.' };
       if (email === session.email.toLowerCase()) {
         return { success: false, error: 'No puedes eliminar tu propia sesión activa.' };
+      }
+      const existing = db.personas.find((p) => p.email.toLowerCase() === email);
+      if (existing) {
+        assertTenantUserMutationAllowed(session, existing.rol, existing);
+        if (existing.tenant_id !== tenant.tenant_id && !isControlPlaneRole(session.rol)) {
+          return { success: false, error: 'TENANT_ISOLATION_VIOLATION: No puedes eliminar usuarios de otro tenant.' };
+        }
       }
       db.personas = db.personas.filter((p) => p.email.toLowerCase() !== email);
       recordAuditEvent(tenant, session, 'ADMIN', 'ELIMINAR_USUARIO', email);
@@ -1839,19 +1874,19 @@ async function handleRpcOperation(db, operation, args, ctx) {
 
     /* ── Control Plane SuperAdmin B2B ── */
     case 'getGlobalPainHeatmap':
-      assertRole(session, ['SAAS_OWNER']);
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
       return { success: true, clusters: db.controlPlane.painClusters };
 
     case 'getCustomerSuccessRadar':
-      assertRole(session, ['SAAS_OWNER']);
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
       return { success: true, radar: db.controlPlane.radarEntries };
 
     case 'getCommercialLeads':
-      assertRole(session, ['SAAS_OWNER']);
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
       return { success: true, leads: db.controlPlane.commercialLeads };
 
     case 'updateCommercialLeadStatus': {
-      assertRole(session, ['SAAS_OWNER']);
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
       const [idSol, nextStatus] = args;
       const lead = db.controlPlane.commercialLeads.find((l) => l.id_solicitud === idSol);
       if (lead) lead.estado_crm = nextStatus;
@@ -1988,8 +2023,132 @@ async function handleRpcOperation(db, operation, args, ctx) {
     }
 
     case 'getDualCommercialRadar': {
-      assertRole(session, ['SAAS_OWNER']);
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
       return buildDualCommercialRadarView(db, 3);
+    }
+
+    /* ── Ola 5 Sprint 1: Control Plane Staff/Pods, IA 2 Capas (Registro Dinámico + BYOM) y Política Reportes ── */
+    case 'getSaasStaffAndPods': {
+      assertRole(session, ['SAAS_OWNER']);
+      ensureOla5ControlPlaneState(db);
+      return {
+        success: true,
+        pods: db.controlPlane.regionalPods,
+        staff: db.controlPlane.saasStaffMembers
+      };
+    }
+
+    case 'saveRegionalPod': {
+      assertRole(session, ['SAAS_OWNER']);
+      const res = saveRegionalPodRecord(db, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'saveSaasStaffMember': {
+      assertRole(session, ['SAAS_OWNER']);
+      const res = saveSaasStaffMemberRecord(db, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'getAiPlatformConfig': {
+      assertRole(session, ['SAAS_OWNER']);
+      ensureOla5ControlPlaneState(db);
+      return {
+        success: true,
+        registry: db.controlPlane.aiModelRegistry,
+        policies: db.controlPlane.aiPlatformPolicies
+      };
+    }
+
+    case 'saveAiModelRegistryEntry': {
+      assertRole(session, ['SAAS_OWNER']);
+      const res = saveAiModelRegistryEntryRecord(db, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'deleteAiModelRegistryEntry': {
+      assertRole(session, ['SAAS_OWNER']);
+      const res = deleteAiModelRegistryEntryRecord(db, args[0]);
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'saveAiPlatformPolicy': {
+      assertRole(session, ['SAAS_OWNER']);
+      const res = saveAiPlatformPolicyRecord(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'getTenantAiGovernance': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR']);
+      ensureOla5ControlPlaneState(db);
+      return {
+        success: true,
+        policy: serializeTenantAiGovernance(tenant)
+      };
+    }
+
+    case 'saveTenantAiGovernance': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      ensureOla5ControlPlaneState(db);
+      const res = saveTenantAiGovernanceRecord(tenant, session, args[0] || {});
+      if (res.success) {
+        recordAuditEvent(
+          tenant,
+          session,
+          'IA',
+          'ACTUALIZAR_GOBERNANZA_IA',
+          `copilot=${res.policy.copilot_enabled}, tone=${res.policy.operational_tone}, byom=${res.policy.byom_enabled}`
+        );
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'getReportExportPolicy': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR']);
+      ensureOla5ControlPlaneState(db);
+      return getReportExportPolicyRecord(tenant);
+    }
+
+    case 'saveReportExportPolicy': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR']);
+      assertTenantWritable(tenant);
+      ensureOla5ControlPlaneState(db);
+      const res = saveReportExportPolicyRecord(tenant, args[0] || {});
+      if (res.success) {
+        recordAuditEvent(
+          tenant,
+          session,
+          'DATAHUB',
+          'ACTUALIZAR_POLITICA_REPORTES',
+          `format=${res.policy.default_format}, scope=${res.policy.time_scope}, max=${res.policy.max_records_per_section}`
+        );
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
     }
 
     /* ── Sprint 4: Motor RTLS IoT en Vivo (BLE / RFID UHF / UWB) ── */
