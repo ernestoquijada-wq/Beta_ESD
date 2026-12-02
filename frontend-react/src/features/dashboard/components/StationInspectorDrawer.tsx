@@ -27,6 +27,7 @@ export interface StationInspectorDrawerProps {
     mode: InspectionExecutionMode
   ) => void;
   onExportSegmentedReport?: (request: SegmentedStationExportRequest) => void;
+  onOpenAssetLifecycle?: (assetId: string) => void;
 }
 
 export const StationInspectorDrawer: React.FC<StationInspectorDrawerProps> = ({
@@ -37,6 +38,7 @@ export const StationInspectorDrawer: React.FC<StationInspectorDrawerProps> = ({
   onClose,
   onStartInspection,
   onExportSegmentedReport,
+  onOpenAssetLifecycle,
 }) => {
   const [innerTab, setInnerTab] = useState<'lecturas' | 'general' | 'historial'>('lecturas');
   const [exportDraft, setExportDraft] = useState({
@@ -106,6 +108,20 @@ export const StationInspectorDrawer: React.FC<StationInspectorDrawerProps> = ({
       headerActions={
         station && (
           <div className="flex items-center gap-2">
+            {onOpenAssetLifecycle && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenAssetLifecycle(station.id_activo);
+                }}
+                className="px-2.5 py-1.5 rounded-[var(--token-radius-md)] border border-[var(--token-border-strong)] bg-[var(--token-surface-card)] hover:bg-[var(--token-surface-subtle)] text-[var(--token-text-primary)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                title="Abrir Hoja de Vida (RUL, MTBF y línea de tiempo)"
+              >
+                <BrandIcon name="activity" size={13} className="text-[var(--token-brand-primary)]" />
+                <span>Hoja de Vida</span>
+              </button>
+            )}
             <AnchoredPopover
               renderTrigger={(triggerProps) => (
                 <button

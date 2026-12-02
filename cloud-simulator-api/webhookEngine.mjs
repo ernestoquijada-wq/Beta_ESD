@@ -5,7 +5,8 @@ export const ALLOWED_WEBHOOK_EVENTS = [
   'audit.failed',
   'capa.created',
   'capa.closed',
-  'predictive.alert'
+  'predictive.alert',
+  'asset.found_external'
 ];
 
 export function validateWebhookTargetUrl(rawUrl) {

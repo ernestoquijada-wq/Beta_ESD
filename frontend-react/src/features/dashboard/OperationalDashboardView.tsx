@@ -85,6 +85,7 @@ export interface OperationalDashboardViewProps {
   onExportSegmentedReport?: (request: SegmentedStationExportRequest) => void;
   onActionRecommendation?: (rec: PrescriptiveRecommendation) => void;
   onDismissRecommendation?: (rec: PrescriptiveRecommendation) => void;
+  onOpenAssetLifecycle?: (assetId: string) => void;
 }
 
 const STATUS_DOT: Record<DashboardStationSummary['estado_auditoria'], string> = {
@@ -153,6 +154,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
   onExportSegmentedReport,
   onActionRecommendation,
   onDismissRecommendation,
+  onOpenAssetLifecycle,
 }) => {
   const [activeTab, setActiveTab] = useState<DashboardTabKey>(resolveInitialTab);
   const [drawerStation, setDrawerStation] = useState<DashboardStationSummary | null>(null);
@@ -601,6 +603,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
         onClose={() => setDrawerStation(null)}
         onStartInspection={onStartInspection}
         onExportSegmentedReport={onExportSegmentedReport}
+        onOpenAssetLifecycle={onOpenAssetLifecycle}
       />
     </div>
   );

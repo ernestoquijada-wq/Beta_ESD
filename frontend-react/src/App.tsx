@@ -13,6 +13,7 @@ import type {
   CommercialLeadCrmStatus,
   DashboardAuditRecordDto,
   DashboardStationDto,
+  DualCommercialRadarResponse,
   GlobalPainTelemetryCluster,
   InspectionExecutionMode,
   ModuleId,
@@ -24,6 +25,8 @@ import type {
   RadarSaludTenant,
   SsoGroupMapping,
   TenantStorageConfig,
+  TriajeFindingDto,
+  TriajePolicyConfig,
   WorkspaceAreaCatalogItem,
   WorkspacePlantCatalogItem,
 } from './core/types/domain';
@@ -57,6 +60,7 @@ import {
 } from './features/capa/components/CapaResolutionDrawer';
 import { DataHubEtlView } from './features/datahub/DataHubEtlView';
 import { SopLibraryView } from './features/sops/SopLibraryView';
+import { AssetLifecycleDrawer } from './features/activos/AssetLifecycleDrawer';
 import {
   FeatureFlagsManager,
   type TenantModuleFlagConfig,
@@ -102,7 +106,8 @@ type AdminSubTabKey = 'flags' | 'turnos' | 'usuarios' | 'audit' | 'branding' | '
 
 const WorkspaceScreen: React.FC<{
   navigateToCommercialRoute: (route: CommercialRoute) => void;
-}> = ({ navigateToCommercialRoute }) => {
+  navigateToReportRoute: (reportUrl: string) => void;
+}> = ({ navigateToCommercialRoute, navigateToReportRoute }) => {
   const {
     repositories,
     session,
@@ -150,20 +155,24 @@ const WorkspaceScreen: React.FC<{
   const [localModules, setLocalModules] = useState<TenantModuleFlagConfig[]>([]);
   const [ssoMappings, setSsoMappings] = useState<SsoGroupMapping[]>([]);
   const [storageConfig, setStorageConfig] = useState<TenantStorageConfig | null>(null);
+  const [triajePolicy, setTriajePolicy] = useState<TriajePolicyConfig | null>(null);
+  const [triajeFindings, setTriajeFindings] = useState<TriajeFindingDto[]>([]);
 
   // Control Plane Global B2B State
   const [clusters, setClusters] = useState<GlobalPainTelemetryCluster[]>([]);
   const [solutionsCatalog, setSolutionsCatalog] = useState<B2BSolutionCatalogItem[]>([]);
   const [radarEntries, setRadarEntries] = useState<RadarSaludTenant[]>([]);
   const [commercialLeads, setCommercialLeads] = useState<B2BCommercialLead[]>([]);
+  const [dualCommercialRadar, setDualCommercialRadar] = useState<DualCommercialRadarResponse | null>(null);
 
-  // CAPA Resolution Drawer state
+  // CAPA Resolution Drawer & Asset Lifecycle Drawer state
   const [certifyingTicket, setCertifyingTicket] = useState<CapaTicketRecord | null>(null);
   const [matchedSopByTicket, setMatchedSopByTicket] = useState<Record<string, CapaMatchedSopCitation | null>>({});
+  const [lifecycleAssetId, setLifecycleAssetId] = useState<string | null>(null);
 
   const loadDomainData = useCallback(async () => {
     try {
-      const [dashRes, topoRes, qualRes, tktRes, driftRes, recRes, shiftsRes] = await Promise.all([
+      const [dashRes, topoRes, qualRes, tktRes, driftRes, recRes, shiftsRes, triajeRes] = await Promise.all([
         repositories.dashboard.getSnapshot(false),
         repositories.assets.getTopology(),
         repositories.quality.getCatalog(),
@@ -171,6 +180,7 @@ const WorkspaceScreen: React.FC<{
         repositories.ai.getPredictiveDriftAlerts({}),
         repositories.ai.getPrescriptiveRecommendations(''),
         repositories.admin.getPlantShifts ? repositories.admin.getPlantShifts().catch(() => null) : Promise.resolve(null),
+        repositories.capa.getTriajeFindings().catch(() => null),
       ]);
 
       if (dashRes?.success) {
@@ -202,6 +212,9 @@ const WorkspaceScreen: React.FC<{
         setPredictiveRisks(list);
       }
       if (recRes?.success) setRecommendations(recRes.recommendations || []);
+      if (triajeRes?.success && Array.isArray(triajeRes.findings)) {
+        setTriajeFindings(triajeRes.findings);
+      }
     } catch {
       // Interceptors already surface errors
     }
@@ -236,9 +249,11 @@ const WorkspaceScreen: React.FC<{
       Promise.all([
         repositories.admin.getSsoGroupMappings().catch(() => null),
         repositories.admin.getTenantStorageConfig().catch(() => null),
-      ]).then(([ssoRes, stRes]) => {
+        repositories.admin.getTriajePolicy ? repositories.admin.getTriajePolicy().catch(() => null) : Promise.resolve(null),
+      ]).then(([ssoRes, stRes, triajePolRes]) => {
         if (ssoRes?.success) setSsoMappings(ssoRes.mappings || []);
         if (stRes?.success) setStorageConfig(stRes.storage || null);
+        if (triajePolRes?.success) setTriajePolicy(triajePolRes.policy || null);
       });
     }
     if ((activeNavId === 'control_plane' || activePlaneView === 'CONTROL') && session?.rol === 'SAAS_OWNER') {
@@ -247,11 +262,13 @@ const WorkspaceScreen: React.FC<{
         repositories.superAdmin.getSolutionsCatalog().catch(() => null),
         repositories.superAdmin.getCustomerSuccessRadar({}).catch(() => null),
         repositories.superAdmin.getCommercialLeads({}).catch(() => null),
-      ]).then(([painRes, solRes, radRes, leadRes]) => {
+        repositories.superAdmin.getDualCommercialRadar().catch(() => null),
+      ]).then(([painRes, solRes, radRes, leadRes, dualRes]) => {
         if (painRes?.success) setClusters(painRes.clusters || []);
         if (solRes?.success) setSolutionsCatalog(solRes.solutions || []);
         if (radRes?.success) setRadarEntries(radRes.radar || []);
         if (leadRes?.success) setCommercialLeads(leadRes.leads || []);
+        if (dualRes?.success) setDualCommercialRadar(dualRes);
       });
     }
   }, [activeNavId, activePlaneView, canManageBilling, repositories, session?.rol]);
@@ -512,6 +529,7 @@ const WorkspaceScreen: React.FC<{
           solutionsCatalog={solutionsCatalog}
           radarEntries={radarEntries}
           commercialLeads={commercialLeads}
+          dualCommercialRadar={dualCommercialRadar}
           onSaveSolutionCatalog={async (sol) => {
             const res = await repositories.superAdmin.upsertSolutionCatalogItem(sol);
             if (res?.success) {
@@ -569,6 +587,7 @@ const WorkspaceScreen: React.FC<{
             }
           }}
           onEditAsset={() => {}}
+          onOpenAssetLifecycle={(assetId) => setLifecycleAssetId(assetId)}
           onSaveEntity={async (table, item, idField) => {
             const res = await repositories.assets.saveEntity(table, item, idField);
             if (res?.success) {
@@ -637,6 +656,19 @@ const WorkspaceScreen: React.FC<{
       return (
         <CapaTicketsView
           tickets={capaTickets}
+          triajeFindings={triajeFindings}
+          onResolveTriajeFinding={async (payload) => {
+            const res = await repositories.capa.resolveTriajeFinding(payload);
+            if (res?.success) {
+              toast.success(
+                payload.action === 'CONVERT_TO_CAPA'
+                  ? `Hallazgo convertido a Ticket CAPA ${res.id_ticket_capa || ''} en 1 clic`
+                  : 'Hallazgo de triaje actualizado y estación devuelta a operación'
+              );
+              await loadDomainData();
+            }
+          }}
+          onOpenAssetLifecycle={(assetId) => setLifecycleAssetId(assetId)}
           prescriptiveRecommendations={recommendations}
           rcaSuggestionsByTicket={rcaByTicket}
           onCertifyTicket={handleOpenCapaCertification}
@@ -784,6 +816,7 @@ const WorkspaceScreen: React.FC<{
             <SsoFederationGovernancePanel
               mappings={ssoMappings}
               storageConfig={storageConfig}
+              triajePolicy={triajePolicy}
               availableSites={effectivePlants}
               onSaveMapping={async (mapping) => {
                 const res = await repositories.admin.saveSsoGroupMapping(mapping);
@@ -791,6 +824,18 @@ const WorkspaceScreen: React.FC<{
                   toast.success('Regla SSO guardada');
                   const refreshed = await repositories.admin.getSsoGroupMappings();
                   if (refreshed?.success) setSsoMappings(refreshed.mappings || []);
+                }
+              }}
+              onSaveTriajePolicy={async (nextPolicy) => {
+                if (!repositories.admin.saveTriajePolicy) return;
+                const res = await repositories.admin.saveTriajePolicy(nextPolicy);
+                if (res?.success && res.policy) {
+                  setTriajePolicy(res.policy);
+                  toast.success(
+                    res.policy.require_sso_for_qr_report
+                      ? 'Política InfoSec actualizada: /report ahora exige sesión SSO corporativa'
+                      : 'Política actualizada: /report permite QR firmado HMAC sin login (con rate-limiting)'
+                  );
                 }
               }}
             />
@@ -904,6 +949,7 @@ const WorkspaceScreen: React.FC<{
           await repositories.ai.updateRecommendationStatus(rec.id_recomendacion, 'DESCARTADA');
           await loadDomainData();
         }}
+        onOpenAssetLifecycle={(assetId) => setLifecycleAssetId(assetId)}
       />
     );
   };
@@ -981,6 +1027,11 @@ const WorkspaceScreen: React.FC<{
           }
         }}
       />
+      <AssetLifecycleDrawer
+        assetId={lifecycleAssetId}
+        onClose={() => setLifecycleAssetId(null)}
+        onOpenReportUrl={navigateToReportRoute}
+      />
     </>
   );
 };
@@ -989,8 +1040,11 @@ export const App: React.FC = () => {
   return (
     <EnterpriseRootProvider>
       <EnterpriseRouter
-        renderWorkspace={({ navigateToCommercialRoute }) => (
-          <WorkspaceScreen navigateToCommercialRoute={navigateToCommercialRoute} />
+        renderWorkspace={({ navigateToCommercialRoute, navigateToReportRoute }) => (
+          <WorkspaceScreen
+            navigateToCommercialRoute={navigateToCommercialRoute}
+            navigateToReportRoute={navigateToReportRoute}
+          />
         )}
       />
     </EnterpriseRootProvider>

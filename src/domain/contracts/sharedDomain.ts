@@ -413,7 +413,14 @@ export interface PrescriptiveRecommendation {
   created_at: string;
 }
 
-export type TelemetrySignalType = 'CAPA_CLUSTER' | 'PREDICTIVE_DRIFT' | 'KNOWLEDGE_GAP';
+export type TelemetrySignalType =
+  | 'CAPA_CLUSTER'
+  | 'PREDICTIVE_DRIFT'
+  | 'KNOWLEDGE_GAP'
+  | 'ASSET_LOST_TRIAJE'
+  | 'COMPONENT_WEAR_SPIKE';
+
+export type CommercialEngineType = 'HARDWARE_PRODUCTS' | 'CONSULTING_SERVICES';
 
 export interface GlobalPainTelemetryCluster {
   id_registro: string;
@@ -421,6 +428,7 @@ export interface GlobalPainTelemetryCluster {
   region_macro: string;
   industria_vertical: string;
   tipo_senal: TelemetrySignalType;
+  motor_comercial?: CommercialEngineType;
   tipo_activo: string;
   norma_referencia: string;
   cluster_hash: string;
@@ -432,6 +440,7 @@ export interface GlobalPainTelemetryCluster {
     mttr_horas_avg?: number;
     max_rag_score?: number;
     solucion_b2b_sugerida?: string;
+    componente_afectado?: string;
   };
 }
 
@@ -891,7 +900,8 @@ export type WebhookEventType =
   | 'audit.failed'
   | 'capa.created'
   | 'capa.closed'
-  | 'predictive.alert';
+  | 'predictive.alert'
+  | 'asset.found_external';
 
 export type WebhookAuthType = 'NONE' | 'BEARER' | 'API_KEY' | 'HMAC_SHA256';
 
@@ -1519,4 +1529,168 @@ export interface KioskAuditSubmissionPayload {
   respuestas: KioskAuditAnswerPayload[];
   notas_generales?: string;
   evidencia_url?: string;
+}
+
+/* --------------------------------------------------------------------------
+ * 6. SPRINT 3: TRIAJE QR (/report), HOJA DE VIDA RUL/MTBF & RADAR B2B DUAL
+ * -------------------------------------------------------------------------- */
+
+export type TriajeFindingReason =
+  | 'EXTRAVIADO_FUERA_DE_ZONA'
+  | 'DANO_FISICO'
+  | 'FALLA_OPERATIVA';
+
+export type TriajeFindingStatus =
+  | 'HALLAZGO_EXTERNO'
+  | 'EN_REVISION'
+  | 'DEVUELTO_A_ESTACION'
+  | 'CONVERTIDO_A_CAPA'
+  | 'DESCARTADO';
+
+export interface TriajePolicyConfig {
+  tenant_id: string;
+  require_sso_for_qr_report: boolean;
+  rate_limit_max_per_10m: number;
+  updated_at?: string;
+  updated_by?: string;
+}
+
+export interface QrSignedReportLinkDto {
+  id_activo: string;
+  tenant_id: string;
+  hmac_token: string;
+  report_url: string;
+  require_sso: boolean;
+  expires_at_utc?: string;
+}
+
+export interface TriajeFindingDto {
+  id_hallazgo: string;
+  tenant_id: string;
+  id_planta: string;
+  id_activo: string;
+  descripcion_activo?: string;
+  tipo_activo?: string;
+  area_propietaria?: string;
+  motivo: TriajeFindingReason;
+  estado_hallazgo: TriajeFindingStatus;
+  ubicacion_encontrada: string;
+  reportado_por_nombre: string;
+  reportado_por_area?: string;
+  notas?: string;
+  evidencia_foto_url?: string | null;
+  origen_acceso: 'QR_HMAC_PUBLIC' | 'SSO_CORPORATIVO';
+  id_ticket_capa?: string | null;
+  resuelto_por?: string | null;
+  resuelto_at?: string | null;
+  created_at: string;
+}
+
+export interface TriajeReportSubmissionPayload {
+  id_activo: string;
+  hmac_token?: string;
+  motivo: TriajeFindingReason;
+  ubicacion_encontrada: string;
+  reportado_por_nombre: string;
+  reportado_por_area?: string;
+  notas?: string;
+  evidencia_foto_url?: string | null;
+}
+
+export type AssetLifecycleRiskLevel =
+  | 'OPTIMO'
+  | 'VIGILANCIA'
+  | 'PREVENTIVO_PROXIMO'
+  | 'REEMPLAZO_INMINENTE';
+
+export type PreventiveOrderStatus =
+  | 'PROGRAMADA'
+  | 'EN_PROGRESO'
+  | 'COMPLETADA'
+  | 'CANCELADA';
+
+export interface PreventiveMaintenanceOrderDto {
+  id_orden: string;
+  tenant_id: string;
+  id_planta: string;
+  id_activo: string;
+  componente_objetivo: string;
+  motivo_predictivo: string;
+  fecha_programada: string;
+  estado: PreventiveOrderStatus;
+  idempotency_key: string;
+  created_at: string;
+}
+
+export interface AssetLifecycleComponentMtbf {
+  componente: string;
+  total_fallas: number;
+  mtbf_dias: number | null;
+  ultima_intervencion: string | null;
+}
+
+export interface AssetLifecycleTimelineEvent {
+  id: string;
+  fecha: string;
+  tipo: 'AUDITORIA' | 'CAPA_ABIERTO' | 'CAPA_CERRADO' | 'HALLAZGO_TRIAJE' | 'PREVENTIVO';
+  titulo: string;
+  detalle: string;
+  severity: 'OK' | 'WARN' | 'CRITICAL' | 'INFO';
+  lectura_log10?: number | null;
+  actor?: string;
+}
+
+export interface AssetLifecycleProfileDto {
+  id_activo: string;
+  descripcion: string;
+  tipo_activo: string;
+  id_planta: string;
+  nombre_planta?: string;
+  id_area: string;
+  nombre_area?: string;
+  estado_operativo: string;
+  total_auditorias: number;
+  tasa_cumplimiento_pct: number;
+  total_fallas_capa: number;
+  total_hallazgos_triaje: number;
+  mtbf_dias: number | null;
+  rul_dias_estimados: number | null;
+  tasa_deriva_log10_dia: number;
+  ultima_lectura_log10: number | null;
+  umbral_norma_log10: number;
+  componente_critico_top: string | null;
+  riesgo_vida_util: AssetLifecycleRiskLevel;
+  alerta_preventiva_sugerida: string | null;
+  componentes_mtbf: AssetLifecycleComponentMtbf[];
+  ordenes_preventivas: PreventiveMaintenanceOrderDto[];
+  timeline: AssetLifecycleTimelineEvent[];
+  calculado_en: string;
+}
+
+export interface DualRadarOpportunityDto {
+  id_oportunidad: string;
+  motor_comercial: CommercialEngineType;
+  titulo_oportunidad: string;
+  oferta_sugerida: string;
+  senales_respaldo: TelemetrySignalType[];
+  tipo_activo: string;
+  componente_clave?: string | null;
+  total_eventos: number;
+  clientes_unicos: number;
+  prioridad_comercial: 'ALTA' | 'MEDIA' | 'EXPLORATORIA';
+  etiqueta_resumen: string;
+}
+
+export interface DualCommercialRadarResponse {
+  success: boolean;
+  hardware_opportunities: DualRadarOpportunityDto[];
+  consulting_opportunities: DualRadarOpportunityDto[];
+  summary: {
+    total_hardware_events: number;
+    total_consulting_events: number;
+    knowledge_gaps_count: number;
+    asset_lost_signals_count: number;
+    k_anonymity_min_clients: number;
+  };
+  error?: string;
 }

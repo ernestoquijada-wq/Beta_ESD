@@ -35,6 +35,17 @@ import {
   validateLocalCapaQualityGate,
   validateLocalStepUpMfa
 } from './complianceInterlocks.mjs';
+import {
+  buildDualCommercialRadarView,
+  computeAssetLifecycleProfile,
+  computeQrTriajeHmacSync,
+  getTenantTriajePolicy,
+  locateAssetAcrossTenants,
+  resolvePublicTriajeContext,
+  resolveTriajeFindingAction,
+  schedulePreventiveOrderRecord,
+  submitTriajeFindingRecord
+} from './sprint3Engine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '.data');
@@ -1849,6 +1860,126 @@ async function handleRpcOperation(db, operation, args, ctx) {
       return { success: true, id_solucion: sol.id_solucion };
     }
 
+    /* ── Sprint 3: Triaje QR (/report), Hoja de Vida RUL/MTBF y Radar B2B Dual ── */
+    case 'getSignedTriajeLink': {
+      const idActivo = String(args[0] || '').trim().toUpperCase();
+      const asset = (tenant.activos || []).find((a) => String(a.id_activo).toUpperCase() === idActivo);
+      if (!asset) return { success: false, error: `Activo '${idActivo}' no encontrado.` };
+      const policy = getTenantTriajePolicy(tenant);
+      const token = computeQrTriajeHmacSync(tenant.tenant_id, asset.id_activo);
+      return {
+        success: true,
+        link: {
+          id_activo: asset.id_activo,
+          tenant_id: tenant.tenant_id,
+          hmac_token: token,
+          report_url: `/report?asset=${encodeURIComponent(asset.id_activo)}&t=${token}`,
+          require_sso: Boolean(policy.require_sso_for_qr_report)
+        }
+      };
+    }
+
+    case 'getTriajePolicy': {
+      return { success: true, policy: getTenantTriajePolicy(tenant) };
+    }
+
+    case 'saveTriajePolicy': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SAAS_OWNER']);
+      assertTenantWritable(tenant);
+      const p = args[0] || {};
+      const current = getTenantTriajePolicy(tenant);
+      tenant.triajePolicy = {
+        ...current,
+        tenant_id: tenant.tenant_id,
+        require_sso_for_qr_report: Boolean(p.require_sso_for_qr_report),
+        rate_limit_max_per_10m: Math.max(1, Math.min(50, Number(p.rate_limit_max_per_10m || current.rate_limit_max_per_10m || 5))),
+        updated_at: new Date().toISOString(),
+        updated_by: session.email
+      };
+      recordAuditEvent(
+        tenant,
+        session,
+        'ADMIN',
+        'ACTUALIZAR_POLITICA_TRIAJE_QR',
+        `require_sso_for_qr_report=${tenant.triajePolicy.require_sso_for_qr_report}, rate_limit=${tenant.triajePolicy.rate_limit_max_per_10m}/10m`
+      );
+      saveDatabase(db);
+      return { success: true, policy: tenant.triajePolicy };
+    }
+
+    case 'getTriajeFindings': {
+      const siteScope = session?.id_planta && session.id_planta !== 'GLOBAL' ? session.id_planta : null;
+      const list = (tenant.triajeFindings || []).filter((f) => !siteScope || f.id_planta === siteScope);
+      return { success: true, findings: list };
+    }
+
+    case 'submitTriajeReport': {
+      assertTenantWritable(tenant);
+      const res = submitTriajeFindingRecord(db, tenant, args[0] || {}, {
+        hasValidSsoSession: Boolean(session?.email),
+        clientIp: 'rpc-session',
+        actorEmail: session?.email || null
+      });
+      if (res.success && res.finding) {
+        recordAuditEvent(tenant, session, 'TRIAJE', 'REPORTAR_HALLAZGO', `${res.finding.id_hallazgo} (${res.finding.id_activo})`);
+        dispatchTenantWebhookEvent(tenant, 'asset.found_external', {
+          id_hallazgo: res.finding.id_hallazgo,
+          id_activo: res.finding.id_activo,
+          motivo: res.finding.motivo,
+          ubicacion_encontrada: res.finding.ubicacion_encontrada
+        }).catch(() => {});
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'resolveTriajeFinding': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR', 'TECNICO_CAPA', 'SAAS_OWNER']);
+      assertTenantWritable(tenant);
+      const res = resolveTriajeFindingAction(tenant, session, args[0] || {});
+      if (res.success) {
+        recordAuditEvent(
+          tenant,
+          session,
+          'TRIAJE',
+          String(args[0]?.action || 'RESOLVER_HALLAZGO'),
+          `${res.finding.id_hallazgo} -> ${res.finding.estado_hallazgo}${res.id_ticket_capa ? ` (${res.id_ticket_capa})` : ''}`
+        );
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'getAssetLifecycleProfile': {
+      const idActivo = String(args[0] || '').trim().toUpperCase();
+      return computeAssetLifecycleProfile(tenant, idActivo);
+    }
+
+    case 'schedulePreventiveOrder': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR', 'TECNICO_CAPA', 'SAAS_OWNER']);
+      assertTenantWritable(tenant);
+      const res = schedulePreventiveOrderRecord(tenant, args[0] || {});
+      if (res.success && res.order) {
+        recordAuditEvent(
+          tenant,
+          session,
+          'ACTIVOS',
+          'PROGRAMAR_PREVENTIVO',
+          `${res.order.id_orden} (${res.order.id_activo} · ${res.order.componente_objetivo})`
+        );
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'getDualCommercialRadar': {
+      assertRole(session, ['SAAS_OWNER']);
+      return buildDualCommercialRadarView(db, 3);
+    }
+
     default:
       return { success: false, error: `Operación RPC Cloud no implementada: '${operation}'.` };
   }
@@ -1944,6 +2075,53 @@ const server = http.createServer(async (req, res) => {
       const fresh = createInitialDatabase();
       saveDatabase(fresh);
       sendJson(res, 200, { success: true, message: 'Base de datos Cloud local reiniciada con datos semilla.' });
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/v1/triaje/context') {
+      const assetParam = url.searchParams.get('asset') || '';
+      const hmacParam = url.searchParams.get('t') || '';
+      const hasAuthHeader = Boolean(req.headers.authorization && req.headers.authorization.startsWith('Bearer '));
+      const preferredTenant = String(req.headers['x-tenant-id'] || '').trim() || undefined;
+      const result = resolvePublicTriajeContext(db, assetParam, hmacParam, hasAuthHeader, preferredTenant);
+      sendJson(res, result.success ? 200 : 404, result);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/triaje/report') {
+      const body = await readJsonBody(req);
+      const hasAuthHeader = Boolean(req.headers.authorization && req.headers.authorization.startsWith('Bearer '));
+      const preferredTenant = String(req.headers['x-tenant-id'] || '').trim() || undefined;
+      const located = locateAssetAcrossTenants(db, body.id_activo, preferredTenant);
+      if (!located) {
+        sendJson(res, 404, { success: false, code: 'ASSET_NOT_FOUND', error: `Activo '${body.id_activo}' no encontrado.` });
+        return;
+      }
+      const clientIp = String(req.socket?.remoteAddress || 'local-client');
+      const result = submitTriajeFindingRecord(db, located.tenant, body, {
+        hasValidSsoSession: hasAuthHeader,
+        clientIp,
+        actorEmail: hasAuthHeader ? resolveRequestContext(db, req, body).session?.email : null
+      });
+      if (result.success) {
+        dispatchTenantWebhookEvent(located.tenant, 'asset.found_external', {
+          id_hallazgo: result.finding.id_hallazgo,
+          id_activo: result.finding.id_activo,
+          motivo: result.finding.motivo,
+          ubicacion_encontrada: result.finding.ubicacion_encontrada
+        }).catch(() => {});
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+        sendJson(res, 200, result);
+      } else {
+        const status =
+          result.code === 'RATE_LIMIT_EXCEEDED'
+            ? 429
+            : result.code === 'SSO_REQUIRED_BY_TENANT_POLICY' || result.code === 'INVALID_OR_MISSING_QR_HMAC'
+              ? 403
+              : 400;
+        sendJson(res, status, result);
+      }
       return;
     }
 

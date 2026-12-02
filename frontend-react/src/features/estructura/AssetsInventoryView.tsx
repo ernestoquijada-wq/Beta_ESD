@@ -71,6 +71,7 @@ export interface AssetsInventoryViewProps {
   companyLogoUrl?: string;
   onToggleAssetStatus: (assetId: string, nextActive: boolean) => void;
   onEditAsset: (asset: InventoryAssetItem) => void;
+  onOpenAssetLifecycle?: (assetId: string) => void;
   onSaveEntity?: (table: TopologyTableName, item: EstructuraEntityPayload, idField: string) => Promise<string | void> | string | void;
   onDeleteEntity?: (table: TopologyTableName, idValue: string) => Promise<void> | void;
 }
@@ -116,6 +117,7 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
   companyLogoUrl,
   onToggleAssetStatus,
   onEditAsset,
+  onOpenAssetLifecycle,
   onSaveEntity,
   onDeleteEntity,
 }) => {
@@ -552,6 +554,16 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
                               <span>{isActive ? 'Operativa' : 'En baja'}</span>
                             </label>
                             <div className="flex items-center gap-2 mwg-interactive-sibling">
+                              {onOpenAssetLifecycle && (
+                                <button
+                                  type="button"
+                                  title={`Abrir Hoja de Vida RUL/MTBF de ${asset.id_activo}`}
+                                  onClick={() => onOpenAssetLifecycle(asset.id_activo)}
+                                  className="px-1.5 py-0.5 rounded border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[10px] font-bold cursor-pointer"
+                                >
+                                  RUL/MTBF
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 title={`Imprimir etiqueta QR / Code 128 de ${asset.id_activo}`}
@@ -630,6 +642,16 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
                               onChange={() => toggleAssetSelection(asset.id_activo)}
                               className="w-4 h-4 rounded border-slate-300 cursor-pointer"
                             />
+                            {onOpenAssetLifecycle && (
+                              <button
+                                type="button"
+                                title={`Abrir Hoja de Vida RUL/MTBF de ${asset.id_activo}`}
+                                onClick={() => onOpenAssetLifecycle(asset.id_activo)}
+                                className="px-2 py-1 rounded-md border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[10px] font-bold cursor-pointer"
+                              >
+                                RUL/MTBF
+                              </button>
+                            )}
                             <button
                               type="button"
                               title={`Imprimir etiqueta QR / Code 128 de ${asset.id_activo}`}

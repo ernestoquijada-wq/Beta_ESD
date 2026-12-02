@@ -9,9 +9,11 @@ import type {
   CapaRcaSuggestion,
   CapaRootCauseCategory,
   PrescriptiveRecommendation,
+  TriajeFindingDto,
 } from '../../core/types/domain';
 import { PrescriptiveRecommendationBanner } from '../dashboard/components/PrescriptiveRecommendationBanner';
 import { CapaRcaSuggestionsPanel } from './components/CapaRcaSuggestionsPanel';
+import { TriajeFindingsPanel } from '../triaje/TriajeFindingsPanel';
 
 interface CapaTicketBase {
   id_ticket: string;
@@ -59,6 +61,12 @@ const CAPA_KPI_LABELS: Record<CapaKpiKey, string> = {
 export interface CapaTicketsViewProps {
   tickets: CapaTicketRecord[];
   onCertifyTicket: (ticket: CapaTicketRecord) => void;
+  triajeFindings?: TriajeFindingDto[];
+  onResolveTriajeFinding?: (payload: {
+    id_hallazgo: string;
+    action: 'RETURN_TO_STATION' | 'CONVERT_TO_CAPA' | 'DISMISS';
+  }) => Promise<void>;
+  onOpenAssetLifecycle?: (idActivo: string) => void;
   prescriptiveRecommendations?: PrescriptiveRecommendation[];
   rcaSuggestionsByTicket?: Record<string, CapaRcaSuggestion[]>;
   onApplyRcaSuggestion?: (ticketId: string, suggestion: CapaRcaSuggestion) => void;
@@ -90,6 +98,9 @@ const getCapaSearchFields = (t: CapaTicketRecord) => [
 export const CapaTicketsView: React.FC<CapaTicketsViewProps> = ({
   tickets,
   onCertifyTicket,
+  triajeFindings = [],
+  onResolveTriajeFinding,
+  onOpenAssetLifecycle,
   prescriptiveRecommendations = [],
   rcaSuggestionsByTicket = {},
   onApplyRcaSuggestion,
@@ -107,6 +118,13 @@ export const CapaTicketsView: React.FC<CapaTicketsViewProps> = ({
     getSearchableFields={getCapaSearchFields}
     renderContent={({ visibleItems: visibleTickets, layout }) => (
       <>
+      {triajeFindings.length > 0 && onResolveTriajeFinding && (
+        <TriajeFindingsPanel
+          findings={triajeFindings}
+          onResolveFinding={onResolveTriajeFinding}
+          onOpenAssetLifecycle={onOpenAssetLifecycle}
+        />
+      )}
       {prescriptiveRecommendations.length > 0 && (
         <PrescriptiveRecommendationBanner
           recommendations={prescriptiveRecommendations}

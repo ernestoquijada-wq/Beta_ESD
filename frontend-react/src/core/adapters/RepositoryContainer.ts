@@ -47,7 +47,13 @@ export function createEnterpriseRepositoryContainer(): {
       saveCoordinates: (idActivo, coordX, coordY, detectedAreaId) =>
         adapter.invoke('saveStationCoordinates', [idActivo, coordX, coordY, detectedAreaId]),
       saveFloorplanConfig: (idPlanta, configObj) =>
-        adapter.invoke('saveFloorplanConfig', [idPlanta, configObj])
+        adapter.invoke('saveFloorplanConfig', [idPlanta, configObj]),
+      getLifecycleProfile: (idActivo) =>
+        adapter.invoke('getAssetLifecycleProfile', [idActivo], { silent: true }),
+      schedulePreventiveOrder: (payload) =>
+        adapter.invoke('schedulePreventiveOrder', [payload]),
+      getSignedTriajeLink: (idActivo) =>
+        adapter.invoke('getSignedTriajeLink', [idActivo], { silent: true })
     },
     quality: {
       getCatalog: () => adapter.invoke('getCalidadData'),
@@ -58,7 +64,10 @@ export function createEnterpriseRepositoryContainer(): {
     },
     capa: {
       getTickets: () => adapter.invoke('getTicketsData'),
-      resolveTicket: (payload) => adapter.invoke('resolveTicket', [payload])
+      resolveTicket: (payload) => adapter.invoke('resolveTicket', [payload]),
+      getTriajeFindings: () => adapter.invoke('getTriajeFindings', [], { silent: true }),
+      submitTriajeReport: (payload) => adapter.invoke('submitTriajeReport', [payload]),
+      resolveTriajeFinding: (payload) => adapter.invoke('resolveTriajeFinding', [payload])
     },
     datahub: {
       getPreview: (etlConfig) => adapter.invoke('getEtlPreviewData', [etlConfig]),
@@ -105,7 +114,11 @@ export function createEnterpriseRepositoryContainer(): {
       saveLabelTemplate: (template) =>
         adapter.invoke('saveLabelTemplate', [template]),
       deleteLabelTemplate: (idPlantilla) =>
-        adapter.invoke('deleteLabelTemplate', [idPlantilla])
+        adapter.invoke('deleteLabelTemplate', [idPlantilla]),
+      getTriajePolicy: () =>
+        adapter.invoke('getTriajePolicy', [], { silent: true }),
+      saveTriajePolicy: (policy) =>
+        adapter.invoke('saveTriajePolicy', [policy])
     },
     billing: {
       getPlansCatalog: () => adapter.invoke('getCommercialPlansCatalog', [], { silent: true }),
@@ -163,7 +176,9 @@ export function createEnterpriseRepositoryContainer(): {
       updateTenantEntitlements: (entitlements) =>
         adapter.invoke('updateTenantEntitlements', [entitlements]),
       saveTenantStorageConfig: (config) =>
-        adapter.invoke('saveTenantStorageConfig', [config])
+        adapter.invoke('saveTenantStorageConfig', [config]),
+      getDualCommercialRadar: () =>
+        adapter.invoke('getDualCommercialRadar', [], { silent: true })
     }
   };
 

@@ -3,6 +3,7 @@ import {
   AdminUserSavePayload,
   AiApiConfigResponse,
   ApiOperationResult,
+  AssetLifecycleProfileDto,
   AuditTrailEntryDto,
   B2BCommercialLead,
   B2BQuoteRequestInput,
@@ -24,6 +25,7 @@ import {
   CorporateUserSession,
   DashboardSnapshotResponse,
   DashboardSyncDeltaResponse,
+  DualCommercialRadarResponse,
   EsdNotificationDto,
   EstructuraEntityPayload,
   EtlExecutionResult,
@@ -41,6 +43,8 @@ import {
   PredictiveAssetRisk,
   PrescriptiveRecommendation,
   PrescriptiveRecommendationStatus,
+  PreventiveMaintenanceOrderDto,
+  QrSignedReportLinkDto,
   QualityCatalogResponse,
   QualityMetricPayload,
   QualityProtocolPayload,
@@ -61,6 +65,9 @@ import {
   TenantWebhookSavePayload,
   TopologyDataResponse,
   TopologyTableName,
+  TriajeFindingDto,
+  TriajePolicyConfig,
+  TriajeReportSubmissionPayload,
   WebhookDeliveryLogDto,
 } from '../types/domain';
 
@@ -115,6 +122,26 @@ export interface IAssetRepository {
     idPlanta: string,
     configObj: FloorplanConfigPayload
   ): Promise<ApiOperationResult>;
+  getLifecycleProfile(idActivo: string): Promise<{
+    success: boolean;
+    profile?: AssetLifecycleProfileDto;
+    error?: string;
+  }>;
+  schedulePreventiveOrder(payload: {
+    id_activo: string;
+    componente_objetivo?: string;
+    motivo_predictivo?: string;
+    fecha_programada?: string;
+  }): Promise<{
+    success: boolean;
+    order?: PreventiveMaintenanceOrderDto;
+    error?: string;
+  }>;
+  getSignedTriajeLink(idActivo: string): Promise<{
+    success: boolean;
+    link?: QrSignedReportLinkDto;
+    error?: string;
+  }>;
 }
 
 export interface IQualityRepository {
@@ -128,6 +155,27 @@ export interface IQualityRepository {
 export interface ICapaRepository {
   getTickets(): Promise<CapaTicketsResponse>;
   resolveTicket(payload: ResolveCapaTicketPayload): Promise<ApiOperationResult>;
+  getTriajeFindings(): Promise<{
+    success: boolean;
+    findings: TriajeFindingDto[];
+    error?: string;
+  }>;
+  submitTriajeReport(payload: TriajeReportSubmissionPayload): Promise<{
+    success: boolean;
+    finding?: TriajeFindingDto;
+    error?: string;
+    code?: string;
+  }>;
+  resolveTriajeFinding(payload: {
+    id_hallazgo: string;
+    action: 'RETURN_TO_STATION' | 'CONVERT_TO_CAPA' | 'DISMISS';
+    notas_resolucion?: string;
+  }): Promise<{
+    success: boolean;
+    finding?: TriajeFindingDto;
+    id_ticket_capa?: string;
+    error?: string;
+  }>;
 }
 
 export interface IDataHubRepository {
@@ -173,6 +221,12 @@ export interface IAdminRepository {
   getLabelTemplates?(): Promise<{ success: boolean; plantillas: LabelTemplateDto[]; error?: string }>;
   saveLabelTemplate?(template: LabelTemplateDto): Promise<ApiOperationResult<LabelTemplateDto>>;
   deleteLabelTemplate?(idPlantilla: string): Promise<ApiOperationResult>;
+  getTriajePolicy?(): Promise<{ success: boolean; policy: TriajePolicyConfig; error?: string }>;
+  saveTriajePolicy?(policy: Partial<TriajePolicyConfig>): Promise<{
+    success: boolean;
+    policy?: TriajePolicyConfig;
+    error?: string;
+  }>;
 }
 
 export interface IKioskRepository {
@@ -286,6 +340,7 @@ export interface ISuperAdminAnalyticsRepository {
   saveTenantStorageConfig(
     config: TenantStorageConfig
   ): Promise<{ success: boolean }>;
+  getDualCommercialRadar(): Promise<DualCommercialRadarResponse>;
 }
 
 export interface IBillingRepository {

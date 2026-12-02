@@ -5,27 +5,31 @@ import type {
   SsoGroupMapping,
   TenantPlaneRole,
   TenantStorageConfig,
+  TriajePolicyConfig,
 } from '../../core/types/domain';
 
 export interface SsoFederationGovernancePanelProps {
   mappings: SsoGroupMapping[];
   storageConfig?: TenantStorageConfig | null;
+  triajePolicy?: TriajePolicyConfig | null;
   availableSites: Array<{ id_planta: string; nombre_planta: string }>;
   onSaveMapping: (mapping: SsoGroupMapping) => Promise<void> | void;
+  onSaveTriajePolicy?: (policy: Partial<TriajePolicyConfig>) => Promise<void> | void;
 }
 
 /**
- * Tenant Plane (Client Admin): Gobernanza de Group Claims AD/Google -> Roles/Sites
- * y visibilidad del modo de custodia binaria (BYOS / Managed KMS).
+ * Tenant Plane (Client Admin): Gobernanza de Group Claims AD/Google -> Roles/Sites,
+ * custodia binaria (BYOS / Managed KMS) y política híbrida InfoSec de Triaje QR (`/report`).
  */
 export const SsoFederationGovernancePanel: React.FC<
   SsoFederationGovernancePanelProps
-> = ({ mappings, storageConfig, availableSites, onSaveMapping }) => {
+> = ({ mappings, storageConfig, triajePolicy, availableSites, onSaveMapping, onSaveTriajePolicy }) => {
   const [groupId, setGroupId] = useState('');
   const [groupLabel, setGroupLabel] = useState('');
   const [role, setRole] = useState<TenantPlaneRole>('SUPERVISOR');
   const [siteId, setSiteId] = useState('GLOBAL');
   const [saving, setSaving] = useState(false);
+  const [savingPolicy, setSavingPolicy] = useState(false);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -152,6 +156,62 @@ export const SsoFederationGovernancePanel: React.FC<
               </div>
             </div>
           ))}
+        </div>
+      </Card>
+
+      {/* Política Híbrida de Acceso para Triaje QR (/report) */}
+      <Card className="p-3.5 space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-2">
+            <BrandIcon name="qr" size={16} className="text-[var(--token-brand-primary)] mt-0.5 shrink-0" />
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--token-text-primary)]">
+                Política InfoSec para Reporte Rápido QR (/report)
+              </h3>
+              <p className="text-[11px] text-[var(--token-text-muted)]">
+                Por defecto se permite <strong>QR firmado HMAC sin login</strong> (con rate-limiting anti-spam) para velocidad en piso. Activa este interruptor si tu política InfoSec exige sesión SSO corporativa para reportar hallazgos.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={savingPolicy || !onSaveTriajePolicy}
+            onClick={async () => {
+              if (!onSaveTriajePolicy) return;
+              setSavingPolicy(true);
+              try {
+                await onSaveTriajePolicy({
+                  require_sso_for_qr_report: !triajePolicy?.require_sso_for_qr_report,
+                  rate_limit_max_per_10m: triajePolicy?.rate_limit_max_per_10m ?? 5,
+                });
+              } finally {
+                setSavingPolicy(false);
+              }
+            }}
+            className={`px-3 py-1.5 rounded-lg border text-xs font-extrabold cursor-pointer shrink-0 transition-colors disabled:opacity-50 ${
+              triajePolicy?.require_sso_for_qr_report
+                ? 'bg-indigo-600 text-white border-indigo-700'
+                : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+            }`}
+          >
+            {savingPolicy
+              ? 'Guardando...'
+              : triajePolicy?.require_sso_for_qr_report
+                ? '🔒 Exigiendo SSO Corporativo'
+                : '⚡ QR Firmado HMAC (Sin Login)'}
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--token-border-subtle)] text-[11px] text-[var(--token-text-secondary)]">
+          <span>
+            Protección anti-spam activa: máx.{' '}
+            <strong className="font-mono">{triajePolicy?.rate_limit_max_per_10m ?? 5} reportes</strong>{' '}
+            por activo/IP cada 10 minutos.
+          </span>
+          <span className="font-mono text-[10px] text-[var(--token-text-muted)]">
+            Modo actual: {triajePolicy?.require_sso_for_qr_report ? 'STRICT_SSO' : 'HYBRID_HMAC_PUBLIC'}
+          </span>
         </div>
       </Card>
     </div>

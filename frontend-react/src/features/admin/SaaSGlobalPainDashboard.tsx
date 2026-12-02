@@ -12,6 +12,7 @@ import type {
   B2BCommercialLead,
   B2BSolutionCatalogItem,
   CommercialLeadCrmStatus,
+  DualCommercialRadarResponse,
   GlobalPainTelemetryCluster,
   RadarSaludTenant,
   TelemetrySignalType,
@@ -25,6 +26,8 @@ const SIGNAL_LABELS: Record<TelemetryKpiKey, string> = {
   CAPA_CLUSTER: 'Clústeres CAPA Recurrentes',
   PREDICTIVE_DRIFT: 'Derivas Predictivas log10',
   KNOWLEDGE_GAP: 'Brechas de Conocimiento (RAG)',
+  ASSET_LOST_TRIAJE: 'Extravíos Inter-Área (RTLS)',
+  COMPONENT_WEAR_SPIKE: 'Desgaste de Componentes',
   ALL_HIGH_FREQ: 'Alta Frecuencia (>= 10 eventos)',
 };
 
@@ -33,6 +36,7 @@ export interface SaaSGlobalPainDashboardProps {
   solutionsCatalog: B2BSolutionCatalogItem[];
   radarEntries?: RadarSaludTenant[];
   commercialLeads?: B2BCommercialLead[];
+  dualCommercialRadar?: DualCommercialRadarResponse | null;
   onCreateSolutionFromGap?: (cluster: GlobalPainTelemetryCluster) => void;
   onSaveSolutionCatalog?: (solution: B2BSolutionCatalogItem) => Promise<void> | void;
   onUpdateLeadStatus?: (idSolicitud: string, nextStatus: CommercialLeadCrmStatus) => void;
@@ -48,6 +52,7 @@ export const SaaSGlobalPainDashboard: React.FC<SaaSGlobalPainDashboardProps> = (
   solutionsCatalog,
   radarEntries = [],
   commercialLeads = [],
+  dualCommercialRadar = null,
   onCreateSolutionFromGap,
   onSaveSolutionCatalog,
   onUpdateLeadStatus,
@@ -58,9 +63,11 @@ export const SaaSGlobalPainDashboard: React.FC<SaaSGlobalPainDashboardProps> = (
     Record<TelemetryKpiKey, (c: GlobalPainTelemetryCluster) => boolean>
   >(
     () => ({
-      CAPA_CLUSTER: (c) => c.tipo_senal === 'CAPA_CLUSTER',
+      CAPA_CLUSTER: (c) => c.tipo_senal === 'CAPA_CLUSTER' || c.tipo_senal === 'COMPONENT_WEAR_SPIKE',
       PREDICTIVE_DRIFT: (c) => c.tipo_senal === 'PREDICTIVE_DRIFT',
       KNOWLEDGE_GAP: (c) => c.tipo_senal === 'KNOWLEDGE_GAP',
+      ASSET_LOST_TRIAJE: (c) => c.tipo_senal === 'ASSET_LOST_TRIAJE',
+      COMPONENT_WEAR_SPIKE: (c) => c.tipo_senal === 'COMPONENT_WEAR_SPIKE',
       ALL_HIGH_FREQ: (c) => c.frecuencia_eventos >= 10,
     }),
     []
@@ -148,6 +155,111 @@ export const SaaSGlobalPainDashboard: React.FC<SaaSGlobalPainDashboardProps> = (
           onClick={() => toggleFilter('ALL_HIGH_FREQ')}
         />
       </KpiGrid>
+
+      {/* RADAR COMERCIAL B2B DUAL (SOLO SAAS_OWNER · ZERO-PII · K>=3) */}
+      {dualCommercialRadar && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+          {/* Motor 1: Hardware / Consumibles / RTLS */}
+          <Card className="p-4 space-y-3 border-emerald-200/80">
+            <div className="flex items-start justify-between gap-2 pb-2 border-b border-[var(--token-border-subtle)]">
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                  <BrandIcon name="cpu" size={16} />
+                </span>
+                <div>
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-emerald-900">
+                    Motor 1 · Venta de Consumibles & Hardware / RTLS
+                  </h3>
+                  <p className="text-[11px] text-[var(--token-text-muted)]">
+                    Desgaste por componente CAPA + picos de extravío (oportunidad kits y módulo RTLS).
+                  </p>
+                </div>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-extrabold text-emerald-800 shrink-0">
+                {dualCommercialRadar.summary.total_hardware_events} señales
+              </span>
+            </div>
+
+            {dualCommercialRadar.hardware_opportunities.length === 0 ? (
+              <p className="text-xs text-[var(--token-text-muted)]">
+                Sin oportunidades de hardware con k &ge; {dualCommercialRadar.summary.k_anonymity_min_clients} clientes.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {dualCommercialRadar.hardware_opportunities.map((op) => (
+                  <div
+                    key={op.id_oportunidad}
+                    className="rounded-xl border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] p-3 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[var(--token-text-primary)]">
+                        {op.titulo_oportunidad}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-[10px] font-extrabold text-emerald-800 shrink-0">
+                        {op.prioridad_comercial} · {op.clientes_unicos} emp.
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[var(--token-text-secondary)]">{op.etiqueta_resumen}</p>
+                    <p className="text-[11px] font-semibold text-emerald-800">
+                      Oferta B2B: {op.oferta_sugerida}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          {/* Motor 2: Consultoría de Mejora Continua & Estandarización SOP */}
+          <Card className="p-4 space-y-3 border-indigo-200/80">
+            <div className="flex items-start justify-between gap-2 pb-2 border-b border-[var(--token-border-subtle)]">
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0">
+                  <BrandIcon name="sparkles" size={16} />
+                </span>
+                <div>
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-indigo-900">
+                    Motor 2 · Consultoría Normativa & Estandarización SOP
+                  </h3>
+                  <p className="text-[11px] text-[var(--token-text-muted)]">
+                    Knowledge Gaps (sin SOP N1) y recurrencia de rechazos para pre-auditoría S20.20.
+                  </p>
+                </div>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[10px] font-extrabold text-indigo-800 shrink-0">
+                {dualCommercialRadar.summary.total_consulting_events} señales
+              </span>
+            </div>
+
+            {dualCommercialRadar.consulting_opportunities.length === 0 ? (
+              <p className="text-xs text-[var(--token-text-muted)]">
+                Sin brechas documentales con k &ge; {dualCommercialRadar.summary.k_anonymity_min_clients} clientes.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {dualCommercialRadar.consulting_opportunities.map((op) => (
+                  <div
+                    key={op.id_oportunidad}
+                    className="rounded-xl border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] p-3 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[var(--token-text-primary)]">
+                        {op.titulo_oportunidad}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-white border border-indigo-200 text-[10px] font-extrabold text-indigo-800 shrink-0">
+                        {op.prioridad_comercial} · {op.clientes_unicos} emp.
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[var(--token-text-secondary)]">{op.etiqueta_resumen}</p>
+                    <p className="text-[11px] font-semibold text-indigo-800">
+                      Paquete Consultoría: {op.oferta_sugerida}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
 
       <Card className="overflow-hidden">
         <div className="px-4 pt-3">

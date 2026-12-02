@@ -3,28 +3,34 @@ import {
   CommercialOnboardingPortal,
   CommercialRoute,
 } from '../../features/commercial/CommercialOnboardingPortal';
+import { QrTriajeReportPortal } from '../../features/triaje/QrTriajeReportPortal';
 
 const COMMERCIAL_ROUTES: CommercialRoute[] = ['/pricing', '/signup', '/checkout'];
 
 function resolveInitialRoute(): string {
   if (typeof window === 'undefined') return '/';
   const path = window.location.pathname;
+  if (path === '/report' || new URLSearchParams(window.location.search).get('module') === 'report') {
+    return '/report';
+  }
   return COMMERCIAL_ROUTES.includes(path as CommercialRoute) ? path : '/';
 }
 
 export interface EnterpriseRouterProps {
   renderWorkspace: (handlers: {
     navigateToCommercialRoute: (route: CommercialRoute) => void;
+    navigateToReportRoute: (reportUrl: string) => void;
   }) => React.ReactNode;
 }
 
 /**
  * ============================================================================
- * 🧭 ROUTER DE SEPARACIÓN DE SUPERFICIES (COMERCIAL vs TENANT PLANE)
+ * 🧭 ROUTER DE SEPARACIÓN DE SUPERFICIES (COMERCIAL vs /report vs TENANT PLANE)
  * ============================================================================
- * - Rutas públicas `/pricing`, `/signup`, `/checkout`: montan la puerta comercial
- *   desacoplada (`CommercialOnboardingPortal`), sin sidebar ni ruido operativo.
- * - Ruta `/`: monta el workspace operativo (`EnterpriseAppShell`).
+ * - Rutas públicas `/pricing`, `/signup`, `/checkout`: puerta comercial desacoplada.
+ * - Ruta ligera `/report` (`?module=report&asset=ESD-XXXX&t=HMAC`): triaje móvil
+ *   inter-áreas sin exponer auditorías, SOPs ni sidebar del Tenant Plane.
+ * - Ruta `/`: workspace operativo (`EnterpriseAppShell`).
  */
 export const EnterpriseRouter: React.FC<EnterpriseRouterProps> = ({ renderWorkspace }) => {
   const [route, setRoute] = useState<string>(resolveInitialRoute);
@@ -36,11 +42,16 @@ export const EnterpriseRouter: React.FC<EnterpriseRouterProps> = ({ renderWorksp
   }, []);
 
   const navigate = useCallback((nextRoute: string) => {
-    setRoute(nextRoute);
+    const pathnameOnly = nextRoute.split('?')[0] || '/';
+    setRoute(pathnameOnly);
     if (typeof window !== 'undefined' && window.history?.pushState) {
       window.history.pushState({}, '', nextRoute);
     }
   }, []);
+
+  if (route === '/report') {
+    return <QrTriajeReportPortal onBackToWorkspace={() => navigate('/')} />;
+  }
 
   if (COMMERCIAL_ROUTES.includes(route as CommercialRoute)) {
     return (
@@ -56,6 +67,7 @@ export const EnterpriseRouter: React.FC<EnterpriseRouterProps> = ({ renderWorksp
     <>
       {renderWorkspace({
         navigateToCommercialRoute: (commercialRoute) => navigate(commercialRoute),
+        navigateToReportRoute: (reportUrl) => navigate(reportUrl),
       })}
     </>
   );

@@ -523,15 +523,62 @@ export function createInitialDatabase() {
             chunk_text: 'Si el voltaje de balance (offset voltage) supera ±35 V, limpiar inmediatamente las agujas emisoras de tungsteno con hisopo libre de pelusa y verificar tiempo de descarga (< 5 s de 1000V a 100V).'
           }
         ],
-        quoteRequests: []
+        quoteRequests: [],
+        triajePolicy: {
+          tenant_id: 'TNT-PLEXUS-01',
+          require_sso_for_qr_report: false,
+          rate_limit_max_per_10m: 5,
+          updated_at: isoNow,
+          updated_by: 'admin@plexus-esd.com'
+        },
+        triajeFindings: [
+          {
+            id_hallazgo: 'TRJ-SEED01',
+            tenant_id: 'TNT-PLEXUS-01',
+            id_planta: 'PLT-AZT-01',
+            id_activo: 'ESD-0005',
+            descripcion_activo: 'Carrito Conductivo SMT #05',
+            tipo_activo: 'CARRITO',
+            area_propietaria: 'Línea SMT Alta Velocidad',
+            motivo: 'EXTRAVIADO_FUERA_DE_ZONA',
+            estado_hallazgo: 'HALLAZGO_EXTERNO',
+            ubicacion_encontrada: 'Pasillo de Embarques Puerta 4 (fuera de EPA)',
+            reportado_por_nombre: 'Carlos Mendoza (Turno T2)',
+            reportado_por_area: 'Logística y Embarques',
+            notas: 'Se encontró el carro estacionado junto a rampa de embarques sin cadena de descarga tocando piso.',
+            evidencia_foto_url: null,
+            origen_acceso: 'QR_HMAC_PUBLIC',
+            id_ticket_capa: null,
+            resuelto_por: null,
+            resuelto_at: null,
+            created_at: addDays(-0.2)
+          }
+        ],
+        preventiveOrders: [
+          {
+            id_orden: 'ORD-PRV-001',
+            tenant_id: 'TNT-PLEXUS-01',
+            id_planta: 'PLT-AZT-01',
+            id_activo: 'ESD-0003',
+            componente_objetivo: 'EMISOR_IONIZADOR',
+            motivo_predictivo: 'RUL proyectado en 6 días · MTBF 28d en agujas emisoras de tungsteno (SIMCO).',
+            fecha_programada: addDays(3),
+            estado: 'PROGRAMADA',
+            idempotency_key: 'PRV|TNT-PLEXUS-01|ESD-0003|EMISOR_IONIZADOR|SEED',
+            created_at: addDays(-1)
+          }
+        ]
       }
     },
     controlPlane: {
       knowledgeGapSignals: [],
+      triajeLostSignals: [],
       painClusters: [
-        { id_registro: 'CLU-01', periodo_semana: '2026-W48', region_macro: 'LATAM_NORTH', industria_vertical: 'EMS_AUTOMOTIVE', tipo_senal: 'PREDICTIVE_DRIFT', tipo_activo: 'TAPETE_DISIPATIVO', norma_referencia: 'ANSI/ESD S20.20', cluster_hash: 'h_88a1', etiqueta_canonica: 'Deriva RtG > 10^8.8 Ω en líneas SMT por limpieza con IPA', frecuencia_eventos: 18, conteo_clientes_unicos: 5, metricas_json: { avg_log10_falla: 8.94, mttr_horas_avg: 6.4, max_rag_score: 0.92, solucion_b2b_sugerida: 'Limpiador Antiestático Neutro + Capacitación SOP' } },
-        { id_registro: 'CLU-02', periodo_semana: '2026-W48', region_macro: 'LATAM_NORTH', industria_vertical: 'EMS_MEDICAL', tipo_senal: 'CAPA_CLUSTER', tipo_activo: 'IONIZADOR', norma_referencia: 'ANSI/ESD STM3.1', cluster_hash: 'h_44b2', etiqueta_canonica: 'Desbalance de offset (> ±35V) en ionizadores de banco', frecuencia_eventos: 12, conteo_clientes_unicos: 4, metricas_json: { avg_log10_falla: 1.72, mttr_horas_avg: 4.1, max_rag_score: 0.88, solucion_b2b_sugerida: 'Servicio Calibración STM3.1 + Puntas Tungsteno' } },
-        { id_registro: 'CLU-03', periodo_semana: '2026-W48', region_macro: 'GLOBAL', industria_vertical: 'SEMICONDUCTOR', tipo_senal: 'KNOWLEDGE_GAP', tipo_activo: 'PISO_CONDUCTIVO', norma_referencia: 'ESD STM7.1', cluster_hash: 'h_19c9', etiqueta_canonica: 'Consultas sin SOP interno sobre pisos epóxicos en cuartos limpios ISO-6', frecuencia_eventos: 11, conteo_clientes_unicos: 3, metricas_json: { max_rag_score: 0.44, solucion_b2b_sugerida: 'Pack Plantillas SOP Pisos Conductivos ISO-6' } }
+        { id_registro: 'CLU-01', periodo_semana: '2026-W48', region_macro: 'LATAM_NORTH', industria_vertical: 'EMS_AUTOMOTIVE', tipo_senal: 'PREDICTIVE_DRIFT', motor_comercial: 'HARDWARE_PRODUCTS', tipo_activo: 'TAPETE_DISIPATIVO', norma_referencia: 'ANSI/ESD S20.20', cluster_hash: 'h_88a1', etiqueta_canonica: 'Deriva RtG > 10^8.8 Ω en líneas SMT por limpieza con IPA', frecuencia_eventos: 18, conteo_clientes_unicos: 5, metricas_json: { avg_log10_falla: 8.94, mttr_horas_avg: 6.4, max_rag_score: 0.92, componente_afectado: 'SUPERFICIE_TAPETE', solucion_b2b_sugerida: 'Kit Tapetes Bicapa S4.1 + Limpiador Antiestático Neutro' } },
+        { id_registro: 'CLU-02', periodo_semana: '2026-W48', region_macro: 'LATAM_NORTH', industria_vertical: 'EMS_MEDICAL', tipo_senal: 'COMPONENT_WEAR_SPIKE', motor_comercial: 'HARDWARE_PRODUCTS', tipo_activo: 'IONIZADOR', norma_referencia: 'ANSI/ESD STM3.1', cluster_hash: 'h_44b2', etiqueta_canonica: 'Desgaste acelerado de agujas emisoras y desbalance > ±35V en ionizadores de banco', frecuencia_eventos: 14, conteo_clientes_unicos: 4, metricas_json: { avg_log10_falla: 1.72, mttr_horas_avg: 4.1, max_rag_score: 0.88, componente_afectado: 'EMISOR_IONIZADOR', solucion_b2b_sugerida: 'Kit Agujas de Tungsteno + Servicio Calibración Trazable STM3.1' } },
+        { id_registro: 'CLU-03', periodo_semana: '2026-W48', region_macro: 'GLOBAL', industria_vertical: 'SEMICONDUCTOR', tipo_senal: 'KNOWLEDGE_GAP', motor_comercial: 'CONSULTING_SERVICES', tipo_activo: 'PISO_CONDUCTIVO', norma_referencia: 'ESD STM7.1', cluster_hash: 'h_19c9', etiqueta_canonica: 'Consultas sin SOP interno N1 sobre pisos epóxicos en cuartos limpios ISO-6', frecuencia_eventos: 11, conteo_clientes_unicos: 3, metricas_json: { max_rag_score: 0.44, solucion_b2b_sugerida: 'Consultoría de Estandarización SOP Pisos Conductivos + Pre-Auditoría S20.20' } },
+        { id_registro: 'CLU-04', periodo_semana: '2026-W48', region_macro: 'LATAM_NORTH', industria_vertical: 'EMS_AUTOMOTIVE', tipo_senal: 'ASSET_LOST_TRIAJE', motor_comercial: 'HARDWARE_PRODUCTS', tipo_activo: 'CARRITO', norma_referencia: 'ANSI/ESD S20.20', cluster_hash: 'h_77d4', etiqueta_canonica: 'Alto índice de extravíos inter-área en carros conductivos y racks SMT', frecuencia_eventos: 16, conteo_clientes_unicos: 4, metricas_json: { solucion_b2b_sugerida: 'Módulo RTLS en Vivo (Tags RFID UHF / BLE + Portales EPA con Geofencing)' } },
+        { id_registro: 'CLU-05', periodo_semana: '2026-W48', region_macro: 'LATAM_NORTH', industria_vertical: 'EMS_MEDICAL', tipo_senal: 'KNOWLEDGE_GAP', motor_comercial: 'CONSULTING_SERVICES', tipo_activo: 'STENCIL', norma_referencia: 'ANSI/ESD S20.20', cluster_hash: 'h_51e8', etiqueta_canonica: 'Brecha documental N1 en manejo de stencils SMT y recurrencia de rechazos en auditoría', frecuencia_eventos: 13, conteo_clientes_unicos: 4, metricas_json: { max_rag_score: 0.39, solucion_b2b_sugerida: 'Paquete Consultoría Mejora Continua: Work Instructions SMT + Certificación EPA' } }
       ],
       radarEntries: [
         { id_radar: 'RAD-01', org_id: 'ORG-PLEXUS-GLOBAL', razon_social: 'Plexus Manufactura Electrónica', tenant_id: 'TNT-PLEXUS-01', id_planta: 'PLT-AZT-01', nombre_planta: 'Planta Azteca · Guadalajara', periodo_corte: '2026-11', total_activos: 5, tasa_rechazo_30d_pct: 18.2, tickets_capa_abiertos: 2, tickets_reincidentes: 1, activos_deriva_critica: 2, copilot_gaps_30d: 1, health_score: 68, sintoma_dominante: 'Deriva en Ionizador SIMCO-03 y tapetes SMT' },
