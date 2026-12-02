@@ -29,6 +29,11 @@ import {
   sanitizeWebhookForResponse,
   validateWebhookTargetUrl
 } from './webhookEngine.mjs';
+import {
+  buildLocalPresignedWormGrant,
+  validateLocalCalibrationInterlock,
+  validateLocalStepUpMfa
+} from './complianceInterlocks.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '.data');
@@ -564,15 +569,19 @@ async function handleRpcOperation(db, operation, args, ctx) {
       const payload = args[0] || {};
       const activo = tenant.activos.find((a) => a.id_activo === payload.id_activo);
       if (!activo) return { success: false, error: 'Activo no encontrado.' };
+      const nowDate = new Date();
+      const nowIso = nowDate.toISOString(); // Sellado UTC autoritativo del servidor (ignora reloj del cliente)
+      const calCheck = validateLocalCalibrationInterlock(payload, tenant.storageConfig, nowDate);
+      if (!calCheck.ok) {
+        return { success: false, code: calCheck.code, error: calCheck.error };
+      }
       const answers = Array.isArray(payload.respuestas) ? payload.respuestas : [];
       const hasFailure = answers.some((r) => r.cumple === false);
       const auditId = `AUD-${Math.floor(600 + Math.random() * 9000)}`;
-      const nowIso = new Date().toISOString();
       const modo = payload.modo_ejecucion === 'VERIFICACION' ? 'VERIFICACION' : 'AUDITORIA';
 
       const firstQuant = answers.find((a) => typeof a.valor_log10 === 'number') || answers[0];
       const lecturaResumen = firstQuant ? String(firstQuant.valor_medido || '') : 'PASS';
-      const nowDate = new Date();
       const plant = (tenant.plantas || []).find((p) => p.id_planta === activo.id_planta);
       const plantTz = plant?.timezone_iana || 'America/Mexico_City';
       const plantShifts = (tenant.turnos || []).filter((t) => t.id_planta === activo.id_planta);
@@ -608,6 +617,9 @@ async function handleRpcOperation(db, operation, args, ctx) {
         id_auditoria: auditId,
         id_activo: activo.id_activo,
         fecha: nowIso,
+        recorded_at_utc: nowIso,
+        instrument_id: calCheck.instrument_id,
+        instrument_cal_valid_until: calCheck.instrument_cal_valid_until,
         dictamen: hasFailure ? 'FALLA' : 'CUMPLE',
         auditor: session.email,
         valor_log10: answers.find((a) => typeof a.valor_log10 === 'number')?.valor_log10 ?? null,
@@ -687,6 +699,15 @@ async function handleRpcOperation(db, operation, args, ctx) {
       const payload = args[0] || {};
       const ticket = tenant.tickets.find((t) => t.id_ticket === payload.id_ticket);
       if (!ticket) return { success: false, error: 'Ticket CAPA no encontrado.' };
+      const targetState = payload.estado || 'CERRADO';
+      const serverNow = new Date();
+      let mfaCheck = { ok: true, enforced: false, mfa_verified_at_utc: null, mfa_method: null };
+      if (targetState === 'CERRADO') {
+        mfaCheck = validateLocalStepUpMfa(tenant.storageConfig, payload.step_up_mfa, 'CAPA_CLOSURE', serverNow);
+        if (!mfaCheck.ok) {
+          return { success: false, code: mfaCheck.code, error: mfaCheck.error };
+        }
+      }
       ticket.causa_raiz = payload.causa_raiz || ticket.causa_raiz;
       ticket.acciones_correctivas = payload.acciones_correctivas || ticket.acciones_correctivas;
       if (payload.medicion_cierre) ticket.medicion_cierre = payload.medicion_cierre;
@@ -700,9 +721,11 @@ async function handleRpcOperation(db, operation, args, ctx) {
         ticket.evidencia_url = payload.evidencia_url;
         ticket.evidencias = [payload.evidencia_url];
       }
-      ticket.estado = payload.estado || 'CERRADO';
+      ticket.estado = targetState;
       if (ticket.estado === 'CERRADO') {
-        ticket.fecha_cierre = new Date().toISOString();
+        ticket.fecha_cierre = serverNow.toISOString();
+        ticket.mfa_verified_at_utc = mfaCheck.mfa_verified_at_utc;
+        ticket.mfa_method = mfaCheck.mfa_method;
         ticket.reparado_por = session.email;
         const asset = tenant.activos.find((a) => a.id_activo === ticket.id_activo);
         if (asset) {
@@ -1287,6 +1310,14 @@ async function handleRpcOperation(db, operation, args, ctx) {
       tenant.storageConfig = { ...tenant.storageConfig, ...(args[0] || {}) };
       saveDatabase(db);
       return { success: true };
+    }
+
+    case 'requestPresignedWormUpload': {
+      assertRole(session, ['AUDITOR', 'SUPERVISOR', 'TECNICO_CAPA', 'CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      const res = buildLocalPresignedWormGrant(tenant.storageConfig, tenantId, args[0] || {}, new Date());
+      if (!res.ok) return { success: false, error: res.error };
+      return { success: true, grant: res.grant };
     }
 
     case 'getCommercialPlansCatalog':

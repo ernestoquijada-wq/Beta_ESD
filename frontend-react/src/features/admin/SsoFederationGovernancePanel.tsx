@@ -64,10 +64,17 @@ export const SsoFederationGovernancePanel: React.FC<
           </div>
 
           {storageConfig && (
-            <span className="inline-flex items-center gap-1 rounded-md border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] px-2 py-1 text-[11px] font-semibold text-[var(--token-text-secondary)]">
-              <BrandIcon name="database" size={12} />
-              Custodia: {storageConfig.storage_provider}
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 rounded-md border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] px-2 py-1 text-[11px] font-semibold text-[var(--token-text-secondary)]">
+                <BrandIcon name="database" size={12} />
+                Custodia: {storageConfig.storage_provider}
+              </span>
+              {storageConfig.regulatory_profile && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-800">
+                  WORM: {storageConfig.regulatory_profile}
+                </span>
+              )}
+            </div>
           )}
         </div>
 

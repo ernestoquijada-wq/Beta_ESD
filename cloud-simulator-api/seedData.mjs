@@ -270,6 +270,12 @@ export function createInitialDatabase() {
           storage_provider: 'MANAGED_S3_KMS',
           kms_key_arn: 'arn:aws:kms:us-east-1:0192837465:key/esd-tenant-plexus',
           external_drive_root_id: null,
+          external_role_arn: null,
+          storage_bucket_uri: 's3://esd-control-managed-worm/evidences',
+          regulatory_profile: 'GENERAL_MANUFACTURING',
+          worm_retention_days: 1095,
+          enforce_worm_object_lock: true,
+          require_step_up_mfa_on_capa: false,
           enforce_sha256_integrity: true
         },
         ssoMappings: [

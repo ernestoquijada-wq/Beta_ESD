@@ -556,14 +556,150 @@ export interface SsoGroupMapping {
 export type StorageCustodyProvider =
   | 'MANAGED_S3_KMS'
   | 'BYOS_GOOGLE_DRIVE'
-  | 'BYOS_MS_SHAREPOINT';
+  | 'BYOS_MS_SHAREPOINT'
+  | 'BYOS_AWS_S3'
+  | 'BYOS_AZURE_BLOB';
+
+export type RegulatoryProfile =
+  | 'GENERAL_MANUFACTURING'
+  | 'AUTOMOTIVE_IATF16949'
+  | 'MEDICAL_ISO13485_P11'
+  | 'AEROSPACE_AS9100';
+
+export type ComplianceVaultRecordType =
+  | 'ESD_AUDIT'
+  | 'PERIODIC_VERIFICATION'
+  | 'CAPA_CLOSURE'
+  | 'CALIBRATION_CERT'
+  | 'AMENDMENT';
+
+export type StrongMfaMethod = 'TOTP' | 'WEBAUTHN' | 'ENTRA_MFA' | 'GOOGLE_2SV';
 
 export interface TenantStorageConfig {
   tenant_id: string;
   storage_provider: StorageCustodyProvider;
   kms_key_arn?: string | null;
   external_drive_root_id?: string | null;
+  external_role_arn?: string | null;
+  storage_bucket_uri?: string | null;
+  regulatory_profile?: RegulatoryProfile;
+  worm_retention_days?: number;
+  enforce_worm_object_lock?: boolean;
+  require_step_up_mfa_on_capa?: boolean;
   enforce_sha256_integrity: boolean;
+}
+
+export interface PresignedWormUploadRequest {
+  tenant_id: string;
+  id_planta: string;
+  source_entity_id: string;
+  record_type: ComplianceVaultRecordType;
+  file_name: string;
+  content_type: string;
+  content_length_bytes: number;
+  content_sha256: string;
+}
+
+export interface PresignedWormUploadGrant {
+  upload_url: string;
+  http_method: 'PUT';
+  storage_provider: StorageCustodyProvider;
+  storage_uri: string;
+  object_key: string;
+  regulatory_profile: RegulatoryProfile;
+  worm_retention_days: number;
+  worm_retain_until_utc: string;
+  expires_at_utc: string;
+  required_headers: Record<string, string>;
+  expected_sha256: string;
+}
+
+export interface Sha256IntegrityCheckResult {
+  verified: boolean;
+  expected_sha256: string;
+  computed_sha256: string;
+  error?: string;
+}
+
+export interface ComplianceVaultRecordInput {
+  tenant_id: string;
+  id_planta: string;
+  record_type: ComplianceVaultRecordType;
+  source_entity_id: string;
+  asset_id?: string | null;
+  instrument_id?: string | null;
+  instrument_cal_valid_until?: string | null;
+  actor_email: string;
+  actor_role: CorporateRole;
+  mfa_verified_at_utc?: string | null;
+  mfa_method?: StrongMfaMethod | null;
+  payload_json: Record<string, unknown>;
+  evidence_storage_uri?: string | null;
+  evidence_sha256?: string | null;
+  supersedes_record_id?: string | null;
+  amendment_reason?: string | null;
+  legal_hold?: boolean;
+  legal_hold_reason?: string | null;
+}
+
+export interface ComplianceVaultRecord {
+  record_id: string;
+  tenant_id: string;
+  id_planta: string;
+  record_type: ComplianceVaultRecordType;
+  source_entity_id: string;
+  asset_id: string | null;
+  instrument_id: string | null;
+  instrument_cal_valid_until: string | null;
+  actor_email: string;
+  actor_role: CorporateRole;
+  mfa_verified_at_utc: string | null;
+  mfa_method: StrongMfaMethod | null;
+  recorded_at_utc: string;
+  payload_json: Record<string, unknown>;
+  evidence_storage_uri: string | null;
+  evidence_sha256: string | null;
+  prev_record_hash: string | null;
+  record_hash: string;
+  supersedes_record_id: string | null;
+  amendment_reason: string | null;
+  regulatory_profile: RegulatoryProfile;
+  worm_retain_until: string;
+  legal_hold: boolean;
+  legal_hold_reason: string | null;
+}
+
+export interface CalibrationInterlockInput {
+  instrument_id?: string | null;
+  instrument_cal_valid_until?: string | null;
+  require_instrument?: boolean;
+}
+
+export interface StepUpMfaEvidence {
+  verified: boolean;
+  verified_at_utc?: string | null;
+  method?: StrongMfaMethod | string | null;
+}
+
+export interface TrustedServerTimestamp {
+  recorded_at_utc: string;
+  client_claimed_utc: string | null;
+  clock_skew_seconds: number | null;
+  clock_skew_warning: boolean;
+}
+
+export interface ComplianceInterlockError {
+  code:
+    | 'CALIBRATION_REQUIRED'
+    | 'CALIBRATION_EXPIRED'
+    | 'STEP_UP_MFA_REQUIRED'
+    | 'STEP_UP_MFA_EXPIRED'
+    | 'STEP_UP_MFA_WEAK_METHOD'
+    | 'AMENDMENT_REASON_REQUIRED'
+    | 'SHA256_INTEGRITY_MISMATCH'
+    | 'WORM_CONFIG_INVALID';
+  message: string;
+  http_status: 400 | 403 | 409 | 422;
 }
 
 export interface TenantRoutingProfile {

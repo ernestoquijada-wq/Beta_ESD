@@ -1,6 +1,6 @@
 # 6. Arquitectura Enterprise de Identidad (SSO), JIT Provisioning, Break-Glass, BYOS y Aislamiento Dedicado
 
-> **Documento vivo de arquitectura de seguridad (`v3.1.0`):** Este documento describe de forma operativa y técnica cómo opera la seguridad corporativa de **ESD Control SaaS** sobre nuestra base actual ([IdentityBrokerService.ts](../../frontend-react/src/core/security/IdentityBrokerService.ts), [AuthService.ts](../../src/auth/AuthService.ts), [SsoFederationGovernancePanel.tsx](../../frontend-react/src/features/admin/SsoFederationGovernancePanel.tsx) y [003_control_plane_sso_byos_agentic.sql](../../database/migrations/003_control_plane_sso_byos_agentic.sql)).
+> **Documento vivo de arquitectura de seguridad (`v3.2.0` — Migración `008` activa):** Este documento describe de forma operativa y técnica cómo opera la seguridad corporativa y el blindaje normativo de **ESD Control SaaS** sobre nuestra base actual ([IdentityBrokerService.ts](../../frontend-react/src/core/security/IdentityBrokerService.ts), [AuthService.ts](../../src/auth/AuthService.ts), [StorageBrokerService.ts](../../src/domain/services/StorageBrokerService.ts), [ComplianceInterlocksService.ts](../../src/domain/services/ComplianceInterlocksService.ts), [SsoFederationGovernancePanel.tsx](../../frontend-react/src/features/admin/SsoFederationGovernancePanel.tsx), [003_control_plane_sso_byos_agentic.sql](../../database/migrations/003_control_plane_sso_byos_agentic.sql) y [008_compliance_worm_byos_and_audit_immutability.sql](../../database/migrations/008_compliance_worm_byos_and_audit_immutability.sql)).
 >
 > **Regla de mantenimiento:** Cada vez que se modifique un claim JWT, una tabla en `saas_control.*`, una política `FORCE RLS`, un proveedor BYOS o la lógica de JIT/SCIM/Break-Glass, este documento debe actualizarse en el mismo cambio.
 
@@ -190,8 +190,32 @@ Nuestro modelo **BYOS** (definido en `saas_control.tenant_storage_configs`) sepa
              y el SaaS pierde acceso instantáneamente (Crypto-Shredding / Soberanía total).
 ```
 
-> [!NOTE]
-> **Extensión técnica para S3/Azure Blob BYOS:** En `003_control_plane_sso_byos_agentic.sql`, `saas_control.tenant_storage_configs` ya contempla `MANAGED_S3_KMS`, `BYOS_GOOGLE_DRIVE` y `BYOS_MS_SHAREPOINT` junto con `kms_key_arn`, `oauth_secret_arn` y `enforce_sha256_integrity`. Cuando el primer cliente Enterprise solicite su propio **AWS S3** o **Azure Blob Storage**, solo se requiere una migración aditiva menor (`008`) que agregue `'BYOS_AWS_S3'` y `'BYOS_AZURE_BLOB'` al `CHECK` de `storage_provider` más el campo `external_role_arn` / `storage_bucket_uri`, sin tocar ningún componente React.
+> [!IMPORTANT]
+> **Implementado en Migración `008` + `StorageBrokerService.ts`:** `saas_control.tenant_storage_configs` ya soporta oficialmente `MANAGED_S3_KMS`, `BYOS_GOOGLE_DRIVE`, `BYOS_MS_SHAREPOINT`, **`BYOS_AWS_S3`** (`external_role_arn` + `storage_bucket_uri`) y **`BYOS_AZURE_BLOB`**, junto con `regulatory_profile`, `worm_retention_days`, `enforce_worm_object_lock` y `require_step_up_mfa_on_capa`.
+
+### 3.1.1 Blindaje Normativo WORM / ALCOA+ e Interlocks de Cumplimiento (Migración `008`)
+
+Para cumplir con **ANSI/ESD S20.20**, **IEC 61340-5-1**, **IATF 16949** (Automotriz), **FDA 21 CFR Part 11 / ISO 13485** (Médica) y **AS9100D** (Aeroespacial), el sistema aplica cuatro controles técnicos obligatorios en base de datos y backend:
+
+#### A) Matriz de Retención WORM Automática (`StorageBrokerService.ts` + `saas_control.default_worm_retention_days`)
+
+| `regulatory_profile` | Industria / Norma | Retención mínima WORM | Cabeceras inyectadas en URL prefirmada | Step-Up MFA en CAPA/Enmiendas |
+|---|---|---:|---|:---:|
+| `GENERAL_MANUFACTURING` | Manufactura General (`ANSI/ESD S20.20` / `IEC 61340-5-1`) | **3 años** (`1,095` días) | S3 `x-amz-object-lock-mode: COMPLIANCE` / Azure `x-ms-immutability-policy-mode: Locked` | Opcional (configurable) |
+| `AUTOMOTIVE_IATF16949` | Automotriz (`IATF 16949`) | **7 años** (`2,555` días) | S3 Object Lock `COMPLIANCE` / Azure Immutable `Locked` + `SHA-256` | Obligatorio en enmiendas |
+| `MEDICAL_ISO13485_P11` | Dispositivos Médicos (`FDA 21 CFR Part 11` / `ISO 13485`) | **10 años** (`3,650` días) | S3 Object Lock `COMPLIANCE` / Azure Immutable `Locked` + `SHA-256` | **Obligatorio** (`<= 300s`) |
+| `AEROSPACE_AS9100` | Aeroespacial y Defensa (`AS9100D`) | **15 años** (`5,475` días) | S3 Object Lock `COMPLIANCE` / Azure Immutable `Locked` + `SHA-256` | **Obligatorio** (`<= 300s`) |
+
+#### B) Bóveda Inmutable ALCOA+ (`public.esd_compliance_records_vault`)
+- Aislada con **`FORCE ROW LEVEL SECURITY`** por `tenant_id` e `id_planta`.
+- **Encadenamiento criptográfico:** cada registro almacena `prev_record_hash` y `record_hash` (SHA-256 canónico) + `evidence_sha256` verificado bit a bit con `crypto.timingSafeEqual` antes de sellar.
+- **Trigger `BEFORE UPDATE OR DELETE` (`enforce_esd_vault_worm_immutability`):** prohíbe eliminar o modificar cualquier campo probatorio de un registro cerrado. Solo permite **activar `legal_hold`** o **extender `worm_retain_until`** (nunca acortarlo ni revocar `legal_hold`).
+- **Enmiendas sin borrado:** cualquier corrección genera un nuevo registro con `supersedes_record_id` apuntando al original y `amendment_reason` obligatorio (`>= 10` caracteres).
+
+#### C) Interlocks Normativos en Backend (`ComplianceInterlocksService.ts` + `cloud-simulator-api/complianceInterlocks.mjs`)
+1. **Bloqueo por calibración vencida (`CALIBRATION_EXPIRED`):** rechaza cualquier auditoría o verificación periódica ESD si `instrument_cal_valid_until <= NOW()` (y exige `instrument_id` + vigencia obligatoria bajo perfiles Médica y Aeroespacial).
+2. **Sellado de tiempo confiable UTC en servidor:** ignora completamente la hora del navegador/kiosco y estampa `recorded_at_utc = NOW()` tanto en el servicio como en el trigger SQL `BEFORE INSERT` (`stamp_esd_vault_server_utc`), registrando alertas si el desfase de reloj del cliente supera 300 s.
+3. **Step-Up MFA en cierres críticos (`STEP_UP_MFA_REQUIRED` / `STEP_UP_MFA_EXPIRED`):** cuando `require_step_up_mfa_on_capa = TRUE` o bajo perfiles `MEDICAL_ISO13485_P11` / `AEROSPACE_AS9100`, exige autenticación MFA fuerte (`TOTP`, `WEBAUTHN`, `ENTRA_MFA`, `GOOGLE_2SV`) verificada dentro de los últimos **300 segundos** para cerrar tickets CAPA o firmar enmiendas.
 
 ### 3.2 Instancia / Base de Datos Dedicada (Single-Tenant / VPC Privada) con el Mismo Código Base
 

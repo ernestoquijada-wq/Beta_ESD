@@ -54,7 +54,7 @@ npm run dev:landing    # Landing Comercial Pública en http://localhost:5175
 | Componente | Entorno Local de Desarrollo | Infraestructura Cloud Productiva |
 |---|---|---|
 | **Backend REST** | Simulador REST local (`cloud-simulator-api/server.mjs` en `:4000`) + Motor Webhooks `HMAC-SHA256` | API **Node.js / AWS Lambda + API Gateway** |
-| **Base de Datos** | Esquema base + **7 migraciones SQL** (`database/migrations/001..007`) | **AWS Aurora / RDS PostgreSQL 16+** (`pgvector` + `FORCE RLS`) |
+| **Base de Datos** | Esquema base + **8 migraciones SQL** (`database/migrations/001..008`, incl. bóveda WORM ALCOA+ y BYOS S3/Azure) | **AWS Aurora / RDS PostgreSQL 16+** (`pgvector` + `FORCE RLS` + Triggers WORM) |
 | **Frontend** | Workspace **React 18 + TypeScript** (`frontend-react/`) + **Landing** (`landing-site/`) | CDN productivo (**AWS CloudFront + S3** / Vercel) |
 | **Transporte Oficial** | `AwsPostgresRestAdapter.ts` / `HttpRestClient.ts` (`VITE_API_PROVIDER=AWS_POSTGRES_REST`) | REST/JSON autenticado con JWT OIDC + `X-Tenant-ID` |
 | **Identidad / Storage / Pagos** | `IdentityBrokerService.ts` (Fail-Closed + PKCE) + Persona Switcher local | **AWS Cognito / Auth0 / WorkOS** (Entra ID / Google SSO), **AWS S3** y **Stripe** |
@@ -69,9 +69,9 @@ npm run dev:landing    # Landing Comercial Pública en http://localhost:5175
 ├── frontend-react/                       # SPA corporativa modular (React 18 + TS + Tailwind + AwsPostgresRestAdapter)
 ├── landing-site/                         # Sitio público de marketing desacoplado (React + Vite)
 ├── cloud-simulator-api/                  # Servidor REST local (:4000) + Motor Webhooks HMAC-SHA256 / SSRF Guard
-├── database/                             # Esquema PostgreSQL multi-tenant + migraciones 001..007 (pgvector + FORCE RLS)
+├── database/                             # Esquema PostgreSQL multi-tenant + migraciones 001..008 (pgvector + FORCE RLS + WORM ALCOA+)
 ├── scripts/                              # Utilidades locales y gates ub-mode (start-cloud-local.cmd, audit-ub.mjs, mutate-critical.mjs)
-├── tests/                                # Suite automatizada Cloud-Native (unit1..unit12)
+├── tests/                                # Suite automatizada Cloud-Native (unit1..unit13)
 ├── docs/handover/                        # Paquete de documentación y transferencia técnica
 ├── .github/workflows/ub-mode-gate.yml    # CI Gate automático (Typecheck, Builds, Coverage, DRYer, Mutation Testing)
 └── .env.example                          # Plantilla de variables backend / Cloud-Native
@@ -86,7 +86,7 @@ npm run dev:landing    # Landing Comercial Pública en http://localhost:5175
 3. **[03 — Instalación y Pruebas Locales](docs/handover/03-instalacion-y-pruebas-locales.md)** — Guía paso a paso para levantar `:4000`, `:5174` y `:5175` y ejecutar los 5 gates de calidad.
 4. **[04 — Hoja de Ruta y Buenas Prácticas](docs/handover/04-hoja-de-ruta-y-buenas-practicas.md)** — Estado `v3.1.0`, próximos pasos para despliegue AWS/Stripe/SSO y reglas `ub-mode` / `FORCE RLS`.
 5. **[05 — Guía de Flujo Git y Checklist Pre-Push](docs/handover/05-guia-git-y-publicacion.md)** — Estrategia de ramas (`main`, `staging`, `legacy/gas-edition`) y verificación pre-push.
-6. **[06 — Arquitectura Enterprise SSO, JIT, Break-Glass, BYOS y Aislamiento Dedicado](docs/handover/06-arquitectura-sso-jit-byos-enterprise.md)** — Flujo Entra ID vs. Google Workspace, validación `tid`/`hd`, mapeo de grupos, acceso de contingencia y tabla comparativa de modelos de aislamiento.
+6. **[06 — Arquitectura Enterprise SSO, JIT, Break-Glass, BYOS y Blindaje WORM/ALCOA+ (Migración 008)](docs/handover/06-arquitectura-sso-jit-byos-enterprise.md)** — Flujo Entra ID vs. Google Workspace, validación `tid`/`hd`, mapeo de grupos, acceso de contingencia, BYOS S3/Azure con Object Lock, bóveda ALCOA+, interlocks de calibración/UTC/Step-Up MFA y comparativa de aislamiento.
 
 ---
 
