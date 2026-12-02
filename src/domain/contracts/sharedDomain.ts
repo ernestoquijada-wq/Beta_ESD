@@ -901,7 +901,10 @@ export type WebhookEventType =
   | 'capa.created'
   | 'capa.closed'
   | 'predictive.alert'
-  | 'asset.found_external';
+  | 'asset.found_external'
+  | 'rtls.geofence_breach'
+  | 'rtls.low_battery'
+  | 'rtls.signal_lost';
 
 export type WebhookAuthType = 'NONE' | 'BEARER' | 'API_KEY' | 'HMAC_SHA256';
 
@@ -1693,4 +1696,173 @@ export interface DualCommercialRadarResponse {
     k_anonymity_min_clients: number;
   };
   error?: string;
+}
+
+/* --------------------------------------------------------------------------
+ * 7. SPRINT 4: MOTOR RTLS IoT EN VIVO (BLE / RFID UHF / UWB) + GEOCERCAS
+ * -------------------------------------------------------------------------- */
+
+export type RtlsTechnology = 'BLE' | 'RFID_UHF' | 'UWB';
+
+export type RtlsGatewayRole = 'ZONA_READER' | 'PORTAL_ACCESO_EPA' | 'ANCLA_UWB';
+
+export type RtlsGatewayConnectionState = 'ONLINE' | 'OFFLINE' | 'DEGRADED';
+
+export type RtlsTrackingStatus =
+  | 'EN_ZONA'
+  | 'ALERTA_GEOCERCA'
+  | 'BATERIA_BAJA'
+  | 'SIN_SENAL';
+
+export type RtlsTelemetryEventType =
+  | 'ZONE_PRESENCE'
+  | 'COORDINATE_FIX'
+  | 'PORTAL_EXIT_ALERT'
+  | 'GEOFENCE_BREACH'
+  | 'LOW_BATTERY'
+  | 'SIGNAL_LOST';
+
+export interface RtlsGatewayDto {
+  id_gateway: string;
+  tenant_id: string;
+  id_planta: string;
+  id_area?: string | null;
+  nombre_area?: string;
+  nombre: string;
+  tecnologia: RtlsTechnology;
+  rol_fisico: RtlsGatewayRole;
+  x_pct: number;
+  y_pct: number;
+  api_key_masked?: string;
+  api_key_hash?: string;
+  estado_conexion: RtlsGatewayConnectionState;
+  last_heartbeat_at?: string | null;
+  activo: boolean;
+}
+
+export interface RtlsGatewaySavePayload {
+  id_gateway?: string;
+  id_planta: string;
+  id_area?: string | null;
+  nombre: string;
+  tecnologia: RtlsTechnology;
+  rol_fisico: RtlsGatewayRole;
+  x_pct: number;
+  y_pct: number;
+  raw_api_key?: string;
+  estado_conexion?: RtlsGatewayConnectionState;
+  activo?: boolean;
+}
+
+export interface RtlsAssetTagDto {
+  id_tag: string;
+  tenant_id: string;
+  id_planta: string;
+  id_activo: string;
+  descripcion_activo?: string;
+  tipo_activo?: string;
+  tag_mac_epc: string;
+  tecnologia: RtlsTechnology;
+  bateria_pct: number | null;
+  ultimo_rssi_dbm: number | null;
+  permite_salida_zona: boolean;
+  geofence_zone_id?: string | null;
+  geofence_zone_name?: string;
+  ultima_zona_id?: string | null;
+  ultima_zona_name?: string;
+  live_x: number | null;
+  live_y: number | null;
+  tracking_status: RtlsTrackingStatus;
+  alerta_geofence: boolean;
+  last_seen_at?: string | null;
+  activo: boolean;
+}
+
+export interface RtlsAssetTagSavePayload {
+  id_tag?: string;
+  id_planta?: string;
+  id_activo: string;
+  tag_mac_epc: string;
+  tecnologia: RtlsTechnology;
+  bateria_pct?: number | null;
+  permite_salida_zona: boolean;
+  geofence_zone_id?: string | null;
+  live_x?: number | null;
+  live_y?: number | null;
+  activo?: boolean;
+}
+
+export interface RtlsTelemetryEventDto {
+  id_event: string;
+  tenant_id: string;
+  id_planta: string;
+  id_gateway: string;
+  gateway_nombre?: string;
+  id_tag: string;
+  tag_mac_epc?: string;
+  id_activo: string;
+  descripcion_activo?: string;
+  tecnologia: RtlsTechnology;
+  event_type: RtlsTelemetryEventType;
+  id_area_detectada?: string | null;
+  live_x: number | null;
+  live_y: number | null;
+  rssi_dbm?: number | null;
+  bateria_pct?: number | null;
+  precision_metros?: number | null;
+  portal_direction?: 'ENTER' | 'EXIT' | 'PASS' | null;
+  mensaje?: string;
+  recorded_at_utc: string;
+}
+
+export interface RtlsIngestEventInput {
+  tag_mac_epc: string;
+  rssi_dbm?: number;
+  battery_pct?: number;
+  live_x?: number;
+  live_y?: number;
+  precision_metros?: number;
+  portal_direction?: 'ENTER' | 'EXIT' | 'PASS';
+  id_area_detectada?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface RtlsIngestBatchPayload {
+  gateway_id: string;
+  protocol?: RtlsTechnology;
+  events: RtlsIngestEventInput[];
+}
+
+export interface RtlsIngestResultDto {
+  success: boolean;
+  processed_events: number;
+  geofence_alerts_triggered: number;
+  low_battery_alerts_triggered: number;
+  events: RtlsTelemetryEventDto[];
+  error?: string;
+  code?: string;
+}
+
+export interface RtlsLiveSnapshotDto {
+  success: boolean;
+  gateways: RtlsGatewayDto[];
+  tags: RtlsAssetTagDto[];
+  recent_events: RtlsTelemetryEventDto[];
+  summary: {
+    online_gateways: number;
+    total_gateways: number;
+    tracked_assets: number;
+    geofence_alerts: number;
+    low_battery_tags: number;
+    signal_lost_tags: number;
+  };
+  error?: string;
+}
+
+export interface RtlsSimulationActionPayload {
+  scenario: 'MOVE_INSIDE_ZONE' | 'PORTAL_EXIT_BREACH' | 'LOW_BATTERY' | 'SIGNAL_LOST' | 'RETURN_TO_ZONE';
+  id_activo: string;
+  id_gateway?: string;
+  live_x?: number;
+  live_y?: number;
 }

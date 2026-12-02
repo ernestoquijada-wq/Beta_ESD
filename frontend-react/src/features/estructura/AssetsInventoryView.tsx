@@ -12,6 +12,7 @@ import {
 } from '../../shared/ui/EsdAssetIcon';
 import { EsdIconGlossary } from '../../shared/ui/EsdIconGlossary';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
+import { RtlsHardwareConfigPanel } from '../rtls/RtlsHardwareConfigPanel';
 import { VisualIconPickerGrid } from '../../shared/ui/VisualIconPickerGrid';
 import {
   ModuleCollectionScaffold,
@@ -121,7 +122,7 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
   onSaveEntity,
   onDeleteEntity,
 }) => {
-  const [activeTab, setActiveTab] = useState<'activos' | 'plantas' | 'areas'>('activos');
+  const [activeTab, setActiveTab] = useState<'activos' | 'plantas' | 'areas' | 'rtls'>('activos');
   const [filterPlanta, setFilterPlanta] = useState<string>('TODAS');
   const [filterArea, setFilterArea] = useState<string>('TODAS');
   const [filterProtocolo, setFilterProtocolo] = useState<string>('TODOS');
@@ -310,6 +311,20 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
             <span className="px-1.5 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-mono tabular-nums">
               {areas.length}
             </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'rtls'}
+            onClick={() => setActiveTab('rtls')}
+            className={`px-3 py-1.5 rounded-[var(--token-radius-sm)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'rtls'
+                ? 'bg-[var(--token-surface-card)] text-[var(--token-text-primary)] shadow-xs'
+                : 'text-[var(--token-text-muted)] hover:text-[var(--token-text-primary)]'
+            }`}
+          >
+            <BrandIcon name="network" size={13} />
+            <span>📡 RTLS / RFID / BLE</span>
           </button>
         </div>
 
@@ -796,6 +811,15 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
             </div>
           ))}
         </Card>
+      )}
+
+      {/* SUBMÓDULO 4: INFRAESTRUCTURA RTLS / RFID UHF / BLE / UWB + SIMULADOR */}
+      {activeTab === 'rtls' && (
+        <RtlsHardwareConfigPanel
+          plants={plants}
+          areas={areas}
+          assets={assets}
+        />
       )}
 
       {/* DRAWER DE ALTA / EDICIÓN DE PLANTA, ÁREA O ACTIVO */}

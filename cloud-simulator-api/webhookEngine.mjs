@@ -6,7 +6,10 @@ export const ALLOWED_WEBHOOK_EVENTS = [
   'capa.created',
   'capa.closed',
   'predictive.alert',
-  'asset.found_external'
+  'asset.found_external',
+  'rtls.geofence_breach',
+  'rtls.low_battery',
+  'rtls.signal_lost'
 ];
 
 export function validateWebhookTargetUrl(rawUrl) {

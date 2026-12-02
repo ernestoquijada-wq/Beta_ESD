@@ -46,6 +46,17 @@ import {
   schedulePreventiveOrderRecord,
   submitTriajeFindingRecord
 } from './sprint3Engine.mjs';
+import {
+  acknowledgeRtlsTagAlert,
+  authenticateRtlsGateway,
+  buildRtlsLiveSnapshot,
+  deleteRtlsAssetTagRecord,
+  deleteRtlsGatewayRecord,
+  ingestRtlsTelemetryBatch,
+  saveRtlsAssetTagRecord,
+  saveRtlsGatewayRecord,
+  simulateRtlsTelemetryScenario
+} from './rtlsEngine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '.data');
@@ -1980,6 +1991,84 @@ async function handleRpcOperation(db, operation, args, ctx) {
       return buildDualCommercialRadarView(db, 3);
     }
 
+    /* ── Sprint 4: Motor RTLS IoT en Vivo (BLE / RFID UHF / UWB) ── */
+    case 'getRtlsLiveSnapshot': {
+      const idPlanta = String(args[0] || '').trim() || (session?.id_planta && session.id_planta !== 'GLOBAL' ? session.id_planta : '');
+      return buildRtlsLiveSnapshot(tenant, idPlanta);
+    }
+
+    case 'saveRtlsGateway': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR', 'SAAS_OWNER']);
+      assertTenantWritable(tenant);
+      const res = saveRtlsGatewayRecord(tenant, args[0] || {});
+      if (res.success && res.gateway) {
+        recordAuditEvent(tenant, session, 'RTLS', 'GUARDAR_GATEWAY', `${res.gateway.id_gateway} (${res.gateway.tecnologia})`);
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'deleteRtlsGateway': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SAAS_OWNER']);
+      assertTenantWritable(tenant);
+      const res = deleteRtlsGatewayRecord(tenant, args[0]);
+      if (res.success) {
+        recordAuditEvent(tenant, session, 'RTLS', 'ELIMINAR_GATEWAY', String(args[0] || ''));
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'saveRtlsAssetTag': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR', 'SAAS_OWNER']);
+      assertTenantWritable(tenant);
+      const res = saveRtlsAssetTagRecord(tenant, args[0] || {});
+      if (res.success && res.tag) {
+        recordAuditEvent(tenant, session, 'RTLS', 'VINCULAR_TAG', `${res.tag.id_activo} <-> ${res.tag.tag_mac_epc} (${res.tag.tecnologia})`);
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'deleteRtlsAssetTag': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR', 'SAAS_OWNER']);
+      assertTenantWritable(tenant);
+      const res = deleteRtlsAssetTagRecord(tenant, args[0]);
+      if (res.success) {
+        recordAuditEvent(tenant, session, 'RTLS', 'DESVINCULAR_TAG', String(args[0] || ''));
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'simulateRtlsTelemetry': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR', 'TECNICO_CAPA', 'SAAS_OWNER']);
+      assertTenantWritable(tenant);
+      const res = simulateRtlsTelemetryScenario(db, tenant, args[0] || {});
+      if (res.success) {
+        recordAuditEvent(tenant, session, 'RTLS', 'SIMULAR_TELEMETRIA', `${args[0]?.scenario || 'MOVE'} · ${args[0]?.id_activo || ''}`);
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'acknowledgeRtlsAlert': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR', 'TECNICO_CAPA', 'SAAS_OWNER']);
+      assertTenantWritable(tenant);
+      const res = acknowledgeRtlsTagAlert(tenant, args[0]);
+      if (res.success) {
+        recordAuditEvent(tenant, session, 'RTLS', 'ATENDER_ALERTA_GEOCERCA', String(args[0] || ''));
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
     default:
       return { success: false, error: `Operación RPC Cloud no implementada: '${operation}'.` };
   }
@@ -1989,7 +2078,7 @@ function sendJson(res, statusCode, data) {
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Tenant-ID',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Tenant-ID, X-Gateway-Key',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
   });
   res.end(JSON.stringify(data));
@@ -2015,7 +2104,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Tenant-ID',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Tenant-ID, X-Gateway-Key',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
     });
     res.end();
@@ -2121,6 +2210,27 @@ const server = http.createServer(async (req, res) => {
               ? 403
               : 400;
         sendJson(res, status, result);
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/telemetry/rtls') {
+      const body = await readJsonBody(req);
+      const rawGatewayKey = String(req.headers['x-gateway-key'] || '').trim();
+      const preferredTenant = String(req.headers['x-tenant-id'] || '').trim() || undefined;
+      const auth = authenticateRtlsGateway(db, body.gateway_id, rawGatewayKey, preferredTenant);
+      if (!auth.ok) {
+        const status = auth.code === 'GATEWAY_NOT_FOUND' ? 404 : 401;
+        sendJson(res, status, { success: false, code: auth.code, error: auth.error });
+        return;
+      }
+      const result = ingestRtlsTelemetryBatch(db, auth.tenant, auth.gateway, body);
+      if (result.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+        sendJson(res, 200, result);
+      } else {
+        sendJson(res, 400, result);
       }
       return;
     }

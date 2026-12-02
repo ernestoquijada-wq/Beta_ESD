@@ -6,8 +6,9 @@ import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import { DataHubBiReportBuilderPanel } from './components/DataHubBiReportBuilderPanel';
 import { DataHubWebhooksPanel } from './components/DataHubWebhooksPanel';
+import { RtlsHardwareConfigPanel } from '../rtls/RtlsHardwareConfigPanel';
 
-type DataHubSectionTab = 'etl' | 'bi_builder' | 'webhooks';
+type DataHubSectionTab = 'etl' | 'bi_builder' | 'webhooks' | 'rtls';
 
 const DATASETS = [
   { id: 'MASTER_EAV_PIVOT', label: 'Auditorías EAV', desc: 'Lecturas científicas y dictámenes S20.20' },
@@ -139,6 +140,7 @@ export const DataHubEtlView: React.FC = () => {
                 { id: 'etl', label: 'Exportación ETL' },
                 { id: 'bi_builder', label: 'BI & Report Builder' },
                 { id: 'webhooks', label: 'Conexiones Webhook' },
+                { id: 'rtls', label: '📡 RTLS IoT & Simulador' },
               ] as const
             ).map((tab) => (
               <button
@@ -181,6 +183,8 @@ export const DataHubEtlView: React.FC = () => {
       {sectionTab === 'bi_builder' && <DataHubBiReportBuilderPanel />}
 
       {sectionTab === 'webhooks' && <DataHubWebhooksPanel />}
+
+      {sectionTab === 'rtls' && <RtlsHardwareConfigPanel />}
 
       {sectionTab === 'etl' && (
         <div className="space-y-4">

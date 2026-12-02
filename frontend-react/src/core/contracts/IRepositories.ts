@@ -50,6 +50,13 @@ import {
   QualityProtocolPayload,
   RadarSaludTenant,
   ResolveCapaTicketPayload,
+  RtlsAssetTagDto,
+  RtlsAssetTagSavePayload,
+  RtlsGatewayDto,
+  RtlsGatewaySavePayload,
+  RtlsLiveSnapshotDto,
+  RtlsSimulationActionPayload,
+  RtlsTelemetryEventDto,
   SaveBrandingPayload,
   SavedEtlProfile,
   SopDocumentDto,
@@ -371,6 +378,34 @@ export interface IBillingRepository {
   }): Promise<{ success: boolean; entitlements?: TenantEntitlements; error?: string }>;
 }
 
+export interface IRtlsRepository {
+  getLiveSnapshot(idPlanta?: string): Promise<RtlsLiveSnapshotDto>;
+  saveGateway(payload: RtlsGatewaySavePayload): Promise<{
+    success: boolean;
+    gateway?: RtlsGatewayDto;
+    issued_api_key?: string;
+    error?: string;
+  }>;
+  deleteGateway(idGateway: string): Promise<ApiOperationResult>;
+  saveAssetTag(payload: RtlsAssetTagSavePayload): Promise<{
+    success: boolean;
+    tag?: RtlsAssetTagDto;
+    error?: string;
+  }>;
+  deleteAssetTag(idTag: string): Promise<ApiOperationResult>;
+  simulateTelemetry(payload: RtlsSimulationActionPayload): Promise<{
+    success: boolean;
+    event?: RtlsTelemetryEventDto;
+    tag?: RtlsAssetTagDto;
+    error?: string;
+  }>;
+  acknowledgeAlert(idTag: string): Promise<{
+    success: boolean;
+    tag?: RtlsAssetTagDto;
+    error?: string;
+  }>;
+}
+
 export interface IEnterpriseRepositories {
   auth: IAuthRepository;
   dashboard: IDashboardRepository;
@@ -385,4 +420,5 @@ export interface IEnterpriseRepositories {
   leads: ILeadCaptureRepository;
   ai: IAiIntelligenceRepository;
   superAdmin: ISuperAdminAnalyticsRepository;
+  rtls: IRtlsRepository;
 }

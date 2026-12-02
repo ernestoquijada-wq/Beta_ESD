@@ -179,6 +179,22 @@ export function createEnterpriseRepositoryContainer(): {
         adapter.invoke('saveTenantStorageConfig', [config]),
       getDualCommercialRadar: () =>
         adapter.invoke('getDualCommercialRadar', [], { silent: true })
+    },
+    rtls: {
+      getLiveSnapshot: (idPlanta) =>
+        adapter.invoke('getRtlsLiveSnapshot', [idPlanta || ''], { silent: true }),
+      saveGateway: (payload) =>
+        adapter.invoke('saveRtlsGateway', [payload]),
+      deleteGateway: (idGateway) =>
+        adapter.invoke('deleteRtlsGateway', [idGateway]),
+      saveAssetTag: (payload) =>
+        adapter.invoke('saveRtlsAssetTag', [payload]),
+      deleteAssetTag: (idTag) =>
+        adapter.invoke('deleteRtlsAssetTag', [idTag]),
+      simulateTelemetry: (payload) =>
+        adapter.invoke('simulateRtlsTelemetry', [payload]),
+      acknowledgeAlert: (idTag) =>
+        adapter.invoke('acknowledgeRtlsAlert', [idTag])
     }
   };
 

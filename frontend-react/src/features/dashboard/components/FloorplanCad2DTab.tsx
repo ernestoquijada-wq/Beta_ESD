@@ -15,9 +15,12 @@ import { VisualIconPickerGrid } from '../../../shared/ui/VisualIconPickerGrid';
 import type {
   EsdAssetCategory,
   FloorplanConfigPayload,
+  RtlsAssetTagDto,
+  RtlsLiveSnapshotDto,
   WorkspaceAreaCatalogItem,
   WorkspacePlantCatalogItem,
 } from '../../../core/types/domain';
+import { useEnterpriseContext } from '../../../core/context/EnterpriseProviders';
 import type { DashboardStationSummary } from '../types';
 import {
   buildResponsiveZoneGrid,
@@ -105,6 +108,35 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
   // Filtros interactivos del Glosario Visual
   const [glossaryCategory, setGlossaryCategory] = useState<EsdAssetCategory | null>(null);
   const [glossaryStatus, setGlossaryStatus] = useState<GlossaryStatusKey | null>(null);
+
+  // Capa RTLS en Vivo (BLE / RFID UHF / UWB)
+  const { repositories } = useEnterpriseContext();
+  const [rtlsLayerEnabled, setRtlsLayerEnabled] = useState(true);
+  const [rtlsSnapshot, setRtlsSnapshot] = useState<RtlsLiveSnapshotDto | null>(null);
+  const [rtlsBusy, setRtlsBusy] = useState(false);
+
+  const refreshRtlsOverlay = async (plantaId?: string) => {
+    try {
+      const res = await repositories.rtls.getLiveSnapshot(plantaId || selectedPlantId);
+      if (res?.success) setRtlsSnapshot(res);
+    } catch {
+      // Non-blocking overlay load
+    }
+  };
+
+  useEffect(() => {
+    if (rtlsLayerEnabled) {
+      refreshRtlsOverlay(selectedPlantId);
+    }
+  }, [rtlsLayerEnabled, selectedPlantId]);
+
+  const rtlsTagByAssetId = useMemo(() => {
+    const map = new Map<string, RtlsAssetTagDto>();
+    for (const t of rtlsSnapshot?.tags || []) {
+      map.set(t.id_activo, t);
+    }
+    return map;
+  }, [rtlsSnapshot]);
 
   const activePlant = useMemo(
     () => plants.find((p) => p.id_planta === selectedPlantId) || plants[0],
@@ -419,6 +451,26 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
             </button>
           </div>
 
+          {/* Toggle Capa RTLS en Vivo (BLE / RFID UHF / UWB) */}
+          <button
+            type="button"
+            onClick={() => setRtlsLayerEnabled((v) => !v)}
+            className={`px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition inline-flex items-center gap-1.5 ${
+              rtlsLayerEnabled
+                ? (rtlsSnapshot?.summary.geofence_alerts || 0) > 0
+                  ? 'bg-rose-600 border-rose-700 text-white animate-pulse shadow-xs'
+                  : 'bg-cyan-600 border-cyan-700 text-white shadow-xs'
+                : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50'
+            }`}
+          >
+            <span>📡 Capa RTLS en Vivo</span>
+            {rtlsSnapshot && (
+              <span className="px-1.5 py-0.2 rounded bg-black/20 font-mono text-[10px]">
+                {rtlsSnapshot.summary.tracked_assets} tags
+              </span>
+            )}
+          </button>
+
           {/* Primary / Active Toggle: Modo Builder */}
           <button
             type="button"
@@ -449,6 +501,81 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
           </button>
         </div>
       </Card>
+
+      {/* BARRA RÁPIDA DE TELEMETRÍA RTLS EN VIVO (BLE / RFID UHF / UWB) */}
+      {rtlsLayerEnabled && rtlsSnapshot && (
+        <div
+          className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${
+            rtlsSnapshot.summary.geofence_alerts > 0
+              ? 'border-rose-300 bg-rose-50 text-rose-950'
+              : 'border-cyan-200 bg-cyan-50/70 text-cyan-950'
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="font-extrabold">
+              📡 RTLS Activo · {rtlsSnapshot.summary.online_gateways} Gateways/Portales ·{' '}
+              {rtlsSnapshot.summary.tracked_assets} Tags (RFID/BLE/UWB)
+            </span>
+            {rtlsSnapshot.summary.geofence_alerts > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold animate-pulse">
+                🚨 {rtlsSnapshot.summary.geofence_alerts} ALERTA(S) DE SALIDA DE ZONA EPA
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {rtlsSnapshot.tags.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  disabled={rtlsBusy}
+                  onClick={async () => {
+                    const target = rtlsSnapshot.tags[0];
+                    setRtlsBusy(true);
+                    try {
+                      const res = await repositories.rtls.simulateTelemetry({
+                        scenario: 'MOVE_INSIDE_ZONE',
+                        id_activo: target.id_activo,
+                      });
+                      if (res?.success) {
+                        toast.success(`Posición RTLS actualizada: ${target.id_activo}`);
+                        await refreshRtlsOverlay(selectedPlantId);
+                      }
+                    } finally {
+                      setRtlsBusy(false);
+                    }
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-white border border-cyan-300 text-cyan-900 hover:bg-cyan-100 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                >
+                  📍 Simular Movimiento
+                </button>
+                <button
+                  type="button"
+                  disabled={rtlsBusy}
+                  onClick={async () => {
+                    const target = rtlsSnapshot.tags[0];
+                    setRtlsBusy(true);
+                    try {
+                      const res = await repositories.rtls.simulateTelemetry({
+                        scenario: 'PORTAL_EXIT_BREACH',
+                        id_activo: target.id_activo,
+                      });
+                      if (res?.success) {
+                        toast.error(res.event?.mensaje || `Alerta Geocerca RFID en ${target.id_activo}`);
+                        await refreshRtlsOverlay(selectedPlantId);
+                      }
+                    } finally {
+                      setRtlsBusy(false);
+                    }
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                >
+                  🚨 Simular Cruce Portal RFID
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* GLOSARIO VISUAL INTERACTIVO DE ICONOGRAFÍA Y SEMÁFORO */}
       <EsdIconGlossary
@@ -822,12 +949,48 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
               );
             })}
 
+            {/* GATEWAYS Y PORTALES RTLS EN VIVO (BLE / RFID UHF / UWB) */}
+            {rtlsLayerEnabled &&
+              (rtlsSnapshot?.gateways || []).map((gw) => {
+                const isPortal = gw.rol_fisico === 'PORTAL_ACCESO_EPA';
+                return (
+                  <div
+                    key={gw.id_gateway}
+                    title={`${gw.nombre} (${gw.tecnologia} · ${gw.rol_fisico})`}
+                    style={{
+                      left: `${gw.x_pct}%`,
+                      top: `${gw.y_pct}%`,
+                      transform: 'translate(-50%, -50%)',
+                    }}
+                    className="absolute z-15 pointer-events-none flex flex-col items-center"
+                  >
+                    <span
+                      className={`px-2 py-0.5 rounded-md border-2 text-[10px] font-mono font-extrabold shadow-lg inline-flex items-center gap-1 ${
+                        isPortal
+                          ? 'bg-violet-700/95 border-violet-300 text-white'
+                          : 'bg-cyan-800/95 border-cyan-300 text-white'
+                      }`}
+                    >
+                      <span>{isPortal ? '⛩️ PORTAL' : '📡 GW'}</span>
+                      <span>{gw.tecnologia}</span>
+                    </span>
+                    <span className="mt-0.5 px-1.5 py-0.2 rounded bg-slate-950/90 border border-slate-700 text-[9px] text-cyan-200 whitespace-nowrap">
+                      {gw.nombre}
+                    </span>
+                  </div>
+                );
+              })}
+
             {/* ESTACIONES (PINES DRAG & DROP EN 2D / COLUMNAS VOLUMÉTRICAS EN 3D CON ICONOGRAFÍA ESD) */}
             {visibleStations.map((st, idx) => {
-              const { x, y } = getCoords(st, idx);
+              const rtlsTag = rtlsLayerEnabled ? rtlsTagByAssetId.get(st.id_activo) : undefined;
+              const baseCoords = getCoords(st, idx);
+              const x = rtlsTag && typeof rtlsTag.live_x === 'number' && !localCoords[st.id_activo] ? rtlsTag.live_x : baseCoords.x;
+              const y = rtlsTag && typeof rtlsTag.live_y === 'number' && !localCoords[st.id_activo] ? rtlsTag.live_y : baseCoords.y;
               const isDragging = draggingId === st.id_activo;
-              const isFail = st.estado_auditoria === 'FALLA' || st.estado_auditoria === 'VENCIDO';
-              const isWarn = st.estado_auditoria === 'POR_VENCER';
+              const isGeofenceBreach = Boolean(rtlsTag?.alerta_geofence);
+              const isFail = isGeofenceBreach || st.estado_auditoria === 'FALLA' || st.estado_auditoria === 'VENCIDO';
+              const isWarn = !isGeofenceBreach && (st.estado_auditoria === 'POR_VENCER' || rtlsTag?.tracking_status === 'BATERIA_BAJA');
               const pinColor = isFail ? '#e11d48' : isWarn ? '#f59e0b' : '#10b981';
               const towerHeight = isFail ? 64 : isWarn ? 46 : 34;
               const catMeta = getEsdAssetCategoryMeta(st.tipo_activo, st.descripcion);
@@ -836,7 +999,7 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
                 <button
                   key={st.id_activo}
                   type="button"
-                  title={`${st.id_activo} · ${catMeta.label} · ${st.descripcion}`}
+                  title={`${st.id_activo} · ${catMeta.label} · ${st.descripcion}${rtlsTag ? ` · RTLS ${rtlsTag.tecnologia} (${rtlsTag.tracking_status})` : ''}`}
                   onPointerDown={(e) => {
                     if (viewMode !== '2D') return;
                     e.stopPropagation();
@@ -856,10 +1019,17 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
                         ? `translate(-50%, -50%) translateZ(${towerHeight}px) rotateZ(${-yawDeg}deg) rotateX(${-tiltDeg}deg)`
                         : 'translate(-50%, -50%)',
                   }}
-                  className={`absolute flex flex-col items-center focus:outline-none ${
+                  className={`absolute flex flex-col items-center focus:outline-none transition-[left,top] duration-500 ${
                     isDragging ? 'z-30 scale-110 cursor-grabbing' : 'z-20 cursor-pointer'
                   }`}
                 >
+                  {rtlsTag && (
+                    <span
+                      className={`absolute -inset-2 rounded-full pointer-events-none animate-ping opacity-40 ${
+                        isGeofenceBreach ? 'bg-rose-500' : 'bg-cyan-400'
+                      }`}
+                    />
+                  )}
                   {viewMode === '3D' && (
                     <span
                       className="w-1 rounded-full mb-1 pointer-events-none"
@@ -882,8 +1052,15 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
                   >
                     <EsdAssetIcon tipoActivo={st.tipo_activo} descripcion={st.descripcion} size={14} />
                     <span>{st.id_activo}</span>
+                    {rtlsTag && (
+                      <span className="px-1 py-0.2 rounded bg-black/25 text-[9px] font-mono">
+                        {rtlsTag.tecnologia === 'RFID_UHF' ? 'RFID' : rtlsTag.tecnologia}
+                        {typeof rtlsTag.bateria_pct === 'number' ? ` ${rtlsTag.bateria_pct}%` : ''}
+                      </span>
+                    )}
                   </span>
                   <span className="mt-1 px-2 py-0.5 rounded bg-slate-950/90 border border-slate-700 text-[10px] font-semibold text-slate-100 whitespace-nowrap shadow inline-flex items-center gap-1">
+                    {isGeofenceBreach && <span className="text-rose-400 font-extrabold">🚨 SALIDA EPA ·</span>}
                     <span className="text-slate-300">{catMeta.shortLabel}</span>
                     <span>·</span>
                     <span>{st.descripcion}</span>
