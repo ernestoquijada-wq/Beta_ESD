@@ -1,0 +1,661 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import {
+  BrandIcon,
+  Card,
+  DrawerDialog,
+  KpiGrid,
+  MetricCard,
+  ModuleCollectionHeader,
+} from '../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect, type EnterpriseSelectOption } from '../../shared/ui/EnterpriseSelect';
+import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
+import type {
+  SopDocumentDto,
+  SopDocumentFormat,
+  WorkspacePlantCatalogItem,
+} from '../../core/types/domain';
+import { chunkSopDocumentText } from '../../../../src/domain/services/SopIngestionService';
+
+export interface SopLibraryViewProps {
+  plants: WorkspacePlantCatalogItem[];
+  canManage: boolean;
+}
+
+const FORMAT_OPTIONS: EnterpriseSelectOption[] = [
+  { value: 'MARKDOWN', label: 'Markdown (.md)', description: 'Instrucciones técnicas con secciones ## / §', badge: 'MD', badgeTone: 'blue' },
+  { value: 'PDF', label: 'Documento PDF (.pdf)', description: 'SOP oficial controlado exportado desde QMS', badge: 'PDF', badgeTone: 'rose' },
+  { value: 'DOCX', label: 'Word corporativo (.docx)', description: 'Work Instruction en formato Word', badge: 'DOCX', badgeTone: 'blue' },
+  { value: 'TEXT', label: 'Texto estructurado (.txt)', description: 'Procedimiento plano indexable por secciones', badge: 'TXT', badgeTone: 'slate' },
+];
+
+const EQUIPMENT_CATEGORY_OPTIONS: EnterpriseSelectOption[] = [
+  { value: 'ALL', label: 'Todas las categorías ESD', description: 'Aplica de forma transversal a toda la planta', badge: 'GLOBAL', badgeTone: 'slate' },
+  { value: 'IONIZADOR', label: 'Ionizadores de Aire (STM3.1)', description: 'Balance de voltaje, decay time y emisores', badge: 'ION', badgeTone: 'blue' },
+  { value: 'TAPETE', label: 'Superficies y Tapetes ESD (S4.1)', description: 'Resistencia RTG/RTT y puesta a tierra', badge: 'MAT', badgeTone: 'emerald' },
+  { value: 'MESA_EPA', label: 'Mesas y Estaciones EPA', description: 'Puesta a tierra común y verificación', badge: 'EPA', badgeTone: 'emerald' },
+  { value: 'PISO_CONDUCTIVO', label: 'Pisos Conductivos / Disipativos (STM7.1)', description: 'Resistencia de piso y calzado', badge: 'FLR', badgeTone: 'slate' },
+  { value: 'PULSERA', label: 'Pulseras y Calzado ESD (S1.1 / STM9.1)', description: 'Verificación diaria de personal', badge: 'PER', badgeTone: 'amber' },
+  { value: 'CAUTIN', label: 'Cautines y Herramienta SMT', description: 'Voltaje de punta y resistencia a tierra', badge: 'SMT', badgeTone: 'amber' },
+  { value: 'CARRITO', label: 'Carros y Mobiliario EPA', description: 'Ruedas conductivas y cadena de descarga', badge: 'LOG', badgeTone: 'slate' },
+  { value: 'STENCIL', label: 'Stencils y Marcos SMT', description: 'Racks conductivos y continuidad', badge: 'STN', badgeTone: 'blue' },
+  { value: 'LUPA', label: 'Lupas y Óptica de Inspección', description: 'Recubrimiento antiestático y aterrizamiento', badge: 'OPT', badgeTone: 'slate' },
+  { value: 'OTRO', label: 'Otros Equipos / Empaque S541', description: 'Procedimientos complementarios de planta', badge: 'GEN', badgeTone: 'slate' },
+];
+
+const FORMAT_BADGE_CLASS: Record<SopDocumentFormat, string> = {
+  PDF: 'bg-rose-50 text-rose-700 border-rose-200',
+  DOCX: 'bg-sky-50 text-sky-700 border-sky-200',
+  MARKDOWN: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  TEXT: 'bg-slate-100 text-slate-700 border-slate-200',
+};
+
+const SAMPLE_SOP_TEMPLATE = `§1.0 Propósito y Alcance
+Establecer los límites de verificación y acciones correctivas para estaciones EPA conforme a ANSI/ESD S20.20.
+
+§2.0 Procedimiento de Verificación
+1. Desconectar alimentación auxiliar si aplica y verificar conexión al Punto Común de Tierra (EBP).
+2. Ejecutar medición con instrumento calibrado y registrar en formato científico (M × 10^n Ω).
+3. Si el valor excede el límite de control interno, abrir ticket CAPA y etiquetar equipo fuera de servicio.
+
+§3.0 Criterio de Liberación Post-Reparación
+Solo se libera el activo tras confirmar dos lecturas consecutivas dentro de especificación y adjuntar evidencia fotográfica.`;
+
+function inferFormatFromFileName(fileName: string): SopDocumentFormat {
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith('.pdf')) return 'PDF';
+  if (lower.endsWith('.docx') || lower.endsWith('.doc')) return 'DOCX';
+  if (lower.endsWith('.md') || lower.endsWith('.markdown')) return 'MARKDOWN';
+  return 'TEXT';
+}
+
+export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManage }) => {
+  const { repositories, session } = useEnterpriseContext();
+
+  const [documents, setDocuments] = useState<SopDocumentDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+  const [expandedDocId, setExpandedDocId] = useState<string | null>(null);
+
+  // Upload/Authoring Drawer State
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [codigoDocumento, setCodigoDocumento] = useState('');
+  const [titulo, setTitulo] = useState('');
+  const [versionDoc, setVersionDoc] = useState('1.0');
+  const [formatoArchivo, setFormatoArchivo] = useState<SopDocumentFormat>('MARKDOWN');
+  const [tipoActivoTarget, setTipoActivoTarget] = useState('ALL');
+  const [idPlanta, setIdPlanta] = useState('GLOBAL');
+  const [rawText, setRawText] = useState('');
+  const [attachedFileName, setAttachedFileName] = useState<string | null>(null);
+
+  const loadSops = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await repositories.ai.listTenantSops();
+      if (res?.success && Array.isArray(res.documents)) {
+        setDocuments(res.documents);
+      }
+    } catch (err: unknown) {
+      toast.error('No se pudo cargar la Biblioteca de SOPs', {
+        description: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [repositories]);
+
+  useEffect(() => {
+    loadSops();
+  }, [loadSops]);
+
+  const plantOptions = useMemo<EnterpriseSelectOption[]>(() => {
+    const base: EnterpriseSelectOption[] = [
+      {
+        value: 'GLOBAL',
+        label: 'Todas las plantas del corporativo (GLOBAL)',
+        description: 'Visible para todos los sitios del tenant bajo FORCE RLS',
+        badge: 'CORP',
+        badgeTone: 'blue',
+      },
+    ];
+    for (const pl of plants) {
+      base.push({
+        value: pl.id_planta,
+        label: pl.nombre_planta || pl.id_planta,
+        meta: pl.id_planta,
+        badge: 'PLANTA',
+        badgeTone: 'slate',
+      });
+    }
+    return base;
+  }, [plants]);
+
+  const filteredDocs = useMemo(() => {
+    const needle = searchTerm.trim().toLowerCase();
+    return documents.filter((doc) => {
+      const cat = doc.tipo_activo_target || 'ALL';
+      if (categoryFilter !== 'ALL' && cat !== categoryFilter) {
+        return false;
+      }
+      if (!needle) return true;
+      const haystack = `${doc.codigo_documento} ${doc.titulo} ${cat} ${doc.formato_archivo}`.toLowerCase();
+      return haystack.includes(needle);
+    });
+  }, [documents, searchTerm, categoryFilter]);
+
+  const totalChunks = useMemo(
+    () => documents.reduce((acc, d) => acc + Number(d.total_chunks || 0), 0),
+    [documents]
+  );
+
+  const distinctCategories = useMemo(() => {
+    const set = new Set(documents.map((d) => d.tipo_activo_target || 'ALL'));
+    return set.size;
+  }, [documents]);
+
+  const previewChunkCount = useMemo(() => {
+    if (rawText.trim().length < 30) return 0;
+    return chunkSopDocumentText(rawText, { maxChunkChars: 650 }).length;
+  }, [rawText]);
+
+  const handleOpenNewDrawer = () => {
+    setCodigoDocumento(`WI-ESD-${String(documents.length + 1).padStart(2, '0')}`);
+    setTitulo('');
+    setVersionDoc('1.0');
+    setFormatoArchivo('MARKDOWN');
+    setTipoActivoTarget('ALL');
+    setIdPlanta('GLOBAL');
+    setRawText('');
+    setAttachedFileName(null);
+    setDrawerOpen(true);
+  };
+
+  const handleFileImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const detected = inferFormatFromFileName(file.name);
+    setFormatoArchivo(detected);
+    setAttachedFileName(file.name);
+    if (!titulo.trim()) {
+      setTitulo(file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '));
+    }
+
+    if (detected === 'MARKDOWN' || detected === 'TEXT') {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = String(reader.result || '').trim();
+        if (text) {
+          setRawText(text);
+          toast.success(`Archivo ${file.name} cargado para fragmentación vectorial`);
+        }
+      };
+      reader.readAsText(file);
+    } else {
+      toast.info(`Archivo ${detected} adjuntado (${file.name})`, {
+        description: 'Pega o valida el texto extraído abajo para indexarlo de inmediato en pgvector.',
+      });
+    }
+    e.target.value = '';
+  };
+
+  const handleSubmitSop = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!codigoDocumento.trim() || !titulo.trim()) {
+      toast.error('Código de documento y título son obligatorios.');
+      return;
+    }
+    if (rawText.trim().length < 30) {
+      toast.error('Incluye al menos 30 caracteres de contenido técnico para fragmentación semántica.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await repositories.ai.uploadTenantSop({
+        codigo_documento: codigoDocumento.trim().toUpperCase(),
+        titulo: titulo.trim(),
+        version_doc: versionDoc.trim() || '1.0',
+        formato_archivo: formatoArchivo,
+        tipo_activo_target: tipoActivoTarget === 'ALL' ? null : tipoActivoTarget,
+        id_planta: idPlanta === 'GLOBAL' ? null : idPlanta,
+        raw_text: rawText.trim(),
+        file_name: attachedFileName || undefined,
+      });
+
+      if (res?.success) {
+        toast.success(`SOP ${codigoDocumento.toUpperCase()} indexado en RAG Nivel 1`, {
+          description: `${res.chunks_indexed || 1} fragmentos vectoriales aislados por FORCE RLS.`,
+        });
+        setDrawerOpen(false);
+        await loadSops();
+      } else {
+        throw new Error(res?.error || 'No se pudo indexar el SOP.');
+      }
+    } catch (err: unknown) {
+      toast.error('Error al indexar SOP', {
+        description: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteSop = async (doc: SopDocumentDto) => {
+    if (!canManage) return;
+    try {
+      const res = await repositories.ai.deleteTenantSop(doc.id_sop_doc);
+      if (res?.success) {
+        toast.success(`SOP ${doc.codigo_documento} eliminado del índice RAG`);
+        await loadSops();
+      } else {
+        throw new Error(res?.error || 'No se pudo eliminar el documento.');
+      }
+    } catch (err: unknown) {
+      toast.error('Error al eliminar SOP', {
+        description: err instanceof Error ? err.message : String(err),
+      });
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <ModuleCollectionHeader
+        title="Procesos y SOPs Internos"
+        subtitle="Biblioteca corporativa de Work Instructions indexada en pgvector con prioridad máxima (Nivel 1) en el Copiloto IA y aislamiento estricto FORCE RLS por empresa."
+        actions={
+          canManage ? (
+            <button
+              type="button"
+              onClick={handleOpenNewDrawer}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--token-brand-primary)] px-3.5 py-2 text-xs font-bold text-white hover:opacity-95 cursor-pointer shadow-xs"
+            >
+              <BrandIcon name="upload" size={14} />
+              <span>Subir SOP / Work Instruction</span>
+            </button>
+          ) : undefined
+        }
+      />
+
+      {/* KPI Strip */}
+      <KpiGrid count={4}>
+        <MetricCard
+          label="SOPs Activos (N1)"
+          value={documents.length}
+          subtitle="Máxima prioridad en RAG"
+          icon="filePdf"
+          statusColor="emerald"
+        />
+        <MetricCard
+          label="Chunks Vectoriales"
+          value={totalChunks}
+          subtitle="Indexados en pgvector 768d"
+          icon="sparkles"
+          statusColor="blue"
+        />
+        <MetricCard
+          label="Categorías Cubiertas"
+          value={distinctCategories}
+          subtitle="Equipos ESD documentados"
+          icon="layers"
+          statusColor="slate"
+        />
+        <MetricCard
+          label="Aislamiento Tenant"
+          value="FORCE RLS"
+          subtitle={`Tenant ${session?.tenant_id || 'aislado'} · Cero cruces`}
+          icon="lock"
+          statusColor="emerald"
+        />
+      </KpiGrid>
+
+      {/* Banner de Jerarquía RAG de 4 Niveles */}
+      <Card className="p-3.5 bg-[var(--token-surface-subtle)]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <BrandIcon name="shieldCheck" size={16} className="text-emerald-600 shrink-0" />
+            <div className="text-xs">
+              <span className="font-bold text-[var(--token-text-primary)]">
+                Autoridad RAG Híbrida de 4 Niveles activa:
+              </span>{' '}
+              <span className="text-[var(--token-text-secondary)]">
+                Tus SOPs internos siempre prevalecen sobre la norma general y se citan explícitamente en Copiloto y CAPA.
+              </span>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+            <span className="px-2 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-800">
+              N1 · SOP Interno (1.35×)
+            </span>
+            <span className="px-2 py-0.5 rounded-full border border-sky-200 bg-sky-50 text-sky-800">
+              N2 · ANSI/ESD S20.20 (1.10×)
+            </span>
+            <span className="px-2 py-0.5 rounded-full border border-indigo-200 bg-indigo-50 text-indigo-800">
+              N3 · CAPA Planta (0.90×)
+            </span>
+            <span className="px-2 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-800">
+              N4 · Ref. Industria (0.65×)
+            </span>
+          </div>
+        </div>
+      </Card>
+
+      {/* Filtros */}
+      <Card className="p-3">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+          <div className="md:col-span-2">
+            <label className="block text-[11px] font-bold text-[var(--token-text-secondary)] mb-1">
+              Buscar por código, título o formato
+            </label>
+            <div className="relative">
+              <BrandIcon
+                name="search"
+                size={14}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--token-text-muted)]"
+              />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Ej. WI-ESD-04, ionizador, STM3.1, tapete..."
+                className="w-full rounded-lg border border-[var(--token-border-strong)] bg-[var(--token-surface-card)] pl-8 pr-3 py-2 text-xs text-[var(--token-text-primary)] focus:outline-none focus:border-[var(--token-border-focus)]"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-[var(--token-text-secondary)] mb-1">
+              Filtrar por categoría de equipo
+            </label>
+            <EnterpriseSelect
+              searchable
+              value={categoryFilter}
+              onChange={(val) => setCategoryFilter(val)}
+              options={EQUIPMENT_CATEGORY_OPTIONS}
+            />
+          </div>
+        </div>
+      </Card>
+
+      {/* Catálogo de SOPs */}
+      {loading ? (
+        <Card className="p-6 text-center text-xs text-[var(--token-text-muted)]">
+          Consultando índice vectorial de procedimientos internos...
+        </Card>
+      ) : filteredDocs.length === 0 ? (
+        <Card className="p-8 text-center space-y-2">
+          <BrandIcon name="filePdf" size={24} className="mx-auto text-[var(--token-text-muted)]" />
+          <p className="text-sm font-bold text-[var(--token-text-primary)]">
+            No hay SOPs que coincidan con el filtro actual
+          </p>
+          <p className="text-xs text-[var(--token-text-muted)] max-w-md mx-auto">
+            Sube los procedimientos internos (PDF, DOCX, Markdown o texto estructurado) para que el Copiloto IA y los cierres CAPA citen tus instrucciones oficiales como Nivel 1.
+          </p>
+          {canManage && (
+            <button
+              type="button"
+              onClick={handleOpenNewDrawer}
+              className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[var(--token-brand-primary)] px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
+            >
+              <BrandIcon name="plus" size={14} />
+              <span>Cargar primer SOP interno</span>
+            </button>
+          )}
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          {filteredDocs.map((doc) => {
+            const isExpanded = expandedDocId === doc.id_sop_doc;
+            return (
+              <Card key={doc.id_sop_doc} className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-extrabold text-emerald-800">
+                        N1 · SOP Interno
+                      </span>
+                      <span className="font-mono text-xs font-extrabold text-[var(--token-brand-primary)]">
+                        {doc.codigo_documento}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-mono text-slate-700">
+                        Rev. {doc.version_doc}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${
+                          FORMAT_BADGE_CLASS[doc.formato_archivo] || FORMAT_BADGE_CLASS.TEXT
+                        }`}
+                      >
+                        {doc.formato_archivo}
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-bold text-[var(--token-text-primary)] leading-snug">
+                      {doc.titulo}
+                    </h3>
+                  </div>
+
+                  {canManage && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSop(doc)}
+                      title={`Eliminar ${doc.codigo_documento}`}
+                      className="p-1.5 rounded-lg border border-transparent hover:border-rose-200 hover:bg-rose-50 text-slate-400 hover:text-rose-600 cursor-pointer transition-colors shrink-0"
+                    >
+                      <BrandIcon name="trash" size={14} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2 text-[11px] text-[var(--token-text-secondary)]">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--token-surface-subtle)] border border-[var(--token-border-subtle)]">
+                    <BrandIcon name="cpu" size={11} />
+                    <span>Equipo: {doc.tipo_activo_target || 'ALL'}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--token-surface-subtle)] border border-[var(--token-border-subtle)]">
+                    <BrandIcon name="building" size={11} />
+                    <span>Alcance: {doc.id_planta || 'GLOBAL'}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-800 font-semibold">
+                    <BrandIcon name="sparkles" size={11} />
+                    <span>{doc.total_chunks} chunks pgvector</span>
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-[var(--token-border-subtle)] text-[10px] text-[var(--token-text-muted)]">
+                  <span className="truncate font-mono" title={doc.content_sha256}>
+                    SHA-256: {(doc.content_sha256 || '').slice(0, 14)}… · {doc.subido_por}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedDocId(isExpanded ? null : doc.id_sop_doc)}
+                    className="inline-flex items-center gap-1 font-bold text-[var(--token-brand-primary)] hover:underline cursor-pointer shrink-0"
+                  >
+                    <span>{isExpanded ? 'Ocultar secciones' : 'Ver chunks indexados'}</span>
+                    <BrandIcon name={isExpanded ? 'chevronDown' : 'chevronRight'} size={12} />
+                  </button>
+                </div>
+
+                {isExpanded && (
+                  <div className="rounded-lg border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] p-3 space-y-2 max-h-60 overflow-y-auto">
+                    {doc.chunks_preview && doc.chunks_preview.length > 0 ? (
+                      doc.chunks_preview.map((ch, idx) => (
+                        <div key={idx} className="space-y-0.5 pb-2 last:pb-0 border-b last:border-b-0 border-[var(--token-border-subtle)]">
+                          <div className="text-[10px] font-bold font-mono text-emerald-700">
+                            {ch.section_ref}
+                          </div>
+                          <p className="text-xs text-[var(--token-text-secondary)] whitespace-pre-wrap">
+                            {ch.chunk_text}
+                          </p>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-xs text-[var(--token-text-muted)]">
+                        Documento indexado en {doc.total_chunks} fragmentos vectoriales (768 dims).
+                      </p>
+                    )}
+                  </div>
+                )}
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Drawer de Carga e Indexación */}
+      <DrawerDialog
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        title="Subir e Indexar SOP Interno (RAG Nivel 1)"
+        subtitle="Fragmentación semántica + pgvector con aislamiento estricto FORCE RLS por empresa"
+      >
+        <form onSubmit={handleSubmitSop} className="space-y-4">
+          {/* Selector de archivo opcional */}
+          <label className="block rounded-xl border border-dashed border-[var(--token-border-strong)] bg-[var(--token-surface-subtle)] p-4 text-center hover:border-[var(--token-brand-primary)] cursor-pointer transition-colors">
+            <input
+              type="file"
+              accept=".md,.markdown,.txt,.pdf,.docx,.doc"
+              onChange={handleFileImport}
+              className="hidden"
+            />
+            <div className="flex flex-col items-center gap-1">
+              <BrandIcon name="upload" size={18} className="text-[var(--token-brand-primary)]" />
+              <span className="text-xs font-bold text-[var(--token-text-primary)]">
+                {attachedFileName
+                  ? `Archivo adjunto: ${attachedFileName}`
+                  : 'Seleccionar archivo SOP (.md, .txt, .pdf, .docx)'}
+              </span>
+              <span className="text-[11px] text-[var(--token-text-muted)]">
+                Los archivos .md y .txt se leen automáticamente; para PDF/DOCX pega o valida el texto técnico abajo.
+              </span>
+            </div>
+          </label>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-bold text-[var(--token-text-secondary)] mb-1">
+                Código de Documento *
+              </label>
+              <input
+                type="text"
+                required
+                value={codigoDocumento}
+                onChange={(e) => setCodigoDocumento(e.target.value)}
+                placeholder="Ej. WI-ESD-04"
+                className="w-full rounded-lg border border-[var(--token-border-strong)] bg-[var(--token-surface-card)] px-3 py-2 text-xs font-mono font-bold uppercase text-[var(--token-text-primary)]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-[var(--token-text-secondary)] mb-1">
+                Revisión *
+              </label>
+              <input
+                type="text"
+                required
+                value={versionDoc}
+                onChange={(e) => setVersionDoc(e.target.value)}
+                placeholder="1.0"
+                className="w-full rounded-lg border border-[var(--token-border-strong)] bg-[var(--token-surface-card)] px-3 py-2 text-xs font-mono text-[var(--token-text-primary)]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-[var(--token-text-secondary)] mb-1">
+              Título del Procedimiento / Work Instruction *
+            </label>
+            <input
+              type="text"
+              required
+              value={titulo}
+              onChange={(e) => setTitulo(e.target.value)}
+              placeholder="Ej. Verificación y limpieza de emisores en ionizadores de barra"
+              className="w-full rounded-lg border border-[var(--token-border-strong)] bg-[var(--token-surface-card)] px-3 py-2 text-xs text-[var(--token-text-primary)]"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-[var(--token-text-secondary)] mb-1">
+                Formato Origen
+              </label>
+              <EnterpriseSelect
+                value={formatoArchivo}
+                onChange={(v) => setFormatoArchivo(v as SopDocumentFormat)}
+                options={FORMAT_OPTIONS}
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-[var(--token-text-secondary)] mb-1">
+                Categoría de Equipo Asociada
+              </label>
+              <EnterpriseSelect
+                searchable
+                value={tipoActivoTarget}
+                onChange={(v) => setTipoActivoTarget(v)}
+                options={EQUIPMENT_CATEGORY_OPTIONS}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-[var(--token-text-secondary)] mb-1">
+              Alcance de Planta (RLS)
+            </label>
+            <EnterpriseSelect
+              searchable
+              value={idPlanta}
+              onChange={(v) => setIdPlanta(v)}
+              options={plantOptions}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="block text-[11px] font-bold text-[var(--token-text-secondary)]">
+                Contenido Estructurado para Indexación Semántica *
+              </label>
+              <button
+                type="button"
+                onClick={() => setRawText(SAMPLE_SOP_TEMPLATE)}
+                className="text-[11px] font-bold text-[var(--token-brand-primary)] hover:underline cursor-pointer"
+              >
+                Insertar plantilla §1.0–§3.0
+              </button>
+            </div>
+            <textarea
+              rows={8}
+              required
+              value={rawText}
+              onChange={(e) => setRawText(e.target.value)}
+              placeholder="Usa encabezados §1.0, §2.0 o Markdown (## Sección) para preservar citas exactas en el Copiloto..."
+              className="w-full rounded-lg border border-[var(--token-border-strong)] bg-[var(--token-surface-card)] px-3 py-2 text-xs font-mono text-[var(--token-text-primary)]"
+            />
+            <div className="flex items-center justify-between text-[11px] text-[var(--token-text-muted)]">
+              <span>{rawText.length} caracteres</span>
+              <span className="font-semibold text-emerald-700">
+                {previewChunkCount} {previewChunkCount === 1 ? 'chunk' : 'chunks'} vectoriales listos para pgvector
+              </span>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-[var(--token-border-subtle)]">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(false)}
+              className="px-3.5 py-2 rounded-lg border border-[var(--token-border-strong)] text-xs font-semibold text-[var(--token-text-secondary)] cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--token-brand-primary)] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+            >
+              <BrandIcon name="sparkles" size={14} />
+              <span>{saving ? 'Indexando en pgvector...' : 'Indexar SOP (Nivel 1)'}</span>
+            </button>
+          </div>
+        </form>
+      </DrawerDialog>
+    </div>
+  );
+};

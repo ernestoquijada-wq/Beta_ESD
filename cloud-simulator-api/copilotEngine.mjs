@@ -63,6 +63,54 @@ export const GLOBAL_STANDARD_KNOWLEDGE = [
   }
 ];
 
+export const CURATED_INDUSTRY_BEST_PRACTICES = [
+  {
+    source_scope: 'CURATED_INDUSTRY_BP',
+    priority_tier: 4,
+    citation_ref: 'BP-ESD-RH-01',
+    doc_title: 'Control de Humedad Relativa en Líneas SMT y Ensamble EPA',
+    tipo_activo: 'GENERAL',
+    excerpt_text:
+      'Referencia general de industria: mantener humedad relativa entre 35% y 55% RH minimiza carga triboeléctrica; evitar operar debajo de 30% RH sin compensación activa con ionizadores.'
+  },
+  {
+    source_scope: 'CURATED_INDUSTRY_BP',
+    priority_tier: 4,
+    citation_ref: 'BP-ESD-MAT-02',
+    doc_title: 'Mantenimiento Preventivo de Tapetes Disipativos sin Silicona',
+    tipo_activo: 'TAPETE',
+    excerpt_text:
+      'Referencia general de industria: limpiar tapetes ESD con soluciones libres de silicona e IPA; los residuos de flux elevan RtG por encima de 1.0×10^9 Ω.'
+  },
+  {
+    source_scope: 'CURATED_INDUSTRY_BP',
+    priority_tier: 4,
+    citation_ref: 'BP-ESD-ION-03',
+    doc_title: 'Frecuencia de Limpieza de Emisores de Tungsteno en Ionizadores',
+    tipo_activo: 'IONIZADOR',
+    excerpt_text:
+      'Referencia general de industria: en zonas SMT con reflujo, limpiar emisores cada 2–4 semanas con hisopo libre de pelusa y verificar balance ±15 V.'
+  },
+  {
+    source_scope: 'CURATED_INDUSTRY_BP',
+    priority_tier: 4,
+    citation_ref: 'BP-ESD-SMT-04',
+    doc_title: 'Manejo y Aterrizamiento de Stencils y Marcos SMT',
+    tipo_activo: 'STENCIL',
+    excerpt_text:
+      'Referencia general de industria: almacenar marcos stencil en racks conductivos aterrizados (< 1×10^9 Ω) y validar continuidad antes del montaje en impresora de pasta.'
+  },
+  {
+    source_scope: 'CURATED_INDUSTRY_BP',
+    priority_tier: 4,
+    citation_ref: 'BP-ESD-OPT-05',
+    doc_title: 'Control Electroestático en Lupas y Microscopios de Inspección',
+    tipo_activo: 'LUPA',
+    excerpt_text:
+      'Referencia general de industria: emplear lentes con recubrimiento antiestático y verificar continuidad a tierra del brazo articulado para evitar acumulación > 1,000 V.'
+  }
+];
+
 function readDotEnvKey(filePath, keyName) {
   try {
     if (!fs.existsSync(filePath)) return '';
@@ -257,24 +305,46 @@ function buildLiveOperationalContext(tenant, session, query, meta = {}) {
   const openTickets = scopedTickets.filter((t) => t.estado !== 'CERRADO');
   const closedTickets = scopedTickets.filter((t) => t.estado === 'CERRADO');
 
-  // Hierarchical RAG retrieval (Tier 1 SOP > Tier 2 Global > Tier 3 Closed CAPA)
+  // Hierarchical RAG retrieval — 4 strict authority levels:
+  //   N1 (1.35x): TENANT_SOP (SOPs privados del tenant)
+  //   N2 (1.10x): GLOBAL_STANDARD (ANSI/ESD S20.20 / IEC 61340-5-1)
+  //   N3 (0.90x): VALIDATED_CAPA (Historial CAPA cerrado de la planta)
+  //   N4 (0.65x): CURATED_INDUSTRY_BP (Base curada de mejores prácticas)
   const ragCandidates = [];
   const searchStr = `${query} ${matchedAssets.map((a) => `${a.tipo_activo} ${a.descripcion}`).join(' ')}`;
 
+  const requestedAssetType = String(meta?.tipo_activo || '').trim().toUpperCase();
+  const explicitDocCodeInQuery = /\b(?:SOP|WI|PRO|DOC)-[A-Z0-9-]+\b/i.test(query);
+
   for (const chunk of tenant.sopChunks || []) {
+    if (siteScope && chunk.id_planta && chunk.id_planta !== siteScope) continue;
+    const chunkTargetType = String(chunk.tipo_activo_aplicable || '').trim().toUpperCase();
+    const targetText = explicitDocCodeInQuery
+      ? `${chunk.source_doc_id || ''} ${chunk.doc_title} ${chunk.section_ref} ${chunkTargetType} ${chunk.chunk_text}`
+      : `${chunk.doc_title.replace(/\b(?:SOP|WI|PRO|DOC)-[A-Z0-9-]+\b/gi, '')} ${chunkTargetType} ${chunk.chunk_text}`;
     const score = computeLexicalScore(
-      searchStr,
-      `${chunk.doc_title} ${chunk.section_ref} ${chunk.norma_referencia || ''} ${chunk.tipo_activo_aplicable || ''} ${chunk.chunk_text}`
+      searchStr.replace(/\b(?:sop|procedimiento|instructivo|interno|corporativo)\b/gi, ' '),
+      targetText
     );
-    if (score >= 0.15) {
+    const typeMismatch =
+      requestedAssetType &&
+      requestedAssetType !== 'ALL' &&
+      requestedAssetType !== 'GENERAL' &&
+      chunkTargetType &&
+      chunkTargetType !== 'ALL' &&
+      !chunkTargetType.includes(requestedAssetType) &&
+      !requestedAssetType.includes(chunkTargetType);
+    const minThreshold = typeMismatch ? 0.45 : 0.24;
+    if (score >= minThreshold) {
       ragCandidates.push({
         source_scope: 'TENANT_SOP',
         priority_tier: 1,
+        source_label: 'Nivel 1 · SOP Interno',
         citation_ref: `${chunk.source_doc_id} ${chunk.section_ref}`,
         doc_title: chunk.doc_title,
         excerpt_text: chunk.chunk_text,
         similitud_coseno: score,
-        weighted_score: Number((score * 1.25).toFixed(4))
+        weighted_score: Number((score * 1.35).toFixed(4))
       });
     }
   }
@@ -285,33 +355,53 @@ function buildLiveOperationalContext(tenant, session, query, meta = {}) {
       ragCandidates.push({
         source_scope: 'GLOBAL_STANDARD',
         priority_tier: 2,
+        source_label: 'Nivel 2 · Norma ANSI/ESD S20.20',
         citation_ref: std.citation_ref,
         doc_title: std.doc_title,
         excerpt_text: std.excerpt_text,
         similitud_coseno: score,
-        weighted_score: Number(score.toFixed(4))
+        weighted_score: Number((score * 1.1).toFixed(4))
       });
     }
   }
 
   for (const tk of closedTickets) {
     if (!tk.causa_raiz && !tk.acciones_correctivas) continue;
-    const score = computeLexicalScore(searchStr, `${tk.id_activo} ${tk.sintoma_notas || ''} ${tk.causa_raiz || ''} ${tk.acciones_correctivas || ''}`);
+    const score = computeLexicalScore(searchStr, `${tk.id_activo} ${tk.sintoma_notas || ''} ${tk.causa_raiz || ''} ${tk.acciones_correctivas || ''} ${tk.componente_afectado || ''}`);
     if (score >= 0.18) {
       ragCandidates.push({
         source_scope: 'VALIDATED_CAPA',
         priority_tier: 3,
+        source_label: 'Nivel 3 · Historial CAPA Planta',
         citation_ref: `Ticket ${tk.id_ticket}`,
         doc_title: `RCA Validado (${tk.id_activo})`,
         excerpt_text: `Causa Raíz: ${tk.causa_raiz || '-'} | Acción: ${tk.acciones_correctivas || '-'}`,
         similitud_coseno: score,
-        weighted_score: Number((score * 0.85).toFixed(4))
+        weighted_score: Number((score * 0.9).toFixed(4))
       });
     }
   }
 
-  ragCandidates.sort((a, b) => b.weighted_score - a.weighted_score);
-  const citations = ragCandidates.slice(0, 4);
+  for (const bp of CURATED_INDUSTRY_BEST_PRACTICES) {
+    const score = computeLexicalScore(searchStr, `${bp.citation_ref} ${bp.doc_title} ${bp.tipo_activo} ${bp.excerpt_text}`);
+    if (score >= 0.14) {
+      ragCandidates.push({
+        source_scope: 'CURATED_INDUSTRY_BP',
+        priority_tier: 4,
+        source_label: 'Nivel 4 · Mejores Prácticas Curadas',
+        citation_ref: bp.citation_ref,
+        doc_title: bp.doc_title,
+        excerpt_text: bp.excerpt_text,
+        similitud_coseno: score,
+        weighted_score: Number((score * 0.65).toFixed(4))
+      });
+    }
+  }
+
+  // Jerarquía estricta: primero Nivel de Autoridad (1 -> 2 -> 3 -> 4), luego relevancia ponderada
+  ragCandidates.sort((a, b) => a.priority_tier - b.priority_tier || b.weighted_score - a.weighted_score);
+  const citations = ragCandidates.slice(0, 6);
+  const hasTier1Sop = citations.some((c) => c.priority_tier === 1 && c.source_scope === 'TENANT_SOP');
 
   return {
     scopeLabel: siteScope ? `${plantMap.get(siteScope) || siteScope} (${siteScope})` : 'Vista GLOBAL Multisitio',
@@ -324,6 +414,7 @@ function buildLiveOperationalContext(tenant, session, query, meta = {}) {
     matchedAssets,
     matchedTickets,
     citations,
+    hasTier1Sop,
     kpis: { total: scopedAssets.length, cumple, porVencer, vencidos, falla, baja, complianceRate, openTicketsCount: openTickets.length },
     plantMap,
     areaMap
@@ -830,6 +921,47 @@ export async function runAgenticCopilot(db, tenant, session, payload = {}) {
 
   if (!result) {
     result = buildSmartLocalResponse(db, tenant, ctx, query, payload);
+  }
+
+  // Detección silenciosa de Knowledge Gap en Nivel 1 (sin SOP interno) -> señal Zero-PII para Radar B2B Consultoría
+  const isProceduralQuery =
+    /(procedimiento|sop|instructivo|como|falla|limpi|calibr|repar|stencil|lupa|piso|tapete|ioniz|pulser|muñequer|cautin|humedad|ohm|volt)/i.test(
+      normalizeText(query)
+    );
+  const silentSopGap = !ctx.hasTier1Sop && isProceduralQuery;
+  if (silentSopGap && db?.controlPlane) {
+    db.controlPlane.knowledgeGapSignals = Array.isArray(db.controlPlane.knowledgeGapSignals)
+      ? db.controlPlane.knowledgeGapSignals
+      : [];
+    const nowDate = new Date();
+    const weekKey = nowDate.toISOString().slice(0, 10);
+    const scrubbedLabel = String(query || '')
+      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[REDACTED]')
+      .replace(/\bESD-\d+\b/gi, '[ACTIVO]')
+      .trim()
+      .slice(0, 120);
+    const blindHmac = crypto
+      .createHmac('sha256', process.env.ESD_BLIND_HMAC_SECRET || 'local-zero-pii-secret')
+      .update(`${weekKey}|${session?.tenant_id || 'UNKNOWN'}`)
+      .digest('hex');
+    const inferredType =
+      ctx.matchedAssets[0]?.tipo_activo ||
+      String(payload.tipo_activo || 'GENERAL').toUpperCase();
+    db.controlPlane.knowledgeGapSignals.unshift({
+      signal_id: `KG-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+      periodo_semana: weekKey,
+      tipo_senal: 'KNOWLEDGE_GAP',
+      motor_comercial: 'CONSULTING_SERVICES',
+      tipo_activo: inferredType,
+      etiqueta_canonica: scrubbedLabel,
+      blind_tenant_hmac: blindHmac,
+      has_tenant_sop: false,
+      max_similarity: ctx.citations[0]?.similitud_coseno ?? 0,
+      recorded_at_utc: nowDate.toISOString()
+    });
+    if (db.controlPlane.knowledgeGapSignals.length > 200) {
+      db.controlPlane.knowledgeGapSignals = db.controlPlane.knowledgeGapSignals.slice(0, 200);
+    }
   }
 
   // Persist AI conversation telemetry log

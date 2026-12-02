@@ -1645,10 +1645,152 @@ async function handleRpcOperation(db, operation, args, ctx) {
       assertTenantWritable(tenant);
       const chunk = args[0] || {};
       const id = `CHK-${Date.now().toString().slice(-4)}`;
-      tenant.sopChunks.push({ id_chunk: id, ...chunk });
+      tenant.sopChunks.push({ id_chunk: id, tenant_id: tenantId, ...chunk });
       recordAuditEvent(tenant, session, 'IA', 'CREAR_SOP_CHUNK', `${id}: ${chunk.doc_title || ''}`);
       saveDatabase(db);
       return { success: true, id_chunk: id };
+    }
+
+    case 'listTenantSops': {
+      const siteScope = session?.id_planta && session.id_planta !== 'GLOBAL' ? session.id_planta : null;
+      const docs = (tenant.sopDocuments || []).filter(
+        (d) => (!d.tenant_id || d.tenant_id === tenantId) && (!siteScope || !d.id_planta || d.id_planta === siteScope)
+      );
+      return { success: true, documents: docs };
+    }
+
+    case 'uploadTenantSop': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const p = args[0] || {};
+      const codigo = String(p.codigo_documento || '').trim().toUpperCase();
+      const titulo = String(p.titulo || '').trim();
+      const rawText = String(p.raw_text || '').trim();
+      if (!codigo || !titulo || rawText.length < 30) {
+        return {
+          success: false,
+          error: 'Código, título y contenido técnico (mín. 30 caracteres) son obligatorios para indexar el SOP.'
+        };
+      }
+      const version = String(p.version_doc || '1.0').trim();
+      const formato = ['PDF', 'DOCX', 'MARKDOWN', 'TEXT'].includes(String(p.formato_archivo || '').toUpperCase())
+        ? String(p.formato_archivo).toUpperCase()
+        : 'MARKDOWN';
+      const contentSha = crypto.createHash('sha256').update(`${tenantId}|${codigo}|${version}|${rawText}`).digest('hex');
+      const idSopDoc = `SOP-${codigo.replace(/[^A-Z0-9-]/g, '')}-${contentSha.slice(0, 6).toUpperCase()}`;
+
+      // Chunking semántico por secciones / párrafos
+      const paragraphs = rawText
+        .replace(/\r\n/g, '\n')
+        .split(/\n{2,}/)
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0);
+      const chunks = [];
+      let secIdx = 1;
+      for (const para of paragraphs) {
+        const lines = para.split('\n');
+        const firstLine = lines[0].trim();
+        const isHeading = /^(#{1,4}\s+|§|\d+\.\d*\s+)/.test(firstLine);
+        const sectionRef = isHeading ? firstLine.replace(/^#+\s*/, '§').slice(0, 80) : `§${secIdx}.1 Procedimiento`;
+        const body = isHeading && lines.length > 1 ? lines.slice(1).join(' ').trim() : para;
+        if (!body) continue;
+        chunks.push({
+          id_chunk: `${idSopDoc}-CHK-${String(secIdx).padStart(3, '0')}`,
+          tenant_id: tenantId,
+          id_sop_doc: idSopDoc,
+          id_planta: p.id_planta || null,
+          source_doc_id: codigo,
+          doc_title: `${codigo} ${titulo}`,
+          section_ref: sectionRef,
+          norma_referencia: 'SOP Interno Corporativo',
+          tipo_activo_aplicable: p.tipo_activo_target || null,
+          chunk_text: body.slice(0, 900)
+        });
+        secIdx++;
+      }
+
+      tenant.sopDocuments = Array.isArray(tenant.sopDocuments) ? tenant.sopDocuments : [];
+      tenant.sopChunks = Array.isArray(tenant.sopChunks) ? tenant.sopChunks : [];
+      // Reemplaza versión previa con mismo código+versión
+      tenant.sopDocuments = tenant.sopDocuments.filter(
+        (d) => !(d.codigo_documento === codigo && d.version_doc === version)
+      );
+      tenant.sopChunks = tenant.sopChunks.filter((c) => c.source_doc_id !== codigo);
+
+      const nowIso = new Date().toISOString();
+      const docRecord = {
+        id_sop_doc: idSopDoc,
+        tenant_id: tenantId,
+        id_planta: p.id_planta || null,
+        codigo_documento: codigo,
+        titulo,
+        version_doc: version,
+        formato_archivo: formato,
+        tipo_activo_target: p.tipo_activo_target || null,
+        storage_uri: `s3://esd-sops/${tenantId}/${idSopDoc}.${formato.toLowerCase()}`,
+        content_sha256: contentSha,
+        estado_indexacion: 'READY',
+        total_chunks: chunks.length,
+        vigente_desde: nowIso.slice(0, 10),
+        subido_por: session.email,
+        updated_at: nowIso,
+        chunks_preview: chunks.slice(0, 5).map((c) => ({ section_ref: c.section_ref, chunk_text: c.chunk_text }))
+      };
+
+      tenant.sopDocuments.unshift(docRecord);
+      tenant.sopChunks.push(...chunks);
+      recordAuditEvent(tenant, session, 'SOPS', 'INDEXAR_SOP', `${codigo} v${version} (${chunks.length} chunks RLS)`);
+      saveDatabase(db);
+      return { success: true, document: docRecord, chunks_indexed: chunks.length };
+    }
+
+    case 'deleteTenantSop': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const idSopDoc = String(args[0] || '');
+      const existing = (tenant.sopDocuments || []).find((d) => d.id_sop_doc === idSopDoc);
+      if (!existing) return { success: false, error: 'Documento SOP no encontrado en este tenant.' };
+      tenant.sopDocuments = (tenant.sopDocuments || []).filter((d) => d.id_sop_doc !== idSopDoc);
+      tenant.sopChunks = (tenant.sopChunks || []).filter(
+        (c) => c.id_sop_doc !== idSopDoc && c.source_doc_id !== existing.codigo_documento
+      );
+      recordAuditEvent(tenant, session, 'SOPS', 'ELIMINAR_SOP', `${existing.codigo_documento} (${idSopDoc})`);
+      saveDatabase(db);
+      return { success: true };
+    }
+
+    case 'getMatchingSopsForAsset': {
+      const p = args[0] || {};
+      const queryText = `${p.tipo_activo || ''} ${p.descripcion || ''} ${p.query || ''}`.trim();
+      const matches = [];
+      for (const ch of tenant.sopChunks || []) {
+        const score = computeLexicalScore(
+          queryText,
+          `${ch.source_doc_id || ''} ${ch.doc_title || ''} ${ch.tipo_activo_aplicable || ''} ${ch.chunk_text || ''}`
+        );
+        const typeBoost =
+          p.tipo_activo && ch.tipo_activo_aplicable &&
+          String(ch.tipo_activo_aplicable).toUpperCase().includes(String(p.tipo_activo).toUpperCase())
+            ? 0.35
+            : 0;
+        if (score + typeBoost >= 0.15) {
+          matches.push({
+            id_sop_doc: ch.id_sop_doc || ch.id_chunk,
+            codigo_documento: ch.source_doc_id,
+            titulo: ch.doc_title,
+            section_ref: ch.section_ref,
+            excerpt: ch.chunk_text,
+            authority_tier: 1,
+            source_scope: 'TENANT_SOP',
+            _score: score + typeBoost
+          });
+        }
+      }
+      matches.sort((a, b) => b._score - a._score);
+      return {
+        success: true,
+        matches: matches.slice(0, 3).map(({ _score, ...rest }) => rest)
+      };
     }
 
     case 'getPredictiveDriftAlerts':

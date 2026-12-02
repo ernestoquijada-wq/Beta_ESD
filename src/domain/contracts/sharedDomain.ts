@@ -25,6 +25,7 @@ export type ModuleId =
   | 'kiosco'
   | 'estructura'
   | 'calidad'
+  | 'sops'
   | 'capa'
   | 'datahub'
   | 'admin'
@@ -221,16 +222,84 @@ export interface SegmentedStationExportRequest {
  * 3. NÚCLEO HÍBRIDO IA (RAG V2, RCA, DERIVA LOG10, AGENTIC COPILOT & B2B)
  * -------------------------------------------------------------------------- */
 
-export type RagSourceScope = 'TENANT_SOP' | 'GLOBAL_STANDARD' | 'VALIDATED_CAPA';
+export type RagSourceScope =
+  | 'TENANT_SOP'
+  | 'GLOBAL_STANDARD'
+  | 'VALIDATED_CAPA'
+  | 'CURATED_INDUSTRY_BP';
+
+export type RagAuthorityTier = 1 | 2 | 3 | 4;
 
 export interface RagCitationChunk {
   source_scope: RagSourceScope;
-  priority_tier: 1 | 2 | 3;
+  priority_tier: RagAuthorityTier;
+  source_label?: string;
   citation_ref: string;
   doc_title: string;
   excerpt_text: string;
   similitud_coseno: number;
   weighted_score: number;
+}
+
+export type SopDocumentFormat = 'PDF' | 'DOCX' | 'MARKDOWN' | 'TEXT';
+
+export interface SopDocumentDto {
+  id_sop_doc: string;
+  tenant_id: string;
+  id_planta?: string | null;
+  codigo_documento: string;
+  titulo: string;
+  version_doc: string;
+  formato_archivo: SopDocumentFormat;
+  tipo_activo_target?: string | null;
+  storage_uri: string;
+  content_sha256: string;
+  estado_indexacion: 'PENDING' | 'INDEXING' | 'READY' | 'FAILED' | 'ARCHIVED';
+  total_chunks: number;
+  vigente_desde: string;
+  subido_por: string;
+  updated_at: string;
+  chunks_preview?: Array<{
+    section_ref: string;
+    chunk_text: string;
+  }>;
+}
+
+export interface SopDocumentUploadPayload {
+  codigo_documento: string;
+  titulo: string;
+  version_doc: string;
+  formato_archivo: SopDocumentFormat;
+  tipo_activo_target?: string | null;
+  id_planta?: string | null;
+  raw_text: string;
+  file_name?: string;
+}
+
+export interface SopChunkRecord {
+  id_chunk: string;
+  tenant_id: string;
+  id_planta: string | null;
+  source_doc_id: string;
+  doc_title: string;
+  section_ref: string;
+  tipo_activo_aplicable: string | null;
+  chunk_text: string;
+  content_hash: string;
+  embedding_768: number[];
+}
+
+export interface ZeroPiiKnowledgeGapSignal {
+  signal_id: string;
+  periodo_semana: string;
+  tipo_senal: 'KNOWLEDGE_GAP';
+  motor_comercial: 'CONSULTING_SERVICES';
+  tipo_activo: string;
+  etiqueta_canonica: string;
+  blind_tenant_hmac: string;
+  has_tenant_sop: false;
+  max_similarity: number;
+  recorded_at_utc: string;
 }
 
 export interface CopilotChatTurn {

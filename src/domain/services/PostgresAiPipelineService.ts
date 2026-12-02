@@ -72,7 +72,7 @@ export interface RagQueryInput {
 
 export interface RagRetrievedCitation {
   source_scope: RagSourceScope;
-  priority_tier: 1 | 2 | 3;
+  priority_tier: 1 | 2 | 3 | 4;
   citation_ref: string;
   doc_title: string;
   excerpt_text: string;
@@ -298,6 +298,76 @@ export class PostgresAiPipelineService {
 
     return {
       citations,
+      maxSimilarity,
+      isKnowledgeGap,
+      knowledgeGapLogged,
+    };
+  }
+
+  /**
+   * RAG Híbrido de 4 Niveles (`search_rag_rrf_v4`):
+   *  - Nivel 1 (1.35x): SOPs privados del tenant (FORCE RLS)
+   *  - Nivel 2 (1.10x): Estándar normativo ANSI/ESD S20.20
+   *  - Nivel 3 (0.90x): Historial CAPA verificado de la planta
+   *  - Nivel 4 (0.65x): Base curada de industria (CURATED_INDUSTRY_BP)
+   * Registra silenciosamente brecha Zero-PII si Nivel 1 (SOPs) no tiene coincidencias.
+   */
+  public async queryFourTierHierarchicalRag(
+    tenantId: string,
+    input: RagQueryInput
+  ): Promise<{
+    citations: RagRetrievedCitation[];
+    hasTier1Sop: boolean;
+    maxSimilarity: number;
+    isKnowledgeGap: boolean;
+    knowledgeGapLogged: boolean;
+  }> {
+    const cleanQuery = scrubTechnicalTextPii(input.pregunta, 400);
+    const queryVec = await this.embedder.embedText768(cleanQuery);
+    const vecLiteral = toPgVectorLiteral(queryVec);
+    const gapThreshold = input.gap_threshold ?? 0.68;
+    const limit = input.limit ?? 6;
+
+    const rows = await this.db.withTenantTransaction(tenantId, async (tx) => {
+      const res = await tx.query<
+        Omit<RagRetrievedCitation, 'priority_tier' | 'weighted_score'> & {
+          authority_tier: 1 | 2 | 3 | 4;
+          rrf_score: number;
+        }
+      >(
+        `SELECT * FROM public.search_rag_rrf_v4($1, $2::halfvec, $3, $4, $5)`,
+        [cleanQuery, vecLiteral, input.tipo_activo || null, limit, gapThreshold]
+      );
+      return res.rows;
+    });
+
+    const citations: RagRetrievedCitation[] = rows.map((r) => ({
+      source_scope: r.source_scope,
+      priority_tier: r.authority_tier,
+      citation_ref: r.citation_ref,
+      doc_title: r.doc_title,
+      excerpt_text: r.excerpt_text,
+      similitud_coseno: r.similitud_coseno,
+      weighted_score: r.rrf_score,
+      is_knowledge_gap: r.is_knowledge_gap,
+    }));
+
+    const hasTier1Sop = citations.some((c) => c.priority_tier === 1 && c.source_scope === 'TENANT_SOP');
+    const maxSimilarity = citations.reduce(
+      (max, c) => (c.similitud_coseno > max ? c.similitud_coseno : max),
+      0
+    );
+    const isKnowledgeGap = !hasTier1Sop || Boolean(citations[0]?.is_knowledge_gap);
+
+    let knowledgeGapLogged = false;
+    if (isKnowledgeGap) {
+      await this.recordZeroPiiKnowledgeGap(tenantId, input, vecLiteral, maxSimilarity);
+      knowledgeGapLogged = true;
+    }
+
+    return {
+      citations,
+      hasTier1Sop,
       maxSimilarity,
       isKnowledgeGap,
       knowledgeGapLogged,

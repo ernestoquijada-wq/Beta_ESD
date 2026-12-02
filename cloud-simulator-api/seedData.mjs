@@ -4,38 +4,38 @@ export const ROLES = {
   SAAS_OWNER: {
     rol: 'SAAS_OWNER',
     plane: 'CONTROL',
-    modulos: ['control_plane', 'dashboard', 'kiosco', 'estructura', 'calidad', 'capa', 'datahub', 'admin', 'billing', 'copiloto_ia'],
+    modulos: ['control_plane', 'dashboard', 'kiosco', 'estructura', 'calidad', 'sops', 'capa', 'datahub', 'admin', 'billing', 'copiloto_ia'],
     permisos: ['*', 'control_plane:*']
   },
   CLIENT_ADMIN: {
     rol: 'CLIENT_ADMIN',
     plane: 'TENANT',
-    modulos: ['dashboard', 'kiosco', 'estructura', 'calidad', 'capa', 'datahub', 'admin', 'billing', 'copiloto_ia'],
+    modulos: ['dashboard', 'kiosco', 'estructura', 'calidad', 'sops', 'capa', 'datahub', 'admin', 'billing', 'copiloto_ia'],
     permisos: ['tenant:*']
   },
   ADMIN: {
     rol: 'ADMIN',
     plane: 'TENANT',
-    modulos: ['dashboard', 'kiosco', 'estructura', 'calidad', 'capa', 'datahub', 'admin', 'billing', 'copiloto_ia'],
+    modulos: ['dashboard', 'kiosco', 'estructura', 'calidad', 'sops', 'capa', 'datahub', 'admin', 'billing', 'copiloto_ia'],
     permisos: ['tenant:*']
   },
   SUPERVISOR: {
     rol: 'SUPERVISOR',
     plane: 'TENANT',
-    modulos: ['dashboard', 'kiosco', 'estructura', 'calidad', 'capa', 'datahub', 'copiloto_ia'],
-    permisos: ['assets:view', 'assets:write', 'quality:view', 'quality:write', 'capa:view', 'capa:resolve', 'reports:generate', 'map:edit']
+    modulos: ['dashboard', 'kiosco', 'estructura', 'calidad', 'sops', 'capa', 'datahub', 'copiloto_ia'],
+    permisos: ['assets:view', 'assets:write', 'quality:view', 'quality:write', 'sops:write', 'capa:view', 'capa:resolve', 'reports:generate', 'map:edit']
   },
   TECNICO_CAPA: {
     rol: 'TECNICO_CAPA',
     plane: 'TENANT',
-    modulos: ['dashboard', 'kiosco', 'capa', 'copiloto_ia'],
-    permisos: ['assets:view', 'capa:view', 'capa:resolve', 'reports:generate']
+    modulos: ['dashboard', 'kiosco', 'sops', 'capa', 'copiloto_ia'],
+    permisos: ['assets:view', 'sops:view', 'capa:view', 'capa:resolve', 'reports:generate']
   },
   AUDITOR: {
     rol: 'AUDITOR',
     plane: 'TENANT',
-    modulos: ['dashboard', 'kiosco', 'copiloto_ia'],
-    permisos: ['assets:view', 'kiosk:execute']
+    modulos: ['dashboard', 'kiosco', 'sops', 'copiloto_ia'],
+    permisos: ['assets:view', 'sops:view', 'kiosk:execute']
   }
 };
 
@@ -451,18 +451,70 @@ export function createInitialDatabase() {
             created_at: isoNow
           }
         ],
+        sopDocuments: [
+          {
+            id_sop_doc: 'SOP-EPA-014-V2',
+            tenant_id: 'TNT-PLEXUS-01',
+            id_planta: null,
+            codigo_documento: 'SOP-EPA-014',
+            titulo: 'Control de Superficies Disipativas y Tapetes SMT',
+            version_doc: '2.1',
+            formato_archivo: 'PDF',
+            tipo_activo_target: 'TAPETE',
+            storage_uri: 's3://esd-sops/TNT-PLEXUS-01/SOP-EPA-014-V2.pdf',
+            content_sha256: '4a7b9f2c8d1e0a34567890abcdef1234567890abcdef1234567890abcdef1234',
+            estado_indexacion: 'READY',
+            total_chunks: 1,
+            vigente_desde: '2026-09-15',
+            subido_por: 'admin@plexus-esd.com',
+            updated_at: isoNow,
+            chunks_preview: [
+              {
+                section_ref: '§3.2 Tolerancias S20.20',
+                chunk_text: 'Para tapetes de trabajo en línea SMT, la resistencia punto a tierra (RtG) debe permanecer entre 1.0×10^6 Ω y 1.0×10^9 Ω utilizando electrodos de 5 lb (2.27 kg) según ESD STM4.1. Limpiar semanalmente únicamente con limpiador antiestático sin alcohol isopropílico.'
+              }
+            ]
+          },
+          {
+            id_sop_doc: 'SOP-ION-008-V1',
+            tenant_id: 'TNT-PLEXUS-01',
+            id_planta: 'PLT-AZT-01',
+            codigo_documento: 'SOP-ION-008',
+            titulo: 'Calibración y Limpieza de Ionizadores de Banco SIMCO',
+            version_doc: '1.4',
+            formato_archivo: 'MARKDOWN',
+            tipo_activo_target: 'IONIZADOR',
+            storage_uri: 's3://esd-sops/TNT-PLEXUS-01/SOP-ION-008-V1.md',
+            content_sha256: '9c1d3e5f7a2b4c6d8e0f1234567890abcdef1234567890abcdef1234567890ab',
+            estado_indexacion: 'READY',
+            total_chunks: 1,
+            vigente_desde: '2026-10-01',
+            subido_por: 'laura.torres@plexus-esd.com',
+            updated_at: isoNow,
+            chunks_preview: [
+              {
+                section_ref: '§4.1 Limpieza de Emisores',
+                chunk_text: 'Si el voltaje de balance (offset voltage) supera ±35 V, limpiar inmediatamente las agujas emisoras de tungsteno con hisopo libre de pelusa y verificar tiempo de descarga (< 5 s de 1000V a 100V).'
+              }
+            ]
+          }
+        ],
         sopChunks: [
           {
             id_chunk: 'CHK-01',
+            tenant_id: 'TNT-PLEXUS-01',
+            id_sop_doc: 'SOP-EPA-014-V2',
             source_doc_id: 'SOP-EPA-014',
             doc_title: 'SOP-EPA-014 Control de Superficies y Tapetes',
             section_ref: '§3.2 Tolerancias S20.20',
             norma_referencia: 'ANSI/ESD S20.20-2021',
-            tipo_activo_aplicable: 'TAPETE_DISIPATIVO',
+            tipo_activo_aplicable: 'TAPETE',
             chunk_text: 'Para tapetes de trabajo en línea SMT, la resistencia punto a tierra (RtG) debe permanecer entre 1.0×10^6 Ω y 1.0×10^9 Ω utilizando electrodos de 5 lb (2.27 kg) según ESD STM4.1. Limpiar semanalmente únicamente con limpiador antiestático sin alcohol isopropílico.'
           },
           {
             id_chunk: 'CHK-02',
+            tenant_id: 'TNT-PLEXUS-01',
+            id_sop_doc: 'SOP-ION-008-V1',
             source_doc_id: 'SOP-ION-008',
             doc_title: 'SOP-ION-008 Calibración de Ionizadores de Banco',
             section_ref: '§4.1 Limpieza de Emisores',
@@ -475,6 +527,7 @@ export function createInitialDatabase() {
       }
     },
     controlPlane: {
+      knowledgeGapSignals: [],
       painClusters: [
         { id_registro: 'CLU-01', periodo_semana: '2026-W48', region_macro: 'LATAM_NORTH', industria_vertical: 'EMS_AUTOMOTIVE', tipo_senal: 'PREDICTIVE_DRIFT', tipo_activo: 'TAPETE_DISIPATIVO', norma_referencia: 'ANSI/ESD S20.20', cluster_hash: 'h_88a1', etiqueta_canonica: 'Deriva RtG > 10^8.8 Ω en líneas SMT por limpieza con IPA', frecuencia_eventos: 18, conteo_clientes_unicos: 5, metricas_json: { avg_log10_falla: 8.94, mttr_horas_avg: 6.4, max_rag_score: 0.92, solucion_b2b_sugerida: 'Limpiador Antiestático Neutro + Capacitación SOP' } },
         { id_registro: 'CLU-02', periodo_semana: '2026-W48', region_macro: 'LATAM_NORTH', industria_vertical: 'EMS_MEDICAL', tipo_senal: 'CAPA_CLUSTER', tipo_activo: 'IONIZADOR', norma_referencia: 'ANSI/ESD STM3.1', cluster_hash: 'h_44b2', etiqueta_canonica: 'Desbalance de offset (> ±35V) en ionizadores de banco', frecuencia_eventos: 12, conteo_clientes_unicos: 4, metricas_json: { avg_log10_falla: 1.72, mttr_horas_avg: 4.1, max_rag_score: 0.88, solucion_b2b_sugerida: 'Servicio Calibración STM3.1 + Puntas Tungsteno' } },

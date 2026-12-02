@@ -46,10 +46,18 @@ const SEVERITY_BADGE: Record<CopilotStructuredResponse['severity_badge'], string
   CRITICO: 'bg-rose-100 text-rose-800 border-rose-300',
 };
 
-const TIER_LABEL: Record<1 | 2 | 3, string> = {
-  1: 'SOP Interno (Prioridad 1)',
-  2: 'Norma Global (Prioridad 2)',
-  3: 'CAPA Validado (Prioridad 3)',
+const TIER_LABEL: Record<1 | 2 | 3 | 4, string> = {
+  1: 'N1 · SOP Interno',
+  2: 'N2 · Norma S20.20',
+  3: 'N3 · CAPA Planta',
+  4: 'N4 · Ref. Industria',
+};
+
+const TIER_BADGE_STYLE: Record<1 | 2 | 3 | 4, string> = {
+  1: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  2: 'border-sky-200 bg-sky-50 text-sky-800',
+  3: 'border-indigo-200 bg-indigo-50 text-indigo-800',
+  4: 'border-amber-200 bg-amber-50 text-amber-800',
 };
 
 const WELCOME_MESSAGE: ChatMessage = {
@@ -186,7 +194,7 @@ export const AgenticCopilotDrawer: React.FC<AgenticCopilotDrawerProps> = ({
       title={
         <span className="inline-flex items-center gap-2">
           <BrandIcon name="bot" size={16} className="text-[var(--token-brand-primary)]" />
-          <span>Copiloto Técnico ESD (RAG v2 + Live Tools)</span>
+          <span>Copiloto Técnico ESD (RAG Híbrido 4 Niveles)</span>
         </span>
       }
       subtitle={`Contexto: ${String(activeModule).toUpperCase()}${
@@ -306,20 +314,25 @@ export const AgenticCopilotDrawer: React.FC<AgenticCopilotDrawerProps> = ({
                   )}
 
                   {resp && resp.citations.length > 0 && (
-                    <div className="pt-2 border-t border-[var(--token-border-subtle)]">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--token-text-muted)] mb-1.5">
-                        Citas Jerárquicas Verificadas
+                    <div className="pt-2 border-t border-[var(--token-border-subtle)] space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--token-text-muted)]">
+                          Citas Jerárquicas Verificadas (N1 → N4)
+                        </span>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {resp.citations.map((cit, i) => (
                           <span
                             key={`${cit.citation_ref}-${i}`}
                             title={`${TIER_LABEL[cit.priority_tier]}: ${cit.excerpt_text}`}
-                            className="inline-flex items-center gap-1 rounded-md border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] px-2 py-0.5 text-[10px] font-medium text-[var(--token-text-secondary)]"
+                            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10px] font-medium ${
+                              TIER_BADGE_STYLE[cit.priority_tier] || TIER_BADGE_STYLE[4]
+                            }`}
                           >
-                            <strong className="text-[var(--token-brand-primary)]">T{cit.priority_tier}</strong>
-                            <span>{cit.citation_ref}</span>
-                            <span className="font-mono text-[9px] text-[var(--token-text-muted)]">
+                            <strong className="font-extrabold">{TIER_LABEL[cit.priority_tier]}</strong>
+                            <span className="opacity-70">·</span>
+                            <span className="font-semibold">{cit.citation_ref}</span>
+                            <span className="font-mono text-[9px] opacity-80">
                               {Math.round(cit.similitud_coseno * 100)}%
                             </span>
                           </span>

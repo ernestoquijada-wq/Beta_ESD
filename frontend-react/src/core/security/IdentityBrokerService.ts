@@ -208,7 +208,11 @@ export class IdentityBrokerService {
     const role = this.getRole();
     const explicitModules = this.jwtClaims['custom:modulos_permitidos'];
     if (Array.isArray(explicitModules)) {
-      return explicitModules.includes(moduleId);
+      if (explicitModules.includes(moduleId)) return true;
+      if (moduleId === 'sops' && (explicitModules.includes('calidad') || explicitModules.includes('capa'))) {
+        return true;
+      }
+      return false;
     }
     if (role === 'ADMIN' || role === 'CLIENT_ADMIN') return true;
     return false;

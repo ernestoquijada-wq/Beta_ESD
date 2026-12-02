@@ -135,6 +135,11 @@ export function createEnterpriseRepositoryContainer(): {
       suggestCapaRootCause: (payload) =>
         adapter.invoke('suggestCapaRootCause', [payload], { silent: true }),
       upsertTenantSopChunk: (chunk) => adapter.invoke('upsertTenantSopChunk', [chunk]),
+      listTenantSops: () => adapter.invoke('listTenantSops', [], { silent: true }),
+      uploadTenantSop: (payload) => adapter.invoke('uploadTenantSop', [payload]),
+      deleteTenantSop: (idSopDoc) => adapter.invoke('deleteTenantSop', [idSopDoc]),
+      getMatchingSopsForAsset: (params) =>
+        adapter.invoke('getMatchingSopsForAsset', [params || {}], { silent: true }),
       getPredictiveDriftAlerts: (filters) =>
         adapter.invoke('getPredictiveDriftAlerts', [filters || {}], { silent: true }),
       getPrescriptiveRecommendations: (idArea) =>

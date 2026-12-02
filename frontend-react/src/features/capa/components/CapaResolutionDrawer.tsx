@@ -17,9 +17,20 @@ import {
 import type { CapaTicketRecord } from '../CapaTicketsView';
 import { CapaRcaSuggestionsPanel } from './CapaRcaSuggestionsPanel';
 
+export interface CapaMatchedSopCitation {
+  id_sop_doc?: string;
+  codigo_documento: string;
+  titulo: string;
+  section_ref: string;
+  excerpt?: string;
+  authority_tier: 1 | 2 | 3 | 4;
+  source_scope: string;
+}
+
 export interface CapaResolutionDrawerProps {
   ticket: CapaTicketRecord | null;
   rcaSuggestions?: CapaRcaSuggestion[];
+  matchedSop?: CapaMatchedSopCitation | null;
   onClose: () => void;
   onUploadPhoto?: (payload: {
     id_ticket: string;
@@ -50,9 +61,17 @@ interface LocalPhoto {
   dataUrl: string;
 }
 
+const AUTHORITY_TIER_BADGE: Record<1 | 2 | 3 | 4, { label: string; className: string }> = {
+  1: { label: 'N1 · SOP Interno', className: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  2: { label: 'N2 · Norma S20.20', className: 'bg-sky-50 text-sky-800 border-sky-200' },
+  3: { label: 'N3 · CAPA Planta', className: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
+  4: { label: 'N4 · Ref. Industria', className: 'bg-amber-50 text-amber-800 border-amber-200' },
+};
+
 export const CapaResolutionDrawer: React.FC<CapaResolutionDrawerProps> = ({
   ticket,
   rcaSuggestions = [],
+  matchedSop = null,
   onClose,
   onUploadPhoto,
   onResolve,
@@ -116,6 +135,10 @@ export const CapaResolutionDrawer: React.FC<CapaResolutionDrawerProps> = ({
           ? `${parsedMantissa} × 10^${parsedExponent} Ω`
           : undefined;
 
+    const resolvedSopRef = matchedSop
+      ? `${AUTHORITY_TIER_BADGE[matchedSop.authority_tier].label} (${matchedSop.codigo_documento}${matchedSop.section_ref ? ` ${matchedSop.section_ref}` : ''})`
+      : 'N2 · Norma ANSI/ESD S20.20';
+
     const draft = generateTechnicalCapaDraft({
       id_ticket: ticket.id_ticket,
       id_activo: ticket.id_activo,
@@ -126,7 +149,7 @@ export const CapaResolutionDrawer: React.FC<CapaResolutionDrawerProps> = ({
       componente_afectado: componenteAfectado,
       accion_correctiva_tipo: accionTipo,
       medicion_cierre: medicionPreview,
-      sop_referencia: 'ANSI/ESD S20.20 / SOP Interno EPA',
+      sop_referencia: resolvedSopRef,
     });
     setCausaRaiz(draft.causa_raiz);
     setAcciones(draft.acciones_correctivas);
@@ -351,18 +374,44 @@ export const CapaResolutionDrawer: React.FC<CapaResolutionDrawerProps> = ({
               </div>
 
               {/* BOTÓN DE REDACCIÓN TÉCNICA ASISTIDA EN 1 CLIC */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2.5">
-                <div className="text-[11px] text-indigo-950">
-                  <p className="font-extrabold">Asistente de Redacción Técnica ISO / S20.20</p>
-                  <p className="text-indigo-700">Genera una nota auditable a partir de los 4 campos y la lectura verificada.</p>
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] text-indigo-950">
+                    <p className="font-extrabold">Asistente de Redacción Técnica ISO / S20.20</p>
+                    <p className="text-indigo-700">Genera una nota auditable a partir de los 4 campos y la lectura verificada.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleGenerateAiDraft}
+                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs cursor-pointer shrink-0"
+                  >
+                    ✨ Redactar Reporte Técnico en 1 Clic
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleGenerateAiDraft}
-                  className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs cursor-pointer shrink-0"
-                >
-                  ✨ Redactar Reporte Técnico en 1 Clic
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-indigo-200/70 text-[10px]">
+                  <span className="font-bold text-indigo-900">Fuente de Autoridad RAG:</span>
+                  {matchedSop ? (
+                    <span
+                      title={matchedSop.excerpt || matchedSop.titulo}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-extrabold ${
+                        AUTHORITY_TIER_BADGE[matchedSop.authority_tier].className
+                      }`}
+                    >
+                      <span>{AUTHORITY_TIER_BADGE[matchedSop.authority_tier].label}</span>
+                      <span>·</span>
+                      <span className="font-mono">{matchedSop.codigo_documento}</span>
+                      {matchedSop.section_ref && <span>{matchedSop.section_ref}</span>}
+                    </span>
+                  ) : (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-extrabold ${AUTHORITY_TIER_BADGE[2].className}`}
+                    >
+                      <span>{AUTHORITY_TIER_BADGE[2].label}</span>
+                      <span>·</span>
+                      <span>ANSI/ESD S20.20 (sin SOP interno N1 para este equipo)</span>
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div>

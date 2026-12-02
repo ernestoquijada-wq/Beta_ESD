@@ -48,6 +48,8 @@ import {
   ResolveCapaTicketPayload,
   SaveBrandingPayload,
   SavedEtlProfile,
+  SopDocumentDto,
+  SopDocumentUploadPayload,
   SsoGroupMapping,
   SubscriptionStatus,
   SupportedCurrency,
@@ -209,6 +211,30 @@ export interface IAiIntelligenceRepository {
     suggestions: CapaRcaSuggestion[];
   }>;
   upsertTenantSopChunk(chunk: KnowledgeChunkInput): Promise<{ success: boolean; id_chunk?: string }>;
+  listTenantSops(): Promise<{ success: boolean; documents: SopDocumentDto[] }>;
+  uploadTenantSop(payload: SopDocumentUploadPayload): Promise<{
+    success: boolean;
+    document?: SopDocumentDto;
+    chunks_indexed?: number;
+    error?: string;
+  }>;
+  deleteTenantSop(idSopDoc: string): Promise<{ success: boolean; error?: string }>;
+  getMatchingSopsForAsset(params: {
+    tipo_activo?: string;
+    descripcion?: string;
+    query?: string;
+  }): Promise<{
+    success: boolean;
+    matches: Array<{
+      id_sop_doc: string;
+      codigo_documento: string;
+      titulo: string;
+      section_ref: string;
+      excerpt: string;
+      authority_tier: 1 | 2 | 3 | 4;
+      source_scope: string;
+    }>;
+  }>;
   getPredictiveDriftAlerts(filters?: { id_area?: string }): Promise<{
     success: boolean;
     predictions: PredictiveAssetRisk[];

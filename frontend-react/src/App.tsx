@@ -51,8 +51,12 @@ import {
   CapaTicketsView,
   type CapaTicketRecord,
 } from './features/capa/CapaTicketsView';
-import { CapaResolutionDrawer } from './features/capa/components/CapaResolutionDrawer';
+import {
+  CapaResolutionDrawer,
+  type CapaMatchedSopCitation,
+} from './features/capa/components/CapaResolutionDrawer';
 import { DataHubEtlView } from './features/datahub/DataHubEtlView';
+import { SopLibraryView } from './features/sops/SopLibraryView';
 import {
   FeatureFlagsManager,
   type TenantModuleFlagConfig,
@@ -155,6 +159,7 @@ const WorkspaceScreen: React.FC<{
 
   // CAPA Resolution Drawer state
   const [certifyingTicket, setCertifyingTicket] = useState<CapaTicketRecord | null>(null);
+  const [matchedSopByTicket, setMatchedSopByTicket] = useState<Record<string, CapaMatchedSopCitation | null>>({});
 
   const loadDomainData = useCallback(async () => {
     try {
@@ -433,6 +438,7 @@ const WorkspaceScreen: React.FC<{
         label: 'Ingeniería y Datos',
         items: [
           { id: 'calidad', moduleId: 'calidad', label: 'Calidad y Protocolos', icon: <BrandIcon name="clipboardCheck" size={16} /> },
+          { id: 'sops', moduleId: 'sops', label: 'Procesos y SOPs', icon: <BrandIcon name="filePdf" size={16} /> },
           { id: 'datahub', moduleId: 'datahub', label: 'DataHub ETL', icon: <BrandIcon name="database" size={16} /> },
         ],
       },
@@ -464,15 +470,29 @@ const WorkspaceScreen: React.FC<{
   const handleOpenCapaCertification = async (ticket: CapaTicketRecord) => {
     setCertifyingTicket(ticket);
     if (ticket.estado === 'CERRADO') return;
-    const res = await repositories.ai
-      .suggestCapaRootCause({
-        id_ticket: ticket.id_ticket,
-        id_activo: ticket.id_activo,
-        sintoma_notas: ticket.notas,
-      })
-      .catch(() => null);
-    if (res?.success && Array.isArray(res.suggestions)) {
-      setRcaByTicket((prev) => ({ ...prev, [ticket.id_ticket]: res.suggestions }));
+    const [rcaRes, sopRes] = await Promise.all([
+      repositories.ai
+        .suggestCapaRootCause({
+          id_ticket: ticket.id_ticket,
+          id_activo: ticket.id_activo,
+          sintoma_notas: ticket.notas,
+        })
+        .catch(() => null),
+      repositories.ai
+        .getMatchingSopsForAsset({
+          tipo_activo: ticket.tipo_activo,
+          descripcion: ticket.descripcion_activo,
+          query: ticket.notas,
+        })
+        .catch(() => null),
+    ]);
+    if (rcaRes?.success && Array.isArray(rcaRes.suggestions)) {
+      setRcaByTicket((prev) => ({ ...prev, [ticket.id_ticket]: rcaRes.suggestions }));
+    }
+    if (sopRes?.success && Array.isArray(sopRes.matches) && sopRes.matches.length > 0) {
+      setMatchedSopByTicket((prev) => ({ ...prev, [ticket.id_ticket]: sopRes.matches[0] }));
+    } else {
+      setMatchedSopByTicket((prev) => ({ ...prev, [ticket.id_ticket]: null }));
     }
   };
 
@@ -640,6 +660,16 @@ const WorkspaceScreen: React.FC<{
           }}
         />
       );
+    }
+
+    if (activeNavId === 'sops') {
+      const roleUpper = String(session?.rol || '').toUpperCase();
+      const canManageSops =
+        roleUpper === 'CLIENT_ADMIN' ||
+        roleUpper === 'ADMIN' ||
+        roleUpper === 'SUPERVISOR' ||
+        roleUpper === 'SAAS_OWNER';
+      return <SopLibraryView plants={effectivePlants} canManage={canManageSops} />;
     }
 
     if (activeNavId === 'datahub') {
@@ -923,6 +953,7 @@ const WorkspaceScreen: React.FC<{
       <CapaResolutionDrawer
         ticket={certifyingTicket}
         rcaSuggestions={certifyingTicket ? rcaByTicket[certifyingTicket.id_ticket] : []}
+        matchedSop={certifyingTicket ? matchedSopByTicket[certifyingTicket.id_ticket] || null : null}
         onClose={() => setCertifyingTicket(null)}
         onUploadPhoto={(payload) => repositories.storage.uploadEvidenceBlob(payload)}
         onResolve={async (payload) => {
