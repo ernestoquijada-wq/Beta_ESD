@@ -48,12 +48,12 @@ export function canPreviewCmsStudio(role: CorporateRole | string | null | undefi
 
 export function createDefaultCmsThemeTokens(): CmsThemeTokensDto {
   return {
-    primary_color: '#1e40af',
-    accent_color: '#0f766e',
+    primary_color: '#0F4C81',
+    accent_color: '#059669',
     surface_bg: '#f8fafc',
     text_color: '#0f172a',
-    font_family: 'Inter, system-ui, sans-serif',
-    border_radius: '12px',
+    font_family: 'Manrope, IBM Plex Sans, Inter, system-ui, sans-serif',
+    border_radius: '14px',
   };
 }
 

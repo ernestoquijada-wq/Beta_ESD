@@ -23,7 +23,7 @@ type StudioTab = 'visual_cms' | 'pricing_catalog' | 'history_rollback';
 type ViewportMode = 'DESKTOP' | 'TABLET' | 'MOBILE';
 
 const VIEWPORT_WIDTH: Record<ViewportMode, string> = {
-  DESKTOP: 'max-w-[1440px] w-full',
+  DESKTOP: 'w-full',
   TABLET: 'max-w-[768px] w-full mx-auto shadow-lg border border-slate-300 rounded-xl overflow-hidden',
   MOBILE: 'max-w-[390px] w-full mx-auto shadow-xl border-4 border-slate-900 rounded-[28px] overflow-hidden',
 };

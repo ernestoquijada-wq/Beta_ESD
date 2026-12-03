@@ -4,11 +4,19 @@ import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
 import type {
   BillingCycle,
   CommercialPlanTier,
+  SaasPricingAddonDto,
+  SaasPricingPlanRecordDto,
   SupportedCurrency,
 } from '../../core/types/domain';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import { getViteEnv } from '../../core/config/viteEnv';
+import { SharedPricingGrid } from '../../../../src/shared/cms/CmsLandingRenderer';
+import {
+  computeAnnualEffectiveMonthlyPrice,
+  createDefaultPricingAddons,
+  createDefaultPricingPlansCatalog,
+} from '../../../../src/domain/services/CmsPricingOrchestrationService';
 
 export type CommercialRoute = '/pricing' | '/signup' | '/checkout';
 
@@ -20,7 +28,7 @@ export interface CommercialOnboardingPortalProps {
 
 const CURRENCY_LABELS: Record<SupportedCurrency, { symbol: string; label: string }> = {
   USD: { symbol: '$', label: 'USD · Dólar EE.UU.' },
-  MXN: { symbol: '$', label: 'MXN · Peso Mexicano' },
+  MXN: { symbol: 'MX$', label: 'MXN · Peso Mexicano' },
   EUR: { symbol: '€', label: 'EUR · Euro' },
 };
 
@@ -36,14 +44,62 @@ function formatCurrencyAmount(majorAmount: number, currency: SupportedCurrency):
   }
 }
 
+function toPricingPlanRecord(plan: CommercialPlanTier): SaasPricingPlanRecordDto {
+  const extended = plan as CommercialPlanTier & {
+    max_assets?: number;
+    max_rtls_gateways?: number;
+    highlights?: string[];
+    addons_included?: string[];
+    badge?: string;
+  };
+  return {
+    plan_codigo: plan.plan_codigo,
+    nombre_comercial: plan.nombre_comercial,
+    descripcion: plan.descripcion,
+    badge: extended.badge || (plan.recommended ? 'Más Elegido' : undefined),
+    recommended: Boolean(plan.recommended),
+    price_usd_monthly: plan.prices_monthly.USD,
+    price_mxn_monthly: plan.prices_monthly.MXN,
+    price_eur_monthly: plan.prices_monthly.EUR || Math.round(plan.prices_monthly.USD * 0.92),
+    annual_discount_pct: plan.annual_discount_pct || 18,
+    trial_days: plan.trial_days || 14,
+    max_sites: plan.max_sites,
+    max_assets: extended.max_assets ?? (plan.max_sites >= 20 ? 25000 : plan.max_sites * 300),
+    max_users: plan.max_users,
+    max_rtls_gateways: extended.max_rtls_gateways ?? (plan.max_sites >= 20 ? 200 : plan.max_sites * 3),
+    ai_monthly_quota: plan.ai_monthly_quota,
+    highlights:
+      extended.highlights && extended.highlights.length > 0
+        ? extended.highlights
+        : [
+            `Hasta ${plan.max_sites} plantas (Sites)`,
+            `Hasta ${plan.max_users} usuarios RBAC/SSO`,
+            `${(plan.ai_monthly_quota / 1000).toLocaleString('en-US')}K tokens IA / mes`,
+            `${plan.trial_days} días de prueba gratuita (TRIAL)`,
+          ],
+    addons_included: extended.addons_included || [],
+    modules_entitled: {
+      dashboard: true,
+      kiosco: true,
+      estructura: true,
+      calidad: true,
+      capa: true,
+      datahub: true,
+      copiloto_ia: true,
+      predictive_log10: true,
+      cad_2d: true,
+    },
+    activo: true,
+  };
+}
+
 /**
  * ============================================================================
- * 🚪 SUPERFICIE COMERCIAL / ONBOARDING DESACOPLADA (/pricing, /signup, /checkout)
+ * SUPERFICIE COMERCIAL / ONBOARDING DESACOPLADA (/pricing, /signup, /checkout)
  * ============================================================================
- * Vive completamente separada del Tenant Plane operativo:
- *  - Selección de plan y moneda (USD, MXN, EUR) + ciclo mensual/anual.
- *  - Registro de empresa + aceptación legal Clickwrap inmutable (Términos, Privacidad, DPA).
- *  - Checkout de suscripción y redirección limpia al workspace operativo (`/`).
+ * Identidad unificada Industrial Precision UI + Quantal/NavSav, sincronizada
+ * en vivo con `/v1/public/pricing-catalog` (`saas_pricing_plans_catalog`) y
+ * reutilizando `<SharedPricingGrid />` para paridad 1:1 con `landing-site/` y CMS Studio.
  */
 export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProps> = ({
   currentRoute,
@@ -53,11 +109,14 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
   const { repositories, session, entitlements, revalidateWorkspace } = useEnterpriseContext();
 
   const [plans, setPlans] = useState<CommercialPlanTier[]>([]);
+  const [addons, setAddons] = useState<SaasPricingAddonDto[]>(createDefaultPricingAddons);
+  const [selectedAddonCodes, setSelectedAddonCodes] = useState<string[]>([]);
   const [legalVersions, setLegalVersions] = useState({
     terms_version: 'v2026.11',
     privacy_version: 'v2026.11',
     dpa_version: 'v2026.11',
   });
+
   const initialQuery = useMemo(() => {
     if (typeof window === 'undefined') return {};
     const params = new URLSearchParams(window.location.search);
@@ -65,7 +124,9 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
     const qCycle = String(params.get('cycle') || '').toUpperCase();
     const qPlan = String(params.get('plan') || '').toUpperCase();
     return {
-      currency: (qCurrency === 'USD' || qCurrency === 'MXN' || qCurrency === 'EUR' ? qCurrency : 'USD') as SupportedCurrency,
+      currency: (qCurrency === 'USD' || qCurrency === 'MXN' || qCurrency === 'EUR'
+        ? qCurrency
+        : 'USD') as SupportedCurrency,
       cycle: (qCycle === 'MONTHLY' || qCycle === 'ANNUAL' ? qCycle : 'ANNUAL') as BillingCycle,
       plan: qPlan || 'PRO_MULTI_SITE',
     };
@@ -73,7 +134,9 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
 
   const [currency, setCurrency] = useState<SupportedCurrency>(initialQuery.currency || 'USD');
   const [billingCycle, setBillingCycle] = useState<BillingCycle>(initialQuery.cycle || 'ANNUAL');
-  const [selectedPlanCode, setSelectedPlanCode] = useState<string>(initialQuery.plan || 'PRO_MULTI_SITE');
+  const [selectedPlanCode, setSelectedPlanCode] = useState<string>(
+    initialQuery.plan || 'PRO_MULTI_SITE'
+  );
   const [submitting, setSubmitting] = useState(false);
 
   // Estado de /signup
@@ -85,13 +148,18 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
   const [acceptedDpa, setAcceptedDpa] = useState(false);
 
   // Estado de /checkout
-  const [billingEmail, setBillingEmail] = useState(entitlements?.billing_email || session?.email || '');
+  const [billingEmail, setBillingEmail] = useState(
+    entitlements?.billing_email || session?.email || ''
+  );
   const [cardBrand, setCardBrand] = useState('VISA');
   const [cardLast4, setCardLast4] = useState('4242');
 
   useEffect(() => {
     let active = true;
-    const apiBase = getViteEnv('VITE_AWS_API_BASE_URL', 'http://localhost:4000').replace(/\/+$/, '');
+    const apiBase = getViteEnv('VITE_AWS_API_BASE_URL', 'http://localhost:4000').replace(
+      /\/+$/,
+      ''
+    );
 
     const loadPublicCatalog = async () => {
       try {
@@ -100,6 +168,9 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
           const data = await resp.json();
           if (active && data?.success && Array.isArray(data.plans) && data.plans.length > 0) {
             setPlans(data.plans);
+            if (Array.isArray(data.addons) && data.addons.length > 0) {
+              setAddons(data.addons);
+            }
             if (data.legal_versions) setLegalVersions(data.legal_versions);
             return;
           }
@@ -127,17 +198,50 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
     };
   }, [repositories]);
 
+  const normalizedPricingRecords = useMemo<SaasPricingPlanRecordDto[]>(() => {
+    if (plans.length > 0) return plans.map(toPricingPlanRecord);
+    return createDefaultPricingPlansCatalog();
+  }, [plans]);
+
   const activePlan = useMemo(
-    () => plans.find((p) => p.plan_codigo === selectedPlanCode) || plans[1] || plans[0] || null,
-    [plans, selectedPlanCode]
+    () =>
+      normalizedPricingRecords.find((p) => p.plan_codigo === selectedPlanCode) ||
+      normalizedPricingRecords[1] ||
+      normalizedPricingRecords[0] ||
+      null,
+    [normalizedPricingRecords, selectedPlanCode]
   );
 
-  const computeEffectiveMonthly = (plan: CommercialPlanTier): number => {
-    const base = plan.prices_monthly[currency] || plan.prices_monthly.USD;
-    if (billingCycle === 'ANNUAL') {
-      return Math.round(base * (1 - (plan.annual_discount_pct || 20) / 100));
-    }
-    return base;
+  const computeEffectiveMonthly = (plan: SaasPricingPlanRecordDto): number => {
+    const base =
+      currency === 'MXN'
+        ? plan.price_mxn_monthly
+        : currency === 'EUR'
+          ? plan.price_eur_monthly || Math.round(plan.price_usd_monthly * 0.92)
+          : plan.price_usd_monthly;
+    return billingCycle === 'ANNUAL'
+      ? computeAnnualEffectiveMonthlyPrice(base, plan.annual_discount_pct || 18)
+      : base;
+  };
+
+  const selectedAddonsMonthly = useMemo(() => {
+    return addons
+      .filter((a) => selectedAddonCodes.includes(a.addon_code))
+      .reduce((acc, ad) => {
+        const unit =
+          currency === 'MXN'
+            ? ad.price_mxn_monthly
+            : currency === 'EUR'
+              ? Math.round(ad.price_usd_monthly * 0.92)
+              : ad.price_usd_monthly;
+        return acc + unit;
+      }, 0);
+  }, [addons, selectedAddonCodes, currency]);
+
+  const toggleAddon = (code: string) => {
+    setSelectedAddonCodes((prev) =>
+      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
+    );
   };
 
   const canSubmitSignup =
@@ -176,7 +280,7 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
         toast.error('No se pudo aprovisionar el entorno Trial', { description: res?.error });
         return;
       }
-      toast.success(`Trial de 14 días activado para ${companyName.trim()}`, {
+      toast.success(`Trial de ${activePlan?.trial_days || 14} días activado para ${companyName.trim()}`, {
         description: `Tenant ${res.tenant_id} provisionado en saas_control.`,
       });
       await revalidateWorkspace({ forceRefresh: true });
@@ -218,16 +322,18 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
   };
 
   return (
-    <div className="min-h-screen bg-[var(--token-surface-canvas)] text-[var(--token-text-primary)]">
-      {/* Cabecera comercial limpia y desacoplada del workspace */}
-      <header className="h-[60px] bg-[var(--token-surface-elevated)] border-b border-[var(--token-border-subtle)] px-6 flex items-center justify-between gap-4">
+    <div className="min-h-screen bg-[#f8fafc] text-slate-900">
+      {/* Cabecera comercial Quantal de alto contraste */}
+      <header className="sticky top-0 z-40 h-16 bg-[#0b1628]/95 backdrop-blur-md border-b border-slate-800 px-5 sm:px-8 lg:px-12 flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-[var(--token-radius-md)] bg-[var(--token-brand-primary)] flex items-center justify-center text-white font-bold text-xs">
+          <div className="w-8 h-8 rounded-lg bg-[#0078D4] ring-1 ring-sky-400/30 flex items-center justify-center text-white font-extrabold text-xs">
             ESD
           </div>
           <div>
-            <div className="text-sm font-bold leading-tight">ESD Control Enterprise</div>
-            <div className="text-[11px] text-[var(--token-text-muted)]">
+            <div className="text-sm font-extrabold text-white leading-tight">
+              ESD Control Cloud
+            </div>
+            <div className="text-[11px] text-slate-400">
               Onboarding Comercial &amp; Licenciamiento Multi-Planta
             </div>
           </div>
@@ -246,10 +352,10 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
                 key={route}
                 type="button"
                 onClick={() => onNavigateRoute(route)}
-                className={`px-3 py-1.5 rounded-md font-semibold transition ${
+                className={`px-3.5 py-1.5 rounded-lg font-bold transition cursor-pointer ${
                   active
-                    ? 'bg-[var(--token-brand-primary)] text-white'
-                    : 'text-[var(--token-text-secondary)] hover:bg-[var(--token-surface-subtle)]'
+                    ? 'bg-[#0078D4] text-white shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`}
               >
                 {labels[route]}
@@ -259,29 +365,32 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
           <button
             type="button"
             onClick={() => onCompleteToWorkspace()}
-            className="ml-2 px-3 py-1.5 rounded-md border border-[var(--token-border-strong)] text-[var(--token-text-primary)] font-semibold hover:bg-[var(--token-surface-subtle)] transition"
+            className="ml-2 px-3.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 font-bold hover:bg-slate-800 transition cursor-pointer"
           >
             Ir al Workspace
           </button>
         </nav>
       </header>
 
-      <main className="max-w-5xl mx-auto px-4 py-8 space-y-6">
-        {/* Controles globales Multi-Moneda + Ciclo de Facturación */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight">
-              {currentRoute === '/pricing' && 'Planes ANSI/ESD S20.20 escalables por planta'}
+      {/* Banda superior Quantal con conmutadores globales USD/MXN/EUR y Mensual/Anual */}
+      <section className="bg-[#0b1628] text-white border-b border-slate-800 px-5 sm:px-8 lg:px-12 py-8">
+        <div className="w-full max-w-[1440px] mx-auto flex flex-wrap items-end justify-between gap-5">
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-400/15 border border-sky-400/35 text-sky-200 font-mono text-[10px] font-bold uppercase tracking-wider">
+              Catálogo Vivo · FORCE RLS · ANSI/ESD S20.20
+            </span>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+              {currentRoute === '/pricing' && 'Planes industriales escalables por planta'}
               {currentRoute === '/signup' && 'Activa tu prueba empresarial de 14 días (TRIAL)'}
-              {currentRoute === '/checkout' && 'Activación de suscripción y facturación'}
+              {currentRoute === '/checkout' && 'Activación de suscripción y facturación corporativa'}
             </h1>
-            <p className="text-xs text-[var(--token-text-muted)] mt-0.5">
-              Facturación multi-moneda en USD, MXN y EUR con aprovisionamiento aislado en saas_control.
+            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
+              Sincronizado en tiempo real con el catálogo dinámico de precios multi-moneda (USD, MXN, EUR) y aprovisionamiento aislado por empresa.
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="w-36">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="w-44 bg-white rounded-lg text-slate-900">
               <EnterpriseSelect
                 size="xs"
                 searchable={false}
@@ -295,143 +404,161 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
               />
             </div>
 
-            <div className="inline-flex rounded-md border border-[var(--token-border-subtle)] bg-[var(--token-surface-elevated)] p-0.5 text-xs">
+            <div className="inline-flex rounded-xl border border-slate-700 bg-slate-900 p-1 text-xs font-bold">
               {(['MONTHLY', 'ANNUAL'] as BillingCycle[]).map((cycle) => (
                 <button
                   key={cycle}
                   type="button"
                   onClick={() => setBillingCycle(cycle)}
-                  className={`px-2.5 py-1 rounded font-semibold transition ${
+                  className={`px-3 py-1 rounded-lg transition cursor-pointer ${
                     billingCycle === cycle
-                      ? 'bg-[var(--token-brand-primary)] text-white'
-                      : 'text-[var(--token-text-secondary)]'
+                      ? cycle === 'ANNUAL'
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-[#0078D4] text-white'
+                      : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  {cycle === 'MONTHLY' ? 'Mensual' : 'Anual (-20%)'}
+                  {cycle === 'MONTHLY' ? 'Mensual' : 'Anual (-18%)'}
                 </button>
               ))}
             </div>
           </div>
         </div>
+      </section>
 
-        {/* RUTA /pricing */}
+      <main className="w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-8 space-y-6">
+        {/* RUTA /pricing — Usa el mismo <SharedPricingGrid /> que landing-site y CMS Studio */}
         {currentRoute === '/pricing' && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {plans.map((plan) => {
-              const monthlyPrice = computeEffectiveMonthly(plan);
-              const isSelected = plan.plan_codigo === selectedPlanCode;
-              return (
-                <Card
-                  key={plan.plan_codigo}
-                  className={`p-5 flex flex-col justify-between gap-4 border ${
-                    plan.recommended || isSelected
-                      ? 'border-[var(--token-brand-primary)] ring-1 ring-[var(--token-brand-primary)]'
-                      : ''
-                  }`}
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <h2 className="text-base font-bold">{plan.nombre_comercial}</h2>
-                      {plan.recommended && (
-                        <span className="px-2 py-0.5 rounded bg-[var(--token-brand-tint)] text-[var(--token-brand-primary)] text-[10px] font-bold uppercase">
-                          Recomendado
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-[var(--token-text-muted)]">{plan.descripcion}</p>
-                    <div className="pt-1">
-                      <span className="text-2xl font-bold tabular-nums">
-                        {formatCurrencyAmount(monthlyPrice, currency)}
-                      </span>
-                      <span className="text-xs text-[var(--token-text-muted)]"> / mes</span>
-                    </div>
-                    <ul className="space-y-1.5 text-xs text-[var(--token-text-secondary)] pt-2 border-t border-[var(--token-border-subtle)]">
-                      <li>• Hasta {plan.max_sites} plantas (Sites)</li>
-                      <li>• Hasta {plan.max_users} usuarios RBAC/SSO</li>
-                      <li>• {plan.ai_monthly_quota.toLocaleString()} consultas IA / mes</li>
-                      <li>• {plan.trial_days} días de prueba gratuita (TRIAL)</li>
-                    </ul>
-                  </div>
+          <div className="space-y-6">
+            <SharedPricingGrid
+              plans={normalizedPricingRecords}
+              addons={addons}
+              currency={currency}
+              cycle={billingCycle}
+              selectedPlanCode={selectedPlanCode}
+              primaryColor="#0F4C81"
+              accentColor="#059669"
+              primaryCtaLabel="Iniciar Trial 14 días"
+              secondaryCtaLabel="Contratar directo"
+              onSelectPrimary={(plan) => {
+                setSelectedPlanCode(plan.plan_codigo);
+                onNavigateRoute('/signup');
+              }}
+              onSelectSecondary={(plan) => {
+                setSelectedPlanCode(plan.plan_codigo);
+                onNavigateRoute('/checkout');
+              }}
+            />
 
-                  <div className="space-y-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedPlanCode(plan.plan_codigo);
-                        onNavigateRoute('/signup');
-                      }}
-                      className="w-full py-2 px-3 rounded-md bg-[var(--token-brand-primary)] text-white text-xs font-semibold hover:opacity-95 transition"
-                    >
-                      Iniciar Trial 14 días
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedPlanCode(plan.plan_codigo);
-                        onNavigateRoute('/checkout');
-                      }}
-                      className="w-full py-1.5 px-3 rounded-md border border-[var(--token-border-subtle)] text-xs font-semibold text-[var(--token-text-secondary)] hover:bg-[var(--token-surface-subtle)] transition"
-                    >
-                      Contratar directo
-                    </button>
+            {addons.length > 0 && (
+              <Card className="p-5 border-t-[3px] border-t-[#0F4C81] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <BrandIcon name="layers" size={16} duotone badged />
+                    <div>
+                      <h3 className="text-sm font-extrabold text-slate-900">
+                        Pre-seleccionar Add-ons para tu Cotización / Checkout
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        Marca los módulos opcionales que deseas incluir al pasar a Prueba o Contratación.
+                      </p>
+                    </div>
                   </div>
-                </Card>
-              );
-            })}
+                  {selectedAddonCodes.length > 0 && (
+                    <span className="px-2.5 py-1 rounded-full bg-sky-50 border border-sky-200 font-mono text-xs font-bold text-[#0F4C81]">
+                      +{formatCurrencyAmount(selectedAddonsMonthly, currency)}/mes en add-ons
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {addons.map((ad) => {
+                    const checked = selectedAddonCodes.includes(ad.addon_code);
+                    return (
+                      <button
+                        key={ad.addon_code}
+                        type="button"
+                        onClick={() => toggleAddon(ad.addon_code)}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition ${
+                          checked
+                            ? 'border-[#0F4C81] bg-[#EFF6FF] text-[#0F4C81]'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {checked ? '✓ ' : '+ '}
+                        {ad.nombre}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Card>
+            )}
           </div>
         )}
 
         {/* RUTA /signup */}
         {currentRoute === '/signup' && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <Card className="p-5 lg:col-span-2">
-              <form onSubmit={handleSignupSubmit} className="space-y-4">
-                <div className="flex items-center gap-2 pb-2 border-b border-[var(--token-border-subtle)]">
-                  <BrandIcon name="shield" size={16} className="text-[var(--token-brand-primary)]" />
-                  <h2 className="text-sm font-bold">Alta de Organización + Clickwrap Legal</h2>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <Card className="p-6 lg:col-span-8 border-t-[3px] border-t-[#0F4C81]">
+              <form onSubmit={handleSignupSubmit} className="space-y-5">
+                <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+                  <BrandIcon name="shieldCheck" size={18} duotone badged />
+                  <div>
+                    <h2 className="text-base font-extrabold text-slate-900">
+                      Alta de Organización + Clickwrap Legal
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Aprovisionamiento inmediato con aislamiento FORCE RLS y 14 días sin cobro.
+                    </p>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Razón social / Empresa</label>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Razón social / Empresa *
+                    </label>
                     <input
                       type="text"
                       required
                       value={companyName}
                       onChange={(e) => setCompanyName(e.target.value)}
                       placeholder="Ej. Plexus Manufactura S.A."
-                      className="w-full px-3 py-2 rounded-md border border-[var(--token-border-subtle)] bg-[var(--token-surface-canvas)] text-xs"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Correo del Client Admin</label>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Correo del Client Admin *
+                    </label>
                     <input
                       type="email"
                       required
                       value={adminEmail}
                       onChange={(e) => setAdminEmail(e.target.value)}
                       placeholder="admin@empresa.com"
-                      className="w-full px-3 py-2 rounded-md border border-[var(--token-border-subtle)] bg-[var(--token-surface-canvas)] text-xs"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Nombre del firmante autorizado</label>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Nombre del firmante autorizado *
+                    </label>
                     <input
                       type="text"
                       required
                       value={signerName}
                       onChange={(e) => setSignerName(e.target.value)}
                       placeholder="Nombre completo del representante"
-                      className="w-full px-3 py-2 rounded-md border border-[var(--token-border-subtle)] bg-[var(--token-surface-canvas)] text-xs"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Plan seleccionado</label>
+                    <label className="block font-bold text-slate-700 mb-1">Plan seleccionado</label>
                     <EnterpriseSelect
                       searchable={false}
                       value={selectedPlanCode}
                       onChange={(v) => setSelectedPlanCode(v)}
-                      options={plans.map((p) => ({
+                      options={normalizedPricingRecords.map((p) => ({
                         value: p.plan_codigo,
                         label: p.nombre_comercial,
                         meta: `${formatCurrencyAmount(computeEffectiveMonthly(p), currency)}/mes`,
@@ -441,8 +568,8 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
                 </div>
 
                 {/* Clickwrap legal explícito e inmutable */}
-                <div className="p-3.5 rounded-lg border border-[var(--token-border-subtle)] bg-[var(--token-surface-canvas)] space-y-2.5 text-xs">
-                  <div className="font-bold text-[var(--token-text-primary)]">
+                <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5 text-xs">
+                  <div className="font-extrabold text-slate-900">
                     Aceptación Legal Electrónica (Clickwrap Auditado SHA-256)
                   </div>
                   <label className="flex items-start gap-2 cursor-pointer">
@@ -453,7 +580,8 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
                       className="mt-0.5"
                     />
                     <span>
-                      Acepto los <strong>Términos de Servicio SaaS ({legalVersions.terms_version})</strong> y sus condiciones de SLA y propiedad de datos operativos.
+                      Acepto los{' '}
+                      <strong>Términos de Servicio SaaS ({legalVersions.terms_version})</strong> y sus condiciones de SLA y propiedad de datos operativos.
                     </span>
                   </label>
                   <label className="flex items-start gap-2 cursor-pointer">
@@ -464,7 +592,8 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
                       className="mt-0.5"
                     />
                     <span>
-                      Acepto el <strong>Aviso de Privacidad Corporativo ({legalVersions.privacy_version})</strong> y la política Zero-Data Retention en endpoints de IA.
+                      Acepto el{' '}
+                      <strong>Aviso de Privacidad Corporativo ({legalVersions.privacy_version})</strong> y la política Zero-Data Retention en endpoints de IA.
                     </span>
                   </label>
                   <label className="flex items-start gap-2 cursor-pointer">
@@ -475,7 +604,8 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
                       className="mt-0.5"
                     />
                     <span>
-                      Acepto el <strong>Data Processing Addendum / DPA ({legalVersions.dpa_version})</strong> para tratamiento aislado multi-tenant.
+                      Acepto el{' '}
+                      <strong>Data Processing Addendum / DPA ({legalVersions.dpa_version})</strong> para tratamiento aislado multi-tenant.
                     </span>
                   </label>
                 </div>
@@ -483,27 +613,43 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
                 <button
                   type="submit"
                   disabled={!canSubmitSignup || submitting}
-                  className="w-full py-2.5 px-4 rounded-md bg-[var(--token-brand-primary)] text-white text-xs font-bold disabled:opacity-45 hover:opacity-95 transition"
+                  className="w-full py-2.5 px-4 rounded-lg bg-[#0F4C81] hover:bg-[#0B3B64] text-white text-xs font-extrabold disabled:opacity-45 transition cursor-pointer"
                 >
-                  {submitting ? 'Aprovisionando Tenant en saas_control...' : 'Crear cuenta y comenzar Trial de 14 días'}
+                  {submitting
+                    ? 'Aprovisionando Tenant en saas_control...'
+                    : `Crear cuenta y comenzar Trial de ${activePlan?.trial_days || 14} días`}
                 </button>
               </form>
             </Card>
 
-            <Card className="p-5 space-y-3 h-fit">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--token-text-muted)]">
-                Resumen del Plan
-              </h3>
+            <Card className="p-5 lg:col-span-4 space-y-3 border-t-[3px] border-t-emerald-600">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                Resumen del Plan Seleccionado
+              </div>
               {activePlan && (
                 <>
-                  <div className="text-base font-bold">{activePlan.nombre_comercial}</div>
-                  <div className="text-2xl font-bold tabular-nums">
-                    {formatCurrencyAmount(computeEffectiveMonthly(activePlan), currency)}
-                    <span className="text-xs font-normal text-[var(--token-text-muted)]"> / mes</span>
+                  <div className="text-lg font-extrabold text-slate-900">
+                    {activePlan.nombre_comercial}
                   </div>
-                  <p className="text-xs text-[var(--token-text-secondary)]">
-                    Incluye {activePlan.trial_days} días en estado <strong>TRIAL</strong> sin cobro inmediato. Al finalizar podrás activar el plan en Checkout.
+                  <div className="font-mono text-3xl font-extrabold tabular-nums text-slate-950">
+                    {formatCurrencyAmount(
+                      computeEffectiveMonthly(activePlan) + selectedAddonsMonthly,
+                      currency
+                    )}
+                    <span className="text-xs font-sans font-semibold text-slate-500"> / mes</span>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Incluye <strong>{activePlan.trial_days} días</strong> en estado{' '}
+                    <strong>TRIAL</strong> sin cobro inmediato.
                   </p>
+                  <ul className="space-y-1.5 pt-2 border-t border-slate-100 text-xs text-slate-700">
+                    {(activePlan.highlights || []).map((h, i) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <span className="font-bold text-emerald-700">✓</span>
+                        <span>{h}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </>
               )}
             </Card>
@@ -512,35 +658,49 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
 
         {/* RUTA /checkout */}
         {currentRoute === '/checkout' && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <Card className="p-5 lg:col-span-2">
-              <form onSubmit={handleCheckoutSubmit} className="space-y-4">
-                <h2 className="text-sm font-bold pb-2 border-b border-[var(--token-border-subtle)]">
-                  Pago y Activación de Suscripción ({currency})
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <Card className="p-6 lg:col-span-8 border-t-[3px] border-t-[#0F4C81]">
+              <form onSubmit={handleCheckoutSubmit} className="space-y-5">
+                <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+                  <BrandIcon name="checkCircle" size={18} duotone badged />
                   <div>
-                    <label className="block font-semibold mb-1">Plan a activar</label>
+                    <h2 className="text-base font-extrabold text-slate-900">
+                      Pago y Activación de Suscripción ({currency})
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Activación inmediata de licencias, cuotas de IA y módulos incluidos.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Plan a activar</label>
                     <EnterpriseSelect
                       searchable={false}
                       value={selectedPlanCode}
                       onChange={(v) => setSelectedPlanCode(v)}
-                      options={plans.map((p) => ({ value: p.plan_codigo, label: p.nombre_comercial }))}
+                      options={normalizedPricingRecords.map((p) => ({
+                        value: p.plan_codigo,
+                        label: p.nombre_comercial,
+                      }))}
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold mb-1">Correo fiscal / facturación</label>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Correo fiscal / facturación *
+                    </label>
                     <input
                       type="email"
                       required
                       value={billingEmail}
                       onChange={(e) => setBillingEmail(e.target.value)}
                       placeholder="finanzas@empresa.com"
-                      className="w-full px-3 py-2 rounded-md border border-[var(--token-border-subtle)] bg-[var(--token-surface-canvas)]"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold mb-1">Red de tarjeta</label>
+                    <label className="block font-bold text-slate-700 mb-1">Red de tarjeta</label>
                     <EnterpriseSelect
                       searchable={false}
                       value={cardBrand}
@@ -553,14 +713,16 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold mb-1">Últimos 4 dígitos (Tokenizado)</label>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Últimos 4 dígitos (Tokenizado) *
+                    </label>
                     <input
                       type="text"
                       maxLength={4}
                       required
                       value={cardLast4}
                       onChange={(e) => setCardLast4(e.target.value.replace(/\D/g, ''))}
-                      className="w-full px-3 py-2 rounded-md border border-[var(--token-border-subtle)] bg-[var(--token-surface-canvas)] font-mono"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono"
                     />
                   </div>
                 </div>
@@ -568,37 +730,61 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full py-2.5 px-4 rounded-md bg-[var(--token-brand-primary)] text-white text-xs font-bold disabled:opacity-45 hover:opacity-95 transition"
+                  className="w-full py-2.5 px-4 rounded-lg bg-[#0F4C81] hover:bg-[#0B3B64] text-white text-xs font-extrabold disabled:opacity-45 transition cursor-pointer"
                 >
-                  {submitting ? 'Confirmando cargo y generando factura...' : 'Confirmar pago y activar Workspace'}
+                  {submitting
+                    ? 'Confirmando cargo y generando factura...'
+                    : 'Confirmar pago y activar Workspace'}
                 </button>
               </form>
             </Card>
 
-            <Card className="p-5 space-y-2.5 h-fit text-xs">
-              <h3 className="font-bold uppercase tracking-wider text-[var(--token-text-muted)]">
+            <Card className="p-5 lg:col-span-4 space-y-3 text-xs border-t-[3px] border-t-emerald-600">
+              <h3 className="font-extrabold uppercase tracking-wider text-slate-500">
                 Desglose Fiscal ({billingCycle})
               </h3>
               {activePlan && (
                 <>
                   {(() => {
-                    const monthly = computeEffectiveMonthly(activePlan);
+                    const monthly = computeEffectiveMonthly(activePlan) + selectedAddonsMonthly;
                     const subtotal = billingCycle === 'ANNUAL' ? monthly * 12 : monthly;
                     const tax = Math.round(subtotal * 0.16);
                     const total = subtotal + tax;
                     return (
-                      <div className="space-y-1.5 pt-2">
+                      <div className="space-y-2 pt-2">
                         <div className="flex justify-between">
-                          <span className="text-[var(--token-text-secondary)]">Subtotal</span>
-                          <span className="font-mono font-semibold">{formatCurrencyAmount(subtotal, currency)}</span>
+                          <span className="text-slate-600">Plan {activePlan.nombre_comercial}</span>
+                          <span className="font-mono font-bold">
+                            {formatCurrencyAmount(computeEffectiveMonthly(activePlan), currency)}/m
+                          </span>
+                        </div>
+                        {selectedAddonsMonthly > 0 && (
+                          <div className="flex justify-between">
+                            <span className="text-slate-600">
+                              Add-ons ({selectedAddonCodes.length})
+                            </span>
+                            <span className="font-mono font-bold">
+                              +{formatCurrencyAmount(selectedAddonsMonthly, currency)}/m
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex justify-between pt-2 border-t border-slate-100">
+                          <span className="text-slate-600">Subtotal</span>
+                          <span className="font-mono font-semibold">
+                            {formatCurrencyAmount(subtotal, currency)}
+                          </span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-[var(--token-text-secondary)]">IVA / Tax (16%)</span>
-                          <span className="font-mono font-semibold">{formatCurrencyAmount(tax, currency)}</span>
+                          <span className="text-slate-600">IVA / Tax (16%)</span>
+                          <span className="font-mono font-semibold">
+                            {formatCurrencyAmount(tax, currency)}
+                          </span>
                         </div>
-                        <div className="flex justify-between pt-2 border-t border-[var(--token-border-subtle)] text-sm font-bold">
+                        <div className="flex justify-between pt-2 border-t border-slate-200 text-sm font-extrabold text-slate-900">
                           <span>Total a pagar</span>
-                          <span className="font-mono">{formatCurrencyAmount(total, currency)}</span>
+                          <span className="font-mono">
+                            {formatCurrencyAmount(total, currency)}
+                          </span>
                         </div>
                       </div>
                     );

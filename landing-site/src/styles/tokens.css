@@ -4,14 +4,15 @@
 
 :root {
   color-scheme: light;
-  --token-brand-primary: #1e40af;
-  --token-brand-primary-hover: #1e3a8a;
-  --token-brand-accent: #f59e0b;
+  --token-brand-primary: #0f4c81;
+  --token-brand-primary-hover: #0b3b64;
+  --token-brand-bright: #0078d4;
+  --token-brand-accent: #d97706;
 
   --token-surface-canvas: #f8fafc;
   --token-surface-card: #ffffff;
-  --token-surface-dark: #020617;
-  --token-surface-dark-elevated: #0f172a;
+  --token-surface-dark: #0b1628;
+  --token-surface-dark-elevated: #0f1e36;
 
   --token-border-subtle: #e2e8f0;
   --token-border-dark: rgba(148, 163, 184, 0.16);
@@ -25,6 +26,18 @@
   --token-status-danger: #dc2626;
 
   --token-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body {
+  font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+}
+
+h1, h2, h3, h4 {
+  font-family: 'Manrope', 'IBM Plex Sans', system-ui, sans-serif;
+}
+
+code, pre, .font-mono {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer utilities {
