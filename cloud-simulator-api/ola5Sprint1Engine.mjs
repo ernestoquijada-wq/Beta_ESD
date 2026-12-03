@@ -194,6 +194,16 @@ export function createDefaultSaasStaffMembers() {
       updated_at: nowIso
     },
     {
+      staff_id: 'STF-SUP-L2-02',
+      email: 'marcos.delgado@esdcloud.io',
+      nombre_completo: 'Marcos Delgado (Soporte L2 Bajío)',
+      saas_role: 'SAAS_SUPPORT_L2',
+      assigned_pods: ['MX-BAJIO'],
+      mfa_enforced: true,
+      activo: true,
+      updated_at: nowIso
+    },
+    {
       staff_id: 'STF-PROD-01',
       email: 'camila.morales@esdcloud.io',
       nombre_completo: 'Camila Morales (Product & UX Analytics)',

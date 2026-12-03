@@ -512,6 +512,7 @@ export interface IBillingRepository {
     currencies: SupportedCurrency[];
     legal_versions: { terms_version: string; privacy_version: string; dpa_version: string };
     plans: CommercialPlanTier[];
+    addons?: SaasPricingAddonDto[];
   }>;
   signupTrialTenant(payload: CommercialSignupRequest): Promise<{
     success: boolean;

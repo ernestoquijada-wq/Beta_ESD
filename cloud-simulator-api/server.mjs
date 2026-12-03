@@ -134,6 +134,7 @@ import {
   updateSaasCustomerOrderStatusRecord
 } from './controlPlaneExecutiveEngine.mjs';
 import {
+  assertPlatformModuleEnabledForContext,
   createDynamicWorkflowRecordForTenant,
   deleteDynamicWorkflowModuleRecord,
   ensureNoCodeOrchestratorState,
@@ -408,9 +409,42 @@ function enrichAssetForUi(asset, tenant) {
   };
 }
 
+const RPC_MODULE_GUARD_MAP = {
+  saveKioskAudit: 'kiosco',
+  resolveTicket: 'capa',
+  getCapaRcaSuggestions: 'capa',
+  listTenantSops: 'sops',
+  uploadTenantSop: 'sops',
+  deleteTenantSop: 'sops',
+  upsertTenantSopChunk: 'sops',
+  getEtlPreviewData: 'datahub',
+  exportFlatReport: 'datahub',
+  getBiCanvasWorkspace: 'datahub',
+  executeBiCanvasQuery: 'datahub',
+  saveBiCanvasDashboard: 'datahub',
+  createBiReadOnlyToken: 'datahub',
+  getRtlsOperationalSnapshot: 'rtls',
+  saveRtlsGateway: 'rtls',
+  deleteRtlsGateway: 'rtls',
+  saveRtlsTag: 'rtls',
+  deleteRtlsTag: 'rtls',
+  simulateRtlsEvent: 'rtls',
+  testRtlsGatewayLivePayload: 'rtls',
+  queryAgenticCopilot: 'copilot_ia'
+};
+
 async function handleRpcOperation(db, operation, args, ctx) {
   const { tenant, session } = ctx;
+  const tenantId = tenant?.tenant_id || session?.tenant_id || 'TNT-PLEXUS-01';
   const siteScope = args[0]?.id_planta || session.id_planta;
+
+  const guardedModuleKey = RPC_MODULE_GUARD_MAP[operation];
+  if (guardedModuleKey) {
+    const modCheck = assertPlatformModuleEnabledForContext(db, session, tenant, guardedModuleKey);
+    if (!modCheck.allowed) {
+      return { success: false, code: 'MODULE_DISABLED_BY_ORCHESTRATOR', error: modCheck.error };
+    }
+  }
 
   switch (operation) {
     /* ── Auth & Bootstrap ── */
@@ -1503,13 +1537,21 @@ async function handleRpcOperation(db, operation, args, ctx) {
         return { success: false, error: 'Debes aceptar Términos, Privacidad y DPA (Clickwrap obligatorio).' };
       }
 
-      const dynamicPlans = getPublicPricingCatalogRecord(db).plans;
+      const catalogSnapshot = getPublicPricingCatalogRecord(db);
+      const dynamicPlans = catalogSnapshot.plans;
+      const dynamicAddons = catalogSnapshot.addons || [];
       const plan = dynamicPlans.find((pl) => pl.plan_codigo === p.plan_codigo) || dynamicPlans[1] || COMMERCIAL_PLANS[1];
       const currency = ['USD', 'MXN', 'EUR'].includes(String(p.currency_code || '').toUpperCase())
         ? String(p.currency_code).toUpperCase()
         : 'USD';
       const cycle = String(p.billing_cycle || '').toUpperCase() === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY';
-      const monthlyMajor = plan.prices_monthly[currency] || plan.prices_monthly.USD;
+      const requestedAddons = Array.isArray(p.selected_addons) ? p.selected_addons.map((c) => String(c).trim().toUpperCase()) : [];
+      const matchedAddons = dynamicAddons.filter((a) => a.activo !== false && requestedAddons.includes(a.addon_code));
+      const addonsMonthlyMajor = matchedAddons.reduce((sum, ad) => {
+        const unit = currency === 'MXN' ? ad.price_mxn_monthly : currency === 'EUR' ? Math.round(ad.price_usd_monthly * 0.92) : ad.price_usd_monthly;
+        return sum + Number(unit || 0);
+      }, 0);
+      const monthlyMajor = (plan.prices_monthly[currency] || plan.prices_monthly.USD) + addonsMonthlyMajor;
       const subtotalMinor = cycle === 'ANNUAL'
         ? Math.round(monthlyMajor * 12 * (1 - plan.annual_discount_pct / 100) * 100)
         : Math.round(monthlyMajor * 100);
@@ -1518,7 +1560,8 @@ async function handleRpcOperation(db, operation, args, ctx) {
       const newTenantId = `TNT-${company.replace(/[^A-Za-z0-9]/g, '').slice(0, 5).toUpperCase() || 'NEW'}-${Math.floor(10 + Math.random() * 89)}`;
       const newOrgId = `ORG-${newTenantId}`;
       const nowIso = new Date().toISOString();
-      const trialEnd = new Date(Date.now() + 14 * 86400000).toISOString();
+      const trialDays = Math.max(1, Number(plan.trial_days || 14));
+      const trialEnd = new Date(Date.now() + trialDays * 86400000).toISOString();
       const digest = crypto.createHash('sha256').update(`${newTenantId}|${email}|v2026.11|${nowIso}`).digest('hex');
 
       const baseClone = createInitialDatabase().tenants['TNT-PLEXUS-01'];
@@ -1545,6 +1588,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
           billing_email: email,
           read_only_mode: false,
           modules_entitled: plan.modules_entitled,
+          addons_entitled: matchedAddons.map((a) => a.addon_code),
           max_sites: plan.max_sites,
           max_assets: plan.max_assets,
           max_users: plan.max_users,
@@ -1610,16 +1654,25 @@ async function handleRpcOperation(db, operation, args, ctx) {
     case 'completeCommercialCheckout': {
       const p = args[0] || {};
       const targetTenant = (p.tenant_id && db.tenants[p.tenant_id]) || tenant;
-      const dynamicPlans = getPublicPricingCatalogRecord(db).plans;
+      const catalogSnapshot = getPublicPricingCatalogRecord(db);
+      const dynamicPlans = catalogSnapshot.plans;
+      const dynamicAddons = catalogSnapshot.addons || [];
       const plan = dynamicPlans.find((pl) => pl.plan_codigo === p.plan_codigo) || dynamicPlans[1] || COMMERCIAL_PLANS[1];
       const currency = ['USD', 'MXN', 'EUR'].includes(String(p.currency_code || '').toUpperCase())
         ? String(p.currency_code).toUpperCase()
         : 'USD';
       const cycle = String(p.billing_cycle || '').toUpperCase() === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY';
-      const monthlyMajor = plan.prices_monthly[currency] || plan.prices_monthly.USD;
-      const subtotalMinor = cycle === 'ANNUAL'
-        ? Math.round(monthlyMajor * 12 * (1 - plan.annual_discount_pct / 100) * 100)
-        : Math.round(monthlyMajor * 100);
+      const requestedAddons = Array.isArray(p.selected_addons) ? p.selected_addons.map((c) => String(c).trim().toUpperCase()) : [];
+      const matchedAddons = dynamicAddons.filter((a) => a.activo !== false && requestedAddons.includes(a.addon_code));
+      const addonsMonthlyMajor = matchedAddons.reduce((sum, ad) => {
+        const unit = currency === 'MXN' ? ad.price_mxn_monthly : currency === 'EUR' ? Math.round(ad.price_usd_monthly * 0.92) : ad.price_usd_monthly;
+        return sum + Number(unit || 0);
+      }, 0);
+      const planMonthlyMajor = cycle === 'ANNUAL'
+        ? Math.round((plan.prices_monthly[currency] || plan.prices_monthly.USD) * (1 - plan.annual_discount_pct / 100))
+        : (plan.prices_monthly[currency] || plan.prices_monthly.USD);
+      const combinedMonthly = planMonthlyMajor + addonsMonthlyMajor;
+      const subtotalMinor = (cycle === 'ANNUAL' ? combinedMonthly * 12 : combinedMonthly) * 100;
       const taxMinor = Math.round(subtotalMinor * 0.16);
       const totalMinor = subtotalMinor + taxMinor;
       const nowIso = new Date().toISOString();
@@ -1639,6 +1692,11 @@ async function handleRpcOperation(db, operation, args, ctx) {
         billing_email: p.billing_email || targetTenant.entitlements.billing_email || session.email,
         read_only_mode: false,
         modules_entitled: plan.modules_entitled,
+        addons_entitled: matchedAddons.map((a) => a.addon_code),
+        max_sites: plan.max_sites,
+        max_assets: plan.max_assets,
+        max_users: plan.max_users,
+        max_rtls_gateways: plan.max_rtls_gateways,
         ai_monthly_quota: plan.ai_monthly_quota
       };
 
@@ -1646,6 +1704,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
         id_invoice: `INV-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
         tenant_id: targetTenant.tenant_id,
         plan_codigo: plan.plan_codigo,
+        addons_billed: matchedAddons.map((a) => a.addon_code),
         currency_code: currency,
         subtotal_minor_units: subtotalMinor,
         tax_minor_units: taxMinor,
@@ -1673,7 +1732,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
         subscription: tenant.entitlements,
         invoices: tenant.invoices || [],
         clickwrap: tenant.clickwrap || null,
-        plans: COMMERCIAL_PLANS
+        plans: getPublicPricingCatalogRecord(db).plans
       };
 
     case 'updateTenantSubscriptionState': {
@@ -2404,7 +2463,9 @@ async function handleRpcOperation(db, operation, args, ctx) {
     /* ── Ola 5 Sprint 3: Helpdesk Regional, SLA, Formularios Dinámicos, JIT 24h, Agent Assist & UX Friction ── */
     case 'getTenantSupportWorkspace': {
       ensureOla5Sprint3State(db);
-      return getTenantSupportWorkspaceRecord(db, tenant);
+      const res = getTenantSupportWorkspaceRecord(db, tenant);
+      if (res.escalated_any) saveDatabase(db);
+      return res;
     }
 
     case 'createSupportTicket': {
@@ -2464,7 +2525,9 @@ async function handleRpcOperation(db, operation, args, ctx) {
     case 'getControlPlaneSupportQueue': {
       assertRole(session, ['SAAS_OWNER', 'SAAS_SUPPORT_L1', 'SAAS_SUPPORT_L2']);
       ensureOla5Sprint3State(db);
-      return getControlPlaneSupportQueueRecord(db, session);
+      const res = getControlPlaneSupportQueueRecord(db, session);
+      if (res.escalated_any) saveDatabase(db);
+      return res;
     }
 
     case 'updateSupportTicketStatus': {
@@ -2832,6 +2895,11 @@ async function handleRpcOperation(db, operation, args, ctx) {
       assertTenantWritable(tenant);
       const res = createDynamicWorkflowRecordForTenant(db, tenant, session, args[0] || {});
       if (res.success) {
+        if (Array.isArray(res.pending_webhooks) && res.pending_webhooks.length > 0 && tenant) {
+          for (const whEv of res.pending_webhooks) {
+            await dispatchTenantWebhookEvent(tenant, whEv.event_type, whEv.payload);
+          }
+        }
         db.syncVersion = Date.now();
         saveDatabase(db);
       }
@@ -2842,6 +2910,11 @@ async function handleRpcOperation(db, operation, args, ctx) {
       assertTenantWritable(tenant);
       const res = transitionDynamicWorkflowRecordForTenant(db, tenant, session, args[0] || {});
       if (res.success) {
+        if (Array.isArray(res.pending_webhooks) && res.pending_webhooks.length > 0 && tenant) {
+          for (const whEv of res.pending_webhooks) {
+            await dispatchTenantWebhookEvent(tenant, whEv.event_type, whEv.payload);
+          }
+        }
         db.syncVersion = Date.now();
         saveDatabase(db);
       }
@@ -3007,6 +3080,11 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, status, { success: false, code: auth.code, error: auth.error });
         return;
       }
+      const rtlsGuard = assertPlatformModuleEnabledForContext(db, { rol: 'AUDITOR' }, auth.tenant, 'rtls');
+      if (!rtlsGuard.allowed) {
+        sendJson(res, 403, { success: false, code: 'MODULE_DISABLED_BY_ORCHESTRATOR', error: rtlsGuard.error });
+        return;
+      }
       const result = ingestRtlsTelemetryBatch(db, auth.tenant, auth.gateway, body);
       if (result.success) {
         db.syncVersion = Date.now();
@@ -3039,6 +3117,11 @@ const server = http.createServer(async (req, res) => {
       if (!auth.ok) {
         const status = auth.code === 'BI_DATASET_FORBIDDEN' ? 403 : 401;
         sendJson(res, status, { success: false, code: auth.code, error: auth.error });
+        return;
+      }
+      const biGuard = assertPlatformModuleEnabledForContext(db, { rol: 'CLIENT_ADMIN' }, auth.tenant, 'datahub');
+      if (!biGuard.allowed) {
+        sendJson(res, 403, { success: false, code: 'MODULE_DISABLED_BY_ORCHESTRATOR', error: biGuard.error });
         return;
       }
       sendJson(res, 200, exportBiDatasetWithToken(db, auth.tenant, auth.dataset, standardPack));

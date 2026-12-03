@@ -597,6 +597,7 @@ export interface CommercialSignupRequest {
   plan_codigo: string;
   currency_code: SupportedCurrency;
   billing_cycle: BillingCycle;
+  selected_addons?: string[];
   legal_consent: ClickwrapLegalConsent;
 }
 
@@ -605,6 +606,7 @@ export interface CommercialCheckoutRequest {
   plan_codigo: string;
   currency_code: SupportedCurrency;
   billing_cycle: BillingCycle;
+  selected_addons?: string[];
   billing_email: string;
   card_brand: string;
   card_last4: string;
@@ -614,6 +616,7 @@ export interface TenantBillingInvoice {
   id_invoice: string;
   tenant_id: string;
   plan_codigo: string;
+  addons_billed?: string[];
   currency_code: SupportedCurrency;
   subtotal_minor_units: number;
   tax_minor_units: number;
@@ -916,7 +919,8 @@ export type WebhookEventType =
   | 'asset.found_external'
   | 'rtls.geofence_breach'
   | 'rtls.low_battery'
-  | 'rtls.signal_lost';
+  | 'rtls.signal_lost'
+  | 'workflow.record_event';
 
 export type WebhookAuthType = 'NONE' | 'BEARER' | 'API_KEY' | 'HMAC_SHA256';
 

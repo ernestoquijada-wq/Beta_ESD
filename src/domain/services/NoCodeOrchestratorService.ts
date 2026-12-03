@@ -57,6 +57,17 @@ export function resolveEffectiveModuleState(
     };
   }
 
+  // Master Kill Switch: si el interruptor global está apagado, pausa el módulo para todos los planes
+  // (solo un Override explícito por Empresa = FORCE_ON puede habilitarlo).
+  if (entry.enabled_global === false) {
+    return {
+      module_key: entry.module_key,
+      enabled: false,
+      source: 'GLOBAL_SWITCH',
+      sub_capabilities: { ...(entry.sub_capabilities_json || {}) },
+    };
+  }
+
   if (cleanPlan && typeof entry.plan_entitlements_json?.[cleanPlan] === 'boolean') {
     return {
       module_key: entry.module_key,

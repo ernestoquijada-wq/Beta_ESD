@@ -156,14 +156,12 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
 
   useEffect(() => {
     let active = true;
-    const apiBase = getViteEnv('VITE_AWS_API_BASE_URL', 'http://localhost:4000').replace(
-      /\/+$/,
-      ''
-    );
+    const rawBase = getViteEnv('VITE_AWS_API_BASE_URL', 'http://localhost:4000').replace(/\/+$/, '');
+    const publicRoot = rawBase.replace(/\/v1$/i, '');
 
     const loadPublicCatalog = async () => {
       try {
-        const resp = await fetch(`${apiBase}/v1/public/pricing-catalog`);
+        const resp = await fetch(`${publicRoot}/v1/public/pricing-catalog`);
         if (resp.ok) {
           const data = await resp.json();
           if (active && data?.success && Array.isArray(data.plans) && data.plans.length > 0) {
@@ -184,6 +182,9 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
           if (!active || !res?.success) return;
           if (Array.isArray(res.plans) && res.plans.length > 0) {
             setPlans(res.plans);
+          }
+          if (Array.isArray(res.addons) && res.addons.length > 0) {
+            setAddons(res.addons);
           }
           if (res.legal_versions) {
             setLegalVersions(res.legal_versions);
@@ -267,6 +268,7 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
         plan_codigo: selectedPlanCode,
         currency_code: currency,
         billing_cycle: billingCycle,
+        selected_addons: selectedAddonCodes,
         legal_consent: {
           terms_version: legalVersions.terms_version,
           privacy_version: legalVersions.privacy_version,
@@ -303,6 +305,7 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
         plan_codigo: selectedPlanCode,
         currency_code: currency,
         billing_cycle: billingCycle,
+        selected_addons: selectedAddonCodes,
         billing_email: billingEmail.trim(),
         card_brand: cardBrand,
         card_last4: cardLast4.trim().slice(-4),
@@ -418,7 +421,7 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  {cycle === 'MONTHLY' ? 'Mensual' : 'Anual (-18%)'}
+                  {cycle === 'MONTHLY' ? 'Mensual' : `Anual (-${activePlan?.annual_discount_pct || 20}%)`}
                 </button>
               ))}
             </div>

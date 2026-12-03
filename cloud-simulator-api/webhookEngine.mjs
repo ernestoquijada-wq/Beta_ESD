@@ -9,7 +9,8 @@ export const ALLOWED_WEBHOOK_EVENTS = [
   'asset.found_external',
   'rtls.geofence_breach',
   'rtls.low_battery',
-  'rtls.signal_lost'
+  'rtls.signal_lost',
+  'workflow.record_event'
 ];
 
 export function validateWebhookTargetUrl(rawUrl) {

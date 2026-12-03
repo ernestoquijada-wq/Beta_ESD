@@ -156,7 +156,7 @@ export const EXECUTIVE_CONTROL_PLANE_CATALOG: ReadonlyArray<ExecutiveNavWorkspac
         label: 'Editor de Página Web y Venta',
         subtitle: 'Constructor visual de vitrina pública y precios',
         iconName: 'globe',
-        moduleKey: 'cp_cms',
+        moduleKey: 'cp_web_editor',
       },
       {
         id: 'cp_rules_ai',

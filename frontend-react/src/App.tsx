@@ -546,7 +546,7 @@ const WorkspaceScreen: React.FC<{
 
   const navGroups = useMemo<EnterpriseNavGroup[]>(() => {
     const filterTenant = (items: EnterpriseNavGroup['items']) =>
-      items.filter((i) => !disabledModuleKeys.has(i.moduleId));
+      items.filter((i) => i.id === 'soporte' || !disabledModuleKeys.has(i.moduleId));
 
     const tenantGroups: EnterpriseNavGroup[] = [
       {
@@ -790,6 +790,21 @@ const WorkspaceScreen: React.FC<{
       }
     }
 
+    const tenantGuardableNavs = new Set(['dashboard', 'kiosco', 'capa', 'sops', 'datahub']);
+    if (tenantGuardableNavs.has(activeNavId) && disabledModuleKeys.has(activeNavId)) {
+      return (
+        <Card className="p-6 max-w-2xl mx-auto mt-6 space-y-2 border-amber-200 bg-amber-50/40">
+          <div className="flex items-center gap-2 text-amber-900 font-extrabold text-sm">
+            <BrandIcon name="lock" size={16} duotone />
+            <span>Módulo pausado por el Orquestador de Plataforma</span>
+          </div>
+          <p className="text-xs text-slate-600">
+            El módulo <strong>{activeNavId.toUpperCase()}</strong> está deshabilitado actualmente para tu plan o empresa. Contacta al administrador o abre una solicitud en Soporte Técnico.
+          </p>
+        </Card>
+      );
+    }
+
     if (activeNavId === 'kiosco') {
       return (
         <KioskAuditView
@@ -815,6 +830,7 @@ const WorkspaceScreen: React.FC<{
           orgNodes={orgNodes}
           protocols={rawProtocols}
           nextConsecutiveId={nextConsecutiveId}
+          rtlsEnabled={!disabledModuleKeys.has('rtls')}
           onToggleAssetStatus={async (assetId, nextActive) => {
             const res = await repositories.assets.saveEntity(
               'DB_Activos',
@@ -983,7 +999,7 @@ const WorkspaceScreen: React.FC<{
     }
 
     if (activeNavId === 'datahub') {
-      return <DataHubEtlView />;
+      return <DataHubEtlView rtlsEnabled={!disabledModuleKeys.has('rtls')} />;
     }
 
     if (activeNavId === 'billing') {
@@ -1355,7 +1371,13 @@ const WorkspaceScreen: React.FC<{
         }}
         topBarActions={
           <LocalCloudToolbar
-            onOpenCopilot={() => setCopilotOpen(true)}
+            onOpenCopilot={() => {
+              if (disabledModuleKeys.has('copilot_ia')) {
+                toast.warning('El Copiloto IA está pausado por el Orquestador de Módulos para este plan o empresa.');
+                return;
+              }
+              setCopilotOpen(true);
+            }}
             onNavigateCommercial={navigateToCommercialRoute}
             onDataChanged={loadDomainData}
             onOpenAssetInKiosk={(assetId) => {

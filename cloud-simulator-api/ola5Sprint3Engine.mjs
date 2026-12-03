@@ -478,10 +478,14 @@ function getStaffRecordForSession(db, session) {
 
 export function getTenantSupportWorkspaceRecord(db, tenant) {
   ensureOla5Sprint3State(db);
+  let escalatedAny = false;
   const tickets = (db.controlPlane.supportTickets || [])
     .filter((t) => t.tenant_id === tenant.tenant_id)
     .map((t) => {
+      const prevTier = t.assigned_tier;
+      const prevState = t.estado;
       evaluateTicketSlaAndEscalate(db, t);
+      if (t.assigned_tier !== prevTier || t.estado !== prevState) escalatedAny = true;
       return {
         ...t,
         // Jamás exponer notas internas de soporte al Tenant Plane
@@ -498,7 +502,8 @@ export function getTenantSupportWorkspaceRecord(db, tenant) {
     tickets,
     form_schemas: db.controlPlane.supportFormSchemas || [],
     jit_grants: grants,
-    jit_audit_logs: audits
+    jit_audit_logs: audits,
+    escalated_any: escalatedAny
   };
 }
 
@@ -581,6 +586,19 @@ export function postSupportTicketMessageRecord(db, tenant, session, payload) {
   const actorIsControl = isControlPlaneRole(session?.rol);
   if (!actorIsControl && ticket.tenant_id !== tenant.tenant_id) {
     return { success: false, error: 'TENANT_ISOLATION_VIOLATION: No puedes comentar tickets de otro tenant.' };
+  }
+  if (actorIsControl) {
+    const canonical = normalizeControlPlaneRole(session?.rol);
+    if (canonical !== 'SAAS_OWNER') {
+      const staff = getStaffRecordForSession(db, session);
+      const podSet = new Set((staff?.assigned_pods || []).map((p) => String(p).toUpperCase()));
+      if (!podSet.has(String(ticket.pod_code || '').toUpperCase())) {
+        return {
+          success: false,
+          error: `POD_ACCESS_DENIED: El ticket ${ticketId} pertenece al Pod '${ticket.pod_code}', fuera de tu asignación regional.`
+        };
+      }
+    }
   }
   const isInternalNote = actorIsControl && Boolean(payload?.is_internal_note);
 
@@ -680,9 +698,16 @@ export function getControlPlaneSupportQueueRecord(db, session) {
     : staff?.assigned_pods || [];
   const podSet = new Set(assignedPods.map((p) => String(p).toUpperCase()));
 
+  let escalatedAny = false;
   const tickets = (db.controlPlane.supportTickets || [])
     .filter((t) => canonical === 'SAAS_OWNER' || podSet.has(String(t.pod_code).toUpperCase()))
-    .map((t) => evaluateTicketSlaAndEscalate(db, t));
+    .map((t) => {
+      const prevTier = t.assigned_tier;
+      const prevState = t.estado;
+      const evaluated = evaluateTicketSlaAndEscalate(db, t);
+      if (evaluated.assigned_tier !== prevTier || evaluated.estado !== prevState) escalatedAny = true;
+      return evaluated;
+    });
 
   const nowMs = Date.now();
   const activeGrants = (db.controlPlane.supportJitGrants || []).filter(
@@ -705,7 +730,8 @@ export function getControlPlaneSupportQueueRecord(db, session) {
     sla_policies: db.controlPlane.supportSlaPolicies || [],
     form_schemas: db.controlPlane.supportFormSchemas || [],
     active_jit_grants: activeGrants,
-    jit_audit_logs: jitLogs
+    jit_audit_logs: jitLogs,
+    escalated_any: escalatedAny
   };
 }
 
@@ -796,6 +822,13 @@ export function getSupportAgentAssistRecord(db, session, idTicketSoporte) {
   const ticket = (db.controlPlane.supportTickets || []).find((t) => t.id_ticket_soporte === idTicketSoporte);
   if (!ticket) {
     return { success: false, id_ticket_soporte: idTicketSoporte, probable_diagnosis: '', confidence_pct: 0, recommended_escalation: 'KEEP_L1', escalation_reason: '', guided_steps: [], product_docs_citations: [], draft_client_reply: '', error: 'Ticket no encontrado.' };
+  }
+  if (canonical !== 'SAAS_OWNER') {
+    const staff = getStaffRecordForSession(db, session);
+    const podSet = new Set((staff?.assigned_pods || []).map((p) => String(p).toUpperCase()));
+    if (!podSet.has(String(ticket.pod_code || '').toUpperCase())) {
+      return { success: false, id_ticket_soporte: idTicketSoporte, probable_diagnosis: '', confidence_pct: 0, recommended_escalation: 'KEEP_L1', escalation_reason: '', guided_steps: [], product_docs_citations: [], draft_client_reply: '', error: `POD_ACCESS_DENIED: Ticket fuera de tus Pods regionales (${ticket.pod_code}).` };
+    }
   }
   evaluateTicketSlaAndEscalate(db, ticket);
   const answersSummary = Object.entries(ticket.form_answers_json || {})

@@ -857,7 +857,7 @@ export const CmsLandingRenderer: React.FC<CmsLandingRendererProps> = ({
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
-                      Anual (-18%)
+                      Anual (-{Math.max(...pricingPlans.map((p) => p.annual_discount_pct || 20), 18)}%)
                     </button>
                   </div>
 

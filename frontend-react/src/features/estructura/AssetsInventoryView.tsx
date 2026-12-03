@@ -77,6 +77,7 @@ export interface AssetsInventoryViewProps {
   nextConsecutiveId?: string;
   companyName?: string;
   companyLogoUrl?: string;
+  rtlsEnabled?: boolean;
   onToggleAssetStatus: (assetId: string, nextActive: boolean) => void;
   onEditAsset: (asset: InventoryAssetItem) => void;
   onOpenAssetLifecycle?: (assetId: string) => void;
@@ -123,6 +124,7 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
   protocols = [],
   nextConsecutiveId = 'ESD-0007',
   companyName = 'ESD Control',
+  rtlsEnabled = true,
   companyLogoUrl,
   onToggleAssetStatus,
   onEditAsset,
@@ -320,20 +322,22 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
               {areas.length}
             </span>
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'rtls'}
-            onClick={() => setActiveTab('rtls')}
-            className={`px-3 py-1.5 rounded-[var(--token-radius-sm)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-              activeTab === 'rtls'
-                ? 'bg-[var(--token-surface-card)] text-[var(--token-text-primary)] shadow-xs'
-                : 'text-[var(--token-text-muted)] hover:text-[var(--token-text-primary)]'
-            }`}
-          >
-            <BrandIcon name="network" size={13} duotone />
-            <span>RTLS / RFID / BLE</span>
-          </button>
+          {rtlsEnabled && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'rtls'}
+              onClick={() => setActiveTab('rtls')}
+              className={`px-3 py-1.5 rounded-[var(--token-radius-sm)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                activeTab === 'rtls'
+                  ? 'bg-[var(--token-surface-card)] text-[var(--token-text-primary)] shadow-xs'
+                  : 'text-[var(--token-text-muted)] hover:text-[var(--token-text-primary)]'
+              }`}
+            >
+              <BrandIcon name="network" size={13} duotone />
+              <span>RTLS / RFID / BLE</span>
+            </button>
+          )}
         </div>
 
         {onSaveEntity && (

@@ -20,7 +20,7 @@ const DATASETS = [
   { id: 'QUALITY_CATALOG', label: 'Catálogo Calidad', desc: 'Parámetros normativos y tolerancias' },
 ] as const;
 
-export const DataHubEtlView: React.FC = () => {
+export const DataHubEtlView: React.FC<{ rtlsEnabled?: boolean }> = ({ rtlsEnabled = true }) => {
   const { repositories, etlProfiles, workspaceCatalogs, revalidateWorkspace } = useEnterpriseContext();
   const [sectionTab, setSectionTab] = useState<DataHubSectionTab>('etl');
   const [activeDataset, setActiveDataset] = useState<string>('MASTER_EAV_PIVOT');
@@ -140,11 +140,11 @@ export const DataHubEtlView: React.FC = () => {
             {(
               [
                 { id: 'etl', label: 'Exportación ETL' },
-                { id: 'bi_canvas', label: '📊 BI Canvas 360° & Token' },
+                { id: 'bi_canvas', label: 'BI Canvas 360° & Token' },
                 { id: 'bi_builder', label: 'BI & Report Builder' },
                 { id: 'report_policy', label: 'Política Reportes PDF/Excel' },
                 { id: 'webhooks', label: 'Conexiones Webhook' },
-                { id: 'rtls', label: '📡 RTLS IoT & Simulador' },
+                ...(rtlsEnabled ? [{ id: 'rtls' as const, label: 'RTLS IoT & Simulador' }] : []),
               ] as const
             ).map((tab) => (
               <button

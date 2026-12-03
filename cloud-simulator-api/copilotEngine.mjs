@@ -350,52 +350,54 @@ function buildLiveOperationalContext(tenant, session, query, meta = {}) {
     }
   }
 
-  for (const std of GLOBAL_STANDARD_KNOWLEDGE) {
-    const score = computeLexicalScore(searchStr, `${std.citation_ref} ${std.doc_title} ${std.tipo_activo} ${std.excerpt_text}`);
-    if (score >= 0.15) {
-      ragCandidates.push({
-        source_scope: 'GLOBAL_STANDARD',
-        priority_tier: 2,
-        source_label: 'Nivel 2 · Norma ANSI/ESD S20.20',
-        citation_ref: std.citation_ref,
-        doc_title: std.doc_title,
-        excerpt_text: std.excerpt_text,
-        similitud_coseno: score,
-        weighted_score: Number((score * 1.1).toFixed(4))
-      });
+  if (!meta?.strictSopOnly) {
+    for (const std of GLOBAL_STANDARD_KNOWLEDGE) {
+      const score = computeLexicalScore(searchStr, `${std.citation_ref} ${std.doc_title} ${std.tipo_activo} ${std.excerpt_text}`);
+      if (score >= 0.15) {
+        ragCandidates.push({
+          source_scope: 'GLOBAL_STANDARD',
+          priority_tier: 2,
+          source_label: 'Nivel 2 · Norma ANSI/ESD S20.20',
+          citation_ref: std.citation_ref,
+          doc_title: std.doc_title,
+          excerpt_text: std.excerpt_text,
+          similitud_coseno: score,
+          weighted_score: Number((score * 1.1).toFixed(4))
+        });
+      }
     }
-  }
 
-  for (const tk of closedTickets) {
-    if (!tk.causa_raiz && !tk.acciones_correctivas) continue;
-    const score = computeLexicalScore(searchStr, `${tk.id_activo} ${tk.sintoma_notas || ''} ${tk.causa_raiz || ''} ${tk.acciones_correctivas || ''} ${tk.componente_afectado || ''}`);
-    if (score >= 0.18) {
-      ragCandidates.push({
-        source_scope: 'VALIDATED_CAPA',
-        priority_tier: 3,
-        source_label: 'Nivel 3 · Historial CAPA Planta',
-        citation_ref: `Ticket ${tk.id_ticket}`,
-        doc_title: `RCA Validado (${tk.id_activo})`,
-        excerpt_text: `Causa Raíz: ${tk.causa_raiz || '-'} | Acción: ${tk.acciones_correctivas || '-'}`,
-        similitud_coseno: score,
-        weighted_score: Number((score * 0.9).toFixed(4))
-      });
+    for (const tk of closedTickets) {
+      if (!tk.causa_raiz && !tk.acciones_correctivas) continue;
+      const score = computeLexicalScore(searchStr, `${tk.id_activo} ${tk.sintoma_notas || ''} ${tk.causa_raiz || ''} ${tk.acciones_correctivas || ''} ${tk.componente_afectado || ''}`);
+      if (score >= 0.18) {
+        ragCandidates.push({
+          source_scope: 'VALIDATED_CAPA',
+          priority_tier: 3,
+          source_label: 'Nivel 3 · Historial CAPA Planta',
+          citation_ref: `Ticket ${tk.id_ticket}`,
+          doc_title: `RCA Validado (${tk.id_activo})`,
+          excerpt_text: `Causa Raíz: ${tk.causa_raiz || '-'} | Acción: ${tk.acciones_correctivas || '-'}`,
+          similitud_coseno: score,
+          weighted_score: Number((score * 0.9).toFixed(4))
+        });
+      }
     }
-  }
 
-  for (const bp of CURATED_INDUSTRY_BEST_PRACTICES) {
-    const score = computeLexicalScore(searchStr, `${bp.citation_ref} ${bp.doc_title} ${bp.tipo_activo} ${bp.excerpt_text}`);
-    if (score >= 0.14) {
-      ragCandidates.push({
-        source_scope: 'CURATED_INDUSTRY_BP',
-        priority_tier: 4,
-        source_label: 'Nivel 4 · Mejores Prácticas Curadas',
-        citation_ref: bp.citation_ref,
-        doc_title: bp.doc_title,
-        excerpt_text: bp.excerpt_text,
-        similitud_coseno: score,
-        weighted_score: Number((score * 0.65).toFixed(4))
-      });
+    for (const bp of CURATED_INDUSTRY_BEST_PRACTICES) {
+      const score = computeLexicalScore(searchStr, `${bp.citation_ref} ${bp.doc_title} ${bp.tipo_activo} ${bp.excerpt_text}`);
+      if (score >= 0.14) {
+        ragCandidates.push({
+          source_scope: 'CURATED_INDUSTRY_BP',
+          priority_tier: 4,
+          source_label: 'Nivel 4 · Mejores Prácticas Curadas',
+          citation_ref: bp.citation_ref,
+          doc_title: bp.doc_title,
+          excerpt_text: bp.excerpt_text,
+          similitud_coseno: score,
+          weighted_score: Number((score * 0.65).toFixed(4))
+        });
+      }
     }
   }
 
@@ -593,10 +595,13 @@ function buildSmartLocalResponse(db, tenant, ctx, query, meta) {
         (passes
           ? `✅ **CUMPLE NORMA** (dentro del límite ±35 V). ${ideal ? 'Se encuentra en zona óptima (< ±15 V).' : 'Sin embargo, está cerca del umbral de alerta; conviene programar limpieza preventiva de agujas emisoras.'}`
           : `❌ **FUERA DE NORMA (FALLA ESD)**: excede el límite normativo de **±35 V** por **${(absV - 35).toFixed(1)} V**. Se debe bloquear la estación, abrir Ticket CAPA y recalibrar el ionizador antes de procesar componentes sensibles.`);
+      const topSopVolt = ctx.citations.find((c) => c.priority_tier === 1 && c.source_scope === 'TENANT_SOP');
       steps = passes
         ? [
             'Registrar la medición en Kiosco y confirmar tiempo de descarga (< 5 s de 1000 V a 100 V).',
-            'Mantener limpieza periódica de emisores de tungsteno según SOP-ION-008 §4.1.'
+            topSopVolt
+              ? `Mantener limpieza periódica de emisores de tungsteno según ${topSopVolt.citation_ref} (${topSopVolt.doc_title}).`
+              : 'Mantener limpieza periódica de emisores de tungsteno según procedimiento interno de ionización.'
           ]
         : [
             'Detener el procesamiento de ensambles sensibles en la estación afectada y abrir Ticket CAPA.',
@@ -635,7 +640,9 @@ function buildSmartLocalResponse(db, tenant, ctx, query, meta) {
             ]
           : [
               'Verificar continuidad física del broche de tierra, cable banana y punto común de tierra (Common Point Ground).',
-              'Limpiar el tapete únicamente con limpiador antiestático libre de IPA y silicona (SOP-EPA-014 §3.2).',
+              ctx.citations.find((c) => c.priority_tier === 1 && c.source_scope === 'TENANT_SOP')
+                ? `Aplicar limpieza certificada según ${ctx.citations.find((c) => c.priority_tier === 1 && c.source_scope === 'TENANT_SOP').citation_ref}.`
+                : 'Limpiar el tapete únicamente con limpiador antiestático libre de IPA y silicona.',
               'Repetir medición RtG con electrodos de 2.27 kg (5 lb) a 100 V durante 15 s según ANSI/ESD STM4.1.',
               'Si persiste fuera de rango, reemplazar el tapete y registrar la medición de cierre en el Ticket CAPA.'
             ];
@@ -689,10 +696,16 @@ function buildSmartLocalResponse(db, tenant, ctx, query, meta) {
       );
     }
     summary = blocks.join('\n\n');
+    const topTier1Sop = ctx.citations.find((c) => c.priority_tier === 1 && c.source_scope === 'TENANT_SOP') || null;
+    if (topTier1Sop) {
+      summary += `\n\n**Procedimiento Interno Aplicable (${topTier1Sop.citation_ref} · ${topTier1Sop.doc_title}):** ${topTier1Sop.excerpt_text.slice(0, 220)}`;
+    }
     const primary = targetAssets[0];
     if (primary.tipo_activo === 'IONIZADOR') {
       steps = [
-        `Limpiar agujas emisoras de tungsteno de ${primary.id_activo} con hisopo libre de pelusa (SOP-ION-008 §4.1).`,
+        topTier1Sop
+          ? `Seguir procedimiento interno ${topTier1Sop.citation_ref} (${topTier1Sop.doc_title}) para mantenimiento de ${primary.id_activo}.`
+          : `Limpiar agujas emisoras de tungsteno de ${primary.id_activo} con hisopo libre de pelusa según guía de ionización.`,
         'Recalibrar offset de voltaje dentro de ±15 V (límite normativo ±35 V ANSI/ESD STM3.1).',
         'Validar tiempo de descarga (< 5 s) y cerrar Ticket CAPA con lectura post-reparación.'
       ];
@@ -845,6 +858,52 @@ function buildSmartLocalResponse(db, tenant, ctx, query, meta) {
   };
 }
 
+const TONE_DIRECTIVES = {
+  TECNICO_AUDITOR: 'Usa tono técnico formal de auditor certificado ANSI/ESD S20.20, citando métricas y referencias normativas exactas.',
+  OPERATIVO_CONCISO: 'Usa tono operativo conciso de piso: viñetas breves, acciones directas y sin rodeos.',
+  DIDACTICO_PISO: 'Usa tono didáctico y claro para operadores en entrenamiento, explicando el porqué de cada paso de seguridad ESD.'
+};
+
+async function callByomCustomEndpoint(gov, systemInstruction, userPrompt) {
+  const endpoint = String(gov?.byom_endpoint_url || '').trim();
+  const modelId = String(gov?.byom_model_id || '').trim();
+  if (!endpoint || !endpoint.startsWith('https://') || !modelId) {
+    return { ok: false, error: 'BYOM_CONFIG_INCOMPLETE' };
+  }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 9000);
+    const headers = { 'Content-Type': 'application/json' };
+    if (gov.byom_api_key_encrypted) {
+      headers.Authorization = `Bearer ${gov.byom_api_key_encrypted}`;
+    }
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      headers,
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: modelId,
+        temperature: 0.2,
+        messages: [
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: userPrompt }
+        ]
+      })
+    });
+    clearTimeout(timer);
+    if (!resp.ok) return { ok: false, error: `BYOM_HTTP_${resp.status}` };
+    const data = await resp.json();
+    const text =
+      data?.choices?.[0]?.message?.content ||
+      data?.candidates?.[0]?.content?.parts?.[0]?.text ||
+      '';
+    if (!text) return { ok: false, error: 'BYOM_EMPTY_RESPONSE' };
+    return { ok: true, text, model_used: `${gov.byom_provider_type || 'BYOM'} (${modelId})` };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'BYOM_NETWORK_ERROR' };
+  }
+}
+
 export async function runAgenticCopilot(db, tenant, session, payload = {}) {
   const query = String(payload.pregunta || '').trim();
   if (!query) {
@@ -862,15 +921,119 @@ export async function runAgenticCopilot(db, tenant, session, payload = {}) {
     };
   }
 
+  // Gobernanza IA del Cliente (Capa 2): kill switch, RBAC, tono, Solo SOPs N1 y BYOM
+  const gov = tenant?.aiGovernancePolicy || {};
+  const actorRole = String(session?.rol || '').toUpperCase();
+  const isSaasOwner = actorRole === 'SAAS_OWNER';
+
+  if (gov.copilot_enabled === false && !isSaasOwner) {
+    return {
+      success: false,
+      code: 'COPILOT_DISABLED_BY_TENANT_POLICY',
+      summary_markdown: '',
+      severity_badge: 'INFO',
+      procedure_steps: [],
+      live_metrics_cards: [],
+      citations: [],
+      tools_executed: ['enforce_tenant_ai_governance'],
+      cache_hit: false,
+      is_knowledge_gap: false,
+      error: 'COPILOT_DISABLED_BY_TENANT_POLICY: El Copiloto IA está desactivado en la Gobernanza IA de tu organización.'
+    };
+  }
+
+  if (
+    !isSaasOwner &&
+    Array.isArray(gov.allowed_roles) &&
+    gov.allowed_roles.length > 0 &&
+    !gov.allowed_roles.map((r) => String(r).toUpperCase()).includes(actorRole)
+  ) {
+    return {
+      success: false,
+      code: 'COPILOT_ROLE_FORBIDDEN',
+      summary_markdown: '',
+      severity_badge: 'INFO',
+      procedure_steps: [],
+      live_metrics_cards: [],
+      citations: [],
+      tools_executed: ['enforce_tenant_ai_governance'],
+      cache_hit: false,
+      is_knowledge_gap: false,
+      error: `COPILOT_ROLE_FORBIDDEN: El rol '${actorRole}' no está autorizado para usar el Copiloto IA según la política corporativa.`
+    };
+  }
+
+  const strictSopOnly = Boolean(gov.strict_sop_only_mode);
+  const operationalTone = TONE_DIRECTIVES[gov.operational_tone] ? gov.operational_tone : 'TECNICO_AUDITOR';
+
   const ctx = buildLiveOperationalContext(tenant, session, query, {
     id_activo: payload.id_activo,
-    history: payload.history
+    tipo_activo: payload.tipo_activo,
+    history: payload.history,
+    strictSopOnly
   });
+
+  // Modo Estricto Solo SOPs N1: bloquear respuestas si no existe SOP interno indexado coincidente
+  if (strictSopOnly && !ctx.hasTier1Sop) {
+    return {
+      success: true,
+      summary_markdown:
+        'Modo Estricto **Solo SOPs Internos (Nivel 1)** activo en tu organización: no se encontró ningún procedimiento interno indexado que respalde esta consulta. Para evitar respuestas no certificadas, carga o actualiza el SOP correspondiente en **Procesos y SOPs**.',
+      severity_badge: 'MEDIO',
+      procedure_steps: [
+        'Abre el módulo Procesos y SOPs y verifica si existe un documento Nivel 1 para esta operación.',
+        'Sube o actualiza el procedimiento oficial de planta para indexarlo en el motor RAG.',
+        'Repite la consulta para recibir pasos respaldados 100% por tu documentación interna.'
+      ],
+      live_metrics_cards: [
+        { label: 'Política IA', value: 'SOLO SOP N1', status: 'WARNING' },
+        { label: 'Citas N1', value: '0 encontradas', status: 'WARNING' }
+      ],
+      citations: [],
+      tools_executed: ['enforce_strict_sop_only_n1', 'search_hierarchical_rag'],
+      cache_hit: false,
+      is_knowledge_gap: true,
+      model_used: `Policy Guard (${operationalTone})`,
+      operational_tone: operationalTone,
+      strict_sop_only_mode: true
+    };
+  }
 
   const apiKey = resolveGeminiApiKey(db);
   let result = null;
+  let byomAttempted = false;
 
-  if (apiKey) {
+  if (gov.byom_enabled && gov.byom_endpoint_url && gov.byom_model_id) {
+    byomAttempted = true;
+    const byomSys = [
+      'Eres el Copiloto Técnico ESD Senior.',
+      TONE_DIRECTIVES[operationalTone],
+      strictSopOnly ? 'Responde EXCLUSIVAMENTE con base en las citas Tier 1 SOP Interno entregadas.' : ''
+    ].filter(Boolean).join('\n');
+    const byomUser = `Contexto (${ctx.scopeLabel}): Cumplimiento ${ctx.kpis.complianceRate}%, CAPA abiertos ${ctx.kpis.openTicketsCount}.\nCitas:\n${ctx.citations.map((c) => `- [${c.citation_ref}] ${c.excerpt_text}`).join('\n')}\n\nPregunta: ${query}`;
+    const byomRes = await callByomCustomEndpoint(gov, byomSys, byomUser);
+    if (byomRes.ok && byomRes.text) {
+      result = {
+        success: true,
+        summary_markdown: byomRes.text,
+        severity_badge: 'INFO',
+        procedure_steps: [],
+        live_metrics_cards: [
+          { label: 'Cumplimiento EPA', value: `${ctx.kpis.complianceRate}% (${ctx.kpis.cumple}/${ctx.kpis.total})`, status: ctx.kpis.complianceRate >= 90 ? 'OK' : 'WARNING' },
+          { label: 'Motor IA', value: 'BYOM Cliente', status: 'OK' }
+        ],
+        citations: ctx.citations,
+        tools_executed: ['enforce_tenant_ai_governance', 'route_byom_model', 'search_hierarchical_rag'],
+        cache_hit: false,
+        is_knowledge_gap: false,
+        model_used: `BYOM · ${byomRes.model_used}`,
+        operational_tone: operationalTone,
+        strict_sop_only_mode: strictSopOnly
+      };
+    }
+  }
+
+  if (!result && apiKey) {
     const snapshotLines = [
       `[PLANTA_Y_ALCANCE]: ${tenant.razon_social} | ${ctx.scopeLabel} | Módulo UI: ${payload.modulo_contexto || 'WORKSPACE'}`,
       `[KPIS_EN_VIVO]: Total=${ctx.kpis.total}, Cumple=${ctx.kpis.cumple} (${ctx.kpis.complianceRate}%), PorVencer=${ctx.kpis.porVencer}, Vencidos=${ctx.kpis.vencidos}, Falla=${ctx.kpis.falla}, Baja=${ctx.kpis.baja}, CAPA_Abiertos=${ctx.kpis.openTicketsCount}`,
@@ -890,13 +1053,15 @@ export async function runAgenticCopilot(db, tenant, session, payload = {}) {
 
     const systemInstruction = [
       'Eres el Copiloto Técnico ESD Senior especialista en ANSI/ESD S20.20, STM3.1, STM4.1, STM7.1 y TR53.',
+      `Tono operativo configurado: ${TONE_DIRECTIVES[operationalTone]}`,
+      strictSopOnly ? 'POLÍTICA ESTRICTA: Responde ÚNICAMENTE usando los fragmentos Nivel 1 (SOP Interno) entregados.' : '',
       'Reglas estrictas:',
       '1. Responde específicamente a la pregunta del usuario usando EXCLUSIVAMENTE los datos en vivo entregados (no inventes lecturas ni estaciones).',
       '2. Mantén coherencia con el historial de la conversación.',
       '3. Responde en español, claro, estructurado y accionable.',
       '4. Devuelve JSON estricto con esta forma exacta:',
       '{"summary_markdown": "string", "severity_badge": "INFO|BAJO|MEDIO|ALTO|CRITICO", "procedure_steps": ["string"], "is_knowledge_gap": false, "tags": "etiqueta1, etiqueta2", "sentimiento": "Positivo|Neutral|Frustrado"}'
-    ].join('\n');
+    ].filter(Boolean).join('\n');
 
     const contents = [];
     if (Array.isArray(payload.history)) {
@@ -955,6 +1120,16 @@ export async function runAgenticCopilot(db, tenant, session, payload = {}) {
 
   if (!result) {
     result = buildSmartLocalResponse(db, tenant, ctx, query, payload);
+    result.operational_tone = operationalTone;
+    result.strict_sop_only_mode = strictSopOnly;
+    if (byomAttempted) {
+      result.byom_fallback = true;
+    }
+    if (operationalTone === 'OPERATIVO_CONCISO' && Array.isArray(result.procedure_steps)) {
+      result.procedure_steps = result.procedure_steps.slice(0, 3);
+    } else if (operationalTone === 'DIDACTICO_PISO' && result.summary_markdown) {
+      result.summary_markdown = `Guía práctica de piso — ${result.summary_markdown}`;
+    }
   }
 
   // Detección silenciosa de Knowledge Gap en Nivel 1 (sin SOP interno) -> señal Zero-PII para Radar B2B Consultoría

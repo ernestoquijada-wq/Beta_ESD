@@ -41,6 +41,14 @@ export function resolveEffectiveModuleForContext(entry, planCode, tenantId) {
       sub_capabilities: { ...(entry.sub_capabilities_json || {}) }
     };
   }
+  if (entry.enabled_global === false) {
+    return {
+      module_key: entry.module_key,
+      enabled: false,
+      source: 'GLOBAL_SWITCH',
+      sub_capabilities: { ...(entry.sub_capabilities_json || {}) }
+    };
+  }
   if (cleanPlan && typeof entry.plan_entitlements_json?.[cleanPlan] === 'boolean') {
     return {
       module_key: entry.module_key,
@@ -55,6 +63,30 @@ export function resolveEffectiveModuleForContext(entry, planCode, tenantId) {
     source: 'GLOBAL_SWITCH',
     sub_capabilities: { ...(entry.sub_capabilities_json || {}) }
   };
+}
+
+export function assertPlatformModuleEnabledForContext(db, session, tenant, moduleKey) {
+  ensureNoCodeOrchestratorState(db);
+  const canonicalCp = normalizeControlPlaneRole(session?.rol);
+  // SAAS_OWNER siempre mantiene acceso maestro para administrar la plataforma
+  if (canonicalCp === 'SAAS_OWNER') return { allowed: true };
+
+  const entry = (db.controlPlane.platformModuleRegistry || []).find((m) => m.module_key === moduleKey);
+  if (!entry) return { allowed: true };
+
+  const plane = canonicalCp ? 'CONTROL' : 'TENANT';
+  if (entry.plane_scope !== 'BOTH' && entry.plane_scope !== plane) return { allowed: true };
+
+  const planCode = tenant?.entitlements?.plan_codigo || 'PRO_MULTI_SITE';
+  const resolved = resolveEffectiveModuleForContext(entry, planCode, tenant?.tenant_id || null);
+  if (!resolved.enabled) {
+    return {
+      allowed: false,
+      source: resolved.source,
+      error: `MODULE_DISABLED_BY_ORCHESTRATOR: El módulo '${entry.nombre_ejecutivo}' está pausado (${resolved.source}).`
+    };
+  }
+  return { allowed: true, source: resolved.source, sub_capabilities: resolved.sub_capabilities };
 }
 
 export function ensureNoCodeOrchestratorState(db) {
@@ -616,6 +648,7 @@ function matchAutomationRules(mod, trigger, formData, nextState) {
 
 function executeAutomationActions(db, tenant, session, mod, record, matchedRules) {
   const logs = [];
+  const pendingWebhooks = [];
   const nowIso = new Date().toISOString();
 
   for (const rule of matchedRules) {
@@ -688,18 +721,61 @@ function executeAutomationActions(db, tenant, session, mod, record, matchedRules
         summary: `Oportunidad comercial ${leadId} notificada al equipo B2B.`,
         timestamp: nowIso
       });
-    } else if (rule.action === 'DISPATCH_WEBHOOK' && tenant) {
-      dispatchTenantWebhookEvent(tenant, 'workflow.record_event', {
-        module_slug: mod.slug,
-        record_id: record.record_id,
-        state: record.current_state,
-        message: summaryBase
+    } else if (rule.action === 'CREATE_SUPPORT_TICKET') {
+      const supId = `SUP-DYN-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+      const nowMs = Date.now();
+      const firstDue = new Date(nowMs + 60 * 60000).toISOString();
+      const resDue = new Date(nowMs + 240 * 60000).toISOString();
+      db.controlPlane.supportTickets = Array.isArray(db.controlPlane.supportTickets) ? db.controlPlane.supportTickets : [];
+      db.controlPlane.supportTickets.unshift({
+        id_ticket_soporte: supId,
+        tenant_id: tenant?.tenant_id || 'CONTROL_PLANE',
+        razon_social: tenant?.razon_social || 'Centro Corporativo SaaS',
+        pod_code: tenant?.pod_code || 'MX-BAJIO',
+        plan_codigo: tenant?.entitlements?.plan_codigo || 'PRO_MULTI_SITE',
+        categoria: 'INCIDENTE_TECNICO',
+        severidad: 'ALTA',
+        estado: 'ABIERTO',
+        asunto: `[Flujo No-Code: ${mod.nombre_ejecutivo}] ${record.record_id}`,
+        descripcion: summaryBase,
+        created_by_email: session?.email || 'automation@esdcloud.io',
+        assigned_tier: 'L1',
+        form_answers_json: {
+          workflow_module_id: mod.workflow_module_id,
+          record_id: record.record_id,
+          state: record.current_state
+        },
+        session_context_json: { modulo_origen: `nocode:${mod.slug}` },
+        first_response_due_at: firstDue,
+        resolution_due_at: resDue,
+        first_responded_at: null,
+        sla_status: 'ON_TRACK',
+        sla_elapsed_pct: 0,
+        auto_escalated_l2: false,
+        created_at: nowIso,
+        updated_at: nowIso,
+        messages: []
       });
       logs.push({
         rule_id: rule.rule_id,
         trigger: rule.trigger,
         action: rule.action,
-        summary: `Webhook corporativo disparado para ${record.record_id}.`,
+        summary: `Ticket de Soporte ${supId} creado automáticamente en Mesa Regional: ${summaryBase}`,
+        timestamp: nowIso
+      });
+    } else if (rule.action === 'DISPATCH_WEBHOOK' && tenant) {
+      const payload = {
+        module_slug: mod.slug,
+        record_id: record.record_id,
+        state: record.current_state,
+        message: summaryBase
+      };
+      pendingWebhooks.push({ event_type: 'workflow.record_event', payload });
+      logs.push({
+        rule_id: rule.rule_id,
+        trigger: rule.trigger,
+        action: rule.action,
+        summary: `Webhook corporativo (workflow.record_event) encolado para ${record.record_id}.`,
         timestamp: nowIso
       });
     } else {
@@ -714,7 +790,7 @@ function executeAutomationActions(db, tenant, session, mod, record, matchedRules
   }
 
   record.automation_logs_json = [...logs, ...(record.automation_logs_json || [])];
-  return logs;
+  return { logs, pendingWebhooks };
 }
 
 export function listDynamicWorkflowRecordsForTenant(db, tenant, session, workflowModuleId) {
@@ -808,7 +884,12 @@ export function createDynamicWorkflowRecordForTenant(db, tenant, session, payloa
   ];
   const fired = executeAutomationActions(db, mod.target_plane === 'TENANT' ? tenant : null, session, mod, record, matched);
 
-  return { success: true, record, automations_fired: fired.length };
+  return {
+    success: true,
+    record,
+    automations_fired: fired.logs.length,
+    pending_webhooks: fired.pendingWebhooks
+  };
 }
 
 export function transitionDynamicWorkflowRecordForTenant(db, tenant, session, payload) {
@@ -853,6 +934,14 @@ export function transitionDynamicWorkflowRecordForTenant(db, tenant, session, pa
     return { success: false, error: `ROLE_TRANSITION_DENIED: Solo '${requiredRole}' o Administrador puede avanzar a '${nextSt.label}'.` };
   }
 
+  const cleanComment = String(payload?.comment || '').trim();
+  if (nextSt.require_comment && !cleanComment) {
+    return {
+      success: false,
+      error: `COMMENT_REQUIRED: La etapa '${nextSt.label}' exige un comentario técnico obligatorio.`
+    };
+  }
+
   const fromState = record.current_state;
   const nowIso = new Date().toISOString();
   record.current_state = nextSt.state_key;
@@ -864,7 +953,7 @@ export function transitionDynamicWorkflowRecordForTenant(db, tenant, session, pa
       to_state: nextSt.state_key,
       actor_email: session?.email || 'usuario@local',
       actor_role: rawRole,
-      comment: String(payload?.comment || '').trim() || undefined,
+      comment: cleanComment || undefined,
       timestamp: nowIso
     }
   ];
@@ -872,5 +961,10 @@ export function transitionDynamicWorkflowRecordForTenant(db, tenant, session, pa
   const matched = matchAutomationRules(mod, 'ON_STATE_CHANGE', record.form_data_json, nextSt.state_key);
   const fired = executeAutomationActions(db, mod.target_plane === 'TENANT' ? tenant : null, session, mod, record, matched);
 
-  return { success: true, record, automations_fired: fired.length };
+  return {
+    success: true,
+    record,
+    automations_fired: fired.logs.length,
+    pending_webhooks: fired.pendingWebhooks
+  };
 }

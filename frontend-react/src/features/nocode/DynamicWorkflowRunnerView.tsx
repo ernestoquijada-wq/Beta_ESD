@@ -396,10 +396,17 @@ export const DynamicWorkflowRunnerView: React.FC<{
                             type="button"
                             disabled={!check.allowed}
                             title={check.reason || `Avanzar a ${targetSt?.label || targetKey}`}
-                            onClick={() => handleTransition(rec, targetKey)}
+                            onClick={() => {
+                              if (targetSt?.require_comment && !(transitionComment[rec.record_id] || '').trim()) {
+                                toast.warning(`La etapa "${targetSt.label}" requiere un comentario técnico obligatorio.`);
+                                return;
+                              }
+                              handleTransition(rec, targetKey);
+                            }}
                             className="px-3 py-1 rounded-md bg-slate-900 text-white text-[11px] font-bold hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
                           >
                             Avanzar → {targetSt?.label || targetKey}
+                            {targetSt?.require_comment ? ' *' : ''}
                           </button>
                         );
                       })}
