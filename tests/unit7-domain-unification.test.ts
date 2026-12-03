@@ -35,6 +35,7 @@ const STRICT_CONTRACT_FILES = [
   'src/domain/services/RtlsTelemetryService.ts',
   'src/domain/services/SaasOrchestrationService.ts',
   'src/domain/services/OrgBiOrchestrationService.ts',
+  'src/domain/services/SupportUxOrchestrationService.ts',
   'src/core/ai/B2BIntelligenceGateway.ts',
   'frontend-react/src/core/types/domain.ts',
   'frontend-react/src/core/contracts/IRepositories.ts',

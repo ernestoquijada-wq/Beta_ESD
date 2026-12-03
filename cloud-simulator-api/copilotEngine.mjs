@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { matchProductDocs, recordAnonymizedUxFrictionSignal } from './ola5Sprint3Engine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -531,6 +532,14 @@ function buildSmartLocalResponse(db, tenant, ctx, query, meta) {
   const asksKpis = /\b(resumen|estado|estatus|kpi|cumplimiento|cuant[ao]s|general|planta|falla|fallando|vencid|por vencer|critico|riesgo|deriva|alerta)\b/i.test(normQ);
   const asksTickets = /\b(ticket|capa|incidente|abiert|cerrad|reparacion|causa raiz|rca|tkt-)\b/i.test(normQ);
   const asksProtocols = /\b(protocolo|checklist|pregunta|parametro|catalogo|frecuencia|formulario)\b/i.test(normQ);
+  const productDocMatches = matchProductDocs(query);
+  const isPlatformHowTo =
+    ctx.matchedAssets.length === 0 &&
+    !measurement &&
+    productDocMatches.length > 0 &&
+    productDocMatches[0].score >= 0.45 &&
+    /\b(como|configur|conect|subir|activar|autoriz|revoc|zebra|impinj|meraki|minew|power\s?bi|looker|jit|token|byom|jerarquia|secuencia)\b/i.test(normQ);
+  let extraCitations = [];
 
   // 1. Greeting
   if (isGreeting && ctx.matchedAssets.length === 0 && !measurement) {
@@ -545,6 +554,31 @@ function buildSmartLocalResponse(db, tenant, ctx, query, meta) {
       { label: 'Tickets CAPA Abiertos', value: String(ctx.kpis.openTicketsCount), status: ctx.kpis.openTicketsCount > 0 ? 'WARNING' : 'OK' }
     );
     tags = 'Bienvenida, Resumen';
+  }
+  // 1b. Copiloto Dual — Guía Oficial de Plataforma (PRODUCT_DOCS) + Señal Zero-PII UX
+  else if (isPlatformHowTo) {
+    const topDoc = productDocMatches[0];
+    toolsExecuted.push('search_product_docs');
+    tags = `Guía Plataforma, PRODUCT_DOCS, ${topDoc.modulo}`;
+    summary = `### ${topDoc.titulo}\n\n**[PRODUCT_DOCS · ${topDoc.doc_id}]** ${topDoc.resumen}`;
+    steps = [...topDoc.pasos];
+    extraCitations = productDocMatches.map((d) => ({
+      source_scope: 'PRODUCT_DOCS',
+      priority_tier: 2,
+      citation_ref: d.doc_id,
+      doc_title: d.titulo,
+      excerpt_text: d.resumen,
+      similitud_coseno: d.score
+    }));
+    liveCards.push(
+      { label: 'Base Oficial', value: `PRODUCT_DOCS (${topDoc.doc_id})`, status: 'OK' },
+      { label: 'Módulo Guía', value: topDoc.modulo.toUpperCase(), status: 'OK' }
+    );
+    recordAnonymizedUxFrictionSignal(db, {
+      modulo: topDoc.modulo,
+      componente: topDoc.titulo,
+      event_type: 'COPILOT_PRODUCT_QUESTION'
+    });
   }
   // 2. Scientific / Voltage Measurement Evaluation
   else if (measurement) {
@@ -799,7 +833,7 @@ function buildSmartLocalResponse(db, tenant, ctx, query, meta) {
     severity_badge: severity,
     procedure_steps: steps,
     live_metrics_cards: liveCards,
-    citations: ctx.citations,
+    citations: extraCitations.length > 0 ? [...extraCitations, ...ctx.citations] : ctx.citations,
     tools_executed: toolsExecuted,
     cache_hit: false,
     is_knowledge_gap: isKnowledgeGap,

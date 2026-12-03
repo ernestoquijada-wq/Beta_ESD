@@ -245,6 +245,32 @@ export function createEnterpriseRepositoryContainer(): {
         adapter.invoke('acknowledgeRtlsAlert', [idTag]),
       testGatewayVendorConnection: (payload) =>
         adapter.invoke('testRtlsGatewayVendorConnection', [payload])
+    },
+    support: {
+      getTenantWorkspace: () =>
+        adapter.invoke('getTenantSupportWorkspace', [], { silent: true }),
+      createTicket: (payload) =>
+        adapter.invoke('createSupportTicket', [payload]),
+      postTicketMessage: (payload) =>
+        adapter.invoke('postSupportTicketMessage', [payload]),
+      grantJitToken: (payload) =>
+        adapter.invoke('grantTenantSupportJitToken', [payload]),
+      revokeJitToken: (grantId) =>
+        adapter.invoke('revokeTenantSupportJitToken', [grantId]),
+      getControlPlaneQueue: () =>
+        adapter.invoke('getControlPlaneSupportQueue', [], { silent: true }),
+      updateTicketStatus: (payload) =>
+        adapter.invoke('updateSupportTicketStatus', [payload]),
+      executeJitAction: (payload) =>
+        adapter.invoke('executeSupportJitAction', [payload]),
+      getAgentAssist: (idTicketSoporte) =>
+        adapter.invoke('getSupportAgentAssist', [idTicketSoporte], { silent: true }),
+      saveSlaPolicy: (policy) =>
+        adapter.invoke('saveSupportSlaPolicy', [policy]),
+      saveFormSchema: (schema) =>
+        adapter.invoke('saveSupportFormSchema', [schema]),
+      getUxFrictionDashboard: () =>
+        adapter.invoke('getUxFrictionDashboard', [], { silent: true })
     }
   };
 

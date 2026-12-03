@@ -92,6 +92,21 @@ import {
   saveOrgHierarchyNodeRecord,
   saveOrgLevelLabelsRecord
 } from './ola5Sprint2Engine.mjs';
+import {
+  buildUxFrictionDashboardRecord,
+  createSupportTicketRecord,
+  ensureOla5Sprint3State,
+  executeSupportJitActionRecord,
+  getControlPlaneSupportQueueRecord,
+  getSupportAgentAssistRecord,
+  getTenantSupportWorkspaceRecord,
+  grantTenantSupportJitTokenRecord,
+  postSupportTicketMessageRecord,
+  revokeTenantSupportJitTokenRecord,
+  saveSupportFormSchemaRecord,
+  saveSupportSlaPolicyRecord,
+  updateSupportTicketStatusRecord
+} from './ola5Sprint3Engine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '.data');
@@ -140,6 +155,7 @@ function ensureTenantOperationalDefaults(db) {
   }
   if (ensureOla5ControlPlaneState(db)) dirty = true;
   if (ensureOla5Sprint2State(db)) dirty = true;
+  if (ensureOla5Sprint3State(db)) dirty = true;
   return dirty;
 }
 
@@ -2342,6 +2358,128 @@ async function handleRpcOperation(db, operation, args, ctx) {
         saveDatabase(db);
       }
       return res;
+    }
+
+    /* ── Ola 5 Sprint 3: Helpdesk Regional, SLA, Formularios Dinámicos, JIT 24h, Agent Assist & UX Friction ── */
+    case 'getTenantSupportWorkspace': {
+      ensureOla5Sprint3State(db);
+      return getTenantSupportWorkspaceRecord(db, tenant);
+    }
+
+    case 'createSupportTicket': {
+      assertTenantWritable(tenant);
+      ensureOla5Sprint3State(db);
+      const res = createSupportTicketRecord(db, tenant, session, args[0] || {});
+      if (res.success && res.ticket) {
+        recordAuditEvent(tenant, session, 'SOPORTE', 'CREAR_TICKET', `${res.ticket.id_ticket_soporte} (${res.ticket.categoria}/${res.ticket.severidad})`);
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'postSupportTicketMessage': {
+      ensureOla5Sprint3State(db);
+      const res = postSupportTicketMessageRecord(db, tenant, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'grantTenantSupportJitToken': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      ensureOla5Sprint3State(db);
+      const res = grantTenantSupportJitTokenRecord(db, tenant, session, args[0] || {});
+      if (res.success && res.grant) {
+        recordAuditEvent(
+          tenant,
+          session,
+          'SOPORTE',
+          'OTORGAR_TOKEN_JIT_24H',
+          `${res.grant.grant_id} (${res.grant.access_scope} · Pod ${res.grant.allowed_pod_code})`
+        );
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'revokeTenantSupportJitToken': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      ensureOla5Sprint3State(db);
+      const res = revokeTenantSupportJitTokenRecord(db, tenant, session, args[0]);
+      if (res.success) {
+        recordAuditEvent(tenant, session, 'SOPORTE', 'REVOCAR_TOKEN_JIT', String(args[0] || ''));
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'getControlPlaneSupportQueue': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SUPPORT_L1', 'SAAS_SUPPORT_L2']);
+      ensureOla5Sprint3State(db);
+      return getControlPlaneSupportQueueRecord(db, session);
+    }
+
+    case 'updateSupportTicketStatus': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SUPPORT_L1', 'SAAS_SUPPORT_L2']);
+      ensureOla5Sprint3State(db);
+      const res = updateSupportTicketStatusRecord(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'executeSupportJitAction': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SUPPORT_L1', 'SAAS_SUPPORT_L2']);
+      ensureOla5Sprint3State(db);
+      const res = executeSupportJitActionRecord(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'getSupportAgentAssist': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SUPPORT_L1', 'SAAS_SUPPORT_L2']);
+      ensureOla5Sprint3State(db);
+      return getSupportAgentAssistRecord(db, session, String(args[0] || ''));
+    }
+
+    case 'saveSupportSlaPolicy': {
+      assertRole(session, ['SAAS_OWNER']);
+      ensureOla5Sprint3State(db);
+      const res = saveSupportSlaPolicyRecord(db, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'saveSupportFormSchema': {
+      assertRole(session, ['SAAS_OWNER']);
+      ensureOla5Sprint3State(db);
+      const res = saveSupportFormSchemaRecord(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'getUxFrictionDashboard': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_PRODUCT_ANALYST']);
+      ensureOla5Sprint3State(db);
+      return buildUxFrictionDashboardRecord(db, 3);
     }
 
     /* ── Sprint 4: Motor RTLS IoT en Vivo (BLE / RFID UHF / UWB) ── */

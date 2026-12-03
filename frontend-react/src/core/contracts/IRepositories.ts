@@ -83,6 +83,15 @@ import {
   SopDocumentUploadPayload,
   SsoGroupMapping,
   SubscriptionStatus,
+  SupportAgentAssistResponse,
+  SupportFormSchemaDto,
+  SupportJitAuditLogEntryDto,
+  SupportSlaPolicyDto,
+  SupportTicketCategory,
+  SupportTicketCreatePayload,
+  SupportTicketDto,
+  SupportTicketMessageDto,
+  SupportTicketStatus,
   SupportedCurrency,
   TelemetrySignalType,
   TenantAiGovernancePolicyDto,
@@ -90,6 +99,7 @@ import {
   TenantBillingOverview,
   TenantEntitlements,
   TenantStorageConfig,
+  TenantSupportJitGrantDto,
   TenantWebhookDto,
   TenantWebhookSavePayload,
   TopologyDataResponse,
@@ -97,6 +107,7 @@ import {
   TriajeFindingDto,
   TriajePolicyConfig,
   TriajeReportSubmissionPayload,
+  UxFrictionDashboardResponse,
   WebhookDeliveryLogDto,
 } from '../types/domain';
 
@@ -539,6 +550,77 @@ export interface IRtlsRepository {
   }): Promise<RtlsVendorTestResultDto>;
 }
 
+export interface ISupportRepository {
+  getTenantWorkspace(): Promise<{
+    success: boolean;
+    pod_code: string;
+    tickets: SupportTicketDto[];
+    form_schemas: SupportFormSchemaDto[];
+    jit_grants: TenantSupportJitGrantDto[];
+    jit_audit_logs: SupportJitAuditLogEntryDto[];
+    error?: string;
+  }>;
+  createTicket(payload: SupportTicketCreatePayload): Promise<{
+    success: boolean;
+    ticket?: SupportTicketDto;
+    error?: string;
+  }>;
+  postTicketMessage(payload: {
+    id_ticket_soporte: string;
+    body: string;
+    is_internal_note?: boolean;
+  }): Promise<{
+    success: boolean;
+    message?: SupportTicketMessageDto;
+    ticket?: SupportTicketDto;
+    error?: string;
+  }>;
+  grantJitToken(payload: {
+    id_ticket_soporte?: string | null;
+    access_scope: 'READ_ONLY_DIAG' | 'CONFIG_ASSIST';
+    duration_hours: number;
+    reason: string;
+  }): Promise<{
+    success: boolean;
+    grant?: TenantSupportJitGrantDto;
+    error?: string;
+  }>;
+  revokeJitToken(grantId: string): Promise<ApiOperationResult>;
+  getControlPlaneQueue(): Promise<{
+    success: boolean;
+    assigned_pods: string[];
+    tickets: SupportTicketDto[];
+    sla_policies: SupportSlaPolicyDto[];
+    form_schemas: SupportFormSchemaDto[];
+    active_jit_grants: TenantSupportJitGrantDto[];
+    jit_audit_logs: SupportJitAuditLogEntryDto[];
+    error?: string;
+  }>;
+  updateTicketStatus(payload: {
+    id_ticket_soporte: string;
+    estado?: SupportTicketStatus;
+    assigned_tier?: 'L1' | 'L2';
+  }): Promise<{ success: boolean; ticket?: SupportTicketDto; error?: string }>;
+  executeJitAction(payload: {
+    grant_id: string;
+    action_code: 'READ_ONLY_DIAG' | 'CONFIG_ASSIST';
+    target_resource: string;
+    detail: string;
+  }): Promise<{ success: boolean; audit?: SupportJitAuditLogEntryDto; error?: string }>;
+  getAgentAssist(idTicketSoporte: string): Promise<SupportAgentAssistResponse>;
+  saveSlaPolicy(policy: Partial<SupportSlaPolicyDto>): Promise<{
+    success: boolean;
+    policy?: SupportSlaPolicyDto;
+    error?: string;
+  }>;
+  saveFormSchema(schema: SupportFormSchemaDto): Promise<{
+    success: boolean;
+    schema?: SupportFormSchemaDto;
+    error?: string;
+  }>;
+  getUxFrictionDashboard(): Promise<UxFrictionDashboardResponse>;
+}
+
 export interface IEnterpriseRepositories {
   auth: IAuthRepository;
   dashboard: IDashboardRepository;
@@ -554,4 +636,5 @@ export interface IEnterpriseRepositories {
   ai: IAiIntelligenceRepository;
   superAdmin: ISuperAdminAnalyticsRepository;
   rtls: IRtlsRepository;
+  support: ISupportRepository;
 }

@@ -72,6 +72,9 @@ import { SaaSGlobalPainDashboard } from './features/admin/SaaSGlobalPainDashboar
 import { SaasPlatformOrchestrationPanel } from './features/admin/SaasPlatformOrchestrationPanel';
 import { OrgHierarchySequencesPanel } from './features/admin/OrgHierarchySequencesPanel';
 import { SelfServiceBiCanvasPanel } from './features/bi/SelfServiceBiCanvasPanel';
+import { TenantSupportPortalView } from './features/support/TenantSupportPortalView';
+import { ControlPlaneHelpdeskPanel } from './features/support/ControlPlaneHelpdeskPanel';
+import { UxFrictionDashboardPanel } from './features/support/UxFrictionDashboardPanel';
 import {
   AiSecurityVaultPanel,
   AuditTrailPanel,
@@ -112,7 +115,7 @@ function normalizeAssetStatus(raw?: string): InventoryAssetItem['estado'] {
 }
 
 type AdminSubTabKey = 'flags' | 'jerarquia' | 'turnos' | 'usuarios' | 'audit' | 'branding' | 'ia' | 'sso' | 'billing';
-type ControlPlaneSubTabKey = 'radar_b2b' | 'bi_canvas' | 'ai_registry' | 'staff_pods';
+type ControlPlaneSubTabKey = 'radar_b2b' | 'bi_canvas' | 'helpdesk' | 'ux_friction' | 'ai_registry' | 'staff_pods';
 
 const WorkspaceScreen: React.FC<{
   navigateToCommercialRoute: (route: CommercialRoute) => void;
@@ -485,6 +488,7 @@ const WorkspaceScreen: React.FC<{
         items: [
           { id: 'admin', moduleId: 'admin', label: 'Configuración y SSO', icon: <BrandIcon name="settings" size={16} /> },
           { id: 'billing', moduleId: 'billing', label: 'Suscripción y Facturación', icon: <BrandIcon name="fileCheck" size={16} /> },
+          { id: 'soporte', moduleId: 'dashboard', label: 'Soporte Técnico', icon: <BrandIcon name="shield" size={16} /> },
         ],
       },
       {
@@ -559,6 +563,7 @@ const WorkspaceScreen: React.FC<{
 
       const canonicalSaasRole = normalizeControlPlaneRole(session?.rol);
       const canSeeRadar = canSaasRolePerform(session?.rol, 'RADAR_B2B');
+      const canSeeHelpdesk = canSaasRolePerform(session?.rol, 'HELPDESK_REGIONAL');
       const canSeeUxBi = canSaasRolePerform(session?.rol, 'UX_FRICTION_ANALYTICS');
       const canSeeBiCanvas = canSeeRadar || canSeeUxBi;
       const canSeeAiPlatform = canSaasRolePerform(session?.rol, 'AI_PLATFORM_REGISTRY');
@@ -567,6 +572,8 @@ const WorkspaceScreen: React.FC<{
       const cpTabs: Array<{ id: ControlPlaneSubTabKey; label: string; show: boolean }> = [
         { id: 'radar_b2b', label: 'Radar Comercial B2B Dual', show: canSeeRadar },
         { id: 'bi_canvas', label: '📊 BI Canvas 360°', show: canSeeBiCanvas },
+        { id: 'helpdesk', label: '🎧 Helpdesk Regional & JIT', show: canSeeHelpdesk },
+        { id: 'ux_friction', label: '🔍 Fricción UX (Zero-PII)', show: canSeeUxBi },
         { id: 'ai_registry', label: 'IA Multi-Modelo (Capa 1)', show: canSeeAiPlatform },
         { id: 'staff_pods', label: 'Staff Departamental & Pods', show: canSeeStaffPods },
       ];
@@ -632,6 +639,14 @@ const WorkspaceScreen: React.FC<{
 
           {effectiveCpTab === 'bi_canvas' && canSeeBiCanvas && (
             <SelfServiceBiCanvasPanel planeScope="CONTROL" />
+          )}
+
+          {effectiveCpTab === 'helpdesk' && canSeeHelpdesk && (
+            <ControlPlaneHelpdeskPanel />
+          )}
+
+          {effectiveCpTab === 'ux_friction' && canSeeUxBi && (
+            <UxFrictionDashboardPanel />
           )}
 
           {effectiveCpTab === 'ai_registry' && canSeeAiPlatform && (
@@ -833,6 +848,10 @@ const WorkspaceScreen: React.FC<{
 
     if (activeNavId === 'billing') {
       return <TenantBillingPanel onNavigateToCheckout={() => navigateToCommercialRoute('/checkout')} />;
+    }
+
+    if (activeNavId === 'soporte') {
+      return <TenantSupportPortalView />;
     }
 
     if (activeNavId === 'admin') {

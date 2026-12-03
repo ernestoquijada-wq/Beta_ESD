@@ -17,6 +17,7 @@
     "src",
     "../src/domain/contracts/sharedDomain.ts",
     "../src/domain/services/SaasOrchestrationService.ts",
-    "../src/domain/services/OrgBiOrchestrationService.ts"
+    "../src/domain/services/OrgBiOrchestrationService.ts",
+    "../src/domain/services/SupportUxOrchestrationService.ts"
   ]
 }

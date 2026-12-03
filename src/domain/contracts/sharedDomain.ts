@@ -2226,3 +2226,186 @@ export interface BiReadOnlyTokenCreateResult {
   endpoint_url_template?: string;
   error?: string;
 }
+
+/* --------------------------------------------------------------------------
+ * 10. OLA 5 (SPRINT 3): HELPDESK REGIONAL, SLA, FORMULARIOS, JIT 24H, AGENT ASSIST & UX FRICTION
+ * -------------------------------------------------------------------------- */
+
+export type SupportTicketCategory =
+  | 'CONFIGURACION'
+  | 'SSO_SEGURIDAD'
+  | 'RTLS_HARDWARE'
+  | 'COPILOTO_IA'
+  | 'FACTURACION'
+  | 'INCIDENTE_TECNICO';
+
+export type SupportTicketSeverity = 'BAJA' | 'MEDIA' | 'ALTA' | 'CRITICA';
+
+export type SupportTicketStatus =
+  | 'ABIERTO'
+  | 'EN_PROGRESO'
+  | 'ESCALADO_L2'
+  | 'ESPERANDO_CLIENTE'
+  | 'RESUELTO'
+  | 'CERRADO';
+
+export type SupportSlaStatus = 'ON_TRACK' | 'AT_RISK' | 'BREACHED' | 'MET';
+
+export interface SupportSlaPolicyDto {
+  policy_id: string;
+  plan_codigo: string;
+  severidad: SupportTicketSeverity;
+  first_response_minutes: number;
+  resolution_minutes: number;
+  auto_escalate_l2_pct: number;
+  activo: boolean;
+  updated_at?: string;
+}
+
+export type SupportFormFieldType = 'TEXT' | 'TEXTAREA' | 'SELECT' | 'NUMBER' | 'BOOLEAN';
+
+export interface SupportFormFieldSchemaDto {
+  field_key: string;
+  label: string;
+  field_type: SupportFormFieldType;
+  required: boolean;
+  placeholder?: string;
+  options?: string[];
+}
+
+export interface SupportFormSchemaDto {
+  categoria: SupportTicketCategory;
+  titulo: string;
+  descripcion?: string;
+  fields: SupportFormFieldSchemaDto[];
+  updated_by?: string;
+  updated_at?: string;
+}
+
+export interface SupportTicketMessageDto {
+  message_id: string;
+  id_ticket_soporte: string;
+  author_email: string;
+  author_role: string;
+  is_internal_note: boolean;
+  body: string;
+  created_at: string;
+}
+
+export interface SupportTicketDto {
+  id_ticket_soporte: string;
+  tenant_id: string;
+  razon_social?: string;
+  pod_code: string;
+  plan_codigo: string;
+  created_by_email: string;
+  categoria: SupportTicketCategory;
+  severidad: SupportTicketSeverity;
+  asunto: string;
+  descripcion: string;
+  estado: SupportTicketStatus;
+  assigned_tier: 'L1' | 'L2';
+  assigned_staff_email?: string | null;
+  form_answers_json: Record<string, string | number | boolean>;
+  session_context_json: Record<string, string | number | boolean | null>;
+  first_response_due_at: string;
+  resolution_due_at: string;
+  first_responded_at?: string | null;
+  resolved_at?: string | null;
+  sla_status: SupportSlaStatus;
+  sla_elapsed_pct: number;
+  auto_escalated_l2: boolean;
+  created_at: string;
+  updated_at: string;
+  messages?: SupportTicketMessageDto[];
+}
+
+export interface SupportTicketCreatePayload {
+  categoria: SupportTicketCategory;
+  severidad: SupportTicketSeverity;
+  asunto: string;
+  descripcion: string;
+  form_answers_json?: Record<string, string | number | boolean>;
+  session_context_json?: Record<string, string | number | boolean | null>;
+}
+
+export interface SupportJitAuditLogEntryDto {
+  audit_id: string;
+  grant_id: string;
+  tenant_id: string;
+  staff_email: string;
+  staff_role: string;
+  action_code: string;
+  target_resource: string;
+  detail: string;
+  created_at: string;
+}
+
+export interface SupportAgentAssistResponse {
+  success: boolean;
+  id_ticket_soporte: string;
+  probable_diagnosis: string;
+  confidence_pct: number;
+  recommended_escalation: 'KEEP_L1' | 'ESCALATE_L2';
+  escalation_reason: string;
+  guided_steps: string[];
+  product_docs_citations: Array<{
+    doc_id: string;
+    titulo: string;
+    modulo: string;
+    resumen: string;
+  }>;
+  draft_client_reply: string;
+  error?: string;
+}
+
+export interface ProductDocsKnowledgeEntry {
+  doc_id: string;
+  modulo: string;
+  titulo: string;
+  keywords: string[];
+  resumen: string;
+  pasos: string[];
+}
+
+export type UxFrictionEventType =
+  | 'COPILOT_PRODUCT_QUESTION'
+  | 'CAPA_GATEKEEPER_BLOCK'
+  | 'CALIBRATION_INTERLOCK_BLOCK'
+  | 'FORM_VALIDATION_RETRY'
+  | 'SLOW_WORKFLOW_COMPLETION';
+
+export interface UxFrictionClusterDto {
+  cluster_id: string;
+  modulo: string;
+  componente: string;
+  event_type: UxFrictionEventType;
+  etiqueta_anonimizada: string;
+  total_eventos: number;
+  distinct_tenants: number;
+  avg_resolution_min: number;
+  roadmap_recommendation: string;
+  b2b_training_opportunity?: string | null;
+  k_anonymity_passed: boolean;
+}
+
+export interface UxFrictionDashboardResponse {
+  success: boolean;
+  k_anonymity_min: number;
+  total_raw_clusters: number;
+  suppressed_below_k: number;
+  clusters: UxFrictionClusterDto[];
+  roadmap_priorities: Array<{
+    modulo: string;
+    prioridad: 'ALTA' | 'MEDIA' | 'BAJA';
+    accion_producto: string;
+    impacto_tenants: number;
+  }>;
+  b2b_training_opportunities: Array<{
+    titulo: string;
+    modulo: string;
+    tenants_impactados: number;
+    propuesta_servicio: string;
+  }>;
+  error?: string;
+}
