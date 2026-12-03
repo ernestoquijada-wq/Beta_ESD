@@ -260,8 +260,8 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
             aria-expanded={isSwitcherOpen}
             title={
               activePlaneView === 'CONTROL'
-                ? 'Global B2B (Control Plane)'
-                : activeSite?.label || 'Tenant Plane'
+                ? 'Centro Corporativo SaaS'
+                : activeSite?.label || 'Operación de Planta'
             }
             className={`w-full flex items-center gap-2 rounded-[var(--token-radius-md)] border border-[var(--token-border-subtle)] bg-[var(--token-surface-canvas)] hover:border-[var(--token-border-strong)] hover:bg-[var(--token-surface-subtle)] transition text-left ${
               isCollapsed ? 'justify-center py-1.5 px-0' : 'px-2.5 py-1.5'
@@ -274,18 +274,18 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
                   : 'bg-[var(--token-brand-tint)] text-[var(--token-brand-primary)] border border-[var(--token-brand-border)]'
               }`}
             >
-              {activePlaneView === 'CONTROL' ? 'B2B' : activeSite?.shortCode || 'PL'}
+              {activePlaneView === 'CONTROL' ? 'HQ' : activeSite?.shortCode || 'PL'}
             </span>
             {!isCollapsed && (
               <>
                 <span className="min-w-0 flex-1">
                   <span className="block text-xs font-semibold text-[var(--token-text-primary)] truncate">
-                    {activePlaneView === 'CONTROL' ? 'Global B2B' : activeSite?.label || 'Planta Activa'}
+                    {activePlaneView === 'CONTROL' ? 'Centro Corporativo' : activeSite?.label || 'Planta Activa'}
                   </span>
                   <span className="block text-[10px] text-[var(--token-text-muted)] truncate">
                     {activePlaneView === 'CONTROL'
-                      ? 'Control Plane · SaaS'
-                      : `Tenant Plane · ${activeSite?.organization || session?.tenant_id || 'Org'}`}
+                      ? 'Gestión Corporativa SaaS'
+                      : `Planta · ${activeSite?.organization || session?.tenant_id || 'Org'}`}
                   </span>
                 </span>
                 <span className="text-[11px] text-[var(--token-text-muted)]">▾</span>
@@ -298,7 +298,7 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
               {planeScope === 'CONTROL' && (
                 <>
                   <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--token-text-muted)]">
-                    Control Plane (SaaS Owner)
+                    Centro Corporativo SaaS
                   </div>
                   <button
                     type="button"
@@ -313,9 +313,9 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
                     }`}
                   >
                     <span className="w-5 h-5 rounded-[var(--token-radius-sm)] bg-slate-900 text-white grid place-items-center text-[9px] font-bold">
-                      G
+                      HQ
                     </span>
-                    <span className="truncate flex-1">Global B2B (Control Plane)</span>
+                    <span className="truncate flex-1">Centro Corporativo SaaS</span>
                   </button>
                   <div className="my-1 h-px bg-[var(--token-border-subtle)]" />
                 </>

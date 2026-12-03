@@ -120,6 +120,19 @@ import {
   saveSaasPricingAddonRecord,
   saveSaasPricingPlanRecord
 } from './ola5Sprint4Engine.mjs';
+import {
+  createExecutiveTenantAccountRecord,
+  ensureControlPlaneExecutiveState,
+  getExecutiveCatalogAndSuppliersRecord,
+  getExecutiveCustomerOrdersRecord,
+  getExecutiveDirectionOverviewRecord,
+  getExecutiveOnboardingAccountsRecord,
+  saveSaasCommercialCatalogItemRecord,
+  saveSaasCustomerOrderRecord,
+  saveSaasSupplierRecord,
+  updateExecutiveTenantAccountRecord,
+  updateSaasCustomerOrderStatusRecord
+} from './controlPlaneExecutiveEngine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '.data');
@@ -170,6 +183,7 @@ function ensureTenantOperationalDefaults(db) {
   if (ensureOla5Sprint2State(db)) dirty = true;
   if (ensureOla5Sprint3State(db)) dirty = true;
   if (ensureOla5Sprint4State(db)) dirty = true;
+  if (ensureControlPlaneExecutiveState(db)) dirty = true;
   return dirty;
 }
 
@@ -2667,6 +2681,90 @@ async function handleRpcOperation(db, operation, args, ctx) {
         saveDatabase(db);
       }
       return res;
+    }
+
+    /* ── Control Plane Executive UX (Sprint A — Onboarding, Catálogo, Proveedores, Pedidos, Dirección) ── */
+    case 'getExecutiveOnboardingAccounts': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
+      return getExecutiveOnboardingAccountsRecord(db);
+    }
+
+    case 'createExecutiveTenantAccount': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
+      const res = createExecutiveTenantAccountRecord(db, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'updateExecutiveTenantAccount': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
+      const res = updateExecutiveTenantAccountRecord(db, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'getExecutiveCatalogAndSuppliers': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B', 'SAAS_MARKETING_GROWTH']);
+      return getExecutiveCatalogAndSuppliersRecord(db, session);
+    }
+
+    case 'saveSaasSupplier': {
+      assertRole(session, ['SAAS_OWNER']);
+      const res = saveSaasSupplierRecord(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'saveSaasCommercialCatalogItem': {
+      assertRole(session, ['SAAS_OWNER']);
+      const res = saveSaasCommercialCatalogItemRecord(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'getExecutiveCustomerOrders': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
+      return getExecutiveCustomerOrdersRecord(db, session);
+    }
+
+    case 'saveSaasCustomerOrder': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
+      const res = saveSaasCustomerOrderRecord(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'updateSaasCustomerOrderStatus': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
+      const p = args[0] || {};
+      const orderId = typeof p === 'string' ? p : p.order_id;
+      const nextStatus = typeof p === 'string' ? args[1] : p.estado_pedido;
+      const res = updateSaasCustomerOrderStatusRecord(db, session, orderId, nextStatus);
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'getExecutiveDirectionOverview': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
+      return getExecutiveDirectionOverviewRecord(db, session);
     }
 
     default:

@@ -11,6 +11,7 @@ import type {
   CapaRcaSuggestion,
   CapaTicketDto,
   CommercialLeadCrmStatus,
+  ControlPlaneExecutiveViewId,
   DashboardAuditRecordDto,
   DashboardStationDto,
   DualCommercialRadarResponse,
@@ -71,12 +72,27 @@ import { TenantBillingPanel } from './features/admin/TenantBillingPanel';
 import { SaaSGlobalPainDashboard } from './features/admin/SaaSGlobalPainDashboard';
 import { SaasPlatformOrchestrationPanel } from './features/admin/SaasPlatformOrchestrationPanel';
 import { OrgHierarchySequencesPanel } from './features/admin/OrgHierarchySequencesPanel';
-import { SelfServiceBiCanvasPanel } from './features/bi/SelfServiceBiCanvasPanel';
 import { TenantSupportPortalView } from './features/support/TenantSupportPortalView';
 import { ControlPlaneHelpdeskPanel } from './features/support/ControlPlaneHelpdeskPanel';
-import { UxFrictionDashboardPanel } from './features/support/UxFrictionDashboardPanel';
 import { CmsVisualStudioView } from './features/cms/CmsVisualStudioView';
-import { canPreviewCmsStudio } from '../../src/domain/services/CmsPricingOrchestrationService';
+import {
+  CustomerOrdersPipelineView,
+  OnboardingAccountsView,
+} from './features/executive/CommercialWorkspaceViews';
+import {
+  ProductDemandSuppliersView,
+  ProductImprovementView,
+  RevenueSubscriptionsView,
+} from './features/executive/CorporateDirectionViews';
+import {
+  MasterCatalogSuppliersView,
+  NoCodeOrchestratorPreviewCard,
+  RulesAiConsolidatedView,
+} from './features/executive/MasterCatalogSuppliersView';
+import {
+  canRoleAccessExecutiveView,
+  resolveExecutiveNavForRole,
+} from '../../src/domain/services/ControlPlaneExecutiveService';
 import {
   AiSecurityVaultPanel,
   AuditTrailPanel,
@@ -117,7 +133,6 @@ function normalizeAssetStatus(raw?: string): InventoryAssetItem['estado'] {
 }
 
 type AdminSubTabKey = 'flags' | 'jerarquia' | 'turnos' | 'usuarios' | 'audit' | 'branding' | 'ia' | 'sso' | 'billing';
-type ControlPlaneSubTabKey = 'radar_b2b' | 'cms_studio' | 'bi_canvas' | 'helpdesk' | 'ux_friction' | 'ai_registry' | 'staff_pods';
 
 const WorkspaceScreen: React.FC<{
   navigateToCommercialRoute: (route: CommercialRoute) => void;
@@ -167,7 +182,6 @@ const WorkspaceScreen: React.FC<{
 
   // Admin & Governance State
   const [adminSubTab, setAdminSubTab] = useState<AdminSubTabKey>('flags');
-  const [controlPlaneTab, setControlPlaneTab] = useState<ControlPlaneSubTabKey>('radar_b2b');
   const [localModules, setLocalModules] = useState<TenantModuleFlagConfig[]>([]);
   const [ssoMappings, setSsoMappings] = useState<SsoGroupMapping[]>([]);
   const [storageConfig, setStorageConfig] = useState<TenantStorageConfig | null>(null);
@@ -279,7 +293,10 @@ const WorkspaceScreen: React.FC<{
         if (triajePolRes?.success) setTriajePolicy(triajePolRes.policy || null);
       });
     }
-    if ((activeNavId === 'control_plane' || activePlaneView === 'CONTROL') && canSaasRolePerform(session?.rol, 'RADAR_B2B')) {
+    if (
+      (activeNavId === 'cp_opportunities' || activeNavId === 'control_plane' || activePlaneView === 'CONTROL') &&
+      canSaasRolePerform(session?.rol, 'RADAR_B2B')
+    ) {
       Promise.all([
         repositories.superAdmin.getGlobalPainHeatmap({}).catch(() => null),
         repositories.superAdmin.getSolutionsCatalog().catch(() => null),
@@ -466,6 +483,22 @@ const WorkspaceScreen: React.FC<{
     [capaTickets]
   );
 
+  const executiveNavGroups = useMemo<EnterpriseNavGroup[]>(() => {
+    if (!isControlPlaneRole(session?.rol)) return [];
+    return resolveExecutiveNavForRole(session?.rol).map((grp) => ({
+      label: grp.label,
+      items: grp.items.map((item) => ({
+        id: item.id,
+        moduleId: 'control_plane' as ModuleId,
+        label: item.label,
+        icon: <BrandIcon name={item.iconName} size={16} />,
+        plane: 'CONTROL' as const,
+      })),
+    }));
+  }, [session?.rol]);
+
+  const firstExecutiveNavId = executiveNavGroups[0]?.items[0]?.id || 'cp_onboarding';
+
   const navGroups = useMemo<EnterpriseNavGroup[]>(
     () => [
       {
@@ -493,23 +526,24 @@ const WorkspaceScreen: React.FC<{
           { id: 'soporte', moduleId: 'dashboard', label: 'Soporte Técnico', icon: <BrandIcon name="shield" size={16} /> },
         ],
       },
-      {
-        label: 'SaaS Owner',
-        items: [
-          { id: 'control_plane', moduleId: 'control_plane', label: 'Control Plane B2B', icon: <BrandIcon name="globe" size={16} />, plane: 'CONTROL' },
-        ],
-      },
+      ...executiveNavGroups,
     ],
-    [openTicketsCount]
+    [openTicketsCount, executiveNavGroups]
   );
 
   useEffect(() => {
     if (activePlaneView === 'CONTROL' && isControlPlaneRole(session?.rol)) {
-      setActiveNavId('control_plane');
-    } else if (activePlaneView === 'TENANT' && activeNavId === 'control_plane') {
+      const allowedIds = new Set(executiveNavGroups.flatMap((g) => g.items.map((i) => i.id)));
+      if (!allowedIds.has(activeNavId)) {
+        setActiveNavId(firstExecutiveNavId);
+      }
+    } else if (
+      activePlaneView === 'TENANT' &&
+      (activeNavId === 'control_plane' || activeNavId.startsWith('cp_'))
+    ) {
       setActiveNavId('dashboard');
     }
-  }, [activePlaneView, session?.rol]);
+  }, [activePlaneView, session?.rol, executiveNavGroups, firstExecutiveNavId, activeNavId]);
 
   const handleOpenCapaCertification = async (ticket: CapaTicketRecord) => {
     setCertifyingTicket(ticket);
@@ -549,72 +583,44 @@ const WorkspaceScreen: React.FC<{
       );
     }
 
-    if (activeNavId === 'control_plane') {
+    if (activeNavId === 'control_plane' || activeNavId.startsWith('cp_')) {
       if (!isControlPlaneRole(session?.rol)) {
         return (
           <Card className="p-6 border-rose-200 bg-rose-50/60 space-y-2">
             <h2 className="text-sm font-extrabold text-rose-900">
-              Acceso Restringido — Aislamiento Tenant vs. Control Plane
+              Acceso Restringido — Centro Corporativo SaaS
             </h2>
             <p className="text-xs text-rose-700">
-              Tu sesión actual pertenece al Tenant Plane ({session?.rol}). El Control Plane está estrictamente reservado para roles internos SaaS.
+              Tu sesión actual pertenece a operación de planta ({session?.rol}). El Centro Corporativo está estrictamente reservado para el equipo interno SaaS.
             </p>
           </Card>
         );
       }
 
       const canonicalSaasRole = normalizeControlPlaneRole(session?.rol);
-      const canSeeRadar = canSaasRolePerform(session?.rol, 'RADAR_B2B');
-      const canSeeCms = canPreviewCmsStudio(session?.rol);
-      const canSeeHelpdesk = canSaasRolePerform(session?.rol, 'HELPDESK_REGIONAL');
-      const canSeeUxBi = canSaasRolePerform(session?.rol, 'UX_FRICTION_ANALYTICS');
-      const canSeeBiCanvas = canSeeRadar || canSeeUxBi;
-      const canSeeAiPlatform = canSaasRolePerform(session?.rol, 'AI_PLATFORM_REGISTRY');
-      const canSeeStaffPods = canSaasRolePerform(session?.rol, 'STAFF_PODS_ADMIN');
+      const requestedView = activeNavId.startsWith('cp_')
+        ? (activeNavId as ControlPlaneExecutiveViewId)
+        : (firstExecutiveNavId as ControlPlaneExecutiveViewId);
+      const effectiveExecView: ControlPlaneExecutiveViewId = canRoleAccessExecutiveView(
+        session?.rol,
+        requestedView
+      )
+        ? requestedView
+        : (firstExecutiveNavId as ControlPlaneExecutiveViewId);
 
-      const cpTabs: Array<{ id: ControlPlaneSubTabKey; label: string; show: boolean }> = [
-        { id: 'radar_b2b', label: 'Radar Comercial B2B Dual', show: canSeeRadar },
-        { id: 'cms_studio', label: '🎨 CMS & Pricing Studio', show: canSeeCms },
-        { id: 'bi_canvas', label: '📊 BI Canvas 360°', show: canSeeBiCanvas },
-        { id: 'helpdesk', label: '🎧 Helpdesk Regional & JIT', show: canSeeHelpdesk },
-        { id: 'ux_friction', label: '🔍 Fricción UX (Zero-PII)', show: canSeeUxBi },
-        { id: 'ai_registry', label: 'IA Multi-Modelo (Capa 1)', show: canSeeAiPlatform },
-        { id: 'staff_pods', label: 'Staff Departamental & Pods', show: canSeeStaffPods },
-      ];
-      const visibleCpTabs = cpTabs.filter((t) => t.show);
-      const effectiveCpTab = visibleCpTabs.some((t) => t.id === controlPlaneTab)
-        ? controlPlaneTab
-        : visibleCpTabs[0]?.id;
+      if (effectiveExecView === 'cp_onboarding') {
+        return <OnboardingAccountsView />;
+      }
 
-      return (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {visibleCpTabs.length > 0 ? (
-              <Card className="p-1.5 flex flex-wrap gap-1 w-fit">
-                {visibleCpTabs.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setControlPlaneTab(t.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                      effectiveCpTab === t.id
-                        ? 'bg-slate-900 text-white'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </Card>
-            ) : (
-              <div />
-            )}
-            <span className="px-2.5 py-1 rounded-full bg-slate-900 text-white font-mono text-[11px] font-bold">
-              Control Plane · {canonicalSaasRole}
-            </span>
-          </div>
-
-          {effectiveCpTab === 'radar_b2b' && canSeeRadar && (
+      if (effectiveExecView === 'cp_opportunities') {
+        return (
+          <div className="space-y-4">
+            <Card className="p-4">
+              <h2 className="text-base font-extrabold text-slate-900">Oportunidades Detectadas en Plantas</h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Necesidades comerciales originadas en fallas recurrentes de planta para ofrecer consumibles, equipos RTLS o consultoría.
+              </p>
+            </Card>
             <SaaSGlobalPainDashboard
               clusters={clusters}
               solutionsCatalog={solutionsCatalog}
@@ -624,7 +630,7 @@ const WorkspaceScreen: React.FC<{
               onSaveSolutionCatalog={async (sol) => {
                 const res = await repositories.superAdmin.upsertSolutionCatalogItem(sol);
                 if (res?.success) {
-                  toast.success('Solución B2B guardada en Control Plane');
+                  toast.success('Solución comercial guardada');
                   const refreshed = await repositories.superAdmin.getSolutionsCatalog();
                   if (refreshed?.success) setSolutionsCatalog(refreshed.solutions || []);
                 }
@@ -632,69 +638,78 @@ const WorkspaceScreen: React.FC<{
               onUpdateLeadStatus={async (idSol, nextStatus: CommercialLeadCrmStatus) => {
                 const res = await repositories.superAdmin.updateCommercialLeadStatus(idSol, nextStatus);
                 if (res?.success) {
-                  toast.success(`Lead ${idSol} actualizado a ${nextStatus}`);
+                  toast.success(`Oportunidad ${idSol} actualizada a ${nextStatus}`);
                   setCommercialLeads((prev) =>
                     prev.map((l) => (l.id_solicitud === idSol ? { ...l, estado_crm: nextStatus } : l))
                   );
                 }
               }}
             />
-          )}
+          </div>
+        );
+      }
 
-          {effectiveCpTab === 'cms_studio' && canSeeCms && (
-            <CmsVisualStudioView
-              onOpenPreviewRoute={(vId) => navigateToReportRoute(`/preview?v=${encodeURIComponent(vId)}`)}
-            />
-          )}
+      if (effectiveExecView === 'cp_orders') {
+        return <CustomerOrdersPipelineView />;
+      }
 
-          {effectiveCpTab === 'bi_canvas' && canSeeBiCanvas && (
-            <SelfServiceBiCanvasPanel planeScope="CONTROL" />
-          )}
+      if (effectiveExecView === 'cp_support_inbox') {
+        return <ControlPlaneHelpdeskPanel key="exec-support-inbox" focusSection="inbox" initialSubTab="queue" />;
+      }
 
-          {effectiveCpTab === 'helpdesk' && canSeeHelpdesk && (
-            <ControlPlaneHelpdeskPanel />
-          )}
+      if (effectiveExecView === 'cp_support_assist') {
+        return <ControlPlaneHelpdeskPanel key="exec-support-assist" focusSection="assist" initialSubTab="queue" />;
+      }
 
-          {effectiveCpTab === 'ux_friction' && canSeeUxBi && (
-            <UxFrictionDashboardPanel />
-          )}
+      if (effectiveExecView === 'cp_support_remote') {
+        return <ControlPlaneHelpdeskPanel key="exec-support-remote" focusSection="remote" initialSubTab="queue" />;
+      }
 
-          {effectiveCpTab === 'ai_registry' && canSeeAiPlatform && (
-            <SaasPlatformOrchestrationPanel key="cp-ai" initialTab="ai_registry" />
-          )}
+      if (effectiveExecView === 'cp_revenue') {
+        return <RevenueSubscriptionsView />;
+      }
 
-          {effectiveCpTab === 'staff_pods' && canSeeStaffPods && (
-            <SaasPlatformOrchestrationPanel key="cp-staff" initialTab="staff_pods" />
-          )}
+      if (effectiveExecView === 'cp_demand_suppliers') {
+        return <ProductDemandSuppliersView />;
+      }
 
-          {visibleCpTabs.length === 0 && (
-            <Card className="p-6 space-y-2 border-indigo-200 bg-indigo-50/50">
-              <h2 className="text-sm font-extrabold text-slate-900">
-                Espacio Departamental Control Plane — {canonicalSaasRole}
-              </h2>
-              <p className="text-xs text-slate-600">
-                Tu sesión está estrictamente aislada por RBAC departamental: solo tienes acceso a las capacidades asignadas a tu departamento (sin exposición a configuraciones técnicas de planta ni a modelos LLM globales).
-              </p>
-              <div className="flex flex-wrap gap-2 pt-1 text-[11px] font-mono">
-                {canSaasRolePerform(session?.rol, 'CMS_STUDIO') && (
-                  <span className="px-2 py-0.5 rounded bg-white border border-indigo-200 text-indigo-700 font-bold">
-                    CMS_STUDIO · PRICING_PLANS (Sprint 4)
-                  </span>
-                )}
-                {canSaasRolePerform(session?.rol, 'HELPDESK_REGIONAL') && (
-                  <span className="px-2 py-0.5 rounded bg-white border border-sky-200 text-sky-700 font-bold">
-                    HELPDESK_REGIONAL · {canSaasRolePerform(session?.rol, 'JIT_CONFIG_ASSIST') ? 'JIT_CONFIG_ASSIST (L2)' : 'JIT_DIAG_READ (L1)'} (Sprint 3)
-                  </span>
-                )}
-                {canSaasRolePerform(session?.rol, 'UX_FRICTION_ANALYTICS') && (
-                  <span className="px-2 py-0.5 rounded bg-white border border-emerald-200 text-emerald-700 font-bold">
-                    UX_FRICTION_ANALYTICS · Telemetría Anonimizada (Sprint 3)
-                  </span>
-                )}
-              </div>
-            </Card>
-          )}
-        </div>
+      if (effectiveExecView === 'cp_product_improvement') {
+        return <ProductImprovementView />;
+      }
+
+      if (effectiveExecView === 'cp_nocode_orchestrator') {
+        return <NoCodeOrchestratorPreviewCard />;
+      }
+
+      if (effectiveExecView === 'cp_master_catalog') {
+        return <MasterCatalogSuppliersView onOpenWebPricingEditor={() => setActiveNavId('cp_web_editor')} />;
+      }
+
+      if (effectiveExecView === 'cp_web_editor') {
+        return (
+          <CmsVisualStudioView
+            onOpenPreviewRoute={(vId) => navigateToReportRoute(`/preview?v=${encodeURIComponent(vId)}`)}
+          />
+        );
+      }
+
+      if (effectiveExecView === 'cp_rules_ai') {
+        return <RulesAiConsolidatedView />;
+      }
+
+      if (effectiveExecView === 'cp_internal_team') {
+        return <SaasPlatformOrchestrationPanel key="exec-internal-team" initialTab="staff_pods" />;
+      }
+
+      return (
+        <Card className="p-6 space-y-2 border-indigo-200 bg-indigo-50/50">
+          <h2 className="text-sm font-extrabold text-slate-900">
+            Centro Corporativo SaaS — {canonicalSaasRole}
+          </h2>
+          <p className="text-xs text-slate-600">
+            Selecciona un módulo del menú lateral izquierdo para iniciar tu jornada.
+          </p>
+        </Card>
       );
     }
 

@@ -26,6 +26,26 @@ import {
 } from '../../../../src/domain/services/SupportUxOrchestrationService';
 
 type HelpdeskSubTab = 'queue' | 'sla_forms';
+export type HelpdeskExecutiveFocus = 'inbox' | 'assist' | 'remote' | 'sla_forms';
+
+const FOCUS_TITLES: Record<HelpdeskExecutiveFocus, { title: string; subtitle: string }> = {
+  inbox: {
+    title: 'Bandeja de Soporte por Región',
+    subtitle: 'Atención de solicitudes de clientes con relojes de respuesta por plan y severidad.',
+  },
+  assist: {
+    title: 'Asistente de Solución para Soporte',
+    subtitle: 'Selecciona una solicitud para ver pasos sugeridos, guías de configuración y respuesta rápida.',
+  },
+  remote: {
+    title: 'Accesos Remotos Autorizados por el Cliente',
+    subtitle: 'Sesiones temporales (máx. 24h) autorizadas por el administrador del cliente con registro de auditoría.',
+  },
+  sla_forms: {
+    title: 'Tiempos de Respuesta (SLA) y Formularios de Soporte',
+    subtitle: 'Define metas de atención por plan y las preguntas que responde el cliente al levantar una solicitud.',
+  },
+};
 
 const SLA_STYLES: Record<string, string> = {
   ON_TRACK: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -34,13 +54,22 @@ const SLA_STYLES: Record<string, string> = {
   MET: 'bg-sky-50 text-sky-700 border-sky-200',
 };
 
-export const ControlPlaneHelpdeskPanel: React.FC = () => {
+export const ControlPlaneHelpdeskPanel: React.FC<{
+  initialSubTab?: HelpdeskSubTab;
+  focusSection?: HelpdeskExecutiveFocus;
+}> = ({ initialSubTab = 'queue', focusSection = 'inbox' }) => {
   const { repositories, session } = useEnterpriseContext();
   const canonicalRole = normalizeControlPlaneRole(session?.rol);
   const isOwner = canonicalRole === 'SAAS_OWNER';
   const canConfigAssist = canSaasRolePerform(session?.rol, 'JIT_CONFIG_ASSIST');
 
-  const [subTab, setSubTab] = useState<HelpdeskSubTab>('queue');
+  const [subTab, setSubTab] = useState<HelpdeskSubTab>(
+    focusSection === 'sla_forms' ? 'sla_forms' : initialSubTab
+  );
+
+  useEffect(() => {
+    setSubTab(focusSection === 'sla_forms' ? 'sla_forms' : initialSubTab);
+  }, [focusSection, initialSubTab]);
   const [assignedPods, setAssignedPods] = useState<string[]>([]);
   const [tickets, setTickets] = useState<SupportTicketDto[]>([]);
   const [slaPolicies, setSlaPolicies] = useState<SupportSlaPolicyDto[]>([]);
@@ -246,8 +275,9 @@ export const ControlPlaneHelpdeskPanel: React.FC = () => {
       <Card className="p-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-extrabold text-slate-900">
-            Consola Regional de Soporte (Helpdesk Pods + Support Agent Assist + JIT 24h)
+            {FOCUS_TITLES[focusSection].title}
           </h2>
+          <p className="text-xs text-slate-600 mt-0.5">{FOCUS_TITLES[focusSection].subtitle}</p>
           <p className="text-xs text-slate-500">
             Cola filtrada estrictamente por tus Pods Regionales asignados · Notas internas aisladas del cliente · Escalamiento automático L1 → L2 por SLA.
           </p>

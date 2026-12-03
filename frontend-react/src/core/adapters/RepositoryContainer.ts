@@ -289,6 +289,28 @@ export function createEnterpriseRepositoryContainer(): {
         adapter.invoke('saveSaasPricingPlan', [plan]),
       savePricingAddon: (addon) =>
         adapter.invoke('saveSaasPricingAddon', [addon])
+    },
+    executive: {
+      getOnboardingAccounts: () =>
+        adapter.invoke('getExecutiveOnboardingAccounts', [], { silent: true }),
+      createTenantAccount: (payload) =>
+        adapter.invoke('createExecutiveTenantAccount', [payload]),
+      updateTenantAccount: (payload) =>
+        adapter.invoke('updateExecutiveTenantAccount', [payload]),
+      getCatalogAndSuppliers: () =>
+        adapter.invoke('getExecutiveCatalogAndSuppliers', [], { silent: true }),
+      saveSupplier: (supplier) =>
+        adapter.invoke('saveSaasSupplier', [supplier]),
+      saveCatalogItem: (item) =>
+        adapter.invoke('saveSaasCommercialCatalogItem', [item]),
+      getCustomerOrders: () =>
+        adapter.invoke('getExecutiveCustomerOrders', [], { silent: true }),
+      saveCustomerOrder: (order) =>
+        adapter.invoke('saveSaasCustomerOrder', [order]),
+      updateOrderStatus: (orderId, estadoPedido) =>
+        adapter.invoke('updateSaasCustomerOrderStatus', [orderId, estadoPedido]),
+      getDirectionOverview: () =>
+        adapter.invoke('getExecutiveDirectionOverview', [], { silent: true })
     }
   };
 

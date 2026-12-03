@@ -2526,3 +2526,243 @@ export interface PublicCmsPublishedResponse {
   source?: 'LIVE_API' | 'FALLBACK_SNAPSHOT';
   error?: string;
 }
+
+/* --------------------------------------------------------------------------
+ * 12. CONTROL PLANE EJECUTIVO (4 ESPACIOS), PROVEEDORES, PEDIDOS & NO-CODE
+ * -------------------------------------------------------------------------- */
+
+export type ControlPlaneExecutiveWorkspaceId =
+  | 'COMERCIAL_CLIENTES'
+  | 'MESA_SOPORTE'
+  | 'DIRECCION_CORPORATIVA'
+  | 'ADMIN_MAESTRA';
+
+export type ControlPlaneExecutiveViewId =
+  | 'cp_onboarding'
+  | 'cp_opportunities'
+  | 'cp_orders'
+  | 'cp_support_inbox'
+  | 'cp_support_assist'
+  | 'cp_support_remote'
+  | 'cp_revenue'
+  | 'cp_demand_suppliers'
+  | 'cp_product_improvement'
+  | 'cp_nocode_orchestrator'
+  | 'cp_master_catalog'
+  | 'cp_web_editor'
+  | 'cp_rules_ai'
+  | 'cp_internal_team';
+
+export type SaasSupplierCategory =
+  | 'HARDWARE_RTLS'
+  | 'CONSUMIBLES_ESD'
+  | 'CALIBRACION'
+  | 'CONSULTORIA';
+
+export interface SaasSupplierDto {
+  supplier_id: string;
+  nombre_comercial: string;
+  categoria_principal: SaasSupplierCategory;
+  pais_region: string;
+  contacto_nombre?: string;
+  contacto_email?: string;
+  contacto_telefono?: string;
+  lead_time_dias: number;
+  sla_cumplimiento_pct: number;
+  activo: boolean;
+  updated_at?: string;
+}
+
+export type SaasCommercialItemType =
+  | 'SAAS_PLAN'
+  | 'CONSUMIBLE_ESD'
+  | 'HARDWARE_RTLS'
+  | 'SERVICIO_CALIBRACION'
+  | 'CONSULTORIA';
+
+export interface SaasCommercialCatalogItemDto {
+  item_id: string;
+  sku: string;
+  tipo_item: SaasCommercialItemType;
+  nombre: string;
+  descripcion: string;
+  supplier_id?: string | null;
+  supplier_nombre?: string | null;
+  /** Visible exclusivamente para SAAS_OWNER (Decisión 2 del PO) */
+  costo_unitario_usd?: number | null;
+  precio_lista_usd: number;
+  precio_lista_mxn: number;
+  /** Visible exclusivamente para SAAS_OWNER (Decisión 2 del PO) */
+  margen_estimado_pct?: number | null;
+  stock_referencia: number;
+  plan_codigo_ref?: string | null;
+  activo: boolean;
+  updated_at?: string;
+}
+
+export type SaasOrderStatus =
+  | 'COTIZACION'
+  | 'APROBADO_CLIENTE'
+  | 'ORDEN_PROVEEDOR'
+  | 'EN_TRANSITO'
+  | 'ENTREGADO'
+  | 'CERRADO_GANADO'
+  | 'CANCELADO';
+
+export interface SaasCustomerOrderDto {
+  order_id: string;
+  tenant_id: string;
+  razon_social: string;
+  pod_code: string;
+  source_lead_id?: string | null;
+  item_id: string;
+  item_nombre?: string;
+  sku?: string;
+  supplier_id?: string | null;
+  supplier_nombre?: string | null;
+  cantidad: number;
+  moneda: SupportedCurrency;
+  precio_unitario: number;
+  subtotal: number;
+  /** Visible exclusivamente para SAAS_OWNER (Decisión 2 del PO) */
+  margen_estimado?: number | null;
+  estado_pedido: SaasOrderStatus;
+  responsable_ventas_email?: string | null;
+  notas_comerciales: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SaasTenantOnboardingChecklistDto {
+  sso_configurado: boolean;
+  sops_cargados: boolean;
+  primera_auditoria: boolean;
+  turnos_definidos: boolean;
+}
+
+export interface SaasTenantOnboardingAccountDto {
+  tenant_id: string;
+  org_id: string;
+  razon_social: string;
+  pod_code: string;
+  plan_codigo: string;
+  plan_nombre: string;
+  estado_suscripcion: SubscriptionStatus;
+  currency_code: SupportedCurrency;
+  billing_cycle: BillingCycle;
+  mrr_usd_estimado: number;
+  trial_ends_at?: string | null;
+  admin_email: string;
+  total_plantas: number;
+  total_activos: number;
+  onboarding_progress_pct: number;
+  onboarding_checklist: SaasTenantOnboardingChecklistDto;
+}
+
+export interface ExecutiveRegionalGrowthRowDto {
+  pod_code: string;
+  pod_nombre: string;
+  cuentas_activas: number;
+  cuentas_trial: number;
+  mrr_usd: number;
+  pedidos_cerrados_usd: number;
+}
+
+export interface ExecutiveProductDemandRowDto {
+  item_id: string;
+  sku: string;
+  nombre: string;
+  tipo_item: SaasCommercialItemType;
+  supplier_nombre: string;
+  unidades_solicitadas: number;
+  total_pedidos: number;
+  ingresos_usd: number;
+  /** Visible exclusivamente para SAAS_OWNER (Decisión 2 del PO) */
+  margen_bruto_usd?: number | null;
+  margen_pct?: number | null;
+}
+
+export interface ExecutiveDirectionOverviewResponse {
+  success: boolean;
+  can_view_margins: boolean;
+  kpis: {
+    mrr_usd: number;
+    arr_usd: number;
+    cuentas_activas: number;
+    cuentas_trial: number;
+    cuentas_riesgo_pago: number;
+    pedidos_cerrados_usd: number;
+    pipeline_cotizaciones_usd: number;
+    margen_promedio_pct?: number | null;
+  };
+  regional_growth: ExecutiveRegionalGrowthRowDto[];
+  product_demand_ranking: ExecutiveProductDemandRowDto[];
+  suppliers_summary: Array<{
+    supplier_id: string;
+    nombre_comercial: string;
+    categoria_principal: SaasSupplierCategory;
+    lead_time_dias: number;
+    sla_cumplimiento_pct: number;
+    pedidos_asociados: number;
+  }>;
+  error?: string;
+}
+
+export interface PlatformModuleRegistryEntryDto {
+  module_key: string;
+  nombre_ejecutivo: string;
+  descripcion: string;
+  plane_scope: 'CONTROL' | 'TENANT' | 'BOTH';
+  workspace_group: string;
+  enabled_global: boolean;
+  plan_entitlements_json: Record<string, boolean>;
+  sub_capabilities_json: Record<string, boolean>;
+  tenant_overrides_json: Record<string, boolean>;
+  updated_by?: string;
+  updated_at?: string;
+}
+
+export interface DynamicWorkflowFieldDto {
+  field_key: string;
+  label: string;
+  field_type: 'TEXT' | 'TEXTAREA' | 'NUMBER' | 'SELECT' | 'DATE' | 'PHOTO_EVIDENCE' | 'SCIENTIFIC_READING' | 'BOOLEAN';
+  required: boolean;
+  options?: string[];
+  min_value?: number;
+  max_value?: number;
+}
+
+export interface DynamicWorkflowStateDto {
+  state_key: string;
+  label: string;
+  responsible_role: string;
+  require_comment?: boolean;
+  is_final?: boolean;
+}
+
+export interface DynamicWorkflowAutomationDto {
+  rule_id: string;
+  trigger: 'ON_CREATE' | 'ON_STATE_CHANGE' | 'ON_FIELD_THRESHOLD';
+  condition_field?: string;
+  condition_value?: string;
+  action: 'CREATE_CAPA_TICKET' | 'CREATE_SUPPORT_TICKET' | 'SEND_SHIFT_ALERT' | 'NOTIFY_SALES_OPPORTUNITY';
+  action_message: string;
+}
+
+export interface DynamicWorkflowModuleDto {
+  workflow_module_id: string;
+  slug: string;
+  nombre_ejecutivo: string;
+  descripcion: string;
+  target_plane: 'TENANT' | 'CONTROL';
+  workspace_group: string;
+  icon_name: string;
+  fields_schema_json: DynamicWorkflowFieldDto[];
+  workflow_states_json: DynamicWorkflowStateDto[];
+  automation_rules_json: DynamicWorkflowAutomationDto[];
+  expose_in_bi_canvas: boolean;
+  enabled_plans_json: string[];
+  activo: boolean;
+  version_num: number;
+  updated_at?: string;
+}

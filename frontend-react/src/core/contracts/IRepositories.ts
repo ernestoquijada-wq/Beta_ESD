@@ -43,6 +43,7 @@ import {
   EstructuraEntityPayload,
   EtlExecutionResult,
   EtlPreviewResponse,
+  ExecutiveDirectionOverviewResponse,
   FloorplanConfigPayload,
   GlobalPainTelemetryCluster,
   IdentityProviderType,
@@ -78,9 +79,15 @@ import {
   RtlsTelemetryEventDto,
   RtlsVendorProfile,
   RtlsVendorTestResultDto,
+  SaasCommercialCatalogItemDto,
+  SaasCustomerOrderDto,
+  SaasOrderStatus,
   SaasPricingAddonDto,
   SaasPricingPlanRecordDto,
   SaasStaffMemberDto,
+  SaasSupplierDto,
+  SaasTenantOnboardingAccountDto,
+  SaasTenantOnboardingChecklistDto,
   SaveBrandingPayload,
   SavedEtlProfile,
   SopDocumentDto,
@@ -668,6 +675,74 @@ export interface ICmsRepository {
   }>;
 }
 
+export interface IExecutiveControlRepository {
+  getOnboardingAccounts(): Promise<{
+    success: boolean;
+    accounts: SaasTenantOnboardingAccountDto[];
+    error?: string;
+  }>;
+  createTenantAccount(payload: {
+    razon_social: string;
+    admin_email: string;
+    admin_nombre: string;
+    plan_codigo: string;
+    pod_code: string;
+    trial_days?: number;
+    currency_code?: SupportedCurrency;
+  }): Promise<{
+    success: boolean;
+    account?: SaasTenantOnboardingAccountDto;
+    error?: string;
+  }>;
+  updateTenantAccount(payload: {
+    tenant_id: string;
+    plan_codigo?: string;
+    pod_code?: string;
+    estado_suscripcion?: SubscriptionStatus;
+    extend_trial_days?: number;
+    onboarding_checklist?: Partial<SaasTenantOnboardingChecklistDto>;
+  }): Promise<{
+    success: boolean;
+    account?: SaasTenantOnboardingAccountDto;
+    error?: string;
+  }>;
+  getCatalogAndSuppliers(): Promise<{
+    success: boolean;
+    can_view_margins: boolean;
+    can_manage_suppliers: boolean;
+    suppliers: SaasSupplierDto[];
+    catalog: SaasCommercialCatalogItemDto[];
+    error?: string;
+  }>;
+  saveSupplier(supplier: Partial<SaasSupplierDto>): Promise<{
+    success: boolean;
+    supplier?: SaasSupplierDto;
+    error?: string;
+  }>;
+  saveCatalogItem(item: Partial<SaasCommercialCatalogItemDto>): Promise<{
+    success: boolean;
+    item?: SaasCommercialCatalogItemDto;
+    error?: string;
+  }>;
+  getCustomerOrders(): Promise<{
+    success: boolean;
+    can_view_margins: boolean;
+    orders: SaasCustomerOrderDto[];
+    error?: string;
+  }>;
+  saveCustomerOrder(order: Partial<SaasCustomerOrderDto>): Promise<{
+    success: boolean;
+    order?: SaasCustomerOrderDto;
+    error?: string;
+  }>;
+  updateOrderStatus(orderId: string, estadoPedido: SaasOrderStatus): Promise<{
+    success: boolean;
+    order?: SaasCustomerOrderDto;
+    error?: string;
+  }>;
+  getDirectionOverview(): Promise<ExecutiveDirectionOverviewResponse>;
+}
+
 export interface IEnterpriseRepositories {
   auth: IAuthRepository;
   dashboard: IDashboardRepository;
@@ -685,4 +760,5 @@ export interface IEnterpriseRepositories {
   rtls: IRtlsRepository;
   support: ISupportRepository;
   cms: ICmsRepository;
+  executive: IExecutiveControlRepository;
 }
