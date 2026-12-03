@@ -5,7 +5,8 @@ import { DrawerDialog } from './primitives/DrawerDialog';
 import { AnchoredPopover } from './primitives/AnchoredPopover';
 import { DisclosureSection } from './primitives/DisclosureSection';
 import { ModuleCollectionHeader } from './primitives/ModuleCollectionHeader';
-import { EnterpriseAppShell, type EnterpriseNavGroup } from './EnterpriseAppShell';
+import { EnterpriseAppShell, type BreadcrumbSegment, type EnterpriseNavGroup } from './EnterpriseAppShell';
+import { CommandPaletteModal, type CommandPaletteItem } from './CommandPaletteModal';
 
 export {
   BrandIcon,
@@ -14,6 +15,9 @@ export {
   DisclosureSection,
   ModuleCollectionHeader,
   EnterpriseAppShell,
+  CommandPaletteModal,
+  type BreadcrumbSegment,
+  type CommandPaletteItem,
   type EnterpriseNavGroup,
 };
 

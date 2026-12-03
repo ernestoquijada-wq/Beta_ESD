@@ -24,44 +24,54 @@
   --token-border-strong: #cbd5e1;
   --token-border-focus: var(--token-brand-primary);
 
-  /* ── Typography ── */
+  /* ── Typography (Industrial Precision UI: Manrope + IBM Plex Sans + IBM Plex Mono) ── */
+  --token-font-display: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --token-font-body: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --token-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --token-text-primary: #0f172a;
-  --token-text-secondary: #475569;
-  --token-text-muted: #64748b;
+  --token-text-secondary: #334155;
+  --token-text-muted: #475569;
   --token-text-inverse: #ffffff;
 
-  /* ── Brand White-Label Engine (Default: EPA Cobalt + Grounding Accent) ── */
-  --token-brand-primary: #1e40af;
-  --token-brand-primary-hover: #1e3a8a;
+  /* ── Brand White-Label Engine (Industrial Precision: Azul Industrial + Ámbar Tierra) ── */
+  --token-brand-primary: #0f4c81;
+  --token-brand-bright: #0078d4;
+  --token-brand-primary-hover: #0078d4;
   --token-brand-primary-fg: #ffffff;
-  --token-brand-mark-accent: #f59e0b;
-  --token-surface-active: #eff4f6;
+  --token-brand-mark-accent: #d97706;
+  --token-surface-active: #eff6ff;
   --token-brand-tint: color-mix(in oklch, var(--token-brand-primary) 10%, transparent);
-  --token-brand-ring: color-mix(in oklch, var(--token-brand-primary) 18%, transparent);
-  --token-brand-border: color-mix(in oklch, var(--token-brand-primary) 24%, transparent);
+  --token-brand-ring: color-mix(in oklch, var(--token-brand-bright) 18%, transparent);
+  --token-brand-border: color-mix(in oklch, var(--token-brand-bright) 28%, transparent);
 
-  /* ── Semantic Status (Exclusively Operational KPIs & Alerts) ── */
+  /* ── Semantic Status (WCAG AA Ink Variants + Operational KPIs & Alerts) ── */
   --token-status-success: #059669;
+  --token-status-success-ink: #047857;
   --token-status-success-bg: #ecfdf5;
   --token-status-success-border: #a7f3d0;
   --token-status-warning: #d97706;
+  --token-status-warning-ink: #b45309;
   --token-status-warning-bg: #fffbeb;
   --token-status-warning-border: #fde68a;
   --token-status-danger: #dc2626;
+  --token-status-danger-ink: #b91c1c;
   --token-status-danger-bg: #fef2f2;
   --token-status-danger-border: #fecaca;
   --token-status-info: #0284c7;
+  --token-status-info-ink: #0369a1;
   --token-status-info-bg: #f0f9ff;
   --token-status-info-border: #bae6fd;
 
-  /* ── Radii & Elevation (Enterprise 6px-8px Standard) ── */
+  /* ── Radii & 4-Layer Stripe-Grade Elevation ── */
   --token-radius-sm: 6px;
   --token-radius-md: 8px;
-  --token-radius-lg: 10px;
-  --token-radius-xl: 12px;
+  --token-radius-lg: 12px;
+  --token-radius-xl: 14px;
   --token-radius-pill: 9999px;
-  --token-shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04);
+  --token-shadow-card: 0 1px 2px rgb(15 23 42 / 0.05), 0 4px 12px -2px rgb(15 23 42 / 0.04);
+  --token-shadow-elevated: 0 10px 24px -6px rgb(15 23 42 / 0.12), 0 4px 8px -2px rgb(15 23 42 / 0.05);
   --token-shadow-popover: 0 14px 32px -8px rgb(15 23 42 / 0.16), 0 4px 10px -4px rgb(15 23 42 / 0.06);
+  --token-shadow-modal: 0 24px 48px -12px rgb(15 23 42 / 0.24), 0 8px 16px -4px rgb(15 23 42 / 0.08);
   --token-shadow-drawer: -16px 0 40px -12px rgb(15 23 42 / 0.22);
 
   /* ── Shell Dimensions & Motion ── */
@@ -74,13 +84,44 @@
   --token-motion-slow: 320ms;
 }
 
+/* Multi-Standard Future Verticals (`[data-standard-vertical]`) */
+[data-standard-vertical='esd'] {
+  --token-brand-primary: #0f4c81;
+  --token-brand-bright: #0078d4;
+  --token-brand-primary-hover: #0078d4;
+  --token-brand-mark-accent: #d97706;
+}
+
+[data-standard-vertical='iatf'] {
+  --token-brand-primary: #1e3a5f;
+  --token-brand-bright: #2563eb;
+  --token-brand-primary-hover: #2563eb;
+  --token-brand-mark-accent: #ea580c;
+}
+
+[data-standard-vertical='iso13485'] {
+  --token-brand-primary: #0e7490;
+  --token-brand-bright: #0891b2;
+  --token-brand-primary-hover: #0891b2;
+  --token-brand-mark-accent: #059669;
+  --token-surface-active: #ecfeff;
+}
+
+[data-standard-vertical='as9100'] {
+  --token-brand-primary: #1e40af;
+  --token-brand-bright: #1d4ed8;
+  --token-brand-primary-hover: #1d4ed8;
+  --token-brand-mark-accent: #475569;
+  --token-surface-active: #eef2ff;
+}
+
 /* White-Label Presets (Approved ESD Corporate Themes) */
 [data-brand='epa-cobalt'],
 [data-brand='cobalt-aero'] {
-  --token-brand-primary: #1e40af;
-  --token-brand-primary-hover: #1e3a8a;
+  --token-brand-primary: #0f4c81;
+  --token-brand-primary-hover: #0078d4;
   --token-brand-primary-fg: #ffffff;
-  --token-brand-mark-accent: #f59e0b;
+  --token-brand-mark-accent: #d97706;
 }
 
 [data-brand='cleanroom-petrol'],
@@ -139,6 +180,64 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* ── Global Typography, Full-Bleed Fluid Layout & Browser Surface Craft ── */
+html,
+body {
+  width: 100%;
+  font-family: var(--token-font-body);
+  caret-color: var(--token-brand-bright);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--token-font-display);
+  letter-spacing: -0.02em;
+}
+
+.font-mono {
+  font-family: var(--token-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background-color: var(--token-surface-active);
+  color: var(--token-brand-primary);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--token-border-strong);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--token-text-muted);
+}
+
+/* ── Full-Bleed Workspace Content Pane (Zero Side Gaps) ── */
+.mwg-full-bleed-pane {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 16px 20px 32px;
+}
+
+@media (max-width: 767px) {
+  .mwg-full-bleed-pane {
+    padding: 12px 12px 24px;
   }
 }
 

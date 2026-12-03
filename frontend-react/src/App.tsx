@@ -38,6 +38,8 @@ import {
   BrandIcon,
   Card,
   EnterpriseAppShell,
+  type BreadcrumbSegment,
+  type CommandPaletteItem,
   type EnterpriseNavGroup,
 } from './shared/ui/EnterpriseDesignSystem';
 import {
@@ -519,7 +521,7 @@ const WorkspaceScreen: React.FC<{
         id: item.id,
         moduleId: 'control_plane' as ModuleId,
         label: item.label,
-        icon: <BrandIcon name={item.iconName} size={16} />,
+        icon: <BrandIcon name={item.iconName} size={16} duotone />,
         plane: 'CONTROL' as const,
       })),
     }));
@@ -531,7 +533,7 @@ const WorkspaceScreen: React.FC<{
           id: `dyn_${m.workflow_module_id}`,
           moduleId: 'control_plane' as ModuleId,
           label: m.nombre_ejecutivo,
-          icon: <BrandIcon name={m.icon_name || 'layers'} size={16} />,
+          icon: <BrandIcon name={m.icon_name || 'layers'} size={16} duotone />,
           plane: 'CONTROL' as const,
         })),
       });
@@ -549,26 +551,26 @@ const WorkspaceScreen: React.FC<{
       {
         label: 'Operación',
         items: filterTenant([
-          { id: 'dashboard', moduleId: 'dashboard', label: 'Centro de Control', icon: <BrandIcon name="gauge" size={16} /> },
-          { id: 'kiosco', moduleId: 'kiosco', label: 'Auditorías y Kiosco', icon: <BrandIcon name="qr" size={16} /> },
-          { id: 'capa', moduleId: 'capa', label: 'Gestión CAPA', icon: <BrandIcon name="wrench" size={16} />, badgeCount: openTicketsCount },
-          { id: 'estructura', moduleId: 'estructura', label: 'Inventario de Activos', icon: <BrandIcon name="cpu" size={16} /> },
+          { id: 'dashboard', moduleId: 'dashboard', label: 'Centro de Control', icon: <BrandIcon name="gauge" size={16} duotone /> },
+          { id: 'kiosco', moduleId: 'kiosco', label: 'Auditorías y Kiosco', icon: <BrandIcon name="qr" size={16} duotone /> },
+          { id: 'capa', moduleId: 'capa', label: 'Gestión CAPA', icon: <BrandIcon name="wrench" size={16} duotone />, badgeCount: openTicketsCount },
+          { id: 'estructura', moduleId: 'estructura', label: 'Inventario de Activos', icon: <BrandIcon name="cpu" size={16} duotone /> },
         ]),
       },
       {
         label: 'Ingeniería y Datos',
         items: filterTenant([
-          { id: 'calidad', moduleId: 'calidad', label: 'Calidad y Protocolos', icon: <BrandIcon name="clipboardCheck" size={16} /> },
-          { id: 'sops', moduleId: 'sops', label: 'Procesos y SOPs', icon: <BrandIcon name="filePdf" size={16} /> },
-          { id: 'datahub', moduleId: 'datahub', label: 'DataHub ETL', icon: <BrandIcon name="database" size={16} /> },
+          { id: 'calidad', moduleId: 'calidad', label: 'Calidad y Protocolos', icon: <BrandIcon name="clipboardCheck" size={16} duotone /> },
+          { id: 'sops', moduleId: 'sops', label: 'Procesos y SOPs', icon: <BrandIcon name="filePdf" size={16} duotone /> },
+          { id: 'datahub', moduleId: 'datahub', label: 'DataHub ETL', icon: <BrandIcon name="database" size={16} duotone /> },
         ]),
       },
       {
         label: 'Organización',
         items: filterTenant([
-          { id: 'admin', moduleId: 'admin', label: 'Configuración y SSO', icon: <BrandIcon name="settings" size={16} /> },
-          { id: 'billing', moduleId: 'billing', label: 'Suscripción y Facturación', icon: <BrandIcon name="fileCheck" size={16} /> },
-          { id: 'soporte', moduleId: 'dashboard', label: 'Soporte Técnico', icon: <BrandIcon name="shield" size={16} /> },
+          { id: 'admin', moduleId: 'admin', label: 'Configuración y SSO', icon: <BrandIcon name="settings" size={16} duotone /> },
+          { id: 'billing', moduleId: 'billing', label: 'Suscripción y Facturación', icon: <BrandIcon name="fileCheck" size={16} duotone /> },
+          { id: 'soporte', moduleId: 'dashboard', label: 'Soporte Técnico', icon: <BrandIcon name="shield" size={16} duotone /> },
         ]),
       },
     ];
@@ -581,7 +583,7 @@ const WorkspaceScreen: React.FC<{
           id: `dyn_${m.workflow_module_id}`,
           moduleId: 'dashboard' as ModuleId,
           label: m.nombre_ejecutivo,
-          icon: <BrandIcon name={m.icon_name || 'layers'} size={16} />,
+          icon: <BrandIcon name={m.icon_name || 'layers'} size={16} duotone />,
           plane: 'TENANT' as const,
         })),
       });
@@ -1207,6 +1209,92 @@ const WorkspaceScreen: React.FC<{
     );
   };
 
+  const commandPaletteItems = useMemo<CommandPaletteItem[]>(() => {
+    const items: CommandPaletteItem[] = [];
+    if (activePlaneView === 'TENANT') {
+      items.push({
+        id: 'act-copilot',
+        label: 'Abrir Copiloto IA Normativo',
+        subtitle: 'Consulta SOPs internos y norma ANSI/ESD S20.20',
+        category: 'ACCION',
+        iconName: 'sparkles',
+        badge: 'IA',
+        onSelect: () => setCopilotOpen(true),
+      });
+      items.push({
+        id: 'act-new-audit',
+        label: 'Iniciar Nueva Auditoría en Kiosco',
+        subtitle: 'Inspección de campo con lectura científica 10^n',
+        category: 'ACCION',
+        iconName: 'qr',
+        badge: 'Kiosco',
+        onSelect: () => {
+          setSelectedKioskAssetId(undefined);
+          setSelectedKioskMode('AUDITORIA');
+          setActiveNavId('kiosco');
+        },
+      });
+      for (const st of scopedStations.slice(0, 12)) {
+        items.push({
+          id: `st-${st.id_activo}`,
+          label: `${st.id_activo} · ${st.descripcion}`,
+          subtitle: `${st.nombre_area || st.id_area} · ${plantNameMap.get(st.id_planta) || st.id_planta}`,
+          category: 'ESTACION',
+          iconName: 'cpu',
+          badge: st.estado_kpi || 'ACTIVO',
+          keywords: `${st.id_activo} ${st.descripcion} ${st.tipo_activo || ''}`,
+          onSelect: () => setLifecycleAssetId(st.id_activo),
+        });
+      }
+      for (const t of capaTickets.filter((x) => x.estado === 'ABIERTO').slice(0, 10)) {
+        items.push({
+          id: `capa-${t.id_ticket}`,
+          label: `${t.id_ticket} · ${t.descripcion_activo}`,
+          subtitle: t.notas || 'Ticket CAPA abierto pendiente de cierre certificado',
+          category: 'TICKET_CAPA',
+          iconName: 'wrench',
+          badge: t.id_activo,
+          keywords: `${t.id_ticket} ${t.id_activo} ${t.notas}`,
+          onSelect: () => {
+            setActiveNavId('capa');
+            handleOpenCapaCertification(t);
+          },
+        });
+      }
+    }
+    return items;
+  }, [activePlaneView, scopedStations, plantNameMap, capaTickets]);
+
+  const breadcrumbTrail = useMemo<BreadcrumbSegment[]>(() => {
+    const trail: BreadcrumbSegment[] = [];
+    if (activeNavId === 'admin') {
+      const labels: Record<AdminSubTabKey, string> = {
+        flags: 'Feature Flags',
+        jerarquia: 'Jerarquía y Secuencias',
+        turnos: 'Turnos por Planta',
+        usuarios: 'Usuarios y Permisos',
+        audit: 'Bitácora ISO',
+        branding: 'Identidad y Tema',
+        ia: 'IA Corporativa y BYOM',
+        sso: 'SSO Entra ID y Storage',
+        billing: 'Suscripción y Facturación',
+      };
+      trail.push({ label: labels[adminSubTab] });
+    }
+    if (certifyingTicket) {
+      trail.push({
+        label: certifyingTicket.id_ticket,
+        onClick: () => setCertifyingTicket(null),
+      });
+    } else if (lifecycleAssetId) {
+      trail.push({
+        label: `Hoja de Vida · ${lifecycleAssetId}`,
+        onClick: () => setLifecycleAssetId(null),
+      });
+    }
+    return trail;
+  }, [activeNavId, adminSubTab, certifyingTicket, lifecycleAssetId]);
+
   return (
     <>
       <EnterpriseAppShell
@@ -1219,6 +1307,8 @@ const WorkspaceScreen: React.FC<{
           setActiveNavId(navId);
         }}
         navGroups={navGroups}
+        breadcrumbTrail={breadcrumbTrail}
+        commandPaletteItems={commandPaletteItems}
         onNavigateToCheckout={() => navigateToCommercialRoute('/checkout')}
         onOpenBillingAdmin={() => {
           setActiveNavId('admin');

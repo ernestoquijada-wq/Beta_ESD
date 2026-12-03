@@ -1,12 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ModuleId, PlaneScope } from '../../core/types/domain';
 import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
+import { CommandPaletteModal, type CommandPaletteItem } from './CommandPaletteModal';
+import { BrandIcon } from './primitives/BrandIcon';
 
 export interface WorkspaceSiteOption {
   id: string;
   label: string;
   organization: string;
   shortCode: string;
+}
+
+export interface BreadcrumbSegment {
+  label: string;
+  onClick?: () => void;
 }
 
 export interface EnterpriseNavItem {
@@ -30,6 +37,8 @@ export interface EnterpriseAppShellProps {
   sites?: WorkspaceSiteOption[];
   brandTitle?: string;
   brandSubtitle?: string;
+  breadcrumbTrail?: BreadcrumbSegment[];
+  commandPaletteItems?: CommandPaletteItem[];
   topBarActions?: React.ReactNode;
   onNavigateToCheckout?: () => void;
   onOpenBillingAdmin?: () => void;
@@ -53,6 +62,8 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
   sites = [],
   brandTitle = 'ESD Control',
   brandSubtitle = 'ANSI/ESD S20.20',
+  breadcrumbTrail = [],
+  commandPaletteItems = [],
   topBarActions,
   onNavigateToCheckout,
   onOpenBillingAdmin,
@@ -90,6 +101,7 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
   const [isMobileOpen, setIsMobileOpen] = useState<boolean>(false);
   const [isSwitcherOpen, setIsSwitcherOpen] = useState<boolean>(false);
+  const [isCmdkOpen, setIsCmdkOpen] = useState<boolean>(false);
   const switcherRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -100,12 +112,16 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
         target?.tagName === 'TEXTAREA' ||
         target?.isContentEditable;
 
-      if (!isTyping && (ev.key === '[' || (ev.ctrlKey && ev.key.toLowerCase() === 'b'))) {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+        ev.preventDefault();
+        setIsCmdkOpen((prev) => !prev);
+      } else if (!isTyping && (ev.key === '[' || (ev.ctrlKey && ev.key.toLowerCase() === 'b'))) {
         ev.preventDefault();
         setIsCollapsed((prev) => !prev);
       } else if (ev.key === 'Escape') {
         setIsSwitcherOpen(false);
         setIsMobileOpen(false);
+        setIsCmdkOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -137,13 +153,36 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
       .filter((group) => group.items.length > 0);
   }, [navGroups, activePlaneView, canAccessModule]);
 
-  const activeItem = useMemo(() => {
+  const activeGroupAndItem = useMemo(() => {
     for (const group of visibleGroups) {
       const found = group.items.find((i) => i.id === activeNavId);
-      if (found) return found;
+      if (found) return { groupLabel: group.label, item: found };
     }
-    return visibleGroups[0]?.items[0] ?? null;
+    return {
+      groupLabel: visibleGroups[0]?.label ?? '',
+      item: visibleGroups[0]?.items[0] ?? null,
+    };
   }, [visibleGroups, activeNavId]);
+
+  const activeItem = activeGroupAndItem.item;
+
+  const builtInNavPaletteItems = useMemo<CommandPaletteItem[]>(() => {
+    const list: CommandPaletteItem[] = [];
+    for (const grp of visibleGroups) {
+      for (const item of grp.items) {
+        list.push({
+          id: `nav-${item.id}`,
+          label: item.label,
+          subtitle: grp.label,
+          category: 'MODULO',
+          iconName: 'layers',
+          badge: activePlaneView === 'CONTROL' ? 'Corporativo' : 'Planta',
+          onSelect: () => onSelectNav(item.id, item.moduleId),
+        });
+      }
+    }
+    return [...commandPaletteItems, ...list];
+  }, [visibleGroups, commandPaletteItems, activePlaneView, onSelectNav]);
 
   const activeSite = useMemo(
     () => resolvedSites.find((s) => s.id === activeSiteId) ?? resolvedSites[0] ?? null,
@@ -438,10 +477,10 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
         </div>
       </aside>
 
-      {/* Área Principal */}
-      <div className="min-w-0 flex flex-col">
-        <header className="h-[52px] bg-[var(--token-surface-elevated)] border-b border-[var(--token-border-subtle)] px-4 md:px-5 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
+      {/* Área Principal (100% Full-Bleed Fluid Width) */}
+      <div className="min-w-0 w-full max-w-full flex flex-col">
+        <header className="min-h-[54px] bg-[var(--token-surface-elevated)] border-b border-[var(--token-border-subtle)] px-4 md:px-5 py-2 flex items-center justify-between gap-3 shrink-0">
+          <nav aria-label="Ruta jerárquica" className="flex items-center gap-2 min-w-0 flex-wrap">
             <button
               type="button"
               onClick={() => setIsMobileOpen(true)}
@@ -451,15 +490,63 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
               ☰
             </button>
             <span className="px-2 py-0.5 rounded-[var(--token-radius-sm)] bg-[var(--token-surface-subtle)] border border-[var(--token-border-subtle)] text-[11px] font-semibold text-[var(--token-text-secondary)] truncate">
-              {activePlaneView === 'CONTROL' ? 'Control Plane · B2B' : `Tenant Plane · ${activeSite?.label || 'Planta'}`}
+              {activePlaneView === 'CONTROL'
+                ? 'Centro Corporativo SaaS'
+                : activeSite?.organization || session?.tenant_id || 'Corporativo'}
             </span>
             <span className="text-[var(--token-text-muted)] text-xs">/</span>
-            <span className="text-[13px] font-semibold text-[var(--token-text-primary)] truncate">
-              {activeItem?.label || 'Centro de control'}
+            <span className="text-xs font-medium text-[var(--token-text-secondary)] truncate">
+              {activePlaneView === 'CONTROL'
+                ? activeGroupAndItem.groupLabel || 'Gestión'
+                : activeSite?.label || 'Planta Activa'}
             </span>
-          </div>
+            <span className="text-[var(--token-text-muted)] text-xs">/</span>
+            <span
+              className={`text-[13px] truncate ${
+                breadcrumbTrail.length > 0
+                  ? 'font-medium text-[var(--token-text-secondary)]'
+                  : 'font-bold text-[var(--token-text-primary)]'
+              }`}
+            >
+              {activeItem?.label || 'Centro de Control'}
+            </span>
+            {breadcrumbTrail.map((seg, idx) => {
+              const isLast = idx === breadcrumbTrail.length - 1;
+              return (
+                <React.Fragment key={`${seg.label}-${idx}`}>
+                  <span className="text-[var(--token-text-muted)] text-xs">/</span>
+                  {seg.onClick && !isLast ? (
+                    <button
+                      type="button"
+                      onClick={seg.onClick}
+                      className="text-xs font-medium text-[var(--token-brand-primary)] hover:underline cursor-pointer truncate"
+                    >
+                      {seg.label}
+                    </button>
+                  ) : (
+                    <span className="text-[13px] font-bold text-[var(--token-text-primary)] truncate">
+                      {seg.label}
+                    </span>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsCmdkOpen(true)}
+              title="Búsqueda rápida global (Ctrl+K)"
+              className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-[var(--token-radius-md)] border border-[var(--token-border-strong)] bg-[var(--token-surface-canvas)] hover:border-[var(--token-brand-bright)] hover:bg-[var(--token-surface-card)] text-xs text-[var(--token-text-secondary)] transition cursor-pointer"
+            >
+              <BrandIcon name="search" size={13} className="text-[var(--token-text-muted)]" />
+              <span className="hidden lg:inline">Buscar estación, CAPA, SOP...</span>
+              <span className="lg:hidden">Buscar...</span>
+              <kbd className="px-1.5 py-0.5 rounded border border-[var(--token-border-subtle)] bg-[var(--token-surface-card)] font-mono text-[10.5px] font-semibold text-[var(--token-text-secondary)]">
+                Ctrl+K
+              </kbd>
+            </button>
             {isRevalidating && (
               <span
                 role="status"
@@ -500,8 +587,14 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
           </div>
         )}
 
-        <main className="flex-1 min-w-0">{children}</main>
+        <main className="flex-1 min-w-0 w-full max-w-full mwg-full-bleed-pane">{children}</main>
       </div>
+
+      <CommandPaletteModal
+        open={isCmdkOpen}
+        onClose={() => setIsCmdkOpen(false)}
+        items={builtInNavPaletteItems}
+      />
     </div>
   );
 };

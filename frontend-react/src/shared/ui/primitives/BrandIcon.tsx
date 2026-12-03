@@ -207,29 +207,90 @@ function normalizeIconKey(raw: string): string {
   return faToken || tokens[0] || 'activity';
 }
 
+export interface DuotoneColorSpec {
+  stroke: string;
+  fill: string;
+  bg: string;
+}
+
+const DUOTONE_BY_KEY: Record<string, DuotoneColorSpec> = {
+  gauge: { stroke: '#0078d4', fill: '#93c5fd', bg: '#eff6ff' },
+  qr: { stroke: '#059669', fill: '#6ee7b7', bg: '#ecfdf5' },
+  checkCircle: { stroke: '#059669', fill: '#6ee7b7', bg: '#ecfdf5' },
+  wrench: { stroke: '#d97706', fill: '#fcd34d', bg: '#fffbeb' },
+  alert: { stroke: '#dc2626', fill: '#fca5a5', bg: '#fef2f2' },
+  cpu: { stroke: '#0f4c81', fill: '#93c5fd', bg: '#f0f7ff' },
+  building: { stroke: '#0f4c81', fill: '#93c5fd', bg: '#f0f7ff' },
+  clipboardCheck: { stroke: '#7c3aed', fill: '#c4b5fd', bg: '#f5f3ff' },
+  ruler: { stroke: '#7c3aed', fill: '#c4b5fd', bg: '#f5f3ff' },
+  filePdf: { stroke: '#0891b2', fill: '#67e8f9', bg: '#ecfeff' },
+  fileText: { stroke: '#0891b2', fill: '#67e8f9', bg: '#ecfeff' },
+  database: { stroke: '#2563eb', fill: '#93c5fd', bg: '#eff6ff' },
+  barChart: { stroke: '#2563eb', fill: '#93c5fd', bg: '#eff6ff' },
+  layers: { stroke: '#4f46e5', fill: '#a5b4fc', bg: '#eef2ff' },
+  sparkles: { stroke: '#4f46e5', fill: '#a5b4fc', bg: '#eef2ff' },
+  users: { stroke: '#0d9488', fill: '#5eead4', bg: '#f0fdfa' },
+  activity: { stroke: '#0d9488', fill: '#5eead4', bg: '#f0fdfa' },
+  fileCheck: { stroke: '#0f766e', fill: '#5eead4', bg: '#f0fdfa' },
+  shield: { stroke: '#0284c7', fill: '#7dd3fc', bg: '#f0f9ff' },
+  lock: { stroke: '#0284c7', fill: '#7dd3fc', bg: '#f0f9ff' },
+  settings: { stroke: '#6d28d9', fill: '#c4b5fd', bg: '#f5f3ff' },
+  globe: { stroke: '#6d28d9', fill: '#c4b5fd', bg: '#f5f3ff' },
+};
+
+export function resolveDuotonePalette(iconKey: string): DuotoneColorSpec {
+  const clean = normalizeIconKey(iconKey);
+  return DUOTONE_BY_KEY[clean] || { stroke: '#0f4c81', fill: '#93c5fd', bg: '#eff6ff' };
+}
+
 export interface BrandIconProps {
   name?: string;
   size?: number;
   className?: string;
   strokeWidth?: number;
+  duotone?: boolean;
+  badged?: boolean;
 }
 
 export const BrandIcon: React.FC<BrandIconProps> = ({
   name = 'activity',
   size = 14,
   className = '',
-  strokeWidth = 2,
+  strokeWidth = 1.9,
+  duotone = false,
+  badged = false,
 }) => {
   const key = normalizeIconKey(name);
   const IconComponent = ICON_MAP[key] || Activity;
   const isSpinning = name.includes('fa-spin');
+  const palette = duotone ? resolveDuotonePalette(key) : null;
 
-  return (
+  const iconEl = (
     <IconComponent
       size={size}
       strokeWidth={strokeWidth}
+      color={palette ? palette.stroke : undefined}
+      fill={palette ? palette.fill : 'none'}
+      fillOpacity={palette ? 0.26 : undefined}
       aria-hidden="true"
       className={`${isSpinning ? 'animate-spin ' : ''}${className}`.trim()}
     />
   );
+
+  if (badged && palette) {
+    return (
+      <span
+        className="inline-flex items-center justify-center rounded-md shrink-0"
+        style={{
+          backgroundColor: palette.bg,
+          width: `${size + 10}px`,
+          height: `${size + 10}px`,
+        }}
+      >
+        {iconEl}
+      </span>
+    );
+  }
+
+  return iconEl;
 };

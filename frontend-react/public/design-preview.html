@@ -1,0 +1,2163 @@
+<!DOCTYPE html>
+<html lang="es" data-vertical="esd">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Industrial Precision UI — Galería Interactiva Full-Bleed (4 Arquetipos)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --canvas: #f8fafc;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --surface-hover: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --ink: #0f172a;
+      --ink-secondary: #334155;
+      --ink-muted: #475569;
+
+      /* Industrial Precision Defaults (ANSI/ESD S20.20) */
+      --brand: #0f4c81;
+      --brand-bright: #0078d4;
+      --brand-soft: #eff6ff;
+      --brand-border: #bfdbfe;
+      --grounding: #d97706;
+      --grounding-ink: #b45309;
+      --grounding-soft: #fffbeb;
+      --grounding-border: #fde68a;
+      --ok: #059669;
+      --ok-ink: #047857;
+      --ok-soft: #ecfdf5;
+      --ok-border: #a7f3d0;
+      --danger: #dc2626;
+      --danger-ink: #b91c1c;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+      --cyan: #0891b2;
+      --cyan-ink: #0e7490;
+      --cyan-soft: #ecfeff;
+      --cyan-border: #a5f3fc;
+      --indigo: #4f46e5;
+      --indigo-soft: #eef2ff;
+      --indigo-border: #c7d2fe;
+
+      /* Multi-layer Stripe-grade depth */
+      --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px -2px rgba(15, 23, 42, 0.04);
+      --shadow-2: 0 10px 24px -6px rgba(15, 23, 42, 0.12), 0 4px 8px -2px rgba(15, 23, 42, 0.05);
+      --shadow-3: 0 24px 48px -12px rgba(15, 23, 42, 0.24), 0 8px 16px -4px rgba(15, 23, 42, 0.08);
+
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --radius-xl: 14px;
+      --font-display: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-body: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Multi-Standard Future Themes */
+    [data-vertical="iatf"] {
+      --brand: #1e3a5f;
+      --brand-bright: #2563eb;
+      --brand-soft: #eff6ff;
+      --brand-border: #bfdbfe;
+      --grounding: #ea580c;
+      --grounding-ink: #c2410c;
+      --grounding-soft: #fff7ed;
+      --grounding-border: #fed7aa;
+    }
+    [data-vertical="iso13485"] {
+      --brand: #0e7490;
+      --brand-bright: #0891b2;
+      --brand-soft: #ecfeff;
+      --brand-border: #a5f3fc;
+      --grounding: #059669;
+      --grounding-ink: #047857;
+      --grounding-soft: #ecfdf5;
+      --grounding-border: #a7f3d0;
+    }
+    [data-vertical="as9100"] {
+      --brand: #1e40af;
+      --brand-bright: #1d4ed8;
+      --brand-soft: #eef2ff;
+      --brand-border: #c7d2fe;
+      --grounding: #475569;
+      --grounding-ink: #334155;
+      --grounding-soft: #f1f5f9;
+      --grounding-border: #cbd5e1;
+    }
+
+    * { box-sizing: border-box; }
+    ::selection { background: var(--brand-soft); color: var(--brand); }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      caret-color: var(--brand-bright);
+      overflow-x: hidden;
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    h1, h2, h3, h4 {
+      font-family: var(--font-display);
+      margin: 0;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    p { margin: 0; }
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out), box-shadow 150ms var(--ease-out), transform 150ms var(--ease-out);
+    }
+    button:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--brand-bright);
+      outline-offset: 2px;
+    }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* Top Gallery Switcher — 100% Full Bleed */
+    .gallery-bar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .gallery-brand { display: flex; align-items: center; gap: 10px; }
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-md);
+      background: var(--brand);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 2px 6px rgba(15, 76, 129, 0.25);
+      flex-shrink: 0;
+    }
+    .gallery-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--surface-subtle);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .gallery-tab {
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 7px 13px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .gallery-tab:hover { color: var(--ink); background: rgba(255, 255, 255, 0.7); }
+    .gallery-tab[aria-selected="true"] {
+      background: var(--surface);
+      color: var(--brand);
+      box-shadow: var(--shadow-1);
+    }
+    .gallery-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .vertical-switcher {
+      display: inline-flex;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .vertical-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 6px;
+    }
+    .vertical-btn.active { background: var(--brand); color: #ffffff; }
+    .cmdk-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 6px 11px;
+      color: var(--ink-secondary);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .cmdk-trigger:hover { border-color: var(--brand-bright); color: var(--ink); }
+    .kbd {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 2px 6px;
+      color: var(--ink-secondary);
+    }
+
+    /* FULL-BLEED FLUID STAGE — 100% WIDTH, ZERO SIDE GAPS */
+    .stage {
+      width: 100%;
+      max-width: 100%;
+      margin: 0;
+      padding: 20px 24px 48px;
+    }
+    @media (max-width: 768px) {
+      .gallery-bar { padding: 10px 14px; }
+      .stage { padding: 14px 14px 36px; }
+    }
+    .archetype-panel { display: none; animation: panelIn 220ms var(--ease-out); }
+    .archetype-panel.active { display: block; }
+    @keyframes panelIn {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Reusable Surfaces */
+    .surface-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-1);
+    }
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+    .section-head h1 { font-size: 24px; font-weight: 800; line-height: 1.2; }
+    .section-head p { color: var(--ink-secondary); font-size: 13.5px; max-width: 82ch; margin-top: 5px; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid transparent;
+    }
+    .btn-primary { background: var(--brand); color: #fff; box-shadow: 0 1px 2px rgba(15, 76, 129, 0.2); }
+    .btn-primary:hover { background: var(--brand-bright); transform: translateY(-1px); box-shadow: 0 6px 14px -4px rgba(0, 120, 212, 0.35); }
+    .btn-secondary { background: var(--surface); color: var(--ink); border-color: var(--border-strong); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+    .btn-secondary:hover { background: var(--surface-subtle); transform: translateY(-1px); }
+    .btn-ghost { background: transparent; color: var(--ink-secondary); }
+    .btn-ghost:hover { background: var(--surface-subtle); color: var(--ink); }
+    .btn-amber { background: var(--grounding-ink); color: #fff; }
+    .btn-amber:hover { filter: brightness(0.94); transform: translateY(-1px); }
+    .btn-ok { background: var(--ok-ink); color: #fff; }
+    .btn-ok:hover { filter: brightness(0.94); transform: translateY(-1px); }
+    .btn-danger { background: var(--danger-ink); color: #fff; }
+    .btn-danger:hover { filter: brightness(0.94); transform: translateY(-1px); }
+    .btn-sm { padding: 6px 11px; font-size: 12px; }
+
+    /* Pills */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .pill-ok { background: var(--ok-soft); color: #065f46; border-color: var(--ok-border); }
+    .pill-amber { background: var(--grounding-soft); color: #92400e; border-color: var(--grounding-border); }
+    .pill-danger { background: var(--danger-soft); color: #991b1b; border-color: var(--danger-border); }
+    .pill-info { background: var(--cyan-soft); color: #0e7490; border-color: var(--cyan-border); }
+    .pill-brand { background: var(--brand-soft); color: var(--brand); border-color: var(--brand-border); }
+    .pill-neutral { background: var(--surface-subtle); color: var(--ink-secondary); border-color: var(--border); }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+    /* ================= ARCHETYPE 1: TOKENS & DUOTONE ================= */
+    .token-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; width: 100%; }
+    .col-12 { grid-column: span 12; }
+    .col-7 { grid-column: span 7; }
+    .col-5 { grid-column: span 5; }
+    @media (max-width: 1024px) { .col-7, .col-5 { grid-column: span 12; } }
+    .swatch-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 14px; }
+    .swatch { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
+    .swatch-color { height: 52px; }
+    .swatch-meta { padding: 10px 12px; }
+    .swatch-name { font-size: 12.5px; font-weight: 700; }
+    .swatch-hex { font-size: 11px; color: var(--ink-muted); margin-top: 2px; }
+    .elevation-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+    .elev-sample { padding: 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); }
+    .elev-1 { box-shadow: var(--shadow-1); }
+    .elev-2 { box-shadow: var(--shadow-2); border-color: var(--border-strong); }
+    .elev-3 { box-shadow: var(--shadow-3); border-color: var(--border-strong); }
+    .duotone-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 14px; }
+    .duotone-tile {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      text-align: left;
+    }
+    .duotone-tile:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+    .duotone-tile.selected { border-color: var(--brand-bright); box-shadow: 0 0 0 1px var(--brand-bright); }
+    .duotone-badge { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0; }
+
+    /* ================= ARCHETYPE 2: AZURE DEVOPS + STRIPE ================= */
+    .app-frame {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 238px minmax(0, 1fr);
+      min-height: 760px;
+      background: var(--canvas);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-2);
+      overflow: hidden;
+    }
+    @media (max-width: 980px) {
+      .app-frame { grid-template-columns: 1fr; }
+      .mock-sidebar { display: none; }
+    }
+    .mock-sidebar {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 14px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .site-pill {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--canvas);
+    }
+    .site-code {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      background: var(--brand);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+    }
+    .nav-group-label { font-size: 11px; font-weight: 700; color: var(--ink-muted); padding: 0 10px 6px; letter-spacing: 0.02em; }
+    .nav-item {
+      width: 100%;
+      border: none;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      text-align: left;
+    }
+    .nav-item:hover { background: var(--surface-subtle); color: var(--ink); }
+    .nav-item.active { background: var(--brand-soft); color: var(--brand); font-weight: 700; }
+    .nav-count {
+      margin-left: auto;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      background: var(--grounding-soft);
+      color: #92400e;
+      border: 1px solid var(--grounding-border);
+      padding: 1px 6px;
+      border-radius: 99px;
+      font-weight: 700;
+    }
+    .mock-main { display: flex; flex-direction: column; min-width: 0; }
+    .mock-topbar {
+      min-height: 54px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .breadcrumb { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink-muted); }
+    .breadcrumb strong { color: var(--ink); font-weight: 700; }
+    .mock-content { padding: 18px 20px; flex: 1; }
+
+    /* SEMANTIC INTERACTIVE KPI CARDS (TOP ACCENT + DUOTONE ICON + SPARKLINE) */
+    .kpi-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      width: 100%;
+    }
+    @media (max-width: 1120px) { .kpi-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { .kpi-grid-4 { grid-template-columns: 1fr; } }
+
+    .kpi-card {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top-width: 3px;
+      border-radius: var(--radius-lg);
+      padding: 15px 16px 13px;
+      text-align: left;
+      box-shadow: var(--shadow-1);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .kpi-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); border-color: var(--border-strong); }
+    .kpi-card[data-accent="emerald"] { border-top-color: var(--ok); }
+    .kpi-card[data-accent="amber"] { border-top-color: var(--danger); }
+    .kpi-card[data-accent="blue"] { border-top-color: var(--brand-bright); }
+    .kpi-card[data-accent="cyan"] { border-top-color: var(--indigo); }
+    .kpi-card.active-filter[data-accent="emerald"] { box-shadow: 0 0 0 2px var(--ok), var(--shadow-2); background: #f7fefb; }
+    .kpi-card.active-filter[data-accent="amber"] { box-shadow: 0 0 0 2px var(--danger), var(--shadow-2); background: #fff9f9; }
+    .kpi-card.active-filter[data-accent="blue"] { box-shadow: 0 0 0 2px var(--brand-bright), var(--shadow-2); background: #f6faff; }
+    .kpi-card.active-filter[data-accent="cyan"] { box-shadow: 0 0 0 2px var(--indigo), var(--shadow-2); background: #f8f9ff; }
+    .kpi-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .kpi-label { font-size: 12px; font-weight: 700; color: var(--ink-secondary); }
+    .kpi-icon-box { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex-shrink: 0; }
+    .kpi-mid { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+    .kpi-val { font-family: var(--font-display); font-size: 27px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+    .kpi-foot { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; padding-top: 8px; border-top: 1px solid var(--border); }
+
+    /* STRIPE CHARTS 2x2 FULL-BLEED FLUID GRID */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .chart-span-7 { grid-column: span 7; }
+    .chart-span-5 { grid-column: span 5; }
+    .chart-span-6 { grid-column: span 6; }
+    @media (max-width: 1180px) { .chart-span-7, .chart-span-5, .chart-span-6 { grid-column: span 12; } }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-1);
+    }
+    .chart-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+    .chart-head h2 { font-size: 14px; font-weight: 800; }
+    .chart-head p { font-size: 12px; color: var(--ink-muted); margin-top: 2px; }
+
+    /* Floating Interactive Chart Tooltip */
+    .chart-tooltip {
+      position: fixed;
+      pointer-events: none;
+      z-index: 200;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 8px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.4;
+      box-shadow: var(--shadow-3);
+      opacity: 0;
+      transform: translate(-50%, -115%);
+      transition: opacity 100ms ease;
+      white-space: nowrap;
+    }
+    .chart-tooltip.visible { opacity: 1; }
+    .chart-point { cursor: pointer; transition: r 120ms ease; }
+    .chart-point:hover { r: 6; }
+
+    /* Heatmap Table */
+    .heat-table { width: 100%; border-collapse: separate; border-spacing: 5px; font-size: 12px; }
+    .heat-table th { font-size: 11px; font-weight: 700; color: var(--ink-muted); text-align: center; padding: 4px 6px; }
+    .heat-table th:first-child { text-align: left; }
+    .heat-cell {
+      border-radius: 7px;
+      padding: 9px 6px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+      transition: transform 120ms ease, box-shadow 120ms ease;
+    }
+    .heat-cell:hover { transform: scale(1.04); box-shadow: var(--shadow-1); }
+    .heat-high { background: #d1fae5; color: #065f46; }
+    .heat-mid { background: #fef3c7; color: #92400e; }
+    .heat-low { background: #fee2e2; color: #991b1b; }
+
+    /* Donut interactive legend */
+    .donut-layout { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 18px; align-items: center; }
+    @media (max-width: 580px) { .donut-layout { grid-template-columns: 1fr; justify-items: center; } }
+    .donut-seg { cursor: pointer; transition: stroke-width 150ms ease, opacity 150ms ease; }
+    .donut-legend-row {
+      width: 100%;
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 8px;
+      padding: 7px 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--ink);
+    }
+    .donut-legend-row:hover, .donut-legend-row.active { background: var(--surface-subtle); border-color: var(--border); }
+
+    /* Clean Data Table */
+    .data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .data-table th {
+      text-align: left;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--canvas);
+    }
+    .data-table td { padding: 11px 14px; border-bottom: 1px solid var(--border); color: var(--ink); vertical-align: middle; }
+    .data-table tr:last-child td { border-bottom: none; }
+    .data-table tbody tr { cursor: pointer; }
+    .data-table tbody tr:hover { background: var(--brand-soft); }
+
+    /* Azure DevOps Work Item */
+    .workitem-header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px 20px;
+      box-shadow: var(--shadow-1);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .workitem-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; margin-top: 16px; }
+    @media (max-width: 1024px) { .workitem-grid { grid-template-columns: 1fr; } }
+    .wi-tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--border); padding: 0 18px; }
+    .wi-tab {
+      border: none;
+      background: transparent;
+      padding: 12px 2px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+    }
+    .wi-tab.active { color: var(--brand); border-bottom-color: var(--brand); }
+    .meta-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 12.5px; gap: 10px; }
+    .meta-row:last-child { border-bottom: none; }
+    .meta-key { color: var(--ink-muted); font-weight: 500; }
+    .meta-val { color: var(--ink); font-weight: 600; text-align: right; }
+
+    /* ================= ARCHETYPE 3: SYNAPSE + SERVICENOW ================= */
+    .sub-mode-bar {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 3px;
+      gap: 3px;
+      box-shadow: var(--shadow-1);
+    }
+    .sub-mode-btn { border: none; background: transparent; color: var(--ink-secondary); font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 6px; }
+    .sub-mode-btn.active { background: var(--brand); color: #fff; }
+    .synapse-shell {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 256px minmax(0, 1fr) 320px;
+      min-height: 620px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-2);
+      overflow: hidden;
+    }
+    @media (max-width: 1080px) { .synapse-shell { grid-template-columns: 1fr; } }
+    .syn-col-left { background: var(--canvas); border-right: 1px solid var(--border); padding: 14px; }
+    .syn-col-center { padding: 22px; background: var(--surface); }
+    .syn-col-right { background: var(--canvas); border-left: 1px solid var(--border); padding: 18px; }
+    .syn-node {
+      padding: 13px 15px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      text-align: left;
+      min-width: 165px;
+      box-shadow: var(--shadow-1);
+    }
+    .syn-node:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+    .syn-node.active { border-color: var(--brand-bright); box-shadow: 0 0 0 2px var(--brand-soft); }
+    .sn-shell { width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-2); overflow: hidden; }
+    .sn-header { padding: 16px 22px; background: var(--canvas); border-bottom: 1px solid var(--border); }
+    .sn-meta-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+    @media (max-width: 860px) { .sn-meta-strip { grid-template-columns: repeat(2, 1fr); } }
+    .sn-body { display: grid; grid-template-columns: minmax(0, 1fr) 350px; }
+    @media (max-width: 980px) { .sn-body { grid-template-columns: 1fr; } }
+    .sn-main { padding: 20px 22px; border-right: 1px solid var(--border); }
+    .sn-rail { padding: 20px; background: var(--canvas); }
+    .timeline-item { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); margin-bottom: 10px; }
+    .timeline-item.internal { background: var(--grounding-soft); border-color: var(--grounding-border); }
+    .sla-bar-track { height: 7px; border-radius: 99px; background: var(--border); overflow: hidden; margin-top: 6px; }
+    .sla-bar-fill { height: 100%; border-radius: 99px; background: var(--ok); }
+
+    /* ================= ARCHETYPE 4: QUANTAL + NAVSAV (HIGH IMPACT) ================= */
+    .landing-frame {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-2);
+      overflow: hidden;
+    }
+    .landing-nav {
+      padding: 14px 32px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      background: #0b1628;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .landing-hero {
+      position: relative;
+      padding: 52px 36px 48px;
+      background-color: #0b1628;
+      color: #f8fafc;
+      display: grid;
+      grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
+      gap: 36px;
+      align-items: center;
+      overflow: hidden;
+    }
+    .landing-hero::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.09) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.09) 1px, transparent 1px);
+      background-size: 36px 36px;
+      mask-image: radial-gradient(circle at 70% 35%, black 25%, transparent 80%);
+      animation: gridDrift 22s linear infinite;
+      pointer-events: none;
+    }
+    @keyframes gridDrift {
+      from { background-position: 0 0; }
+      to { background-position: 36px 36px; }
+    }
+    @media (max-width: 1040px) { .landing-hero { grid-template-columns: 1fr; padding: 34px 20px; } }
+    .hero-left, .hero-right { position: relative; z-index: 2; }
+    .launch-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #bae6fd;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #34d399;
+      box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7);
+      animation: pulseRing 2s infinite;
+    }
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7); }
+      70% { box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+    }
+    .hero-title {
+      font-size: clamp(32px, 3.6vw, 48px);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -0.035em;
+      color: #ffffff;
+    }
+    .hero-sub { font-size: 15.5px; color: #cbd5e1; margin-top: 16px; max-width: 58ch; line-height: 1.6; }
+
+    /* Interactive 10-Second Simulator Frame */
+    .sim-viewport {
+      background: #ffffff;
+      color: var(--ink);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 14px;
+      box-shadow: 0 28px 60px -12px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+    }
+    .sim-toolbar {
+      padding: 12px 16px;
+      background: var(--canvas);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .sim-station-tile {
+      padding: 11px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      text-align: center;
+      transition: all 220ms var(--ease-out);
+    }
+    .sim-station-tile.nominal { background: var(--ok-soft); border-color: var(--ok-border); color: #065f46; }
+    .sim-station-tile.failed { background: var(--danger-soft); border-color: var(--danger-border); color: #991b1b; transform: scale(1.03); box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.25); }
+    .sim-station-tile.rtls-warn { background: var(--grounding-soft); border-color: var(--grounding-border); color: #92400e; transform: scale(1.03); box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.25); }
+
+    /* ROI Calculator */
+    .roi-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+      gap: 24px;
+      align-items: center;
+    }
+    @media (max-width: 960px) { .roi-grid { grid-template-columns: 1fr; } }
+    .roi-slider {
+      width: 100%;
+      accent-color: var(--brand-bright);
+      height: 6px;
+      cursor: pointer;
+    }
+    .roi-metric-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .roi-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow-1);
+    }
+    .roi-box.highlight { background: var(--brand); color: #ffffff; border-color: var(--brand); }
+
+    .landing-section { padding: 40px 36px; border-bottom: 1px solid var(--border); }
+    .landing-section:last-child { border-bottom: none; }
+    @media (max-width: 768px) { .landing-section { padding: 28px 18px; } }
+    .pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 24px; }
+    @media (max-width: 920px) { .pricing-grid { grid-template-columns: 1fr; } }
+    .plan-col {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: var(--shadow-1);
+    }
+    .plan-col.featured { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand), var(--shadow-2); transform: translateY(-4px); }
+    .plan-price { font-family: var(--font-display); font-size: 36px; font-weight: 800; letter-spacing: -0.03em; margin: 14px 0 4px; }
+    .check-list { list-style: none; padding: 0; margin: 16px 0 22px; display: flex; flex-direction: column; gap: 9px; font-size: 13px; color: var(--ink-secondary); }
+    .check-list li { display: flex; align-items: center; gap: 8px; }
+
+    /* Command Palette Modal (Ctrl+K) */
+    .cmdk-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.44);
+      backdrop-filter: blur(3px);
+      z-index: 120;
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 12vh;
+    }
+    .cmdk-backdrop.open { display: flex; }
+    .cmdk-dialog {
+      width: min(600px, 92vw);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      box-shadow: var(--shadow-3);
+      overflow: hidden;
+    }
+    .cmdk-input-wrap { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+    .cmdk-input { flex: 1; border: none; outline: none; font-size: 14px; color: var(--ink); background: transparent; }
+    .cmdk-list { max-height: 320px; overflow-y: auto; padding: 8px; }
+    .cmdk-item {
+      width: 100%;
+      border: none;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      border-radius: 8px;
+      text-align: left;
+      font-size: 13px;
+      color: var(--ink);
+    }
+    .cmdk-item:hover { background: var(--brand-soft); color: var(--brand); }
+  </style>
+</head>
+<body>
+
+  <!-- TOOLTIP FLOTANTE PARA GRÁFICAS STRIPE -->
+  <div id="chartTooltip" class="chart-tooltip" role="status" aria-live="polite"></div>
+
+  <!-- BARRA SUPERIOR DE LA GALERÍA (100% FULL-BLEED) -->
+  <header class="gallery-bar">
+    <div class="gallery-brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2.5L4.5 6v5.5c0 4.9 3.2 9.4 7.5 10.5 4.3-1.1 7.5-5.6 7.5-10.5V6L12 2.5Z" fill="rgba(255,255,255,0.16)" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M12 7v5.5M8.5 12.5h7M10 15h4M11.2 17.5h1.6" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <div style="font-family:var(--font-display);font-weight:800;font-size:13.5px;line-height:1.2;">Industrial Precision UI</div>
+        <div style="font-size:11.5px;color:var(--ink-muted);">Full-Bleed 100% · Galería Interactiva v2</div>
+      </div>
+    </div>
+
+    <nav class="gallery-tabs" role="tablist" aria-label="Arquetipos de diseño">
+      <button class="gallery-tab" role="tab" aria-selected="false" data-target="arch-1">1 · Identidad y Tokens</button>
+      <button class="gallery-tab" role="tab" aria-selected="true" data-target="arch-2">2 · Operación Planta (DevOps + Stripe)</button>
+      <button class="gallery-tab" role="tab" aria-selected="false" data-target="arch-3">3 · Admin y Soporte (Synapse + ServiceNow)</button>
+      <button class="gallery-tab" role="tab" aria-selected="false" data-target="arch-4">4 · Vitrina Comercial (Quantal + NavSav)</button>
+    </nav>
+
+    <div class="gallery-controls">
+      <div class="vertical-switcher" aria-label="Tema por vertical normativa">
+        <button class="vertical-btn active" data-vert="esd" type="button">ESD S20.20</button>
+        <button class="vertical-btn" data-vert="iatf" type="button">IATF 16949</button>
+        <button class="vertical-btn" data-vert="iso13485" type="button">ISO 13485</button>
+        <button class="vertical-btn" data-vert="as9100" type="button">AS9100</button>
+      </div>
+      <button class="cmdk-trigger" id="openCmdkBtn" type="button">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <span>Buscar...</span>
+        <span class="kbd">Ctrl+K</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage">
+
+    <!-- ===================================================================== -->
+    <!-- ARQUETIPO 1: IDENTIDAD DE MARCA, TOKENS E ICONOS DUOTONE              -->
+    <!-- ===================================================================== -->
+    <section id="arch-1" class="archetype-panel">
+      <div class="section-head">
+        <div>
+          <h1>Identidad Industrial Precision UI y Escalabilidad Multi-Norma</h1>
+          <p>Layout fluido al 100% del monitor, superficies con elevación multicapa estilo Stripe, tipografía tabular Manrope + IBM Plex e iconografía bicolor (duotone) por dominio.</p>
+        </div>
+        <span class="pill pill-brand" id="activeVerticalLabel"><span class="dot"></span>Vertical Activa: ANSI/ESD S20.20 (Electrónica)</span>
+      </div>
+
+      <div class="token-grid">
+        <div class="surface-box col-7" style="padding:20px;">
+          <h2 style="font-size:16px;font-weight:800;">Paleta Funcional y Semántica</h2>
+          <p style="font-size:12.5px;color:var(--ink-secondary);margin-top:4px;">Contraste WCAG AA verificado en textos y botones sobre superficies limpias.</p>
+          <div class="swatch-row">
+            <div class="swatch"><div class="swatch-color" style="background:var(--brand);"></div><div class="swatch-meta"><div class="swatch-name">Azul Industrial</div><div class="swatch-hex mono">--brand · #0F4C81</div></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:var(--brand-bright);"></div><div class="swatch-meta"><div class="swatch-name">Acento Interactivo</div><div class="swatch-hex mono">--brand-bright · #0078D4</div></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:var(--grounding);"></div><div class="swatch-meta"><div class="swatch-name">Ámbar Tierra / CAPA</div><div class="swatch-hex mono">--grounding · #D97706</div></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:var(--ok);"></div><div class="swatch-meta"><div class="swatch-name">Esmeralda Conformidad</div><div class="swatch-hex mono">--ok · #059669</div></div></div>
+          </div>
+        </div>
+
+        <div class="surface-box col-5" style="padding:20px;">
+          <h2 style="font-size:16px;font-weight:800;">Elevación Multicapa y Controles</h2>
+          <p style="font-size:12.5px;color:var(--ink-secondary);margin-top:4px;">Tres planos físicos de profundidad sobre canvas <span class="mono">#F8FAFC</span>.</p>
+          <div class="elevation-row">
+            <div class="elev-sample elev-1"><div style="font-size:12px;font-weight:700;">Plano 1</div><div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">Tarjetas y tablas</div></div>
+            <div class="elev-sample elev-2"><div style="font-size:12px;font-weight:700;">Plano 2</div><div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">Tooltips y menús</div></div>
+            <div class="elev-sample elev-3"><div style="font-size:12px;font-weight:700;">Plano 3</div><div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">Ctrl+K y Drawers</div></div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+            <button class="btn btn-primary" type="button">Guardar Registro</button>
+            <button class="btn btn-secondary" type="button">Exportar PDF</button>
+            <button class="btn btn-amber" type="button">Abrir CAPA</button>
+            <button class="btn btn-ok" type="button">Certificar</button>
+          </div>
+        </div>
+
+        <div class="surface-box col-12" style="padding:20px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div>
+              <h2 style="font-size:16px;font-weight:800;">Iconografía Bicolor (Duotone) por Módulo</h2>
+              <p style="font-size:12.5px;color:var(--ink-secondary);margin-top:4px;">Haz clic en cualquier icono para inspeccionar su combinación de color vectorial.</p>
+            </div>
+            <div id="duotoneInspector" class="pill pill-neutral mono">Centro de Control · Stroke #0078D4 · Tint #EFF6FF</div>
+          </div>
+          <div class="duotone-grid" id="duotoneGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- ARQUETIPO 2: OPERACIÓN EN PLANTA (AZURE DEVOPS + STRIPE FULL-BLEED)   -->
+    <!-- ===================================================================== -->
+    <section id="arch-2" class="archetype-panel active">
+      <div class="section-head">
+        <div>
+          <h1>Operación en Planta: Tarjetas KPI Semánticas, 4 Gráficas Stripe y Work Item CAPA</h1>
+          <p>Aprovecha el 100% del ancho de pantalla. Haz clic en cualquiera de las 4 Tarjetas KPI para filtrar la tabla inferior en vivo, pasa el cursor sobre las 4 gráficas para ver tooltips detallados o abre la ficha CAPA estilo Azure DevOps.</p>
+        </div>
+        <div class="sub-mode-bar" role="tablist">
+          <button class="sub-mode-btn active" id="btnArch2Dash" type="button">Dashboard Operativo (Stripe)</button>
+          <button class="sub-mode-btn" id="btnArch2WorkItem" type="button">Ficha Work Item CAPA (DevOps)</button>
+        </div>
+      </div>
+
+      <div class="app-frame">
+        <!-- Sidebar Duotone -->
+        <aside class="mock-sidebar">
+          <div class="site-pill">
+            <div class="site-code">GD</div>
+            <div style="min-width:0;">
+              <div style="font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Planta Guadalajara</div>
+              <div style="font-size:11px;color:var(--ink-muted);">Plexus Corp · MX-BAJIO</div>
+            </div>
+          </div>
+
+          <div>
+            <div class="nav-group-label">Operación</div>
+            <button class="nav-item active" id="navDash" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" fill="#dbeafe" stroke="#0078d4" stroke-width="1.75"/><path d="M12 12l4-3" stroke="#0078d4" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="1.5" fill="#0078d4"/></svg>
+              <span>Centro de Control</span>
+            </button>
+            <button class="nav-item" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="16" rx="3" fill="#d1fae5" stroke="#059669" stroke-width="1.75"/><path d="M8.5 12.2l2.3 2.3 4.7-5" stroke="#059669" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Auditorías y Kiosco</span>
+            </button>
+            <button class="nav-item" id="navCapa" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 3l9 16H3L12 3z" fill="#fef3c7" stroke="#d97706" stroke-width="1.75" stroke-linejoin="round"/><path d="M12 9v4M12 16.5h.01" stroke="#d97706" stroke-width="2" stroke-linecap="round"/></svg>
+              <span>Gestión CAPA</span>
+              <span class="nav-count">3</span>
+            </button>
+            <button class="nav-item" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="5" y="5" width="14" height="14" rx="2" fill="#dbeafe" stroke="#0f4c81" stroke-width="1.75"/><path d="M9 9h6v6H9z" fill="#0f4c81"/></svg>
+              <span>Inventario de Activos</span>
+            </button>
+          </div>
+
+          <div>
+            <div class="nav-group-label">Ingeniería y Datos</div>
+            <button class="nav-item" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M6 3h9l4 4v14H6V3z" fill="#cffafe" stroke="#0891b2" stroke-width="1.75" stroke-linejoin="round"/><path d="M9 12h6M9 16h4" stroke="#0891b2" stroke-width="1.75" stroke-linecap="round"/></svg>
+              <span>Procesos y SOPs</span>
+            </button>
+            <button class="nav-item" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><ellipse cx="12" cy="6" rx="7" ry="3" fill="#dbeafe" stroke="#2563eb" stroke-width="1.75"/><path d="M5 6v12c0 1.66 3.13 3 7 3s7-1.34 7-3V6" stroke="#2563eb" stroke-width="1.75"/></svg>
+              <span>DataHub y BI 360°</span>
+            </button>
+          </div>
+
+          <div>
+            <div class="nav-group-label">Módulos Corporativos</div>
+            <button class="nav-item" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" fill="#e0e7ff" stroke="#4f46e5" stroke-width="1.75" stroke-linejoin="round"/></svg>
+              <span>Calibración Externa</span>
+            </button>
+          </div>
+        </aside>
+
+        <!-- Main Column -->
+        <div class="mock-main">
+          <div class="mock-topbar">
+            <div class="breadcrumb" id="arch2Breadcrumb">
+              <span>Plexus Corp</span><span>/</span><span>Planta Guadalajara</span><span>/</span><strong>Centro de Control</strong>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button class="cmdk-trigger" onclick="openCmdk()" type="button">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                <span>Ir a estación, CAPA o SOP...</span>
+                <span class="kbd">Ctrl+K</span>
+              </button>
+              <button class="btn btn-primary btn-sm" type="button">+ Nueva Auditoría</button>
+            </div>
+          </div>
+
+          <!-- Vista 2A: Dashboard Operativo Stripe + 4 KPI Cards Semánticas + 4 Gráficas -->
+          <div class="mock-content" id="viewArch2Dash">
+            <!-- 4 TARJETAS KPI SEMÁNTICAS CON SPARKLINE E INTERACTIVIDAD REAL -->
+            <div class="kpi-grid-4" role="region" aria-label="Filtros KPI interactivos">
+              <button class="kpi-card" type="button" data-accent="emerald" data-filter="NOMINAL">
+                <div class="kpi-card-top">
+                  <div>
+                    <div class="kpi-label">Cumplimiento EPA Global</div>
+                    <div style="font-size:11px;color:var(--ink-muted);margin-top:2px;">ANSI/ESD S20.20 · Meta 95%</div>
+                  </div>
+                  <span class="kpi-icon-box" style="background:var(--ok-soft);">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" fill="#a7f3d0" stroke="#059669" stroke-width="1.8"/><path d="M8.5 12.2l2.3 2.3 4.7-5" stroke="#047857" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </span>
+                </div>
+                <div class="kpi-mid">
+                  <div class="kpi-val tabular" style="color:var(--ok-ink);">96.4%</div>
+                  <svg width="92" height="32" viewBox="0 0 92 32" aria-hidden="true">
+                    <path d="M2 24 L16 21 L30 22 L45 16 L60 14 L75 10 L90 6 L90 30 L2 30 Z" fill="rgba(5,150,105,0.14)"/>
+                    <path d="M2 24 L16 21 L30 22 L45 16 L60 14 L75 10 L90 6" fill="none" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+                <div class="kpi-foot">
+                  <span style="color:var(--ok-ink);font-weight:700;">▲ +2.1% vs semana ant.</span>
+                  <span style="color:var(--ink-muted);font-weight:600;">Filtrar conformes →</span>
+                </div>
+              </button>
+
+              <button class="kpi-card" type="button" data-accent="amber" data-filter="CAPA">
+                <div class="kpi-card-top">
+                  <div>
+                    <div class="kpi-label">Tickets CAPA Abiertos</div>
+                    <div style="font-size:11px;color:var(--ink-muted);margin-top:2px;">Requieren cierre certificado</div>
+                  </div>
+                  <span class="kpi-icon-box" style="background:var(--danger-soft);">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 3l9 16H3L12 3z" fill="#fecaca" stroke="#dc2626" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v4M12 16.5h.01" stroke="#b91c1c" stroke-width="2" stroke-linecap="round"/></svg>
+                  </span>
+                </div>
+                <div class="kpi-mid">
+                  <div class="kpi-val tabular" style="color:var(--danger-ink);">3</div>
+                  <svg width="92" height="32" viewBox="0 0 92 32" aria-hidden="true">
+                    <path d="M2 12 L18 16 L34 10 L50 18 L66 15 L80 22 L90 19 L90 30 L2 30 Z" fill="rgba(220,38,38,0.13)"/>
+                    <path d="M2 12 L18 16 L34 10 L50 18 L66 15 L80 22 L90 19" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+                <div class="kpi-foot">
+                  <span style="color:var(--danger-ink);font-weight:700;">1 crítico · 2 en curso</span>
+                  <span style="color:var(--ink-muted);font-weight:600;">Filtrar CAPA →</span>
+                </div>
+              </button>
+
+              <button class="kpi-card" type="button" data-accent="blue" data-filter="CICLO">
+                <div class="kpi-card-top">
+                  <div>
+                    <div class="kpi-label">Tiempo Ciclo Inspección</div>
+                    <div style="font-size:11px;color:var(--ink-muted);margin-top:2px;">Promedio por estación EPA</div>
+                  </div>
+                  <span class="kpi-icon-box" style="background:var(--brand-soft);">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" fill="#bfdbfe" stroke="#0078d4" stroke-width="1.8"/><path d="M12 7v5l3.5 2" stroke="#0f4c81" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </span>
+                </div>
+                <div class="kpi-mid">
+                  <div class="kpi-val tabular" style="color:var(--brand);">2.4 <span style="font-size:15px;font-weight:700;">min</span></div>
+                  <svg width="92" height="32" viewBox="0 0 92 32" aria-hidden="true">
+                    <path d="M2 8 L18 11 L34 14 L50 16 L66 19 L80 22 L90 24 L90 30 L2 30 Z" fill="rgba(0,120,212,0.14)"/>
+                    <path d="M2 8 L18 11 L34 14 L50 16 L66 19 L80 22 L90 24" fill="none" stroke="#0078d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+                <div class="kpi-foot">
+                  <span style="color:var(--ok-ink);font-weight:700;">▼ -18 seg más rápido</span>
+                  <span style="color:var(--ink-muted);font-weight:600;">Ver auditadas hoy →</span>
+                </div>
+              </button>
+
+              <button class="kpi-card" type="button" data-accent="cyan" data-filter="RUL">
+                <div class="kpi-card-top">
+                  <div>
+                    <div class="kpi-label">Salud Predictiva RUL</div>
+                    <div style="font-size:11px;color:var(--ink-muted);margin-top:2px;">Vida útil remanente MTBF</div>
+                  </div>
+                  <span class="kpi-icon-box" style="background:var(--indigo-soft);">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M3 12h4l2.5-6 4 12 2.5-6H21" stroke="#4f46e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </span>
+                </div>
+                <div class="kpi-mid">
+                  <div class="kpi-val tabular" style="color:var(--indigo);">148 <span style="font-size:15px;font-weight:700;">días</span></div>
+                  <svg width="92" height="32" viewBox="0 0 92 32" aria-hidden="true">
+                    <path d="M2 18 L18 16 L34 19 L50 14 L66 12 L80 14 L90 10 L90 30 L2 30 Z" fill="rgba(79,70,229,0.14)"/>
+                    <path d="M2 18 L18 16 L34 19 L50 14 L66 12 L80 14 L90 10" fill="none" stroke="#4f46e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+                <div class="kpi-foot">
+                  <span style="color:var(--grounding-ink);font-weight:700;">2 en deriva preventiva</span>
+                  <span style="color:var(--ink-muted);font-weight:600;">Filtrar deriva RUL →</span>
+                </div>
+              </button>
+            </div>
+
+            <!-- LIBRERÍA COMPLETA DE 4 GRÁFICAS ESTILO STRIPE DASHBOARDS -->
+            <div class="charts-grid">
+              <!-- Gráfica 1: Área Suavizada 14 Días + Línea de Meta 95% -->
+              <div class="chart-card chart-span-7">
+                <div class="chart-head">
+                  <div>
+                    <h2>Tendencia de Cumplimiento EPA (Últimos 14 Días)</h2>
+                    <p>Área suavizada con línea de meta normativa ANSI/ESD S20.20 (95.0%). Pasa el cursor sobre cualquier día.</p>
+                  </div>
+                  <span class="pill pill-ok mono">Meta ≥ 95.0%</span>
+                </div>
+                <svg id="areaChartSvg" viewBox="0 0 640 190" width="100%" style="display:block;overflow:visible;"></svg>
+              </div>
+
+              <!-- Gráfica 2: Donut Interactivo Causas Raíz CAPA -->
+              <div class="chart-card chart-span-5">
+                <div class="chart-head">
+                  <div>
+                    <h2>Causas Raíz CAPA Certificadas</h2>
+                    <p>Distribución estructurada últimos 90 días (interactiva).</p>
+                  </div>
+                  <span class="pill pill-neutral mono">48 cierres</span>
+                </div>
+                <div class="donut-layout">
+                  <div style="position:relative;width:164px;height:164px;">
+                    <svg id="donutSvg" viewBox="0 0 164 164" width="164" height="164"></svg>
+                    <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center;">
+                      <div id="donutCenterVal" class="mono" style="font-size:24px;font-weight:800;line-height:1;">48</div>
+                      <div id="donutCenterLabel" style="font-size:11px;color:var(--ink-muted);font-weight:600;margin-top:3px;max-width:94px;">Total CAPAs</div>
+                    </div>
+                  </div>
+                  <div id="donutLegend" style="display:flex;flex-direction:column;gap:4px;"></div>
+                </div>
+              </div>
+
+              <!-- Gráfica 3: Barras Apiladas por Línea / Turno -->
+              <div class="chart-card chart-span-6">
+                <div class="chart-head">
+                  <div>
+                    <h2>Comparativa por Línea: Conformes vs. Vigilancia vs. Falla</h2>
+                    <p>Distribución de estaciones inspeccionadas en el turno actual.</p>
+                  </div>
+                  <div style="display:flex;gap:10px;font-size:11.5px;font-weight:600;">
+                    <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:9px;height:9px;border-radius:2px;background:#059669;"></span>Conformes</span>
+                    <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:9px;height:9px;border-radius:2px;background:#d97706;"></span>Vigilancia</span>
+                    <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:9px;height:9px;border-radius:2px;background:#dc2626;"></span>Falla</span>
+                  </div>
+                </div>
+                <svg id="stackedBarSvg" viewBox="0 0 560 185" width="100%" style="display:block;overflow:visible;"></svg>
+              </div>
+
+              <!-- Gráfica 4: Mapa de Calor Matricial (Líneas x Turnos) -->
+              <div class="chart-card chart-span-6">
+                <div class="chart-head">
+                  <div>
+                    <h2>Mapa de Calor Matricial (Líneas × Turnos)</h2>
+                    <p>% Cumplimiento en primera vuelta por área operativa y turno.</p>
+                  </div>
+                  <span class="pill pill-brand mono">T1 · T2 · T3</span>
+                </div>
+                <table class="heat-table" id="heatmapTable"></table>
+              </div>
+            </div>
+
+            <!-- TABLA DE ESTACIONES FILTRADA EN VIVO POR LAS TARJETAS KPI -->
+            <div class="surface-box" style="margin-top:14px;overflow:hidden;">
+              <div style="padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--border);">
+                <div>
+                  <h2 style="font-size:14.5px;font-weight:800;">Estaciones Monitoreadas <span id="tableCountBadge" class="pill pill-neutral mono" style="margin-left:6px;">6 mostradas</span></h2>
+                  <p style="font-size:12px;color:var(--ink-muted);margin-top:2px;">Haz clic en cualquier fila con CAPA para abrir la Ficha Work Item estilo Azure DevOps.</p>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span id="activeFilterPill" class="pill pill-brand" style="display:none;"></span>
+                  <button id="clearKpiFilterBtn" class="btn btn-secondary btn-sm" style="display:none;" type="button">Mostrar todas</button>
+                </div>
+              </div>
+              <div style="overflow-x:auto;">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Activo</th>
+                      <th>Línea / Nodo</th>
+                      <th>Última Lectura</th>
+                      <th>Ciclo</th>
+                      <th>Salud RUL</th>
+                      <th>Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody id="stationsTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Vista 2B: Ficha Work Item CAPA estilo Azure DevOps -->
+          <div class="mock-content" id="viewArch2WorkItem" style="display:none;">
+            <div class="workitem-header">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span class="pill pill-amber mono">CAPA-2026-084</span>
+                  <span class="pill pill-danger"><span class="dot"></span>Abierto · Acción Requerida</span>
+                  <span style="font-size:12px;color:var(--ink-muted);">Responsable: <strong style="color:var(--ink);">Ing. Miguel Vega</strong></span>
+                </div>
+                <h2 style="font-size:19px;font-weight:800;margin-top:8px;">Resistencia superficial fuera de límite en Mesa SMT-04 (2.4e10 Ω)</h2>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button class="btn btn-secondary btn-sm" onclick="switchArch2('dash')" type="button">Volver al Tablero</button>
+                <button class="btn btn-ok btn-sm" type="button">Certificar Cierre CAPA</button>
+              </div>
+            </div>
+
+            <div class="workitem-grid">
+              <div class="surface-box" style="overflow:hidden;">
+                <div class="wi-tabs">
+                  <button class="wi-tab active" data-witab="evidencia" type="button">Evidencia y Diagnóstico</button>
+                  <button class="wi-tab" data-witab="discusion" type="button">Discusión del Equipo (2)</button>
+                  <button class="wi-tab" data-witab="historial" type="button">Historial ISO</button>
+                </div>
+
+                <div id="wi-evidencia" style="padding:18px;display:flex;flex-direction:column;gap:16px;">
+                  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;">
+                    <div style="padding:12px;border-radius:9px;background:var(--danger-soft);border:1px solid var(--danger-border);">
+                      <div style="font-size:11.5px;font-weight:700;color:#991b1b;">Lectura Inicial (Falla)</div>
+                      <div class="mono" style="font-size:19px;font-weight:800;color:#991b1b;margin-top:4px;">2.40e10 Ω</div>
+                    </div>
+                    <div style="padding:12px;border-radius:9px;background:var(--ok-soft);border:1px solid var(--ok-border);">
+                      <div style="font-size:11.5px;font-weight:700;color:#065f46;">Lectura Post-Reparación</div>
+                      <div class="mono" style="font-size:19px;font-weight:800;color:#065f46;margin-top:4px;">3.80e7 Ω</div>
+                    </div>
+                    <div style="padding:12px;border-radius:9px;background:var(--brand-soft);border:1px solid var(--brand-border);">
+                      <div style="font-size:11.5px;font-weight:700;color:var(--brand);">Calidad de Cierre IA</div>
+                      <div class="mono" style="font-size:19px;font-weight:800;color:var(--brand);margin-top:4px;">94 / 100</div>
+                    </div>
+                  </div>
+                  <div>
+                    <h3 style="font-size:13.5px;font-weight:700;margin-bottom:6px;">Causa Raíz Estructurada (Categoría: Limpieza / Residuo Químico)</h3>
+                    <p style="font-size:13px;color:var(--ink-secondary);line-height:1.6;">Se detectó película aislante provocada por uso de limpiador no autorizado en el turno anterior sobre el tapete bicapa S4.1 y terminal de puesta a tierra floja en la estación SMT-04.</p>
+                  </div>
+                  <div>
+                    <h3 style="font-size:13.5px;font-weight:700;margin-bottom:6px;">Acción Correctiva Verificada</h3>
+                    <p style="font-size:13px;color:var(--ink-secondary);line-height:1.6;">Limpieza profunda conforme a <strong>SOP-EPA-014 §3.2</strong> con solución antiestática neutra, reapriete de cable de tierra común y verificación con megohmmetro calibrado NIST.</p>
+                  </div>
+                </div>
+
+                <div id="wi-discusion" style="padding:18px;display:none;">
+                  <div class="timeline-item"><div style="display:flex;justify-content:space-between;font-size:12px;"><strong>Ana Gómez (Supervisor SMT)</strong><span class="mono" style="color:var(--ink-muted);">Hoy 09:14</span></div><p style="font-size:12.5px;color:var(--ink-secondary);margin-top:4px;">Estación bloqueada preventivamente en kiosco hasta confirmar lectura menor a 1.0e9 Ω.</p></div>
+                  <div class="timeline-item"><div style="display:flex;justify-content:space-between;font-size:12px;"><strong>Miguel Vega (Técnico CAPA)</strong><span class="mono" style="color:var(--ink-muted);">Hoy 10:02</span></div><p style="font-size:12.5px;color:var(--ink-secondary);margin-top:4px;">Reapriete y limpieza completados. Lectura verificada en 3.80e7 Ω con foto adjunta lista para firma.</p></div>
+                </div>
+
+                <div id="wi-historial" style="padding:18px;display:none;font-size:12.5px;color:var(--ink-secondary);">
+                  <div class="meta-row"><span class="mono">10:05 · SHA-256</span><span>Evidencia fotográfica sellada en WORM S3</span></div>
+                  <div class="meta-row"><span class="mono">09:12 · INTERLOCK</span><span>Evaluación automática AI Gatekeeper: 94/100</span></div>
+                  <div class="meta-row"><span class="mono">08:45 · CREACIÓN</span><span>Generado desde Auditoría Kiosco #AUD-902</span></div>
+                </div>
+              </div>
+
+              <div class="surface-box" style="padding:16px;">
+                <h2 style="font-size:14px;font-weight:800;margin-bottom:8px;">Metadatos y Trazabilidad</h2>
+                <div class="meta-row"><span class="meta-key">Activo</span><span class="meta-val mono">GDL-ESD-0004</span></div>
+                <div class="meta-row"><span class="meta-key">Jerarquía</span><span class="meta-val">Planta GDL / SMT</span></div>
+                <div class="meta-row"><span class="meta-key">Norma</span><span class="meta-val">ANSI/ESD S20.20</span></div>
+                <div class="meta-row"><span class="meta-key">Tiempo SLA</span><span class="meta-val mono" style="color:var(--ok-ink);">01h 42m restantes</span></div>
+                <div class="meta-row"><span class="meta-key">Salud RUL</span><span class="meta-val" style="color:var(--grounding-ink);">42 días (Vigilancia)</span></div>
+                <div class="meta-row"><span class="meta-key">SOP Vinculado</span><span class="meta-val mono" style="color:var(--brand);">SOP-EPA-014 §3.2</span></div>
+                <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
+                  <button class="btn btn-secondary btn-sm" style="width:100%;" type="button">Abrir Hoja de Vida RUL/MTBF</button>
+                  <button class="btn btn-ghost btn-sm" style="width:100%;" type="button">Ver Procedimiento SOP-EPA-014</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- ARQUETIPO 3: SYNAPSE STUDIO + SERVICENOW HELPDESK                     -->
+    <!-- ===================================================================== -->
+    <section id="arch-3" class="archetype-panel">
+      <div class="section-head">
+        <div>
+          <h1>Administración Maestra (Azure Synapse) y Mesa de Soporte (ServiceNow)</h1>
+          <p>Espacio de trabajo a ancho completo: 3 paneles Synapse (Explorador / Lienzo / Inspector) para el Orquestador No-Code y consola ServiceNow para soporte regional con notas internas aisladas y SLA en vivo.</p>
+        </div>
+        <div class="sub-mode-bar" role="tablist">
+          <button class="sub-mode-btn active" id="btnArch3Synapse" type="button">Orquestador No-Code (Synapse Studio)</button>
+          <button class="sub-mode-btn" id="btnArch3ServiceNow" type="button">Mesa de Soporte (ServiceNow)</button>
+        </div>
+      </div>
+
+      <div id="viewArch3Synapse" class="synapse-shell">
+        <div class="syn-col-left">
+          <div style="font-size:11.5px;font-weight:800;color:var(--ink-muted);margin-bottom:10px;">EXPLORADOR DE RECURSOS</div>
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            <button class="nav-item active" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" fill="#e0e7ff" stroke="#4f46e5" stroke-width="1.75"/></svg><span>Calibración Externa</span></button>
+            <button class="nav-item" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" fill="#e0e7ff" stroke="#4f46e5" stroke-width="1.75"/></svg><span>Solicitud Muestras ESD</span></button>
+            <button class="nav-item" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" fill="#dbeafe" stroke="#0078d4" stroke-width="1.75"/></svg><span>Rastreo RTLS IoT</span></button>
+            <button class="nav-item" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="16" rx="3" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.75"/></svg><span>Copiloto IA Normativo</span></button>
+          </div>
+          <div style="margin-top:20px;padding-top:14px;border-top:1px solid var(--border);">
+            <button class="btn btn-primary btn-sm" style="width:100%;" type="button">+ Ensamblar Flujo</button>
+          </div>
+        </div>
+
+        <div class="syn-col-center">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:14px;border-bottom:1px solid var(--border);">
+            <div>
+              <h2 style="font-size:17px;font-weight:800;">Calibración Externa de Instrumentos</h2>
+              <p style="font-size:12px;color:var(--ink-muted);">Haz clic en una etapa del flujo para inspeccionar sus permisos y automatizaciones.</p>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span class="pill pill-ok"><span class="dot"></span>Publicado v2 · BI 360°</span>
+              <button class="btn btn-primary btn-sm" type="button">Publicar Cambios</button>
+            </div>
+          </div>
+
+          <div style="margin-top:18px;">
+            <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-bottom:10px;">MAQUINA DE ESTADOS INTERACTIVA</div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <button class="syn-node active" data-stage="SOLICITADO" type="button"><div style="font-size:12.5px;font-weight:700;">1. Solicitado</div><div style="font-size:11.5px;color:var(--ink-muted);margin-top:3px;">Rol: Supervisor</div></button>
+              <span style="color:var(--ink-muted);font-weight:700;">→</span>
+              <button class="syn-node" data-stage="EN_LABORATORIO" type="button"><div style="font-size:12.5px;font-weight:700;">2. En Laboratorio</div><div style="font-size:11.5px;color:var(--ink-muted);margin-top:3px;">Rol: Técnico CAPA</div></button>
+              <span style="color:var(--ink-muted);font-weight:700;">→</span>
+              <button class="syn-node" data-stage="VALIDADO" type="button"><div style="font-size:12.5px;font-weight:700;">3. Validado y Liberado</div><div style="font-size:11.5px;color:var(--ok-ink);font-weight:600;margin-top:3px;">Etapa Final · Admin</div></button>
+            </div>
+          </div>
+
+          <div style="margin-top:24px;padding-top:16px;border-top:1px solid var(--border);">
+            <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-bottom:10px;">PRECEDENCIA EN CASCADA ACTIVA</div>
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;">
+              <div style="padding:12px;border-radius:9px;border:1px solid var(--border);background:var(--canvas);"><div style="font-size:11.5px;color:var(--ink-muted);">Nivel 3 · Global</div><div style="font-size:13px;font-weight:700;color:var(--ok-ink);margin-top:3px;">Activo en Plataforma</div></div>
+              <div style="padding:12px;border-radius:9px;border:1px solid var(--border);background:var(--canvas);"><div style="font-size:11.5px;color:var(--ink-muted);">Nivel 2 · Planes</div><div style="font-size:13px;font-weight:700;margin-top:3px;">Pro + Enterprise AI</div></div>
+              <div style="padding:12px;border-radius:9px;border:1px solid var(--brand-border);background:var(--brand-soft);"><div style="font-size:11.5px;color:var(--brand);">Nivel 1 · Override Cliente</div><div style="font-size:13px;font-weight:700;color:var(--brand);margin-top:3px;">Hereda Política Plan</div></div>
+            </div>
+          </div>
+
+          <div style="margin-top:22px;padding-top:16px;border-top:1px solid var(--border);">
+            <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-bottom:8px;">AUTOMATIZACIONES CONECTADAS</div>
+            <div class="meta-row"><span><strong>Si lectura_post &gt; 1e9 Ω</strong> (Umbral científico)</span><span class="pill pill-amber">Crear Ticket CAPA Automático</span></div>
+            <div class="meta-row"><span><strong>Al cambiar a RECHAZADO</strong></span><span class="pill pill-danger">Enviar Alerta al Turno</span></div>
+          </div>
+        </div>
+
+        <div class="syn-col-right" id="synInspector">
+          <div style="font-size:11.5px;font-weight:800;color:var(--ink-muted);margin-bottom:12px;">INSPECTOR DE PROPIEDADES</div>
+          <h3 id="synStageTitle" style="font-size:15px;font-weight:800;">Etapa: 1. Solicitado</h3>
+          <p id="synStageDesc" style="font-size:12.5px;color:var(--ink-secondary);margin-top:4px;">Punto de entrada cuando un supervisor programa el envío a laboratorio acreditado.</p>
+          <div style="margin-top:14px;">
+            <div class="meta-row"><span class="meta-key">Clave</span><span class="meta-val mono" id="synStageKey">SOLICITADO</span></div>
+            <div class="meta-row"><span class="meta-key">Rol Responsable</span><span class="meta-val" id="synStageRole">SUPERVISOR</span></div>
+            <div class="meta-row"><span class="meta-key">Transiciones</span><span class="meta-val mono" id="synStageNext">EN_LABORATORIO</span></div>
+            <div class="meta-row"><span class="meta-key">Fuente BI 360°</span><span class="meta-val mono">DYN_CALIBRACION</span></div>
+            <div class="meta-row"><span class="meta-key">Aislamiento</span><span class="meta-val" style="color:var(--ok-ink);">FORCE RLS Activo</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="viewArch3ServiceNow" class="sn-shell" style="display:none;">
+        <div class="sn-header">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="pill pill-brand mono">SUP-2026-041</span>
+                <span class="pill pill-info"><span class="dot"></span>En Progreso · L2</span>
+                <span class="pill pill-amber">Severidad Alta</span>
+              </div>
+              <h2 style="font-size:18px;font-weight:800;margin-top:8px;">Portal RFID Zebra FX9600 no reporta cruces en Almacén EPA</h2>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn btn-secondary btn-sm" type="button">Escalar a Ingeniería</button>
+              <button class="btn btn-ok btn-sm" type="button">Marcar Resuelta</button>
+            </div>
+          </div>
+
+          <div class="sn-meta-strip">
+            <div><div style="font-size:11.5px;color:var(--ink-muted);">Empresa</div><div style="font-size:12.5px;font-weight:700;">Plexus Manufactura</div></div>
+            <div><div style="font-size:11.5px;color:var(--ink-muted);">Región</div><div style="font-size:12.5px;font-weight:700;">MX-BAJIO</div></div>
+            <div><div style="font-size:11.5px;color:var(--ink-muted);">Plan</div><div style="font-size:12.5px;font-weight:700;">Enterprise AI</div></div>
+            <div><div style="font-size:11.5px;color:var(--ink-muted);">Categoría</div><div style="font-size:12.5px;font-weight:700;">Hardware RTLS</div></div>
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:11.5px;"><span style="color:var(--ink-muted);">SLA Resolución</span><strong class="mono" style="color:var(--ok-ink);">38% usado</strong></div>
+              <div class="sla-bar-track"><div class="sla-bar-fill" style="width:38%;"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sn-body">
+          <div class="sn-main">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+              <h3 style="font-size:14px;font-weight:800;">Línea de Tiempo Unificada</h3>
+              <div class="sub-mode-bar">
+                <button class="sub-mode-btn active" id="snModePublic" type="button">Respuesta al Cliente</button>
+                <button class="sub-mode-btn" id="snModeInternal" type="button">Nota Interna (Aislada)</button>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:16px;">
+              <textarea id="snComposer" rows="2" placeholder="Escribe una respuesta al cliente o una nota interna..." style="flex:1;padding:10px 12px;border-radius:9px;border:1px solid var(--border-strong);font-family:inherit;font-size:13px;resize:none;"></textarea>
+              <button class="btn btn-primary" id="snPostBtn" type="button">Publicar</button>
+            </div>
+            <div id="snTimeline">
+              <div class="timeline-item internal">
+                <div style="display:flex;justify-content:space-between;font-size:12px;"><strong>Nota Interna · Diego L2 (Solo Equipo SaaS)</strong><span class="mono" style="color:#92400e;">Hace 12 min</span></div>
+                <p style="font-size:12.5px;color:#78350f;margin-top:4px;">Verificado con acceso temporal JIT: el perfil estaba en "Nativo" en lugar de "Zebra FX9600".</p>
+              </div>
+              <div class="timeline-item">
+                <div style="display:flex;justify-content:space-between;font-size:12px;"><strong>Carlos Mendoza (Cliente · Plexus)</strong><span class="mono" style="color:var(--ink-muted);">Hace 41 min</span></div>
+                <p style="font-size:12.5px;color:var(--ink-secondary);margin-top:4px;">Conectamos la antena Zebra en la puerta norte del almacén EPA pero los eventos no aparecen en el plano 2D.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="sn-rail">
+            <h3 style="font-size:13.5px;font-weight:800;">Asistente de Solución</h3>
+            <p style="font-size:12px;color:var(--ink-secondary);margin-top:4px;">Pasos recomendados para Hardware RTLS:</p>
+            <div style="margin-top:12px;padding:12px;border-radius:10px;background:var(--surface);border:1px solid var(--border);font-size:12px;display:flex;flex-direction:column;gap:8px;">
+              <div><strong>1.</strong> Verificar perfil = <span class="mono">ZEBRA_FX9600</span></div>
+              <div><strong>2.</strong> Ejecutar "Probar Conexión" en Gateways</div>
+              <div><strong>3.</strong> Confirmar EPC vinculado al activo</div>
+              <button class="btn btn-secondary btn-sm" id="insertAssistBtn" type="button" style="margin-top:4px;">Insertar Respuesta Sugerida</button>
+            </div>
+            <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);">
+              <h3 style="font-size:13.5px;font-weight:800;">Acceso Remoto Autorizado (24h)</h3>
+              <div style="margin-top:8px;padding:12px;border-radius:10px;background:var(--ok-soft);border:1px solid var(--ok-border);font-size:12px;">
+                <div style="font-weight:700;color:#065f46;">Token JIT Vigente · Asistencia Config</div>
+                <div class="mono" style="font-size:11.5px;color:#047857;margin-top:3px;">Expira en 22h 18m · Auditado ISO</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- ARQUETIPO 4: VITRINA COMERCIAL (QUANTAL + NAVSAV + SIMULADOR + ROI)   -->
+    <!-- ===================================================================== -->
+    <section id="arch-4" class="archetype-panel">
+      <div class="section-head">
+        <div>
+          <h1>Vitrina Comercial Quantal + NavSav: Simulador en 10s y Calculadora ROI</h1>
+          <p>Héroe de alto contraste con retícula industrial animada, simulador interactivo en vivo para probar fallas y alertas RTLS en 1 clic, calculadora de ahorro anual y tabla comparativa de planes sincronizada con nuestro CMS Visual.</p>
+        </div>
+      </div>
+
+      <div class="landing-frame">
+        <!-- Navbar oscura de alto contraste -->
+        <div class="landing-nav">
+          <div class="gallery-brand">
+            <div class="brand-mark" style="width:28px;height:28px;background:#0078d4;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 2.5L4.5 6v5.5c0 4.9 3.2 9.4 7.5 10.5 4.3-1.1 7.5-5.6 7.5-10.5V6L12 2.5Z" stroke="#fff" stroke-width="1.8"/><path d="M12 7v5.5M8.5 12.5h7" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </div>
+            <span style="font-family:var(--font-display);font-weight:800;font-size:15px;color:#ffffff;">ESD Control Cloud</span>
+          </div>
+          <div style="display:flex;gap:24px;font-size:13px;font-weight:600;color:#cbd5e1;">
+            <span>Plataforma</span><span>Simulador en Vivo</span><span>Calculadora ROI</span><span>Precios</span>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-sm" style="background:transparent;color:#e2e8f0;border-color:rgba(226,232,240,0.25);" type="button">Iniciar Sesión</button>
+            <button class="btn btn-primary btn-sm" style="background:#0078d4;" type="button">Prueba Gratis 14 Días</button>
+          </div>
+        </div>
+
+        <!-- HÉROE DE ALTO CONTRASTE + SIMULADOR EN VIVO ("PRUÉBALO EN 10 SEGUNDOS") -->
+        <div class="landing-hero">
+          <div class="hero-left">
+            <div class="launch-pill">
+              <span class="pulse-dot"></span>
+              <span>Nueva Generación · ANSI/ESD S20.20 + RTLS IoT + Orquestador No-Code</span>
+            </div>
+            <h2 class="hero-title">Control normativo industrial con precisión de planta y cero papel.</h2>
+            <p class="hero-sub">
+              Unifica auditorías científicas 10^n, cierres CAPA certificados con IA Gatekeeper, SOPs indexados y portales RFID/BLE en tiempo real. Listo para escalar a IATF 16949, ISO 13485 y AS9100.
+            </p>
+            <div style="display:flex;gap:12px;margin-top:24px;flex-wrap:wrap;">
+              <button class="btn btn-primary" style="background:#0078d4;padding:12px 22px;font-size:13.5px;" type="button">Iniciar Prueba de 14 Días</button>
+              <button class="btn" style="background:rgba(255,255,255,0.08);color:#ffffff;border-color:rgba(255,255,255,0.25);padding:12px 20px;font-size:13.5px;" onclick="document.getElementById('roiSection').scrollIntoView({behavior:'smooth'})" type="button">Calcular mi Ahorro ROI →</button>
+            </div>
+            <div style="display:flex;gap:28px;margin-top:28px;padding-top:20px;border-top:1px solid rgba(148,163,184,0.2);flex-wrap:wrap;">
+              <div><div class="mono" style="font-size:20px;font-weight:800;color:#ffffff;">99.95%</div><div style="font-size:12px;color:#94a3b8;">Disponibilidad Multi-Planta</div></div>
+              <div><div class="mono" style="font-size:20px;font-weight:800;color:#38bdf8;">FORCE RLS</div><div style="font-size:12px;color:#94a3b8;">Aislamiento por Empresa</div></div>
+              <div><div class="mono" style="font-size:20px;font-weight:800;color:#34d399;">-64%</div><div style="font-size:12px;color:#94a3b8;">Tiempo en Auditorías</div></div>
+            </div>
+          </div>
+
+          <!-- SIMULADOR INTERACTIVO EN VIVO (10 SEGUNDOS) -->
+          <div class="hero-right">
+            <div class="sim-viewport">
+              <div class="sim-toolbar">
+                <div>
+                  <div style="font-size:13px;font-weight:800;color:var(--ink);">Pruébalo en 10 segundos · Simulador de Planta en Vivo</div>
+                  <div style="font-size:11.5px;color:var(--ink-muted);">Dispara un evento real y observa la respuesta automática de la plataforma.</div>
+                </div>
+                <span id="simStatusBadge" class="pill pill-ok"><span class="dot"></span>Planta Nominal</span>
+              </div>
+
+              <div style="padding:14px 16px;background:#ffffff;border-bottom:1px solid var(--border);display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-danger btn-sm" id="simFailSmtBtn" type="button">Simular Falla en Mesa SMT-04</button>
+                <button class="btn btn-amber btn-sm" id="simRtlsBtn" type="button">Simular Cruce RTLS sin Calibración</button>
+                <button class="btn btn-secondary btn-sm" id="simResetBtn" type="button">Restablecer</button>
+              </div>
+
+              <div style="padding:16px;background:var(--canvas);">
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
+                  <div style="background:#fff;border:1px solid var(--border);border-radius:9px;padding:11px 12px;">
+                    <div style="font-size:11px;color:var(--ink-muted);font-weight:600;">Cumplimiento EPA</div>
+                    <div id="simComplianceVal" class="mono" style="font-size:22px;font-weight:800;color:var(--ok-ink);margin-top:3px;">98.2%</div>
+                  </div>
+                  <div style="background:#fff;border:1px solid var(--border);border-radius:9px;padding:11px 12px;">
+                    <div style="font-size:11px;color:var(--ink-muted);font-weight:600;">Tickets CAPA Activos</div>
+                    <div id="simCapaVal" class="mono" style="font-size:22px;font-weight:800;color:var(--brand);margin-top:3px;">1</div>
+                  </div>
+                  <div style="background:#fff;border:1px solid var(--border);border-radius:9px;padding:11px 12px;">
+                    <div style="font-size:11px;color:var(--ink-muted);font-weight:600;">Geocercas RTLS</div>
+                    <div id="simRtlsVal" class="mono" style="font-size:22px;font-weight:800;color:var(--ok-ink);margin-top:3px;">12 / 12</div>
+                  </div>
+                </div>
+
+                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px;">
+                  <div class="sim-station-tile nominal" id="simTileSmt1"><div class="mono" style="font-size:11.5px;font-weight:700;">SMT-01</div><div style="font-size:11px;margin-top:2px;">4.2e7 Ω</div></div>
+                  <div class="sim-station-tile nominal" id="simTileSmt4"><div class="mono" style="font-size:11.5px;font-weight:700;">SMT-04</div><div id="simSmt4Val" style="font-size:11px;margin-top:2px;">3.9e7 Ω</div></div>
+                  <div class="sim-station-tile nominal" id="simTileEns"><div class="mono" style="font-size:11.5px;font-weight:700;">ENS-02</div><div style="font-size:11px;margin-top:2px;">5.1e7 Ω</div></div>
+                  <div class="sim-station-tile nominal" id="simTilePortal"><div class="mono" style="font-size:11.5px;font-weight:700;">PORTAL-01</div><div id="simPortalVal" style="font-size:11px;margin-top:2px;">RFID OK</div></div>
+                </div>
+
+                <div id="simEventFeed" style="margin-top:12px;padding:11px 13px;border-radius:9px;background:#ffffff;border:1px solid var(--border);font-size:12px;color:var(--ink-secondary);">
+                  <strong style="color:var(--ok-ink);">Estado Nominal:</strong> Todas las estaciones SMT y portales RFID reportan dentro de rango ANSI/ESD S20.20.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CALCULADORA INTERACTIVA DE ROI / AHORRO ANUAL -->
+        <div class="landing-section" id="roiSection" style="background:var(--canvas);">
+          <div class="roi-grid">
+            <div>
+              <h2 style="font-size:24px;font-weight:800;">Calculadora de Retorno de Inversión (ROI)</h2>
+              <p style="font-size:13.5px;color:var(--ink-secondary);margin-top:6px;">Ajusta el tamaño de tu operación para estimar horas de auditoría recuperadas y reducción de merma por descargas ESD.</p>
+
+              <div style="margin-top:22px;display:flex;flex-direction:column;gap:18px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:6px;">
+                    <label for="roiPlants">Plantas Industriales</label>
+                    <span id="roiPlantsOut" class="mono" style="color:var(--brand);">3 plantas</span>
+                  </div>
+                  <input id="roiPlants" class="roi-slider" type="range" min="1" max="25" value="3" />
+                </div>
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:6px;">
+                    <label for="roiAuditors">Auditores e Ingenieros de Calidad</label>
+                    <span id="roiAuditorsOut" class="mono" style="color:var(--brand);">12 personas</span>
+                  </div>
+                  <input id="roiAuditors" class="roi-slider" type="range" min="2" max="80" value="12" />
+                </div>
+              </div>
+            </div>
+
+            <div class="roi-metric-grid">
+              <div class="roi-box highlight">
+                <div style="font-size:12px;color:#bfdbfe;font-weight:600;">Ahorro Total Estimado / Año</div>
+                <div id="roiTotalUsd" class="mono" style="font-size:32px;font-weight:800;margin-top:6px;">$78,400</div>
+                <div style="font-size:12px;color:#dbeafe;margin-top:4px;">USD combinando horas + merma ESD</div>
+              </div>
+              <div class="roi-box">
+                <div style="font-size:12px;color:var(--ink-muted);font-weight:600;">Retorno de Inversión (Payback)</div>
+                <div id="roiPayback" class="mono" style="font-size:32px;font-weight:800;color:var(--ok-ink);margin-top:6px;">1.8 meses</div>
+                <div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">Sobre Plan Pro Multi-Site</div>
+              </div>
+              <div class="roi-box">
+                <div style="font-size:12px;color:var(--ink-muted);font-weight:600;">Horas de Auditoría Recuperadas</div>
+                <div id="roiHours" class="mono" style="font-size:24px;font-weight:800;color:var(--brand);margin-top:6px;">1,728 hrs/año</div>
+                <div style="font-size:11.5px;color:var(--ink-muted);margin-top:4px;">Al eliminar hojas de cálculo y captura manual</div>
+              </div>
+              <div class="roi-box">
+                <div style="font-size:12px;color:var(--ink-muted);font-weight:600;">Reducción de Merma / Retrabajo</div>
+                <div id="roiScrap" class="mono" style="font-size:24px;font-weight:800;color:var(--grounding-ink);margin-top:6px;">$30,000 / año</div>
+                <div style="font-size:11.5px;color:var(--ink-muted);margin-top:4px;">Alertas predictivas RUL y cierre CAPA rápido</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TABLA COMPARATIVA DE PLANES CON ELEVACIÓN -->
+        <div class="landing-section">
+          <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
+            <div>
+              <h2 style="font-size:24px;font-weight:800;">Planes transparentes que escalan con tus plantas</h2>
+              <p style="font-size:13.5px;color:var(--ink-secondary);margin-top:6px;">14 días de prueba sin tarjeta de crédito y migración asistida de inventario y SOPs.</p>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <div class="sub-mode-bar">
+                <button class="sub-mode-btn active" id="billMonthly" type="button">Mensual</button>
+                <button class="sub-mode-btn" id="billAnnual" type="button">Anual (-18%)</button>
+              </div>
+              <div class="sub-mode-bar">
+                <button class="sub-mode-btn active" id="curUsd" type="button">USD</button>
+                <button class="sub-mode-btn" id="curMxn" type="button">MXN</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pricing-grid">
+            <div class="plan-col">
+              <div>
+                <h3 style="font-size:17px;font-weight:800;">Starter EPA</h3>
+                <p style="font-size:12.5px;color:var(--ink-muted);margin-top:4px;">Para una planta iniciando control digital S20.20.</p>
+                <div class="plan-price tabular" data-usd="149" data-mxn="2950">$149</div>
+                <div style="font-size:12px;color:var(--ink-muted);" class="plan-cycle">USD / mes</div>
+                <ul class="check-list">
+                  <li><span style="color:var(--ok-ink);font-weight:700;">✓</span>Hasta 1 planta y 150 estaciones</li>
+                  <li><span style="color:var(--ok-ink);font-weight:700;">✓</span>Kiosco QR + Tickets CAPA</li>
+                  <li><span style="color:var(--ok-ink);font-weight:700;">✓</span>Biblioteca de procesos SOP N1</li>
+                </ul>
+              </div>
+              <button class="btn btn-secondary" style="width:100%;" type="button">Comenzar Prueba</button>
+            </div>
+
+            <div class="plan-col featured">
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <h3 style="font-size:17px;font-weight:800;">Pro Multi-Site</h3>
+                  <span class="pill pill-brand">Más Elegido</span>
+                </div>
+                <p style="font-size:12.5px;color:var(--ink-muted);margin-top:4px;">Operación multi-planta con BI 360°, RTLS y Copiloto IA.</p>
+                <div class="plan-price tabular" data-usd="399" data-mxn="7890">$399</div>
+                <div style="font-size:12px;color:var(--ink-muted);" class="plan-cycle">USD / mes</div>
+                <ul class="check-list">
+                  <li><span style="color:var(--ok-ink);font-weight:700;">✓</span>Hasta 5 plantas y 1,200 estaciones</li>
+                  <li><span style="color:var(--ok-ink);font-weight:700;">✓</span>RTLS BLE/RFID + Mapa 2D en vivo</li>
+                  <li><span style="color:var(--ok-ink);font-weight:700;">✓</span>Analítica BI 360° + Power BI Token</li>
+                  <li><span style="color:var(--ok-ink);font-weight:700;">✓</span>Módulos Corporativos No-Code</li>
+                </ul>
+              </div>
+              <button class="btn btn-primary" style="width:100%;" type="button">Activar Prueba 14 Días</button>
+            </div>
+
+            <div class="plan-col">
+              <div>
+                <h3 style="font-size:17px;font-weight:800;">Enterprise AI</h3>
+                <p style="font-size:12.5px;color:var(--ink-muted);margin-top:4px;">Corporativos globales con SSO Entra ID, BYOM y SLA prioritario.</p>
+                <div class="plan-price tabular" data-usd="990" data-mxn="19600">$990</div>
+                <div style="font-size:12px;color:var(--ink-muted);" class="plan-cycle">USD / mes</div>
+                <ul class="check-list">
+                  <li><span style="color:var(--ok-ink);font-weight:700;">✓</span>Plantas y estaciones ilimitadas</li>
+                  <li><span style="color:var(--ok-ink);font-weight:700;">✓</span>SSO Microsoft Entra ID + Storage BYOS</li>
+                  <li><span style="color:var(--ok-ink);font-weight:700;">✓</span>Copiloto IA BYOM Multi-Modelo</li>
+                  <li><span style="color:var(--ok-ink);font-weight:700;">✓</span>Preparado para IATF 16949 / ISO 13485</li>
+                </ul>
+              </div>
+              <button class="btn btn-secondary" style="width:100%;" type="button">Hablar con Arquitectura</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL COMMAND PALETTE (CTRL+K) -->
+  <div class="cmdk-backdrop" id="cmdkBackdrop" role="dialog" aria-modal="true" aria-label="Búsqueda rápida">
+    <div class="cmdk-dialog">
+      <div class="cmdk-input-wrap">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ink-muted)" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input class="cmdk-input" id="cmdkInput" placeholder="Buscar estación (GDL-ESD-0004), CAPA, SOP o módulo..." autocomplete="off" />
+        <span class="kbd">ESC</span>
+      </div>
+      <div class="cmdk-list" id="cmdkList"></div>
+    </div>
+  </div>
+
+  <script>
+    // Tooltip helper global para las 4 gráficas Stripe
+    const tooltip = document.getElementById('chartTooltip');
+    function showTip(evt, html) {
+      tooltip.innerHTML = html;
+      tooltip.style.left = evt.clientX + 'px';
+      tooltip.style.top = (evt.clientY - 10) + 'px';
+      tooltip.classList.add('visible');
+    }
+    function hideTip() { tooltip.classList.remove('visible'); }
+
+    // 1. Navegación entre los 4 Arquetipos
+    const tabs = document.querySelectorAll('.gallery-tab');
+    const panels = document.querySelectorAll('.archetype-panel');
+    function selectArchetype(id) {
+      tabs.forEach(t => t.setAttribute('aria-selected', t.dataset.target === id ? 'true' : 'false'));
+      panels.forEach(p => p.classList.toggle('active', p.id === id));
+    }
+    tabs.forEach(t => t.addEventListener('click', () => selectArchetype(t.dataset.target)));
+
+    // 2. Vertical Normativa Live Switcher
+    const verticalNames = {
+      esd: 'ANSI/ESD S20.20 (Electrónica)',
+      iatf: 'IATF 16949 (Automotriz)',
+      iso13485: 'ISO 13485 (Dispositivos Médicos)',
+      as9100: 'AS9100 (Aeroespacial)'
+    };
+    document.querySelectorAll('.vertical-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const v = btn.dataset.vert;
+        document.documentElement.setAttribute('data-vertical', v);
+        document.querySelectorAll('.vertical-btn').forEach(b => b.classList.toggle('active', b === btn));
+        document.getElementById('activeVerticalLabel').innerHTML = '<span class="dot"></span>Vertical Activa: ' + verticalNames[v];
+      });
+    });
+
+    // 3. Galería 12 Iconos Duotone (Arquetipo 1)
+    const DUOTONE_MODULES = [
+      { name: 'Centro de Control', group: 'Tenant · Operación', color: '#0078D4', bg: '#EFF6FF', svg: '<circle cx="12" cy="12" r="9" fill="#bfdbfe" stroke="#0078D4" stroke-width="1.75"/><path d="M12 12l4-3" stroke="#0078D4" stroke-width="2" stroke-linecap="round"/>' },
+      { name: 'Auditorías y Kiosco', group: 'Tenant · Operación', color: '#059669', bg: '#ECFDF5', svg: '<rect x="4" y="4" width="16" height="16" rx="3" fill="#a7f3d0" stroke="#059669" stroke-width="1.75"/><path d="M8.5 12.2l2.3 2.3 4.7-5" stroke="#059669" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>' },
+      { name: 'Gestión CAPA', group: 'Tenant · Operación', color: '#D97706', bg: '#FFFBEB', svg: '<path d="M12 3l9 16H3L12 3z" fill="#fde68a" stroke="#D97706" stroke-width="1.75" stroke-linejoin="round"/><path d="M12 9v4M12 16.5h.01" stroke="#D97706" stroke-width="2" stroke-linecap="round"/>' },
+      { name: 'Inventario de Activos', group: 'Tenant · Operación', color: '#0F4C81', bg: '#F0F7FF', svg: '<rect x="5" y="5" width="14" height="14" rx="2" fill="#bfdbfe" stroke="#0F4C81" stroke-width="1.75"/><rect x="9" y="9" width="6" height="6" fill="#0F4C81"/>' },
+      { name: 'Calidad y Protocolos', group: 'Tenant · Ingeniería', color: '#7C3AED', bg: '#F5F3FF', svg: '<path d="M7 4h10v16H7z" fill="#ddd6fe" stroke="#7C3AED" stroke-width="1.75" stroke-linejoin="round"/><path d="M10 9h4M10 13h4" stroke="#7C3AED" stroke-width="1.75" stroke-linecap="round"/>' },
+      { name: 'Procesos y SOPs', group: 'Tenant · Ingeniería', color: '#0891B2', bg: '#ECFEFF', svg: '<path d="M6 3h9l4 4v14H6V3z" fill="#a5f3fc" stroke="#0891B2" stroke-width="1.75" stroke-linejoin="round"/><path d="M9 12h6M9 16h4" stroke="#0891B2" stroke-width="1.75" stroke-linecap="round"/>' },
+      { name: 'DataHub y BI 360°', group: 'Tenant · Analítica', color: '#2563EB', bg: '#EFF6FF', svg: '<ellipse cx="12" cy="6" rx="7" ry="3" fill="#bfdbfe" stroke="#2563EB" stroke-width="1.75"/><path d="M5 6v12c0 1.66 3.13 3 7 3s7-1.34 7-3V6" stroke="#2563EB" stroke-width="1.75"/>' },
+      { name: 'Módulos Corporativos', group: 'Tenant · No-Code', color: '#4F46E5', bg: '#EEF2FF', svg: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" fill="#c7d2fe" stroke="#4F46E5" stroke-width="1.75" stroke-linejoin="round"/>' },
+      { name: 'Comercial y Clientes', group: 'SaaS · Espacio 1', color: '#0D9488', bg: '#F0FDFA', svg: '<circle cx="9" cy="8" r="3.5" fill="#99f6e4" stroke="#0D9488" stroke-width="1.75"/><path d="M3 19c0-3 2.5-5 6-5s6 2 6 5" stroke="#0D9488" stroke-width="1.75" stroke-linecap="round"/>' },
+      { name: 'Mesa de Soporte', group: 'SaaS · Espacio 2', color: '#0284C7', bg: '#F0F9FF', svg: '<path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z" fill="#bae6fd" stroke="#0284C7" stroke-width="1.75" stroke-linejoin="round"/>' },
+      { name: 'Dirección Corporativa', group: 'SaaS · Espacio 3', color: '#1E293B', bg: '#F1F5F9', svg: '<path d="M4 19h16M7 15v-4M12 15V7M17 15v-6" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>' },
+      { name: 'Administración Maestra', group: 'SaaS · Espacio 4', color: '#6D28D9', bg: '#F5F3FF', svg: '<circle cx="12" cy="12" r="4" fill="#ddd6fe" stroke="#6D28D9" stroke-width="1.75"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3" stroke="#6D28D9" stroke-width="1.75" stroke-linecap="round"/>' }
+    ];
+    const duotoneGrid = document.getElementById('duotoneGrid');
+    const duotoneInspector = document.getElementById('duotoneInspector');
+    DUOTONE_MODULES.forEach((m, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'duotone-tile' + (idx === 0 ? ' selected' : '');
+      btn.innerHTML = `<span class="duotone-badge" style="background:${m.bg};"><svg width="20" height="20" viewBox="0 0 24 24" fill="none">${m.svg}</svg></span><div><div style="font-size:12.5px;font-weight:700;">${m.name}</div><div style="font-size:11.5px;color:var(--ink-muted);">${m.group}</div></div>`;
+      btn.addEventListener('click', () => {
+        duotoneGrid.querySelectorAll('.duotone-tile').forEach(x => x.classList.remove('selected'));
+        btn.classList.add('selected');
+        duotoneInspector.textContent = `${m.name} · Stroke ${m.color} · Tint ${m.bg}`;
+      });
+      duotoneGrid.appendChild(btn);
+    });
+
+    // 4. ARQUETIPO 2: KPI INTERACTIVO + TABLA FILTRADA EN VIVO
+    const STATIONS_DATA = [
+      { id: 'GDL-ESD-0004', name: 'Mesa SMT-04 · Ionizador', node: 'Nave 1 / Línea SMT', reading: '2.4e10 Ω', cycle: '3.2 min', rul: '42 d (Vigilancia)', status: 'CAPA-2026-084', tone: 'danger', tags: ['CAPA', 'RUL', 'CICLO'], openWi: true },
+      { id: 'GDL-ESD-0011', name: 'Estación Ensamble-02', node: 'Nave 1 / Ensamble', reading: '8.7e8 Ω', cycle: '2.1 min', rul: '19 d (Preventivo)', status: 'Deriva RUL', tone: 'amber', tags: ['RUL', 'CICLO'], openWi: true },
+      { id: 'GDL-ESD-0015', name: 'Estación Pruebas ICT-03', node: 'Nave 2 / Pruebas', reading: '1.9e10 Ω', cycle: '2.8 min', rul: '65 d', status: 'CAPA-2026-087', tone: 'danger', tags: ['CAPA'], openWi: true },
+      { id: 'GDL-ESD-0001', name: 'Mesa SMT-01 · Tapete S4.1', node: 'Nave 1 / Línea SMT', reading: '4.2e7 Ω', cycle: '1.9 min', rul: '210 d (Óptimo)', status: 'Nominal', tone: 'ok', tags: ['NOMINAL', 'CICLO'], openWi: false },
+      { id: 'GDL-ESD-0008', name: 'Estación Soldadura-05', node: 'Nave 1 / Línea SMT', reading: '3.1e7 Ω', cycle: '2.2 min', rul: '185 d (Óptimo)', status: 'Nominal', tone: 'ok', tags: ['NOMINAL', 'CICLO'], openWi: false },
+      { id: 'GDL-ESD-0019', name: 'Portal RFID Almacén EPA', node: 'Almacén Electrónico', reading: 'RSSI -46 dBm', cycle: 'Tiempo real', rul: '340 d (Óptimo)', status: 'RTLS Online', tone: 'ok', tags: ['NOMINAL'], openWi: false }
+    ];
+
+    let activeKpiFilter = null;
+    const FILTER_LABELS = { NOMINAL: 'Filtro: Estaciones Conformes', CAPA: 'Filtro: Tickets CAPA Abiertos', CICLO: 'Filtro: Auditadas Hoy', RUL: 'Filtro: Deriva Predictiva RUL' };
+
+    function renderStationsTable() {
+      const tbody = document.getElementById('stationsTableBody');
+      const rows = activeKpiFilter ? STATIONS_DATA.filter(s => s.tags.includes(activeKpiFilter)) : STATIONS_DATA;
+      document.getElementById('tableCountBadge').textContent = `${rows.length} mostradas`;
+      const pill = document.getElementById('activeFilterPill');
+      const clearBtn = document.getElementById('clearKpiFilterBtn');
+      if (activeKpiFilter) {
+        pill.textContent = FILTER_LABELS[activeKpiFilter];
+        pill.style.display = 'inline-flex';
+        clearBtn.style.display = 'inline-flex';
+      } else {
+        pill.style.display = 'none';
+        clearBtn.style.display = 'none';
+      }
+      tbody.innerHTML = rows.map(s => {
+        const readColor = s.tone === 'danger' ? 'var(--danger-ink)' : s.tone === 'amber' ? 'var(--grounding-ink)' : 'var(--ok-ink)';
+        return `<tr data-openwi="${s.openWi}">
+          <td><div class="mono" style="font-weight:700;color:var(--brand);">${s.id}</div><div style="font-size:11.5px;color:var(--ink-muted);">${s.name}</div></td>
+          <td>${s.node}</td>
+          <td class="mono" style="color:${readColor};font-weight:700;">${s.reading}</td>
+          <td class="mono">${s.cycle}</td>
+          <td>${s.rul}</td>
+          <td><span class="pill pill-${s.tone}"><span class="dot"></span>${s.status}</span></td>
+        </tr>`;
+      }).join('');
+      tbody.querySelectorAll('tr').forEach(tr => {
+        if (tr.dataset.openwi === 'true') tr.addEventListener('click', () => switchArch2('workitem'));
+      });
+    }
+
+    document.querySelectorAll('.kpi-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const f = card.dataset.filter;
+        activeKpiFilter = activeKpiFilter === f ? null : f;
+        document.querySelectorAll('.kpi-card').forEach(c => c.classList.toggle('active-filter', c.dataset.filter === activeKpiFilter));
+        renderStationsTable();
+      });
+    });
+    document.getElementById('clearKpiFilterBtn').addEventListener('click', () => {
+      activeKpiFilter = null;
+      document.querySelectorAll('.kpi-card').forEach(c => c.classList.remove('active-filter'));
+      renderStationsTable();
+    });
+    renderStationsTable();
+
+    // 5. GRÁFICA 1 STRIPE: ÁREA SUAVIZADA 14 DÍAS + LÍNEA DE META 95%
+    (function buildAreaChart() {
+      const data = [
+        { d: '20 Nov', v: 93.2, n: 64 }, { d: '21 Nov', v: 94.1, n: 68 }, { d: '22 Nov', v: 94.8, n: 52 },
+        { d: '23 Nov', v: 93.6, n: 48 }, { d: '24 Nov', v: 95.2, n: 72 }, { d: '25 Nov', v: 95.8, n: 74 },
+        { d: '26 Nov', v: 94.5, n: 70 }, { d: '27 Nov', v: 95.4, n: 71 }, { d: '28 Nov', v: 96.1, n: 76 },
+        { d: '29 Nov', v: 95.9, n: 58 }, { d: '30 Nov', v: 96.3, n: 55 }, { d: '01 Dic', v: 95.7, n: 75 },
+        { d: '02 Dic', v: 96.0, n: 78 }, { d: 'Hoy', v: 96.4, n: 82 }
+      ];
+      const svg = document.getElementById('areaChartSvg');
+      const padL = 38, padR = 16, padT = 14, padB = 28, W = 640, H = 190;
+      const minV = 90, maxV = 100;
+      const x = i => padL + (i / (data.length - 1)) * (W - padL - padR);
+      const y = v => padT + ((maxV - v) / (maxV - minV)) * (H - padT - padB);
+
+      let pathD = `M ${x(0)} ${y(data[0].v)}`;
+      for (let i = 1; i < data.length; i++) {
+        const xm = (x(i - 1) + x(i)) / 2;
+        pathD += ` C ${xm} ${y(data[i - 1].v)}, ${xm} ${y(data[i].v)}, ${x(i)} ${y(data[i].v)}`;
+      }
+      const areaD = `${pathD} L ${x(data.length - 1)} ${H - padB} L ${x(0)} ${H - padB} Z`;
+      const goalY = y(95.0);
+
+      let html = `<defs><linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0078d4" stop-opacity="0.24"/><stop offset="100%" stop-color="#0078d4" stop-opacity="0.01"/></linearGradient></defs>`;
+      [100, 95, 90].forEach(val => {
+        const gy = y(val);
+        html += `<line x1="${padL}" y1="${gy}" x2="${W - padR}" y2="${gy}" stroke="#e2e8f0" stroke-width="1"/>`;
+        html += `<text x="${padL - 8}" y="${gy + 4}" text-anchor="end" font-size="10.5" fill="#475569" class="mono">${val}%</text>`;
+      });
+      html += `<line x1="${padL}" y1="${goalY}" x2="${W - padR}" y2="${goalY}" stroke="#059669" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+      html += `<text x="${W - padR}" y="${goalY - 5}" text-anchor="end" font-size="10" font-weight="700" fill="#047857">Meta S20.20 (95%)</text>`;
+      html += `<path d="${areaD}" fill="url(#areaGrad)"/>`;
+      html += `<path d="${pathD}" fill="none" stroke="#0078d4" stroke-width="2.5" stroke-linecap="round"/>`;
+      data.forEach((pt, i) => {
+        const cx = x(i), cy = y(pt.v);
+        if (i % 2 === 0 || i === data.length - 1) {
+          html += `<text x="${cx}" y="${H - 8}" text-anchor="middle" font-size="10.5" fill="#475569">${pt.d}</text>`;
+        }
+        html += `<circle class="chart-point" cx="${cx}" cy="${cy}" r="4" fill="#ffffff" stroke="${pt.v >= 95 ? '#0078d4' : '#d97706'}" stroke-width="2.2" data-i="${i}"/>`;
+      });
+      svg.innerHTML = html;
+      svg.querySelectorAll('.chart-point').forEach(c => {
+        const pt = data[Number(c.dataset.i)];
+        c.addEventListener('mousemove', e => showTip(e, `<strong>${pt.d}</strong><br/>Cumplimiento: <span class="mono">${pt.v}%</span> · ${pt.n} auditorías`));
+        c.addEventListener('mouseleave', hideTip);
+      });
+    })();
+
+    // 6. GRÁFICA 2 STRIPE: DONUT INTERACTIVO CAUSAS RAÍZ CAPA
+    (function buildDonut() {
+      const segs = [
+        { label: 'Residuo Químico / Limpieza', count: 18, pct: 38, color: '#0078d4' },
+        { label: 'Terminal Tierra Floja', count: 13, pct: 27, color: '#d97706' },
+        { label: 'Ionizador Descalibrado', count: 10, pct: 21, color: '#4f46e5' },
+        { label: 'Desgaste de Tapete S4.1', count: 7, pct: 14, color: '#059669' }
+      ];
+      const svg = document.getElementById('donutSvg');
+      const legend = document.getElementById('donutLegend');
+      const r = 60, C = 2 * Math.PI * r;
+      let offset = 0;
+      let circles = '';
+      segs.forEach((s, idx) => {
+        const dash = (s.pct / 100) * C;
+        circles += `<circle class="donut-seg" data-idx="${idx}" cx="82" cy="82" r="${r}" fill="none" stroke="${s.color}" stroke-width="20" stroke-dasharray="${dash - 2} ${C}" stroke-dashoffset="${-offset}" transform="rotate(-90 82 82)"/>`;
+        offset += dash;
+      });
+      svg.innerHTML = circles;
+
+      function focusSeg(idx) {
+        const valEl = document.getElementById('donutCenterVal');
+        const lblEl = document.getElementById('donutCenterLabel');
+        if (idx === null) {
+          valEl.textContent = '48';
+          lblEl.textContent = 'Total CAPAs';
+          svg.querySelectorAll('.donut-seg').forEach(c => { c.style.opacity = '1'; c.setAttribute('stroke-width', '20'); });
+          legend.querySelectorAll('.donut-legend-row').forEach(r => r.classList.remove('active'));
+          return;
+        }
+        const s = segs[idx];
+        valEl.textContent = s.pct + '%';
+        lblEl.textContent = s.count + ' cierres';
+        svg.querySelectorAll('.donut-seg').forEach((c, i) => {
+          c.style.opacity = i === idx ? '1' : '0.32';
+          c.setAttribute('stroke-width', i === idx ? '24' : '19');
+        });
+        legend.querySelectorAll('.donut-legend-row').forEach((row, i) => row.classList.toggle('active', i === idx));
+      }
+
+      segs.forEach((s, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'donut-legend-row';
+        btn.innerHTML = `<span style="display:flex;align-items:center;gap:8px;"><span style="width:10px;height:10px;border-radius:3px;background:${s.color};flex-shrink:0;"></span><span>${s.label}</span></span><strong class="mono">${s.pct}%</strong>`;
+        btn.addEventListener('mouseenter', () => focusSeg(idx));
+        btn.addEventListener('mouseleave', () => focusSeg(null));
+        legend.appendChild(btn);
+      });
+      svg.querySelectorAll('.donut-seg').forEach(c => {
+        const idx = Number(c.dataset.idx);
+        c.addEventListener('mouseenter', () => focusSeg(idx));
+        c.addEventListener('mouseleave', () => focusSeg(null));
+      });
+    })();
+
+    // 7. GRÁFICA 3 STRIPE: BARRAS APILADAS POR LÍNEA
+    (function buildStackedBars() {
+      const lines = [
+        { name: 'SMT-01', ok: 28, warn: 2, fail: 0 },
+        { name: 'SMT-02', ok: 24, warn: 3, fail: 2 },
+        { name: 'Ensamble', ok: 22, warn: 4, fail: 1 },
+        { name: 'Pruebas ICT', ok: 18, warn: 2, fail: 1 },
+        { name: 'Almacén EPA', ok: 16, warn: 1, fail: 0 }
+      ];
+      const svg = document.getElementById('stackedBarSvg');
+      const maxTotal = 32, padL = 88, padR = 16, W = 560, barH = 22, gap = 14;
+      const scaleW = v => (v / maxTotal) * (W - padL - padR - 40);
+      let html = '';
+      lines.forEach((ln, i) => {
+        const y = 12 + i * (barH + gap);
+        const wOk = scaleW(ln.ok), wWarn = scaleW(ln.warn), wFail = scaleW(ln.fail);
+        html += `<text x="${padL - 10}" y="${y + 15}" text-anchor="end" font-size="12" font-weight="600" fill="#334155">${ln.name}</text>`;
+        html += `<g class="stack-row" data-i="${i}" style="cursor:pointer;">`;
+        html += `<rect x="${padL}" y="${y}" width="${wOk}" height="${barH}" rx="4" fill="#059669"/>`;
+        if (wWarn > 0) html += `<rect x="${padL + wOk + 2}" y="${y}" width="${wWarn}" height="${barH}" rx="3" fill="#d97706"/>`;
+        if (wFail > 0) html += `<rect x="${padL + wOk + wWarn + 4}" y="${y}" width="${wFail}" height="${barH}" rx="3" fill="#dc2626"/>`;
+        const tot = ln.ok + ln.warn + ln.fail;
+        html += `<text x="${padL + wOk + wWarn + wFail + 12}" y="${y + 15}" font-size="11.5" font-weight="700" fill="#475569" class="mono">${tot}</text></g>`;
+      });
+      svg.innerHTML = html;
+      svg.querySelectorAll('.stack-row').forEach(g => {
+        const ln = lines[Number(g.dataset.i)];
+        g.addEventListener('mousemove', e => showTip(e, `<strong>${ln.name}</strong><br/>Conformes: ${ln.ok} · Vigilancia: ${ln.warn} · Falla: ${ln.fail}`));
+        g.addEventListener('mouseleave', hideTip);
+      });
+    })();
+
+    // 8. GRÁFICA 4 STRIPE: MAPA DE CALOR MATRICIAL (LÍNEAS x TURNOS)
+    (function buildHeatmap() {
+      const rows = [
+        { line: 'Línea SMT-01', t1: 99, t2: 97, t3: 96 },
+        { line: 'Línea SMT-02', t1: 95, t2: 91, t3: 88 },
+        { line: 'Ensamble Final', t1: 98, t2: 96, t3: 94 },
+        { line: 'Pruebas ICT', t1: 97, t2: 92, t3: 95 }
+      ];
+      const cls = v => v >= 95 ? 'heat-high' : v >= 90 ? 'heat-mid' : 'heat-low';
+      const tbl = document.getElementById('heatmapTable');
+      tbl.innerHTML = `<thead><tr><th>Línea / Área</th><th>T1 Matutino</th><th>T2 Vespertino</th><th>T3 Nocturno</th></tr></thead><tbody>` +
+        rows.map(r => `<tr>
+          <td style="font-weight:700;color:var(--ink-secondary);padding:6px 4px;">${r.line}</td>
+          <td class="heat-cell ${cls(r.t1)}" data-tip="${r.line} · Turno T1: ${r.t1}% cumplimiento">${r.t1}%</td>
+          <td class="heat-cell ${cls(r.t2)}" data-tip="${r.line} · Turno T2: ${r.t2}% cumplimiento">${r.t2}%</td>
+          <td class="heat-cell ${cls(r.t3)}" data-tip="${r.line} · Turno T3: ${r.t3}% cumplimiento">${r.t3}%</td>
+        </tr>`).join('') + `</tbody>`;
+      tbl.querySelectorAll('.heat-cell').forEach(td => {
+        td.addEventListener('mousemove', e => showTip(e, `<strong>${td.dataset.tip}</strong>`));
+        td.addEventListener('mouseleave', hideTip);
+      });
+    })();
+
+    // 9. Switch Arquetipo 2 (Dash <-> WorkItem)
+    function switchArch2(mode) {
+      const isDash = mode === 'dash';
+      document.getElementById('viewArch2Dash').style.display = isDash ? 'block' : 'none';
+      document.getElementById('viewArch2WorkItem').style.display = isDash ? 'none' : 'block';
+      document.getElementById('btnArch2Dash').classList.toggle('active', isDash);
+      document.getElementById('btnArch2WorkItem').classList.toggle('active', !isDash);
+      document.getElementById('navDash').classList.toggle('active', isDash);
+      document.getElementById('navCapa').classList.toggle('active', !isDash);
+      document.getElementById('arch2Breadcrumb').innerHTML = isDash
+        ? '<span>Plexus Corp</span><span>/</span><span>Planta Guadalajara</span><span>/</span><strong>Centro de Control</strong>'
+        : '<span>Plexus Corp</span><span>/</span><span>Planta Guadalajara</span><span>/</span><span>Gestión CAPA</span><span>/</span><strong>CAPA-2026-084</strong>';
+    }
+    document.getElementById('btnArch2Dash').addEventListener('click', () => switchArch2('dash'));
+    document.getElementById('btnArch2WorkItem').addEventListener('click', () => switchArch2('workitem'));
+    document.getElementById('navDash').addEventListener('click', () => switchArch2('dash'));
+    document.getElementById('navCapa').addEventListener('click', () => switchArch2('workitem'));
+    document.querySelectorAll('.wi-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.wi-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        ['evidencia', 'discusion', 'historial'].forEach(k => {
+          document.getElementById('wi-' + k).style.display = tab.dataset.witab === k ? (k === 'evidencia' ? 'flex' : 'block') : 'none';
+        });
+      });
+    });
+
+    // 10. Arquetipo 3 (Synapse <-> ServiceNow)
+    function switchArch3(mode) {
+      const isSyn = mode === 'synapse';
+      document.getElementById('viewArch3Synapse').style.display = isSyn ? 'grid' : 'none';
+      document.getElementById('viewArch3ServiceNow').style.display = isSyn ? 'none' : 'block';
+      document.getElementById('btnArch3Synapse').classList.toggle('active', isSyn);
+      document.getElementById('btnArch3ServiceNow').classList.toggle('active', !isSyn);
+    }
+    document.getElementById('btnArch3Synapse').addEventListener('click', () => switchArch3('synapse'));
+    document.getElementById('btnArch3ServiceNow').addEventListener('click', () => switchArch3('servicenow'));
+    const SYN_STAGES = {
+      SOLICITADO: { title: 'Etapa: 1. Solicitado', desc: 'Punto de entrada cuando un supervisor programa el envío a laboratorio acreditado.', role: 'SUPERVISOR', next: 'EN_LABORATORIO' },
+      EN_LABORATORIO: { title: 'Etapa: 2. En Laboratorio', desc: 'El técnico registra el certificado NIST y la lectura científica 10^n de retorno.', role: 'TECNICO_CAPA', next: 'VALIDADO, RECHAZADO' },
+      VALIDADO: { title: 'Etapa: 3. Validado y Liberado', desc: 'Etapa final inmutable. Libera el instrumento y actualiza indicadores en BI 360°.', role: 'CLIENT_ADMIN', next: 'Final (Sin transiciones)' }
+    };
+    document.querySelectorAll('.syn-node').forEach(node => {
+      node.addEventListener('click', () => {
+        document.querySelectorAll('.syn-node').forEach(n => n.classList.remove('active'));
+        node.classList.add('active');
+        const st = SYN_STAGES[node.dataset.stage];
+        document.getElementById('synStageTitle').textContent = st.title;
+        document.getElementById('synStageDesc').textContent = st.desc;
+        document.getElementById('synStageKey').textContent = node.dataset.stage;
+        document.getElementById('synStageRole').textContent = st.role;
+        document.getElementById('synStageNext').textContent = st.next;
+      });
+    });
+    let snInternalMode = false;
+    document.getElementById('snModePublic').addEventListener('click', () => { snInternalMode = false; document.getElementById('snModePublic').classList.add('active'); document.getElementById('snModeInternal').classList.remove('active'); });
+    document.getElementById('snModeInternal').addEventListener('click', () => { snInternalMode = true; document.getElementById('snModeInternal').classList.add('active'); document.getElementById('snModePublic').classList.remove('active'); });
+    document.getElementById('insertAssistBtn').addEventListener('click', () => { document.getElementById('snComposer').value = 'Hola Carlos, actualizamos el perfil de tu lector en Gateways y Portales a Zebra FX9600 (RFID UHF) y validamos los cruces en el Plano 2D.'; });
+    document.getElementById('snPostBtn').addEventListener('click', () => {
+      const box = document.getElementById('snComposer');
+      const txt = box.value.trim();
+      if (!txt) return;
+      const item = document.createElement('div');
+      item.className = 'timeline-item' + (snInternalMode ? ' internal' : '');
+      item.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:12px;"><strong>${snInternalMode ? 'Nota Interna · Equipo SaaS (Aislada)' : 'Respuesta al Cliente · Soporte L2'}</strong><span class="mono" style="color:var(--ink-muted);">Ahora</span></div><p style="font-size:12.5px;margin-top:4px;">${txt.replace(/</g, '&lt;')}</p>`;
+      document.getElementById('snTimeline').prepend(item);
+      box.value = '';
+    });
+
+    // 11. ARQUETIPO 4: SIMULADOR EN VIVO 10 SEGUNDOS
+    function resetSim() {
+      document.getElementById('simStatusBadge').className = 'pill pill-ok';
+      document.getElementById('simStatusBadge').innerHTML = '<span class="dot"></span>Planta Nominal';
+      document.getElementById('simComplianceVal').textContent = '98.2%';
+      document.getElementById('simComplianceVal').style.color = 'var(--ok-ink)';
+      document.getElementById('simCapaVal').textContent = '1';
+      document.getElementById('simRtlsVal').textContent = '12 / 12';
+      document.getElementById('simRtlsVal').style.color = 'var(--ok-ink)';
+      document.getElementById('simTileSmt4').className = 'sim-station-tile nominal';
+      document.getElementById('simSmt4Val').textContent = '3.9e7 Ω';
+      document.getElementById('simTilePortal').className = 'sim-station-tile nominal';
+      document.getElementById('simPortalVal').textContent = 'RFID OK';
+      document.getElementById('simEventFeed').innerHTML = '<strong style="color:var(--ok-ink);">Estado Nominal:</strong> Todas las estaciones SMT y portales RFID reportan dentro de rango ANSI/ESD S20.20.';
+    }
+    document.getElementById('simFailSmtBtn').addEventListener('click', () => {
+      resetSim();
+      document.getElementById('simStatusBadge').className = 'pill pill-danger';
+      document.getElementById('simStatusBadge').innerHTML = '<span class="dot"></span>CAPA-SIM-109 Abierto';
+      document.getElementById('simComplianceVal').textContent = '94.1%';
+      document.getElementById('simComplianceVal').style.color = 'var(--danger-ink)';
+      document.getElementById('simCapaVal').textContent = '2';
+      document.getElementById('simTileSmt4').className = 'sim-station-tile failed';
+      document.getElementById('simSmt4Val').textContent = '2.4e10 Ω !';
+      document.getElementById('simEventFeed').innerHTML = '<strong style="color:var(--danger-ink);">Acción Automática (0.4s):</strong> Estación SMT-04 bloqueada en kiosco, Work Item <span class="mono">CAPA-SIM-109</span> creado y SOP <span class="mono">SOP-EPA-014 §3.2</span> adjuntado para el técnico de turno.';
+    });
+    document.getElementById('simRtlsBtn').addEventListener('click', () => {
+      resetSim();
+      document.getElementById('simStatusBadge').className = 'pill pill-amber';
+      document.getElementById('simStatusBadge').innerHTML = '<span class="dot"></span>Alerta Geocerca RTLS';
+      document.getElementById('simComplianceVal').textContent = '95.8%';
+      document.getElementById('simComplianceVal').style.color = 'var(--grounding-ink)';
+      document.getElementById('simCapaVal').textContent = '2';
+      document.getElementById('simRtlsVal').textContent = '11 / 12';
+      document.getElementById('simRtlsVal').style.color = 'var(--grounding-ink)';
+      document.getElementById('simTilePortal').className = 'sim-station-tile rtls-warn';
+      document.getElementById('simPortalVal').textContent = 'CRUCE !';
+      document.getElementById('simEventFeed').innerHTML = '<strong style="color:var(--grounding-ink);">Interlock RTLS Zebra FX9600:</strong> Equipo sin calibración detectado cruzando Portal-01. Ticket <span class="mono">CAPA-RTLS-204</span> generado y alerta enviada al Supervisor T1.';
+    });
+    document.getElementById('simResetBtn').addEventListener('click', resetSim);
+
+    // 12. ARQUETIPO 4: CALCULADORA ROI INTERACTIVA
+    function updateRoi() {
+      const plants = Number(document.getElementById('roiPlants').value);
+      const auditors = Number(document.getElementById('roiAuditors').value);
+      document.getElementById('roiPlantsOut').textContent = `${plants} ${plants === 1 ? 'planta' : 'plantas'}`;
+      document.getElementById('roiAuditorsOut').textContent = `${auditors} personas`;
+      const hoursSaved = Math.round(auditors * 144);
+      const laborSavings = hoursSaved * 28;
+      const scrapSavings = plants * 10000;
+      const totalUsd = laborSavings + scrapSavings;
+      const annualSub = plants <= 1 ? 149 * 12 : plants <= 5 ? 399 * 12 : 990 * 12;
+      const paybackMonths = Math.max(0.4, (annualSub / totalUsd) * 12).toFixed(1);
+      document.getElementById('roiHours').textContent = hoursSaved.toLocaleString('en-US') + ' hrs/año';
+      document.getElementById('roiScrap').textContent = '$' + scrapSavings.toLocaleString('en-US') + ' / año';
+      document.getElementById('roiTotalUsd').textContent = '$' + totalUsd.toLocaleString('en-US');
+      document.getElementById('roiPayback').textContent = paybackMonths + ' meses';
+    }
+    document.getElementById('roiPlants').addEventListener('input', updateRoi);
+    document.getElementById('roiAuditors').addEventListener('input', updateRoi);
+    updateRoi();
+
+    // 13. Pricing Toggle
+    let billingCycle = 'monthly', currency = 'usd';
+    function renderPrices() {
+      document.querySelectorAll('.plan-price').forEach(el => {
+        const base = Number(el.dataset[currency]);
+        const finalVal = billingCycle === 'annual' ? Math.round(base * 0.82) : base;
+        el.textContent = '$' + finalVal.toLocaleString('en-US');
+      });
+      document.querySelectorAll('.plan-cycle').forEach(el => {
+        el.textContent = `${currency.toUpperCase()} / mes ${billingCycle === 'annual' ? '(facturado anual)' : ''}`;
+      });
+    }
+    document.getElementById('billMonthly').addEventListener('click', () => { billingCycle = 'monthly'; document.getElementById('billMonthly').classList.add('active'); document.getElementById('billAnnual').classList.remove('active'); renderPrices(); });
+    document.getElementById('billAnnual').addEventListener('click', () => { billingCycle = 'annual'; document.getElementById('billAnnual').classList.add('active'); document.getElementById('billMonthly').classList.remove('active'); renderPrices(); });
+    document.getElementById('curUsd').addEventListener('click', () => { currency = 'usd'; document.getElementById('curUsd').classList.add('active'); document.getElementById('curMxn').classList.remove('active'); renderPrices(); });
+    document.getElementById('curMxn').addEventListener('click', () => { currency = 'mxn'; document.getElementById('curMxn').classList.add('active'); document.getElementById('curUsd').classList.remove('active'); renderPrices(); });
+
+    // 14. Command Palette Global (Ctrl+K)
+    const CMDK_ITEMS = [
+      { label: 'CAPA-2026-084 · Mesa SMT-04 Fuera de Límite', meta: 'Work Item CAPA', action: () => { selectArchetype('arch-2'); switchArch2('workitem'); } },
+      { label: 'Centro de Control · 4 KPIs y 4 Gráficas Stripe', meta: 'Dashboard Operativo', action: () => { selectArchetype('arch-2'); switchArch2('dash'); } },
+      { label: 'Orquestador No-Code · Calibración Externa', meta: 'Synapse Studio', action: () => { selectArchetype('arch-3'); switchArch3('synapse'); } },
+      { label: 'SUP-2026-041 · Portal RFID Zebra FX9600', meta: 'Mesa de Soporte', action: () => { selectArchetype('arch-3'); switchArch3('servicenow'); } },
+      { label: 'Simulador 10s + Calculadora ROI + Precios', meta: 'Landing Quantal+NavSav', action: () => { selectArchetype('arch-4'); } },
+      { label: 'Librería de Tokens e Iconos Duotone', meta: 'Design System', action: () => { selectArchetype('arch-1'); } }
+    ];
+    const backdrop = document.getElementById('cmdkBackdrop');
+    const cmdkInput = document.getElementById('cmdkInput');
+    const cmdkList = document.getElementById('cmdkList');
+    function renderCmdk(filter) {
+      const q = (filter || '').toLowerCase();
+      const filtered = CMDK_ITEMS.filter(i => i.label.toLowerCase().includes(q) || i.meta.toLowerCase().includes(q));
+      cmdkList.innerHTML = '';
+      filtered.forEach(item => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cmdk-item';
+        b.innerHTML = `<span>${item.label}</span><span class="kbd">${item.meta}</span>`;
+        b.addEventListener('click', () => { item.action(); closeCmdk(); });
+        cmdkList.appendChild(b);
+      });
+    }
+    function openCmdk() { backdrop.classList.add('open'); cmdkInput.value = ''; renderCmdk(''); setTimeout(() => cmdkInput.focus(), 30); }
+    function closeCmdk() { backdrop.classList.remove('open'); }
+    document.getElementById('openCmdkBtn').addEventListener('click', openCmdk);
+    backdrop.addEventListener('click', e => { if (e.target === backdrop) closeCmdk(); });
+    cmdkInput.addEventListener('input', e => renderCmdk(e.target.value));
+    window.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdk(); }
+      else if (e.key === 'Escape') closeCmdk();
+    });
+  </script>
+</body>
+</html>
