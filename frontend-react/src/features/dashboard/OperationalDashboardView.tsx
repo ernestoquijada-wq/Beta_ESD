@@ -29,6 +29,10 @@ import { FloorplanCad2DTab } from './components/FloorplanCad2DTab';
 import { HotspotsLiveTab } from './components/HotspotsLiveTab';
 import { PrescriptiveRecommendationBanner } from './components/PrescriptiveRecommendationBanner';
 import { StationInspectorDrawer } from './components/StationInspectorDrawer';
+import {
+  StripeOperationalAnalytics,
+  type StripeKpiFilterKey,
+} from './components/StripeOperationalCharts';
 import { useBiAnalytics } from './hooks/useBiAnalytics';
 import {
   DEFAULT_EXPORT_POLICY,
@@ -167,6 +171,17 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
   const [opPlantFilter, setOpPlantFilter] = useState<string>('TODAS');
   const [opAreaFilter, setOpAreaFilter] = useState<string>('TODAS');
   const [opProtocolFilter, setOpProtocolFilter] = useState<string>('TODOS');
+  const [stripeKpiFilter, setStripeKpiFilter] = useState<StripeKpiFilterKey | null>(null);
+
+  const predictiveRiskIds = useMemo(
+    () =>
+      new Set(
+        predictiveRisks
+          .filter((r) => r.probabilidad_falla_30d >= 0.35 || (r.dias_estimados_ttf !== null && r.dias_estimados_ttf <= 45))
+          .map((r) => r.id_activo)
+      ),
+    [predictiveRisks]
+  );
 
   const uniqueProtocols = useMemo(
     () => Array.from(new Set(stations.map((s) => s.protocolo || 'ANSI/ESD S20.20'))),
@@ -178,7 +193,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
     return areas.filter((ar) => ar.id_planta === opPlantFilter);
   }, [areas, opPlantFilter]);
 
-  const opFilteredStations = useMemo(() => {
+  const baseScopedStationsOp = useMemo(() => {
     return stations.filter((s) => {
       if (opPlantFilter !== 'TODAS' && s.id_planta !== opPlantFilter) return false;
       if (opAreaFilter !== 'TODAS' && s.id_area !== opAreaFilter) return false;
@@ -186,6 +201,17 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
       return true;
     });
   }, [stations, opPlantFilter, opAreaFilter, opProtocolFilter]);
+
+  const opFilteredStations = useMemo(() => {
+    if (!stripeKpiFilter) return baseScopedStationsOp;
+    return baseScopedStationsOp.filter((s) => {
+      if (stripeKpiFilter === 'CUMPLIMIENTO') return s.estado_auditoria === 'CUMPLE';
+      if (stripeKpiFilter === 'CAPA') return (s.tickets_abiertos || 0) > 0 || s.estado_auditoria === 'FALLA';
+      if (stripeKpiFilter === 'CICLO') return s.estado_auditoria !== 'SIN_AUDITORIA';
+      if (stripeKpiFilter === 'RUL') return predictiveRiskIds.has(s.id_activo) || s.estado_auditoria === 'POR_VENCER';
+      return true;
+    });
+  }, [baseScopedStationsOp, stripeKpiFilter, predictiveRiskIds]);
 
   // Dynamic percentage subtitles on operational KPI cards
   const dashboardKpiCards = useMemo<ReadonlyArray<KpiCardDescriptor<DashboardKpiKey>>>(() => {
@@ -329,11 +355,37 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
         </div>
       </div>
 
-      {/* PESTAÑA 1: VISIÓN OPERATIVA */}
+      {/* PESTAÑA 1: VISIÓN OPERATIVA (STRIPE ANALYTICS + TABLA FILTRADA EN VIVO) */}
       {activeTab === 'operativa' && (
-        <ModuleCollectionScaffold
-          containerClassName="space-y-4"
-          items={opFilteredStations}
+        <div className="space-y-4 w-full">
+          <StripeOperationalAnalytics
+            stations={baseScopedStationsOp}
+            analyticalRecords={analyticalRecords}
+            rawTickets={rawTickets}
+            plantShifts={plantShifts}
+            predictiveRisks={predictiveRisks}
+            activeKpiFilter={stripeKpiFilter}
+            onToggleKpiFilter={(k) => setStripeKpiFilter((prev) => (prev === k ? null : k))}
+          />
+
+          {stripeKpiFilter && (
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-lg bg-sky-50 border border-sky-200 text-xs">
+              <span className="font-bold text-[#0f4c81]">
+                Filtro KPI activo: {stripeKpiFilter} ({opFilteredStations.length} estaciones mostradas)
+              </span>
+              <button
+                type="button"
+                onClick={() => setStripeKpiFilter(null)}
+                className="px-2.5 py-1 rounded-md bg-white border border-sky-200 font-bold text-[#0f4c81] hover:bg-sky-100 cursor-pointer"
+              >
+                Mostrar todas
+              </button>
+            </div>
+          )}
+
+          <ModuleCollectionScaffold
+            containerClassName="space-y-4"
+            items={opFilteredStations}
           predicates={DASHBOARD_PREDICATES}
           kpiCards={dashboardKpiCards}
           kpiLabels={KPI_LABELS}
@@ -536,7 +588,8 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
               </Card>
             )
           }
-        />
+          />
+        </div>
       )}
 
       {/* PESTAÑA 2: PISO EN VIVO (HOTSPOTS) */}

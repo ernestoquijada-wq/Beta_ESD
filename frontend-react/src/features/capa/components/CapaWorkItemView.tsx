@@ -1,0 +1,633 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import { BrandIcon, Card } from '../../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../../shared/ui/EnterpriseSelect';
+import type {
+  CapaCorrectiveActionType,
+  CapaRcaSuggestion,
+  CapaRootCauseCategory,
+} from '../../../core/types/domain';
+import {
+  CAPA_ACTION_TYPE_CATALOG,
+  CAPA_ROOT_CAUSE_CATALOG,
+  evaluateCapaClosureQuality,
+  generateTechnicalCapaDraft,
+  getComponentsForAssetCategory,
+} from '../../../../../src/domain/services/CapaQualityGatekeeperService';
+import type { CapaTicketRecord } from '../CapaTicketsView';
+import type { CapaMatchedSopCitation } from './CapaResolutionDrawer';
+import { CapaRcaSuggestionsPanel } from './CapaRcaSuggestionsPanel';
+
+export interface CapaWorkItemViewProps {
+  ticket: CapaTicketRecord;
+  rcaSuggestions?: CapaRcaSuggestion[];
+  matchedSop?: CapaMatchedSopCitation | null;
+  actorEmail?: string;
+  onBack: () => void;
+  onOpenAssetLifecycle?: (assetId: string) => void;
+  onUploadPhoto?: (payload: {
+    id_ticket: string;
+    fileName: string;
+    mimeType: string;
+    base64Data: string;
+  }) => Promise<{ success: boolean; url: string }>;
+  onResolve: (payload: {
+    id_ticket: string;
+    causa_raiz: string;
+    acciones_correctivas: string;
+    causa_raiz_categoria: CapaRootCauseCategory;
+    componente_afectado: string;
+    accion_correctiva_tipo: CapaCorrectiveActionType;
+    lectura_post_mantisa: number | null;
+    lectura_post_exponente: number | null;
+    ai_quality_score: number;
+    ai_assisted_draft: boolean;
+    medicion_cierre: string;
+    medicion_cierre_log10: number | null;
+    evidencias: string[];
+  }) => Promise<void>;
+}
+
+interface DiscussionEntry {
+  id: string;
+  author: string;
+  role: string;
+  body: string;
+  timestamp: string;
+}
+
+interface LocalPhoto {
+  name: string;
+  mimeType: string;
+  dataUrl: string;
+}
+
+type WorkItemTab = 'evidencia' | 'discusion' | 'historial';
+
+const AUTHORITY_TIER_LABELS: Record<1 | 2 | 3 | 4, string> = {
+  1: 'N1 · SOP Interno',
+  2: 'N2 · Norma S20.20',
+  3: 'N3 · CAPA Planta',
+  4: 'N4 · Ref. Industria',
+};
+
+/**
+ * ============================================================================
+ * 🗂️ CAPA WORK ITEM VIEW — PANTALLA COMPLETA ESTILO AZURE DEVOPS (FASE 2)
+ * ============================================================================
+ * Aprovecha el 100% del ancho fluido:
+ * - Cabecera unificada con folio monoespaciado, estado, responsable y acción.
+ * - Columna principal (68%): Evidencia y Diagnóstico / Discusión / Historial ISO.
+ * - Panel lateral derecho (32%): Metadatos, reloj SLA, enlace a Hoja de Vida y SOP.
+ */
+export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
+  ticket,
+  rcaSuggestions = [],
+  matchedSop = null,
+  actorEmail = 'ingenieria.esd@empresa.com',
+  onBack,
+  onOpenAssetLifecycle,
+  onUploadPhoto,
+  onResolve,
+}) => {
+  const isOpen = ticket.estado === 'ABIERTO';
+  const [activeTab, setActiveTab] = useState<WorkItemTab>('evidencia');
+
+  // Formulario estructurado CAPA (idéntico al AI Gatekeeper de producción)
+  const [causaCategoria, setCausaCategoria] = useState<CapaRootCauseCategory>('CONEXION_TIERRA');
+  const [componenteAfectado, setComponenteAfectado] = useState('');
+  const [accionTipo, setAccionTipo] = useState<CapaCorrectiveActionType>('REEMPLAZO_PIEZA');
+  const [val1, setVal1] = useState('1.4');
+  const [val2, setVal2] = useState('7');
+  const [causaRaiz, setCausaRaiz] = useState(ticket.causa_raiz || '');
+  const [acciones, setAcciones] = useState(ticket.notas_reparacion || '');
+  const [aiAssistedDraft, setAiAssistedDraft] = useState(false);
+  const [photos, setPhotos] = useState<LocalPhoto[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  // Discusión en vivo del equipo
+  const [noteInput, setNoteInput] = useState('');
+  const [discussion, setDiscussion] = useState<DiscussionEntry[]>([
+    {
+      id: 'd-init',
+      author: 'Sistema de Auditoría ESD',
+      role: 'Interlock Automático',
+      body: ticket.notas || 'Desviación detectada en estación EPA; bloqueada hasta certificación post-reparación.',
+      timestamp: ticket.fecha_creacion,
+    },
+  ]);
+
+  const componentOptions = useMemo(
+    () => getComponentsForAssetCategory(ticket.tipo_activo, ticket.descripcion_activo),
+    [ticket.tipo_activo, ticket.descripcion_activo]
+  );
+
+  useEffect(() => {
+    setCausaCategoria('CONEXION_TIERRA');
+    setComponenteAfectado(componentOptions[0]?.codigo || '');
+    setAccionTipo('REEMPLAZO_PIEZA');
+    setCausaRaiz(ticket.causa_raiz || '');
+    setAcciones(ticket.notas_reparacion || '');
+    setAiAssistedDraft(false);
+    setVal1('1.4');
+    setVal2('7');
+    setPhotos([]);
+    setActiveTab('evidencia');
+    setDiscussion([
+      {
+        id: `d-${ticket.id_ticket}`,
+        author: 'Sistema de Auditoría ESD',
+        role: ticket.origen || 'AUDITORIA',
+        body: ticket.notas || 'Incidente registrado para acción correctiva certificada.',
+        timestamp: ticket.fecha_creacion,
+      },
+    ]);
+  }, [ticket.id_ticket]);
+
+  const parsedMantissa = val1.trim() !== '' && Number.isFinite(Number(val1)) ? Number(val1) : null;
+  const parsedExponent = val2.trim() !== '' && Number.isFinite(Number(val2)) ? Number(val2) : null;
+
+  const gateResult = useMemo(
+    () =>
+      evaluateCapaClosureQuality({
+        causa_raiz_categoria: causaCategoria,
+        componente_afectado: componenteAfectado,
+        accion_correctiva_tipo: accionTipo,
+        causa_raiz: causaRaiz,
+        acciones_correctivas: acciones,
+        lectura_post_mantisa: parsedMantissa,
+        lectura_post_exponente: parsedExponent,
+      }),
+    [causaCategoria, componenteAfectado, accionTipo, causaRaiz, acciones, parsedMantissa, parsedExponent]
+  );
+
+  const handleGenerateAiDraft = () => {
+    if (!componenteAfectado) {
+      toast.warning('Selecciona primero el Componente Afectado.');
+      return;
+    }
+    const medicionPreview =
+      accionTipo === 'BAJA_ACTIVO'
+        ? 'N/A (Baja definitiva)'
+        : parsedMantissa !== null && parsedExponent !== null
+          ? `${parsedMantissa} × 10^${parsedExponent} Ω`
+          : undefined;
+    const sopRef = matchedSop
+      ? `${AUTHORITY_TIER_LABELS[matchedSop.authority_tier]} (${matchedSop.codigo_documento} ${matchedSop.section_ref || ''})`
+      : 'N2 · Norma ANSI/ESD S20.20';
+
+    const draft = generateTechnicalCapaDraft({
+      id_ticket: ticket.id_ticket,
+      id_activo: ticket.id_activo,
+      descripcion_activo: ticket.descripcion_activo,
+      tipo_activo: ticket.tipo_activo,
+      sintoma_inicial: ticket.notas,
+      causa_raiz_categoria: causaCategoria,
+      componente_afectado: componenteAfectado,
+      accion_correctiva_tipo: accionTipo,
+      medicion_cierre: medicionPreview,
+      sop_referencia: sopRef,
+    });
+    setCausaRaiz(draft.causa_raiz);
+    setAcciones(draft.acciones_correctivas);
+    setAiAssistedDraft(true);
+    toast.success('Borrador técnico auditable redactado con referencia normativa');
+  };
+
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    files.forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setPhotos((prev) => [...prev, { name: file.name, mimeType: file.type || 'image/jpeg', dataUrl: reader.result as string }]);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleSubmitCertification = async () => {
+    if (!gateResult.passed) {
+      toast.error(gateResult.issues[0] || 'Completa todos los criterios técnicos del AI Gatekeeper.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const uploadedUrls: string[] = [];
+      for (const ph of photos) {
+        if (onUploadPhoto) {
+          const up = await onUploadPhoto({
+            id_ticket: ticket.id_ticket,
+            fileName: ph.name,
+            mimeType: ph.mimeType,
+            base64Data: ph.dataUrl,
+          });
+          if (up?.success && up.url) uploadedUrls.push(up.url);
+        } else {
+          uploadedUrls.push(ph.dataUrl);
+        }
+      }
+      await onResolve({
+        id_ticket: ticket.id_ticket,
+        causa_raiz: causaRaiz.trim(),
+        acciones_correctivas: acciones.trim(),
+        causa_raiz_categoria: causaCategoria,
+        componente_afectado: componenteAfectado,
+        accion_correctiva_tipo: accionTipo,
+        lectura_post_mantisa: accionTipo === 'BAJA_ACTIVO' ? null : parsedMantissa,
+        lectura_post_exponente: accionTipo === 'BAJA_ACTIVO' ? null : parsedExponent,
+        ai_quality_score: gateResult.score,
+        ai_assisted_draft: aiAssistedDraft,
+        medicion_cierre: gateResult.medicion_cierre_formatted,
+        medicion_cierre_log10: gateResult.medicion_cierre_log10,
+        evidencias: uploadedUrls,
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePostNote = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!noteInput.trim()) return;
+    setDiscussion((prev) => [
+      {
+        id: `n-${Date.now()}`,
+        author: actorEmail,
+        role: 'Ingeniería / Calidad',
+        body: noteInput.trim(),
+        timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      },
+      ...prev,
+    ]);
+    setNoteInput('');
+    toast.success('Nota añadida a la discusión del Work Item');
+  };
+
+  return (
+    <div className="space-y-4 w-full">
+      {/* CABECERA UNIFICADA WORK ITEM (AZURE DEVOPS) */}
+      <Card className="p-4 md:p-5 flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1.5 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onBack}
+              className="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+            >
+              ← Volver al Listado CAPA
+            </button>
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 font-mono text-xs font-bold">
+              {ticket.id_ticket}
+            </span>
+            <span
+              className={`px-2.5 py-0.5 rounded-full border text-xs font-bold ${
+                isOpen
+                  ? 'bg-rose-50 text-rose-800 border-rose-200'
+                  : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              }`}
+            >
+              {isOpen ? 'ABIERTO · ACCIÓN REQUERIDA' : 'CERRADO · CERTIFICADO'}
+            </span>
+            {isOpen && (
+              <span
+                className={`px-2.5 py-0.5 rounded-full border font-mono text-xs font-bold ${
+                  gateResult.passed
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-sky-50 text-sky-800 border-sky-200'
+                }`}
+              >
+                AI Gatekeeper: {gateResult.score}/100
+              </span>
+            )}
+          </div>
+          <h1 className="text-lg md:text-xl font-extrabold text-slate-900">
+            {ticket.descripcion_activo || ticket.id_activo} — {ticket.notas || 'Incidente Normativo ESD'}
+          </h1>
+          <p className="text-xs text-slate-500">
+            Estación <span className="font-mono font-bold text-slate-700">{ticket.id_activo}</span> · Origen:{' '}
+            <span className="font-semibold text-slate-700">{ticket.origen}</span> · Creado:{' '}
+            <span className="font-mono">{ticket.fecha_creacion}</span>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onOpenAssetLifecycle && (
+            <button
+              type="button"
+              onClick={() => onOpenAssetLifecycle(ticket.id_activo)}
+              className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+            >
+              Hoja de Vida RUL/MTBF
+            </button>
+          )}
+          {isOpen && (
+            <button
+              type="button"
+              disabled={saving || !gateResult.passed}
+              onClick={handleSubmitCertification}
+              className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer disabled:opacity-45"
+            >
+              {saving ? 'Certificando...' : 'Certificar Cierre CAPA'}
+            </button>
+          )}
+        </div>
+      </Card>
+
+      {/* CUERPO 2 COLUMNAS FULL-BLEED: 68% PRINCIPAL + 32% PANEL DERECHO */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+        {/* COLUMNA PRINCIPAL (8 / 12 = ~67%) */}
+        <Card className="xl:col-span-8 overflow-hidden">
+          <div className="flex items-center gap-6 px-5 border-b border-slate-200 bg-slate-50/50">
+            {([
+              ['evidencia', 'Evidencia y Diagnóstico'],
+              ['discusion', `Discusión del Equipo (${discussion.length})`],
+              ['historial', 'Historial ISO'],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setActiveTab(key)}
+                className={`py-3 text-xs font-bold border-b-2 -mb-px cursor-pointer transition ${
+                  activeTab === key
+                    ? 'border-[#0f4c81] text-[#0f4c81]'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {activeTab === 'evidencia' && (
+            <div className="p-5 space-y-5">
+              {!isOpen ? (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                      <div className="text-[11px] font-bold text-emerald-800">Lectura Post-Reparación</div>
+                      <div className="font-mono text-lg font-extrabold text-emerald-900 mt-1">
+                        {ticket.medicion_cierre || 'Verificada'}
+                      </div>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200">
+                      <div className="text-[11px] font-bold text-sky-800">Calidad de Cierre IA</div>
+                      <div className="font-mono text-lg font-extrabold text-sky-900 mt-1">
+                        {ticket.ai_quality_score ?? 92} / 100
+                      </div>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                      <div className="text-[11px] font-bold text-slate-600">Certificado Por</div>
+                      <div className="text-sm font-extrabold text-slate-900 mt-1 truncate">
+                        {ticket.reparado_por || 'Ingeniería ESD'}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
+                      Causa Raíz Certificada
+                    </h3>
+                    <p className="text-sm text-slate-700 leading-relaxed">{ticket.causa_raiz}</p>
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
+                      Acciones Correctivas Ejecutadas
+                    </h3>
+                    <p className="text-sm text-slate-700 leading-relaxed">
+                      {ticket.notas_reparacion || 'Acción correctiva verificada conforme a ANSI/ESD S20.20.'}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {rcaSuggestions.length > 0 && (
+                    <CapaRcaSuggestionsPanel
+                      ticketId={ticket.id_ticket}
+                      suggestions={rcaSuggestions}
+                      onApplySuggestion={(_tid, sug) => {
+                        setCausaRaiz(sug.causa_raiz);
+                        setAcciones(sug.acciones_correctivas);
+                        toast.success('Sugerencia RCA aplicada al formulario');
+                      }}
+                    />
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Categoría de Causa Raíz *</label>
+                      <EnterpriseSelect
+                        value={causaCategoria}
+                        onChange={(v) => setCausaCategoria(v as CapaRootCauseCategory)}
+                        options={CAPA_ROOT_CAUSE_CATALOG.map((c) => ({ value: c.value, label: c.label }))}
+                        size="sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Componente Afectado *</label>
+                      <EnterpriseSelect
+                        value={componenteAfectado}
+                        onChange={setComponenteAfectado}
+                        options={componentOptions.map((c) => ({ value: c.codigo, label: c.nombre }))}
+                        size="sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Tipo de Acción Correctiva *</label>
+                      <EnterpriseSelect
+                        value={accionTipo}
+                        onChange={(v) => setAccionTipo(v as CapaCorrectiveActionType)}
+                        options={CAPA_ACTION_TYPE_CATALOG.map((a) => ({ value: a.value, label: a.label }))}
+                        size="sm"
+                      />
+                    </div>
+                  </div>
+
+                  {accionTipo !== 'BAJA_ACTIVO' && (
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 items-end">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Mantisa (M)</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          value={val1}
+                          onChange={(e) => setVal1(e.target.value)}
+                          className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Exponente (10^n)</label>
+                        <input
+                          type="number"
+                          value={val2}
+                          onChange={(e) => setVal2(e.target.value)}
+                          className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs"
+                        />
+                      </div>
+                      <div className="col-span-2 flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-[10px] font-bold text-slate-500">Vista Científica Post-Reparación</div>
+                          <div className="font-mono text-sm font-extrabold text-[#0f4c81]">
+                            {val1 || '—'} × 10^{val2 || '—'} Ω
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleGenerateAiDraft}
+                          className="px-3 py-1.5 rounded-lg bg-[#0f4c81] hover:bg-[#0078d4] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                        >
+                          <BrandIcon name="sparkles" size={13} />
+                          <span>Redactar con IA</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Diagnóstico de Causa Raíz *
+                      </label>
+                      <textarea
+                        rows={4}
+                        value={causaRaiz}
+                        onChange={(e) => setCausaRaiz(e.target.value)}
+                        placeholder="Describe el origen técnico de la desviación..."
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Acciones Correctivas Verificadas *
+                      </label>
+                      <textarea
+                        rows={4}
+                        value={acciones}
+                        onChange={(e) => setAcciones(e.target.value)}
+                        placeholder="Detalla la reparación ejecutada y el criterio de liberación..."
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                    <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer">
+                      <BrandIcon name="upload" size={13} />
+                      <span>Adjuntar Evidencia Fotográfica ({photos.length})</span>
+                      <input type="file" accept="image/*" multiple onChange={handlePhotoUpload} className="hidden" />
+                    </label>
+
+                    {!gateResult.passed && gateResult.issues.length > 0 && (
+                      <span className="text-xs font-semibold text-amber-800">
+                        Pendiente para certificar: {gateResult.issues[0]}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'discusion' && (
+            <div className="p-5 space-y-4">
+              <form onSubmit={handlePostNote} className="flex gap-2">
+                <input
+                  value={noteInput}
+                  onChange={(e) => setNoteInput(e.target.value)}
+                  placeholder="Agregar comentario técnico o actualización de turno..."
+                  className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-lg bg-[#0f4c81] hover:bg-[#0078d4] text-white text-xs font-bold cursor-pointer"
+                >
+                  Publicar Nota
+                </button>
+              </form>
+              <div className="space-y-2.5">
+                {discussion.map((d) => (
+                  <div key={d.id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-900">
+                        {d.author} <span className="text-slate-500 font-medium">· {d.role}</span>
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-500">{d.timestamp}</span>
+                    </div>
+                    <p className="text-xs text-slate-700">{d.body}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'historial' && (
+            <div className="p-5 divide-y divide-slate-100 text-xs">
+              <div className="py-2.5 flex items-center justify-between">
+                <span className="font-mono font-bold text-slate-700">{ticket.fecha_creacion} · CREACIÓN</span>
+                <span className="text-slate-600">Ticket originado por {ticket.origen} en {ticket.id_activo}</span>
+              </div>
+              <div className="py-2.5 flex items-center justify-between">
+                <span className="font-mono font-bold text-slate-700">AI GATEKEEPER</span>
+                <span className="text-slate-600">Puntaje actual de calidad técnica: {gateResult.score}/100</span>
+              </div>
+              {!isOpen && ticket.fecha_cierre && (
+                <div className="py-2.5 flex items-center justify-between">
+                  <span className="font-mono font-bold text-emerald-700">{ticket.fecha_cierre} · CERTIFICACIÓN</span>
+                  <span className="text-emerald-800 font-semibold">Estación liberada y sellada bajo ANSI/ESD S20.20</span>
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+
+        {/* PANEL LATERAL DERECHO (4 / 12 = ~33% — METADATOS, SLA Y TRAZABILIDAD) */}
+        <Card className="xl:col-span-4 p-4 space-y-4">
+          <div>
+            <h2 className="text-sm font-extrabold text-slate-900 mb-2">Metadatos y Trazabilidad</h2>
+            <div className="divide-y divide-slate-100 text-xs">
+              <div className="py-2 flex justify-between gap-2">
+                <span className="text-slate-500">Folio</span>
+                <span className="font-mono font-bold text-slate-900">{ticket.id_ticket}</span>
+              </div>
+              <div className="py-2 flex justify-between gap-2">
+                <span className="text-slate-500">Activo EPA</span>
+                <span className="font-mono font-bold text-[#0f4c81]">{ticket.id_activo}</span>
+              </div>
+              <div className="py-2 flex justify-between gap-2">
+                <span className="text-slate-500">Categoría</span>
+                <span className="font-semibold text-slate-800">{ticket.tipo_activo || 'ESTACION_EPA'}</span>
+              </div>
+              <div className="py-2 flex justify-between gap-2">
+                <span className="text-slate-500">Norma Aplicable</span>
+                <span className="font-semibold text-slate-800">ANSI/ESD S20.20</span>
+              </div>
+              <div className="py-2 flex justify-between gap-2">
+                <span className="text-slate-500">Estado SLA</span>
+                <span className={`font-mono font-bold ${isOpen ? 'text-amber-700' : 'text-emerald-700'}`}>
+                  {isOpen ? 'En Atención Activa' : 'Cumplido y Cerrado'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {matchedSop && (
+            <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1">
+              <div className="text-[11px] font-bold text-emerald-800">
+                {AUTHORITY_TIER_LABELS[matchedSop.authority_tier]}
+              </div>
+              <div className="text-xs font-extrabold text-slate-900">
+                {matchedSop.codigo_documento} · {matchedSop.titulo}
+              </div>
+              {matchedSop.section_ref && (
+                <div className="font-mono text-[11px] text-emerald-700">{matchedSop.section_ref}</div>
+              )}
+              {matchedSop.excerpt && (
+                <p className="text-[11px] text-slate-600 line-clamp-3 pt-1">{matchedSop.excerpt}</p>
+              )}
+            </div>
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+};

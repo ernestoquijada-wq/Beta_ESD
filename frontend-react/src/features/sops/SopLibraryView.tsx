@@ -260,7 +260,7 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
   };
 
   return (
-    <div className="space-y-4">
+    <div className="mwg-module-scope w-full max-w-full space-y-4">
       <ModuleCollectionHeader
         title="Procesos y SOPs Internos"
         subtitle="Biblioteca corporativa de Work Instructions indexada en pgvector con prioridad máxima (Nivel 1) en el Copiloto IA y aislamiento estricto FORCE RLS por empresa."

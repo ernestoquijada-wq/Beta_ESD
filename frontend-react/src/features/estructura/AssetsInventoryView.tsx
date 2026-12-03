@@ -331,8 +331,8 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
                 : 'text-[var(--token-text-muted)] hover:text-[var(--token-text-primary)]'
             }`}
           >
-            <BrandIcon name="network" size={13} />
-            <span>📡 RTLS / RFID / BLE</span>
+            <BrandIcon name="network" size={13} duotone />
+            <span>RTLS / RFID / BLE</span>
           </button>
         </div>
 

@@ -64,6 +64,7 @@ import {
   CapaResolutionDrawer,
   type CapaMatchedSopCitation,
 } from './features/capa/components/CapaResolutionDrawer';
+import { CapaWorkItemView } from './features/capa/components/CapaWorkItemView';
 import { DataHubEtlView } from './features/datahub/DataHubEtlView';
 import { SopLibraryView } from './features/sops/SopLibraryView';
 import { AssetLifecycleDrawer } from './features/activos/AssetLifecycleDrawer';
@@ -892,6 +893,44 @@ const WorkspaceScreen: React.FC<{
     }
 
     if (activeNavId === 'capa') {
+      if (certifyingTicket) {
+        return (
+          <CapaWorkItemView
+            ticket={certifyingTicket}
+            rcaSuggestions={rcaByTicket[certifyingTicket.id_ticket] || []}
+            matchedSop={matchedSopByTicket[certifyingTicket.id_ticket] || null}
+            actorEmail={session?.email}
+            onBack={() => setCertifyingTicket(null)}
+            onOpenAssetLifecycle={(assetId) => setLifecycleAssetId(assetId)}
+            onUploadPhoto={(payload) => repositories.storage.uploadEvidenceBlob(payload)}
+            onResolve={async (payload) => {
+              const res = await repositories.capa.resolveTicket({
+                id_ticket: payload.id_ticket,
+                causa_raiz: payload.causa_raiz,
+                acciones_correctivas: payload.acciones_correctivas,
+                causa_raiz_categoria: payload.causa_raiz_categoria,
+                componente_afectado: payload.componente_afectado,
+                accion_correctiva_tipo: payload.accion_correctiva_tipo,
+                lectura_post_mantisa: payload.lectura_post_mantisa,
+                lectura_post_exponente: payload.lectura_post_exponente,
+                ai_quality_score: payload.ai_quality_score,
+                ai_assisted_draft: payload.ai_assisted_draft,
+                medicion_cierre: payload.medicion_cierre,
+                medicion_cierre_log10: payload.medicion_cierre_log10,
+                evidencias: payload.evidencias,
+                evidencia_url: payload.evidencias[0],
+                estado: 'CERRADO',
+              });
+              if (res?.success) {
+                toast.success(`Ticket ${payload.id_ticket} certificado y estación liberada`);
+                setCertifyingTicket(null);
+                await loadDomainData();
+              }
+            }}
+          />
+        );
+      }
+
       return (
         <CapaTicketsView
           tickets={capaTickets}
@@ -1340,7 +1379,7 @@ const WorkspaceScreen: React.FC<{
       />
 
       <CapaResolutionDrawer
-        ticket={certifyingTicket}
+        ticket={activeNavId === 'capa' ? null : certifyingTicket}
         rcaSuggestions={certifyingTicket ? rcaByTicket[certifyingTicket.id_ticket] : []}
         matchedSop={certifyingTicket ? matchedSopByTicket[certifyingTicket.id_ticket] || null : null}
         onClose={() => setCertifyingTicket(null)}

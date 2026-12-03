@@ -139,6 +139,15 @@ export interface MetricCardProps {
   onClick?: () => void;
 }
 
+const TOP_ACCENT_MAP: Record<NonNullable<MetricCardProps['statusColor']>, string> = {
+  emerald: 'border-t-[3px] border-t-emerald-600',
+  rose: 'border-t-[3px] border-t-rose-600',
+  amber: 'border-t-[3px] border-t-amber-600',
+  blue: 'border-t-[3px] border-t-[#0078d4]',
+  gray: 'border-t-[3px] border-t-slate-400',
+  slate: 'border-t-[3px] border-t-[#0f4c81]',
+};
+
 const ICON_TONE_MAP: Record<NonNullable<MetricCardProps['statusColor']>, string> = {
   emerald: 'bg-emerald-50 text-emerald-700',
   rose: 'bg-rose-50 text-rose-700',
@@ -185,7 +194,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
           ? `Quitar filtro: ${label}`
           : `Filtrar registros por: ${label}`
       }
-      className="mwg-kpi-card"
+      className={`mwg-kpi-card ${TOP_ACCENT_MAP[statusColor]}`}
     >
       <div className="flex items-center justify-between gap-2 w-full">
         <div className="flex items-baseline gap-2 min-w-0">
