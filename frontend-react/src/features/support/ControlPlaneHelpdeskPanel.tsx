@@ -14,7 +14,7 @@ import type {
   SupportTicketStatus,
   TenantSupportJitGrantDto,
 } from '../../core/types/domain';
-import { Card } from '../../shared/ui/EnterpriseDesignSystem';
+import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import {
   canSaasRolePerform,
@@ -54,6 +54,20 @@ const SLA_STYLES: Record<string, string> = {
   MET: 'bg-sky-50 text-sky-700 border-sky-200',
 };
 
+const SEVERITY_STYLES: Record<string, string> = {
+  CRITICA: 'bg-rose-100 text-rose-800 border-rose-200',
+  ALTA: 'bg-amber-100 text-amber-900 border-amber-200',
+  MEDIA: 'bg-sky-50 text-sky-800 border-sky-200',
+  BAJA: 'bg-slate-100 text-slate-700 border-slate-200',
+};
+
+function resolveSlaBarTone(slaStatus: string, elapsedPct: number): string {
+  if (slaStatus === 'BREACHED' || elapsedPct >= 100) return 'bg-rose-600';
+  if (slaStatus === 'AT_RISK' || elapsedPct >= 75) return 'bg-amber-500';
+  if (slaStatus === 'MET') return 'bg-[#0078D4]';
+  return 'bg-emerald-600';
+}
+
 export const ControlPlaneHelpdeskPanel: React.FC<{
   initialSubTab?: HelpdeskSubTab;
   focusSection?: HelpdeskExecutiveFocus;
@@ -70,6 +84,7 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
   useEffect(() => {
     setSubTab(focusSection === 'sla_forms' ? 'sla_forms' : initialSubTab);
   }, [focusSection, initialSubTab]);
+
   const [assignedPods, setAssignedPods] = useState<string[]>([]);
   const [tickets, setTickets] = useState<SupportTicketDto[]>([]);
   const [slaPolicies, setSlaPolicies] = useState<SupportSlaPolicyDto[]>([]);
@@ -271,18 +286,25 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
   };
 
   return (
-    <div className="space-y-4">
-      <Card className="p-4 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-sm font-extrabold text-slate-900">
-            {FOCUS_TITLES[focusSection].title}
-          </h2>
-          <p className="text-xs text-slate-600 mt-0.5">{FOCUS_TITLES[focusSection].subtitle}</p>
+    <div className="w-full space-y-4">
+      {/* Encabezado de Consola ServiceNow */}
+      <Card className="p-4 border-t-[3px] border-t-[#0F4C81] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <BrandIcon name="ticket" size={18} duotone badged />
+          <div>
+            <h2 className="text-base font-extrabold text-slate-900">
+              {FOCUS_TITLES[focusSection].title}
+            </h2>
+            <p className="text-xs text-slate-600 mt-0.5">{FOCUS_TITLES[focusSection].subtitle}</p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex gap-1">
             {assignedPods.map((p) => (
-              <span key={p} className="px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-800 font-mono text-[10px] font-bold">
+              <span
+                key={p}
+                className="px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-[#0F4C81] font-mono text-[10px] font-bold"
+              >
                 Región {p}
               </span>
             ))}
@@ -292,14 +314,18 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
               <button
                 type="button"
                 onClick={() => setSubTab('queue')}
-                className={`px-3 py-1 rounded-md cursor-pointer ${subTab === 'queue' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
+                className={`px-3 py-1 rounded-md cursor-pointer ${
+                  subTab === 'queue' ? 'bg-slate-900 text-white' : 'text-slate-600'
+                }`}
               >
                 Bandeja y Asistente
               </button>
               <button
                 type="button"
                 onClick={() => setSubTab('sla_forms')}
-                className={`px-3 py-1 rounded-md cursor-pointer ${subTab === 'sla_forms' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
+                className={`px-3 py-1 rounded-md cursor-pointer ${
+                  subTab === 'sla_forms' ? 'bg-slate-900 text-white' : 'text-slate-600'
+                }`}
               >
                 Tiempos de Respuesta y Formularios
               </button>
@@ -310,61 +336,93 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
 
       {focusSection === 'remote' && subTab === 'queue' && (
         <Card className="p-3.5 border-indigo-200 bg-indigo-50/40 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div>
-            <span className="font-extrabold text-indigo-900">
+          <div className="flex items-center gap-2">
+            <BrandIcon name="shieldCheck" size={16} duotone />
+            <span className="font-extrabold text-indigo-950">
               Accesos Remotos Temporales Activos: {activeJitGrants.length}
             </span>
-            <span className="text-indigo-700 ml-2">
+            <span className="text-indigo-700">
               · {jitAuditLogs.length} acción(es) auditadas con respaldo legal de autorización del cliente.
             </span>
           </div>
-          <span className="px-2 py-0.5 rounded-full bg-white border border-indigo-200 text-[10px] font-bold text-indigo-800">
+          <span className="px-2 py-0.5 rounded-full bg-white border border-indigo-200 font-mono text-[10px] font-bold text-indigo-800">
             Expiración automática 24h
           </span>
         </Card>
       )}
 
       {focusSection === 'assist' && subTab === 'queue' && (
-        <Card className="p-3.5 border-emerald-200 bg-emerald-50/40 text-xs text-emerald-900">
-          <span className="font-extrabold">Asistente de Solución Activo:</span> selecciona cualquier solicitud en la bandeja izquierda para visualizar diagnóstico guiado, pasos de resolución y respuesta sugerida en 1 clic.
+        <Card className="p-3.5 border-emerald-200 bg-emerald-50/40 flex items-center gap-2 text-xs text-emerald-950">
+          <BrandIcon name="sparkles" size={16} duotone />
+          <span>
+            <strong className="font-extrabold">Asistente de Solución Activo:</strong> selecciona cualquier solicitud en la bandeja izquierda para visualizar diagnóstico guiado, pasos de resolución y respuesta sugerida en 1 clic.
+          </span>
         </Card>
       )}
 
       {subTab === 'queue' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-          {/* Lista de solicitudes por región */}
-          <Card className="xl:col-span-3 p-3 space-y-2">
-            <div className="text-xs font-bold text-slate-700 px-1">
-              Solicitudes en tu Región ({tickets.length})
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+          {/* ================================================================= */}
+          {/* COLUMNA IZQUIERDA (3 cols): COLA REGIONAL CON BARRA SLA MINI      */}
+          {/* ================================================================= */}
+          <Card className="xl:col-span-3 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between px-1 pb-2 border-b border-slate-100">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                Solicitudes en tu Región ({tickets.length})
+              </span>
+              <button
+                type="button"
+                onClick={loadQueue}
+                className="text-[11px] font-bold text-[#0F4C81] hover:underline cursor-pointer"
+              >
+                Refrescar
+              </button>
             </div>
             {loading ? (
               <div className="text-xs text-slate-500 p-3">Cargando bandeja regional...</div>
             ) : tickets.length === 0 ? (
               <div className="text-xs text-slate-500 p-3">Sin solicitudes abiertas en tu región.</div>
             ) : (
-              <div className="space-y-1.5 max-h-[540px] overflow-y-auto">
+              <div className="space-y-2 max-h-[640px] overflow-y-auto pr-0.5">
                 {tickets.map((t) => {
                   const active = t.id_ticket_soporte === selectedTicketId;
+                  const slaPct = Math.max(0, Math.min(100, Number(t.sla_elapsed_pct || 0)));
                   return (
                     <button
                       key={t.id_ticket_soporte}
                       type="button"
                       onClick={() => setSelectedTicketId(t.id_ticket_soporte)}
-                      className={`w-full text-left p-2.5 rounded-lg border text-xs cursor-pointer ${
-                        active ? 'border-slate-900 bg-slate-50' : 'border-slate-200 bg-white hover:bg-slate-50'
+                      className={`w-full text-left p-2.5 rounded-xl border text-xs cursor-pointer transition space-y-1.5 ${
+                        active
+                          ? 'border-[#0078D4] bg-[#EFF6FF]/70 ring-1 ring-[#0078D4]/25'
+                          : 'border-slate-200 bg-white hover:bg-slate-50'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
                         <span className="font-mono font-bold text-slate-900">{t.id_ticket_soporte}</span>
-                        <span className={`px-1.5 py-0.5 rounded border font-mono text-[10px] font-bold ${SLA_STYLES[t.sla_status] || ''}`}>
-                          {t.sla_status} ({t.sla_elapsed_pct}%)
+                        <span
+                          className={`px-1.5 py-0.5 rounded border font-mono text-[9px] font-bold ${
+                            SLA_STYLES[t.sla_status] || ''
+                          }`}
+                        >
+                          {t.sla_status} {slaPct}%
                         </span>
                       </div>
-                      <div className="font-semibold text-slate-800 line-clamp-2 mt-0.5">{t.asunto}</div>
-                      <div className="text-[10px] font-mono text-slate-500 mt-1 flex flex-wrap gap-1">
-                        <span className="px-1 rounded bg-sky-50 text-sky-700 font-bold">{t.pod_code}</span>
-                        <span className="px-1 rounded bg-slate-100">{t.assigned_tier}</span>
-                        <span>{t.severidad}</span>
+                      <div className="font-semibold text-slate-800 line-clamp-2">{t.asunto}</div>
+                      <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${resolveSlaBarTone(t.sla_status, slaPct)}`}
+                          style={{ width: `${slaPct}%` }}
+                        />
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-500 flex flex-wrap items-center gap-1">
+                        <span className="px-1.5 py-0.5 rounded bg-sky-50 text-[#0F4C81] font-bold">
+                          {t.pod_code}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 font-bold text-slate-700">
+                          {t.assigned_tier}
+                        </span>
+                        <span className="font-bold">{t.severidad}</span>
                         {t.auto_escalated_l2 && <span className="text-rose-700 font-bold">AUTO-L2</span>}
                       </div>
                     </button>
@@ -374,227 +432,450 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
             )}
           </Card>
 
-          {/* Detalle del Ticket + Conversación + JIT */}
-          <Card className="xl:col-span-5 p-4 space-y-3">
+          {/* ================================================================= */}
+          {/* ESPACIO PRINCIPAL SERVICENOW (9 cols): HEADER + 2 COLUMNAS        */}
+          {/* ================================================================= */}
+          <div className="xl:col-span-9 space-y-4">
             {selectedTicket ? (
               <>
-                <div className="flex flex-wrap items-start justify-between gap-2 pb-2 border-b border-slate-200">
-                  <div>
-                    <div className="font-bold text-sm text-slate-900">{selectedTicket.asunto}</div>
-                    <div className="text-[11px] font-mono text-slate-500">
-                      {selectedTicket.razon_social} · Pod {selectedTicket.pod_code} · Plan {selectedTicket.plan_codigo} · {selectedTicket.created_by_email}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => handleUpdateTicket({ assigned_tier: 'L2', estado: 'ESCALADO_L2' })}
-                      className="px-2 py-1 rounded border border-amber-300 bg-amber-50 text-amber-800 font-bold cursor-pointer"
-                    >
-                      Escalar L2
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleUpdateTicket({ estado: 'RESUELTO' })}
-                      className="px-2 py-1 rounded border border-emerald-300 bg-emerald-50 text-emerald-800 font-bold cursor-pointer"
-                    >
-                      Marcar Resuelto
-                    </button>
-                  </div>
-                </div>
-
-                <p className="text-xs text-slate-700">{selectedTicket.descripcion}</p>
-
-                {/* Respuestas Dinámicas JSONB */}
-                {Object.keys(selectedTicket.form_answers_json || {}).length > 0 && (
-                  <div className="rounded-lg border border-indigo-200 bg-indigo-50/50 p-2.5 text-[11px] space-y-1">
-                    <div className="font-bold text-indigo-900">Respuestas del Formulario Dinámico (JSONB):</div>
-                    {Object.entries(selectedTicket.form_answers_json).map(([k, v]) => (
-                      <div key={k} className="font-mono text-slate-700">
-                        • <strong>{k}</strong>: {String(v)}
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* Hilo de Mensajes */}
-                <div className="space-y-2 max-h-[210px] overflow-y-auto pt-1">
-                  {(selectedTicket.messages || []).map((m) => (
-                    <div
-                      key={m.message_id}
-                      className={`rounded-lg border p-2.5 text-xs ${
-                        m.is_internal_note
-                          ? 'bg-amber-50 border-amber-300 text-amber-950'
-                          : 'bg-white border-slate-200 text-slate-800'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
-                        <span>
-                          {m.is_internal_note ? '🔒 NOTA INTERNA (oculta al cliente) · ' : '💬 '}
-                          {m.author_email} ({m.author_role})
+                {/* Encabezado Estructurado ServiceNow (2 filas: Folio/Acciones + Metadata + SLA en Vivo) */}
+                <Card className="p-4 space-y-3">
+                  {/* Fila 1: Folio Monospace + Asunto + Acciones */}
+                  <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="px-2 py-0.5 rounded bg-slate-900 text-white font-mono text-xs font-bold">
+                          {selectedTicket.id_ticket_soporte}
                         </span>
-                        <span>{String(m.created_at).slice(11, 16)}</span>
+                        <span
+                          className={`px-2 py-0.5 rounded border font-mono text-[10px] font-extrabold ${
+                            SEVERITY_STYLES[selectedTicket.severidad] || ''
+                          }`}
+                        >
+                          {selectedTicket.severidad}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[10px] font-bold text-slate-700">
+                          {selectedTicket.estado} · {selectedTicket.assigned_tier}
+                        </span>
                       </div>
-                      <p className="mt-1 whitespace-pre-line">{m.body}</p>
+                      <h3 className="text-base font-extrabold text-slate-900">
+                        {selectedTicket.asunto}
+                      </h3>
                     </div>
-                  ))}
-                </div>
-
-                <form onSubmit={handlePostMessage} className="space-y-2 pt-2 border-t border-slate-200 text-xs">
-                  <textarea
-                    rows={3}
-                    value={msgBody}
-                    onChange={(e) => setMsgBody(e.target.value)}
-                    placeholder={isInternalNote ? 'Escribe una nota interna para L1/L2...' : 'Escribe una respuesta visible para el cliente...'}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                  />
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={isInternalNote}
-                        onChange={(e) => setIsInternalNote(e.target.checked)}
-                      />
-                      <span>Nota Interna de Soporte (invisible al cliente)</span>
-                    </label>
-                    <button
-                      type="submit"
-                      disabled={sendingMsg || !msgBody.trim()}
-                      className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-bold cursor-pointer disabled:opacity-50"
-                    >
-                      {isInternalNote ? 'Guardar Nota Interna' : 'Responder al Cliente'}
-                    </button>
-                  </div>
-                </form>
-
-                {/* Sesiones JIT Activas para este Tenant */}
-                <div className="pt-2 border-t border-slate-200 space-y-2">
-                  <div className="text-xs font-bold text-slate-800">
-                    Tokens JIT 24h Activos en tus Pods ({activeJitGrants.length})
-                  </div>
-                  {activeJitGrants.length === 0 ? (
-                    <div className="text-[11px] text-slate-500">
-                      El cliente no ha otorgado un pase JIT activo. Solicítalo al CLIENT_ADMIN si necesitas diagnóstico directo.
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleUpdateTicket({ assigned_tier: 'L2', estado: 'ESCALADO_L2' })
+                        }
+                        className="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold cursor-pointer"
+                      >
+                        Escalar a L2
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateTicket({ estado: 'RESUELTO' })}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold cursor-pointer"
+                      >
+                        Marcar Resuelto
+                      </button>
                     </div>
-                  ) : (
+                  </div>
+
+                  {/* Fila 2: Franja de Metadatos ServiceNow + Barra SLA en Vivo */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
+                    <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                      <div className="text-[10px] font-bold uppercase text-slate-500">Empresa</div>
+                      <div className="font-extrabold text-slate-900 truncate mt-0.5">
+                        {selectedTicket.razon_social}
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate">
+                        {selectedTicket.created_by_email}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                      <div className="text-[10px] font-bold uppercase text-slate-500">Región (Pod)</div>
+                      <div className="font-mono font-extrabold text-[#0F4C81] mt-0.5">
+                        {selectedTicket.pod_code}
+                      </div>
+                      <div className="text-[10px] text-slate-500">Nivel {selectedTicket.assigned_tier}</div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                      <div className="text-[10px] font-bold uppercase text-slate-500">Plan Comercial</div>
+                      <div className="font-mono font-extrabold text-slate-900 mt-0.5">
+                        {selectedTicket.plan_codigo}
+                      </div>
+                      <div className="text-[10px] text-slate-500">SLA Garantizado</div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                      <div className="text-[10px] font-bold uppercase text-slate-500">Categoría</div>
+                      <div className="font-bold text-slate-900 mt-0.5 truncate">
+                        {selectedTicket.categoria.replace(/_/g, ' ')}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        Vence {String(selectedTicket.resolution_due_at).slice(11, 16)} UTC
+                      </div>
+                    </div>
+                    <div className="col-span-2 sm:col-span-3 lg:col-span-1 p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex flex-col justify-between">
+                      <div className="flex items-center justify-between text-[10px] font-bold uppercase">
+                        <span className="text-slate-500">SLA en Vivo</span>
+                        <span className="font-mono font-extrabold text-slate-900">
+                          {selectedTicket.sla_elapsed_pct}%
+                        </span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden my-1.5">
+                        <div
+                          className={`h-full rounded-full transition-all ${resolveSlaBarTone(
+                            selectedTicket.sla_status,
+                            selectedTicket.sla_elapsed_pct
+                          )}`}
+                          style={{
+                            width: `${Math.max(4, Math.min(100, selectedTicket.sla_elapsed_pct))}%`,
+                          }}
+                        />
+                      </div>
+                      <div className="font-mono text-[10px] font-bold text-slate-600">
+                        {selectedTicket.sla_status}
+                      </div>
+                    </div>
+                  </div>
+                </Card>
+
+                {/* Cuerpo ServiceNow de 2 Columnas (7 cols Timeline + 5 cols Asistente & JIT) */}
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+                  {/* COLUMNA PRINCIPAL (7 cols): DESCRIPCIÓN + TIMELINE UNIFICADO + COMPOSITOR */}
+                  <Card className="xl:col-span-7 p-4 space-y-4">
                     <div className="space-y-2">
-                      <input
-                        type="text"
-                        value={jitDetail}
-                        onChange={(e) => setJitDetail(e.target.value)}
-                        placeholder="Detalle técnico a registrar en la bitácora inmutable JIT..."
-                        className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                      />
-                      {activeJitGrants.map((g) => (
-                        <div key={g.grant_id} className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <div className="font-mono font-bold text-emerald-900">
-                              {g.grant_id} · {g.tenant_id} ({g.access_scope})
-                            </div>
-                            <div className="text-[11px] text-slate-600">{g.reason}</div>
-                          </div>
-                          <div className="flex gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleRunJitAction(g, 'READ_ONLY_DIAG')}
-                              className="px-2 py-1 rounded bg-slate-900 text-white text-[11px] font-bold cursor-pointer"
+                      <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                        Contexto Reportado por el Cliente
+                      </div>
+                      <p className="text-xs text-slate-800 leading-relaxed bg-slate-50 border border-slate-200 rounded-xl p-3">
+                        {selectedTicket.descripcion}
+                      </p>
+                    </div>
+
+                    {/* Respuestas Dinámicas JSONB */}
+                    {Object.keys(selectedTicket.form_answers_json || {}).length > 0 && (
+                      <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 text-[11px] space-y-1.5">
+                        <div className="font-extrabold text-indigo-950 flex items-center gap-1.5">
+                          <BrandIcon name="clipboardCheck" size={13} duotone />
+                          <span>Datos Técnicos del Formulario Dinámico</span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          {Object.entries(selectedTicket.form_answers_json).map(([k, v]) => (
+                            <div
+                              key={k}
+                              className="rounded-lg bg-white/90 border border-indigo-100 px-2.5 py-1.5 font-mono text-[11px] text-slate-700"
                             >
-                              Diagnóstico L1/L2
-                            </button>
-                            {canConfigAssist && g.access_scope === 'CONFIG_ASSIST' && (
-                              <button
-                                type="button"
-                                onClick={() => handleRunJitAction(g, 'CONFIG_ASSIST')}
-                                className="px-2 py-1 rounded bg-indigo-700 text-white text-[11px] font-bold cursor-pointer"
-                              >
-                                Asistencia Config L2
-                              </button>
-                            )}
+                              <span className="text-slate-500">{k}:</span>{' '}
+                              <strong className="text-slate-900">{String(v)}</strong>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Línea de Tiempo Unificada */}
+                    <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                          Línea de Tiempo de Actividad ({(selectedTicket.messages || []).length})
+                        </span>
+                        <span className="text-[10px] text-slate-500">
+                          Notas internas aisladas automáticamente del cliente
+                        </span>
+                      </div>
+                      <div className="space-y-2 max-h-[260px] overflow-y-auto pr-0.5">
+                        {(selectedTicket.messages || []).length === 0 ? (
+                          <div className="text-xs text-slate-400 italic py-4 text-center">
+                            Sin actividad registrada aún en esta solicitud.
+                          </div>
+                        ) : (
+                          (selectedTicket.messages || []).map((m) => (
+                            <div
+                              key={m.message_id}
+                              className={`rounded-xl border p-3 text-xs ${
+                                m.is_internal_note
+                                  ? 'bg-amber-50/90 border-amber-300 text-amber-950'
+                                  : 'bg-white border-slate-200 text-slate-800'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
+                                <span className="inline-flex items-center gap-1.5 font-bold">
+                                  <BrandIcon
+                                    name={m.is_internal_note ? 'lock' : 'userCheck'}
+                                    size={12}
+                                  />
+                                  {m.is_internal_note ? (
+                                    <span className="text-amber-900">
+                                      NOTA INTERNA (AISLADA) · {m.author_email}
+                                    </span>
+                                  ) : (
+                                    <span className="text-slate-700">
+                                      {m.author_email} ({m.author_role})
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="text-slate-500">
+                                  {String(m.created_at).slice(11, 16)} UTC
+                                </span>
+                              </div>
+                              <p className="mt-1.5 whitespace-pre-line leading-relaxed">{m.body}</p>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Compositor con Conmutador Explícito Respuesta al Cliente vs Nota Interna */}
+                    <form
+                      onSubmit={handlePostMessage}
+                      className="space-y-2.5 pt-3 border-t border-slate-200 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
+                          <button
+                            type="button"
+                            onClick={() => setIsInternalNote(false)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-[11px] font-bold cursor-pointer transition ${
+                              !isInternalNote
+                                ? 'bg-[#0F4C81] text-white shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            <BrandIcon name="userCheck" size={12} />
+                            <span>Respuesta al Cliente</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setIsInternalNote(true)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-[11px] font-bold cursor-pointer transition ${
+                              isInternalNote
+                                ? 'bg-amber-600 text-white shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            <BrandIcon name="lock" size={12} />
+                            <span>Nota Interna (Aislada del Cliente)</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <textarea
+                        rows={3}
+                        value={msgBody}
+                        onChange={(e) => setMsgBody(e.target.value)}
+                        placeholder={
+                          isInternalNote
+                            ? 'Escribe una nota técnica interna para L1/L2 (nunca visible al cliente)...'
+                            : 'Escribe una respuesta oficial visible para el cliente...'
+                        }
+                        className={`w-full rounded-xl border px-3 py-2 outline-none transition ${
+                          isInternalNote
+                            ? 'border-amber-300 bg-amber-50/50 focus:border-amber-500'
+                            : 'border-slate-300 bg-white focus:border-[#0078D4]'
+                        }`}
+                      />
+
+                      <div className="flex justify-end">
+                        <button
+                          type="submit"
+                          disabled={sendingMsg || !msgBody.trim()}
+                          className={`px-4 py-2 rounded-lg text-white font-bold cursor-pointer disabled:opacity-50 ${
+                            isInternalNote
+                              ? 'bg-amber-600 hover:bg-amber-700'
+                              : 'bg-[#0F4C81] hover:bg-[#0B3B64]'
+                          }`}
+                        >
+                          {isInternalNote ? 'Guardar Nota Interna' : 'Enviar Respuesta al Cliente'}
+                        </button>
+                      </div>
+                    </form>
+                  </Card>
+
+                  {/* COLUMNA DERECHA (5 cols): ASISTENTE DE SOLUCIÓN + ACCESO REMOTO 24h */}
+                  <div className="xl:col-span-5 space-y-4">
+                    {/* Tarjeta 1: Asistente de Solución */}
+                    <Card className="p-4 space-y-3 border-t-[3px] border-t-indigo-600">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <BrandIcon name="sparkles" size={16} duotone badged />
+                          <h3 className="text-sm font-extrabold text-slate-900">
+                            Asistente de Solución
+                          </h3>
+                        </div>
+                        {assist && (
+                          <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 font-mono text-[10px] font-bold">
+                            Confianza {assist.confidence_pct}%
+                          </span>
+                        )}
+                      </div>
+
+                      {assist ? (
+                        <div className="space-y-3 text-xs">
+                          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1">
+                            <div className="text-[10px] font-extrabold uppercase text-slate-500">
+                              Diagnóstico Guiado
+                            </div>
+                            <p className="text-slate-800 leading-relaxed">{assist.probable_diagnosis}</p>
+                          </div>
+
+                          <div
+                            className={`rounded-xl border p-2.5 text-[11px] font-semibold ${
+                              assist.recommended_escalation === 'ESCALATE_L2'
+                                ? 'bg-amber-50 border-amber-300 text-amber-900'
+                                : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                            }`}
+                          >
+                            Recomendación: <strong>{assist.recommended_escalation}</strong> —{' '}
+                            {assist.escalation_reason}
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <div className="text-[11px] font-extrabold uppercase text-slate-600">
+                              Runbook de Resolución
+                            </div>
+                            <ol className="list-decimal list-inside space-y-1 text-slate-700">
+                              {assist.guided_steps.map((st, idx) => (
+                                <li key={idx}>{st}</li>
+                              ))}
+                            </ol>
+                          </div>
+
+                          {assist.product_docs_citations.length > 0 && (
+                            <div className="space-y-1">
+                              <div className="text-[11px] font-extrabold uppercase text-slate-600">
+                                Guías Oficiales Citadas
+                              </div>
+                              {assist.product_docs_citations.map((doc) => (
+                                <div
+                                  key={doc.doc_id}
+                                  className="rounded-lg bg-white border border-slate-200 px-2.5 py-1.5"
+                                >
+                                  <div className="font-mono text-[10px] font-bold text-[#0F4C81]">
+                                    {doc.doc_id} · {doc.modulo.toUpperCase()}
+                                  </div>
+                                  <div className="font-semibold text-slate-800">{doc.titulo}</div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsInternalNote(false);
+                              setMsgBody(assist.draft_client_reply);
+                              toast.success('Respuesta sugerida insertada en el editor para el cliente');
+                            }}
+                            className="w-full py-2 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white font-bold cursor-pointer"
+                          >
+                            Insertar Respuesta Sugerida
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="text-xs text-slate-500">
+                          Selecciona una solicitud para recibir diagnóstico guiado y respuesta sugerida en 1 clic.
+                        </div>
+                      )}
+                    </Card>
+
+                    {/* Tarjeta 2: Acceso Remoto Autorizado (24h) + Auditoría Legal */}
+                    <Card className="p-4 space-y-3 border-t-[3px] border-t-emerald-600">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <BrandIcon name="shieldCheck" size={16} duotone badged />
+                          <div>
+                            <h3 className="text-sm font-extrabold text-slate-900">
+                              Acceso Remoto Autorizado (24h)
+                            </h3>
+                            <p className="text-[10px] text-slate-500">
+                              Accesos Remotos Temporales Activos: {activeJitGrants.length}
+                            </p>
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  )}
-                  {jitAuditLogs.length > 0 && (
-                    <div className="text-[10px] font-mono text-slate-500 pt-1">
-                      Última auditoría JIT: [{jitAuditLogs[0].grant_id}] {jitAuditLogs[0].staff_email} · {jitAuditLogs[0].action_code} ({jitAuditLogs[0].detail})
-                    </div>
-                  )}
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 font-mono text-[10px] font-bold text-emerald-800">
+                          ZERO STANDING
+                        </span>
+                      </div>
+
+                      {activeJitGrants.length === 0 ? (
+                        <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600">
+                          El cliente no ha otorgado un token temporal JIT activo. Solicítalo al{' '}
+                          <strong className="font-mono">CLIENT_ADMIN</strong> desde su portal si requieres diagnóstico directo.
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5">
+                          <input
+                            type="text"
+                            value={jitDetail}
+                            onChange={(e) => setJitDetail(e.target.value)}
+                            placeholder="Detalle técnico a registrar en bitácora inmutable..."
+                            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                          />
+                          {activeJitGrants.map((g) => (
+                            <div
+                              key={g.grant_id}
+                              className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 text-xs space-y-2"
+                            >
+                              <div>
+                                <div className="font-mono font-bold text-emerald-950">
+                                  {g.grant_id} · {g.tenant_id}
+                                </div>
+                                <div className="text-[10px] font-mono text-emerald-800">
+                                  Alcance: {g.access_scope} · Expira:{' '}
+                                  {String(g.expires_at_utc).slice(0, 16).replace('T', ' ')} UTC
+                                </div>
+                                <div className="text-[11px] text-slate-700 mt-0.5">{g.reason}</div>
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleRunJitAction(g, 'READ_ONLY_DIAG')}
+                                  className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer"
+                                >
+                                  Diagnóstico L1/L2
+                                </button>
+                                {canConfigAssist && g.access_scope === 'CONFIG_ASSIST' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRunJitAction(g, 'CONFIG_ASSIST')}
+                                    className="px-2.5 py-1 rounded-md bg-indigo-700 hover:bg-indigo-800 text-white text-[11px] font-bold cursor-pointer"
+                                  >
+                                    Asistencia Config L2
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {jitAuditLogs.length > 0 && (
+                        <div className="pt-2 border-t border-slate-100 space-y-1">
+                          <div className="text-[10px] font-extrabold uppercase text-slate-500">
+                            Bitácora Legal Inmutable ({jitAuditLogs.length})
+                          </div>
+                          {jitAuditLogs.slice(0, 3).map((a) => (
+                            <div
+                              key={a.audit_id}
+                              className="text-[10px] font-mono text-slate-600 bg-slate-50 rounded px-2 py-1 border border-slate-200"
+                            >
+                              [{a.grant_id}] <strong>{a.staff_email}</strong> · {a.action_code} ({a.detail})
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </Card>
+                  </div>
                 </div>
               </>
             ) : (
-              <div className="text-xs text-slate-400">Selecciona un ticket de la cola regional.</div>
+              <Card className="p-8 text-center text-xs text-slate-400">
+                Selecciona una solicitud de la bandeja regional izquierda para abrir su consola ServiceNow.
+              </Card>
             )}
-          </Card>
-
-          {/* Copiloto del Ingeniero de Soporte (Support Agent Assist) */}
-          <Card className="xl:col-span-4 p-4 space-y-3 border-indigo-200 bg-indigo-50/30">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-indigo-950">
-                🤖 Support Agent Assist (Copiloto Soporte)
-              </h3>
-              {assist && (
-                <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-mono text-[10px] font-bold">
-                  Confianza {assist.confidence_pct}%
-                </span>
-              )}
-            </div>
-            {assist ? (
-              <div className="space-y-3 text-xs">
-                <div className="rounded-lg bg-white border border-indigo-200 p-3 space-y-1">
-                  <div className="font-bold text-slate-900">Diagnóstico Probable</div>
-                  <p className="text-slate-700">{assist.probable_diagnosis}</p>
-                </div>
-
-                <div className={`rounded-lg border p-2.5 font-semibold ${
-                  assist.recommended_escalation === 'ESCALATE_L2'
-                    ? 'bg-amber-50 border-amber-300 text-amber-900'
-                    : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                }`}>
-                  Recomendación: {assist.recommended_escalation} — {assist.escalation_reason}
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="font-bold text-slate-900">Runbook Guiado de Resolución</div>
-                  <ol className="list-decimal list-inside space-y-1 text-slate-700">
-                    {assist.guided_steps.map((st, idx) => (
-                      <li key={idx}>{st}</li>
-                    ))}
-                  </ol>
-                </div>
-
-                {assist.product_docs_citations.length > 0 && (
-                  <div className="space-y-1">
-                    <div className="font-bold text-slate-900">Guías Oficiales `PRODUCT_DOCS` Citadas</div>
-                    {assist.product_docs_citations.map((doc) => (
-                      <div key={doc.doc_id} className="rounded bg-white border border-slate-200 p-2">
-                        <div className="font-mono text-[10px] font-bold text-indigo-700">
-                          {doc.doc_id} · {doc.modulo.toUpperCase()}
-                        </div>
-                        <div className="font-semibold text-slate-800">{doc.titulo}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsInternalNote(false);
-                    setMsgBody(assist.draft_client_reply);
-                    toast.success('Borrador copiado al editor de respuesta al cliente');
-                  }}
-                  className="w-full py-2 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white font-bold cursor-pointer"
-                >
-                  Insertar Borrador de Respuesta al Cliente
-                </button>
-              </div>
-            ) : (
-              <div className="text-xs text-slate-500">
-                Abre cualquier ticket para recibir diagnóstico asistido, citas PRODUCT_DOCS y borrador de respuesta.
-              </div>
-            )}
-          </Card>
+          </div>
         </div>
       )}
 
@@ -635,18 +916,42 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">1.ª Respuesta (min)</label>
-                <input type="number" min="5" value={slaFrMin} onChange={(e) => setSlaFrMin(e.target.value)} className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono" />
+                <input
+                  type="number"
+                  min="5"
+                  value={slaFrMin}
+                  onChange={(e) => setSlaFrMin(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono"
+                />
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Resolución (min)</label>
-                <input type="number" min="15" value={slaResMin} onChange={(e) => setSlaResMin(e.target.value)} className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono" />
+                <input
+                  type="number"
+                  min="15"
+                  value={slaResMin}
+                  onChange={(e) => setSlaResMin(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono"
+                />
               </div>
               <div className="col-span-2 flex items-end gap-2">
                 <div className="flex-1">
-                  <label className="block font-bold text-slate-700 mb-1">Umbral Auto-Escalamiento L1 → L2 (%)</label>
-                  <input type="number" min="50" max="99" value={slaEscPct} onChange={(e) => setSlaEscPct(e.target.value)} className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono" />
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Umbral Auto-Escalamiento L1 → L2 (%)
+                  </label>
+                  <input
+                    type="number"
+                    min="50"
+                    max="99"
+                    value={slaEscPct}
+                    onChange={(e) => setSlaEscPct(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono"
+                  />
                 </div>
-                <button type="submit" className="px-4 py-2 rounded-lg bg-slate-900 text-white font-bold cursor-pointer">
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-lg bg-[#0F4C81] hover:bg-[#0B3B64] text-white font-bold cursor-pointer"
+                >
                   Guardar SLA
                 </button>
               </div>
@@ -654,12 +959,16 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
 
             <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden text-xs">
               {slaPolicies.map((p) => (
-                <div key={p.policy_id} className="px-3 py-2 flex items-center justify-between bg-white">
+                <div
+                  key={p.policy_id}
+                  className="px-3 py-2 flex items-center justify-between bg-white"
+                >
                   <span className="font-mono font-bold text-slate-900">
                     {p.plan_codigo} · {p.severidad}
                   </span>
                   <span className="font-mono text-[11px] text-slate-600">
-                    1ª resp: {p.first_response_minutes}m · Res: {p.resolution_minutes}m · Escala L2 ≥ {p.auto_escalate_l2_pct}%
+                    1ª resp: {p.first_response_minutes}m · Res: {p.resolution_minutes}m · Escala L2 ≥{' '}
+                    {p.auto_escalate_l2_pct}%
                   </span>
                 </div>
               ))}
@@ -687,10 +996,20 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
               />
             </div>
 
-            <form onSubmit={handleAddDynamicField} className="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-lg border border-slate-200">
+            <form
+              onSubmit={handleAddDynamicField}
+              className="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-lg border border-slate-200"
+            >
               <div>
                 <label className="block font-bold text-slate-600 mb-1">Clave Campo (JSONB) *</label>
-                <input type="text" required value={newFieldKey} onChange={(e) => setNewFieldKey(e.target.value)} placeholder="ej. firmware_version" className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono" />
+                <input
+                  type="text"
+                  required
+                  value={newFieldKey}
+                  onChange={(e) => setNewFieldKey(e.target.value)}
+                  placeholder="ej. firmware_version"
+                  className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono"
+                />
               </div>
               <div>
                 <label className="block font-bold text-slate-600 mb-1">Tipo de Campo</label>
@@ -708,21 +1027,45 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
                 />
               </div>
               <div className="col-span-2">
-                <label className="block font-bold text-slate-600 mb-1">Pregunta Visible al Cliente *</label>
-                <input type="text" required value={newFieldLabel} onChange={(e) => setNewFieldLabel(e.target.value)} placeholder="Ej. Versión de firmware de la antena" className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5" />
+                <label className="block font-bold text-slate-600 mb-1">
+                  Pregunta Visible al Cliente *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newFieldLabel}
+                  onChange={(e) => setNewFieldLabel(e.target.value)}
+                  placeholder="Ej. Versión de firmware de la antena"
+                  className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5"
+                />
               </div>
               {newFieldType === 'SELECT' && (
                 <div className="col-span-2">
-                  <label className="block font-bold text-slate-600 mb-1">Opciones (separadas por coma)</label>
-                  <input type="text" value={newFieldOptions} onChange={(e) => setNewFieldOptions(e.target.value)} placeholder="Opción 1, Opción 2, Opción 3" className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5" />
+                  <label className="block font-bold text-slate-600 mb-1">
+                    Opciones (separadas por coma)
+                  </label>
+                  <input
+                    type="text"
+                    value={newFieldOptions}
+                    onChange={(e) => setNewFieldOptions(e.target.value)}
+                    placeholder="Opción 1, Opción 2, Opción 3"
+                    className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5"
+                  />
                 </div>
               )}
               <div className="col-span-2 flex items-center justify-between pt-1">
                 <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
-                  <input type="checkbox" checked={newFieldReq} onChange={(e) => setNewFieldReq(e.target.checked)} />
+                  <input
+                    type="checkbox"
+                    checked={newFieldReq}
+                    onChange={(e) => setNewFieldReq(e.target.checked)}
+                  />
                   <span>Obligatorio</span>
                 </label>
-                <button type="submit" className="px-3 py-1.5 rounded-lg bg-[var(--token-brand-primary)] text-white font-bold cursor-pointer">
+                <button
+                  type="submit"
+                  className="px-3 py-1.5 rounded-lg bg-[#0F4C81] hover:bg-[#0B3B64] text-white font-bold cursor-pointer"
+                >
                   + Agregar Pregunta
                 </button>
               </div>
@@ -730,11 +1073,15 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
 
             <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden text-xs">
               {editingSchema.fields.map((f) => (
-                <div key={f.field_key} className="px-3 py-2 flex items-center justify-between gap-2 bg-white">
+                <div
+                  key={f.field_key}
+                  className="px-3 py-2 flex items-center justify-between gap-2 bg-white"
+                >
                   <div>
                     <span className="font-bold text-slate-900">{f.label}</span>{' '}
                     <span className="font-mono text-[10px] text-slate-500">
-                      ({f.field_key} · {f.field_type}{f.required ? ' · REQ' : ''})
+                      ({f.field_key} · {f.field_type}
+                      {f.required ? ' · REQ' : ''})
                     </span>
                   </div>
                   <button

@@ -12,7 +12,7 @@ import type {
   PlatformModuleRegistryEntryDto,
   SaasTenantOnboardingAccountDto,
 } from '../../core/types/domain';
-import { Card, Switch } from '../../shared/ui/EnterpriseDesignSystem';
+import { BrandIcon, Card, Switch } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect, type EnterpriseSelectOption } from '../../shared/ui/EnterpriseSelect';
 import {
   DYNAMIC_FIELD_TYPE_CATALOG,
@@ -94,16 +94,22 @@ const EMPTY_WORKFLOW_DRAFT: Omit<DynamicWorkflowModuleDto, 'workflow_module_id' 
   activo: true,
 };
 
+type ExplorerSelection =
+  | { kind: 'platform'; moduleKey: string }
+  | { kind: 'workflow'; workflowId: string | null };
+
 /**
  * ============================================================================
- * 🧩 ORQUESTADOR DE MÓDULOS Y CONSTRUCTOR VISUAL NO-CODE (SPRINT B)
+ * ORQUESTADOR DE MÓDULOS Y FLUJOS NO-CODE — AZURE SYNAPSE STUDIO (3 PANELES)
  * ============================================================================
+ * Panel Izquierdo (3 cols): Explorador de Recursos (Módulos + Flujos No-Code)
+ * Panel Central   (6 cols): Lienzo Interactivo (Cascada / Diagrama de Estados / Reglas)
+ * Panel Derecho   (3 cols): Inspector de Propiedades en vivo + Publicación
  */
 export const NoCodeOrchestratorStudioView: React.FC<{
   onRuntimeChanged?: () => void | Promise<void>;
 }> = ({ onRuntimeChanged }) => {
   const { repositories } = useEnterpriseContext();
-  const [subTab, setSubTab] = useState<'switches' | 'builder'>('switches');
   const [registry, setRegistry] = useState<PlatformModuleRegistryEntryDto[]>([]);
   const [dynamicModules, setDynamicModules] = useState<DynamicWorkflowModuleDto[]>([]);
   const [tenants, setTenants] = useState<SaasTenantOnboardingAccountDto[]>([]);
@@ -111,9 +117,16 @@ export const NoCodeOrchestratorStudioView: React.FC<{
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  // Synapse 3-Panel Selection State
+  const [explorerQuery, setExplorerQuery] = useState('');
+  const [selection, setSelection] = useState<ExplorerSelection>({ kind: 'platform', moduleKey: '' });
+  const [selectedStateKey, setSelectedStateKey] = useState<string | null>(null);
+
   // Builder State
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Omit<DynamicWorkflowModuleDto, 'workflow_module_id' | 'version_num'>>(EMPTY_WORKFLOW_DRAFT);
+  const [draft, setDraft] = useState<Omit<DynamicWorkflowModuleDto, 'workflow_module_id' | 'version_num'>>(
+    EMPTY_WORKFLOW_DRAFT
+  );
 
   // Sub-forms para agregar campo, estado y regla
   const [newFieldLabel, setNewFieldLabel] = useState('');
@@ -132,6 +145,25 @@ export const NoCodeOrchestratorStudioView: React.FC<{
   const [newRuleAction, setNewRuleAction] = useState<DynamicWorkflowAutomationAction>('CREATE_CAPA_TICKET');
   const [newRuleMsg, setNewRuleMsg] = useState('');
 
+  const hydrateDraftFromModule = (mod: DynamicWorkflowModuleDto) => {
+    setEditingId(mod.workflow_module_id);
+    setDraft({
+      slug: mod.slug,
+      nombre_ejecutivo: mod.nombre_ejecutivo,
+      descripcion: mod.descripcion,
+      target_plane: mod.target_plane,
+      workspace_group: mod.workspace_group,
+      icon_name: mod.icon_name,
+      fields_schema_json: [...mod.fields_schema_json],
+      workflow_states_json: [...mod.workflow_states_json],
+      automation_rules_json: [...mod.automation_rules_json],
+      expose_in_bi_canvas: mod.expose_in_bi_canvas,
+      enabled_plans_json: [...mod.enabled_plans_json],
+      activo: mod.activo,
+    });
+    setSelectedStateKey(mod.workflow_states_json[0]?.state_key || null);
+  };
+
   const loadWorkspace = async () => {
     setLoading(true);
     try {
@@ -140,8 +172,17 @@ export const NoCodeOrchestratorStudioView: React.FC<{
         repositories.executive.getOnboardingAccounts().catch(() => null),
       ]);
       if (rtRes?.success) {
-        setRegistry(rtRes.registry || []);
-        setDynamicModules(rtRes.dynamic_modules || []);
+        const regList = rtRes.registry || [];
+        const dynList = rtRes.dynamic_modules || [];
+        setRegistry(regList);
+        setDynamicModules(dynList);
+
+        setSelection((prev) => {
+          if (prev.kind === 'platform' && !prev.moduleKey && regList[0]) {
+            return { kind: 'platform', moduleKey: regList[0].module_key };
+          }
+          return prev;
+        });
       }
       if (accRes?.success) {
         const list = accRes.accounts || [];
@@ -167,6 +208,35 @@ export const NoCodeOrchestratorStudioView: React.FC<{
   const selectedTenantAccount = useMemo(
     () => tenants.find((t) => t.tenant_id === selectedOverrideTenantId) || null,
     [tenants, selectedOverrideTenantId]
+  );
+
+  const filteredRegistry = useMemo(() => {
+    const q = explorerQuery.trim().toLowerCase();
+    if (!q) return registry;
+    return registry.filter(
+      (r) =>
+        r.nombre_ejecutivo.toLowerCase().includes(q) ||
+        r.module_key.toLowerCase().includes(q) ||
+        r.workspace_group.toLowerCase().includes(q)
+    );
+  }, [registry, explorerQuery]);
+
+  const filteredDynamicModules = useMemo(() => {
+    const q = explorerQuery.trim().toLowerCase();
+    if (!q) return dynamicModules;
+    return dynamicModules.filter(
+      (m) => m.nombre_ejecutivo.toLowerCase().includes(q) || m.slug.toLowerCase().includes(q)
+    );
+  }, [dynamicModules, explorerQuery]);
+
+  const selectedPlatformModule = useMemo(() => {
+    if (selection.kind !== 'platform') return null;
+    return registry.find((r) => r.module_key === selection.moduleKey) || registry[0] || null;
+  }, [registry, selection]);
+
+  const selectedStage = useMemo(
+    () => draft.workflow_states_json.find((st) => st.state_key === selectedStateKey) || null,
+    [draft.workflow_states_json, selectedStateKey]
   );
 
   const handleToggleGlobal = async (entry: PlatformModuleRegistryEntryDto, nextVal: boolean) => {
@@ -224,27 +294,21 @@ export const NoCodeOrchestratorStudioView: React.FC<{
     }
   };
 
-  const handleSelectModuleToEdit = (mod: DynamicWorkflowModuleDto) => {
-    setEditingId(mod.workflow_module_id);
-    setDraft({
-      slug: mod.slug,
-      nombre_ejecutivo: mod.nombre_ejecutivo,
-      descripcion: mod.descripcion,
-      target_plane: mod.target_plane,
-      workspace_group: mod.workspace_group,
-      icon_name: mod.icon_name,
-      fields_schema_json: [...mod.fields_schema_json],
-      workflow_states_json: [...mod.workflow_states_json],
-      automation_rules_json: [...mod.automation_rules_json],
-      expose_in_bi_canvas: mod.expose_in_bi_canvas,
-      enabled_plans_json: [...mod.enabled_plans_json],
-      activo: mod.activo,
-    });
+  const handleSelectWorkflow = (mod: DynamicWorkflowModuleDto) => {
+    hydrateDraftFromModule(mod);
+    setSelection({ kind: 'workflow', workflowId: mod.workflow_module_id });
   };
 
   const handleStartNewModule = () => {
     setEditingId(null);
-    setDraft({ ...EMPTY_WORKFLOW_DRAFT, fields_schema_json: [...EMPTY_WORKFLOW_DRAFT.fields_schema_json], workflow_states_json: [...EMPTY_WORKFLOW_DRAFT.workflow_states_json], automation_rules_json: [] });
+    setDraft({
+      ...EMPTY_WORKFLOW_DRAFT,
+      fields_schema_json: [...EMPTY_WORKFLOW_DRAFT.fields_schema_json],
+      workflow_states_json: [...EMPTY_WORKFLOW_DRAFT.workflow_states_json],
+      automation_rules_json: [],
+    });
+    setSelectedStateKey(EMPTY_WORKFLOW_DRAFT.workflow_states_json[0]?.state_key || null);
+    setSelection({ kind: 'workflow', workflowId: null });
   };
 
   const handleAddField = () => {
@@ -294,8 +358,28 @@ export const NoCodeOrchestratorStudioView: React.FC<{
         workflow_states_json: [...updatedPrev.filter((s) => s.state_key !== key), nextState],
       };
     });
+    setSelectedStateKey(key);
     setNewStateLabel('');
     setNewStateFinal(false);
+  };
+
+  const handleUpdateSelectedStage = (patch: Partial<DynamicWorkflowStateDto>) => {
+    if (!selectedStateKey) return;
+    setDraft((prev) => ({
+      ...prev,
+      workflow_states_json: prev.workflow_states_json.map((st) =>
+        st.state_key === selectedStateKey ? { ...st, ...patch } : st
+      ),
+    }));
+  };
+
+  const handleToggleStageTransition = (targetStateKey: string) => {
+    if (!selectedStage) return;
+    const existing = selectedStage.allowed_transitions || [];
+    const next = existing.includes(targetStateKey)
+      ? existing.filter((k) => k !== targetStateKey)
+      : [...existing, targetStateKey];
+    handleUpdateSelectedStage({ allowed_transitions: next });
   };
 
   const handleAddRule = () => {
@@ -303,7 +387,8 @@ export const NoCodeOrchestratorStudioView: React.FC<{
     const rule: DynamicWorkflowAutomationDto = {
       rule_id: `RULE-${Date.now().toString(36).toUpperCase()}`,
       trigger: newRuleTrigger,
-      condition_field: newRuleTrigger === 'ON_FIELD_THRESHOLD' ? newRuleField || draft.fields_schema_json[0]?.field_key : undefined,
+      condition_field:
+        newRuleTrigger === 'ON_FIELD_THRESHOLD' ? newRuleField || draft.fields_schema_json[0]?.field_key : undefined,
       condition_operator: newRuleTrigger === 'ON_FIELD_THRESHOLD' ? newRuleOp : undefined,
       condition_value: newRuleTrigger === 'ON_CREATE' ? undefined : newRuleVal.trim(),
       action: newRuleAction,
@@ -316,8 +401,8 @@ export const NoCodeOrchestratorStudioView: React.FC<{
     setNewRuleMsg('');
   };
 
-  const handlePublishModule = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handlePublishModule = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     const slug = normalizeWorkflowSlug(draft.slug || draft.nombre_ejecutivo);
     const payload: Partial<DynamicWorkflowModuleDto> = {
       ...draft,
@@ -337,6 +422,7 @@ export const NoCodeOrchestratorStudioView: React.FC<{
       if (res?.success && res.module) {
         toast.success(`Módulo "${res.module.nombre_ejecutivo}" publicado en vivo (v${res.module.version_num})`);
         setEditingId(res.module.workflow_module_id);
+        setSelection({ kind: 'workflow', workflowId: res.module.workflow_module_id });
         await loadWorkspace();
         await onRuntimeChanged?.();
       } else {
@@ -351,7 +437,13 @@ export const NoCodeOrchestratorStudioView: React.FC<{
     const res = await repositories.nocode.deleteDynamicWorkflowModule(mod.workflow_module_id);
     if (res?.success) {
       toast.success(`Módulo "${mod.nombre_ejecutivo}" eliminado`);
-      if (editingId === mod.workflow_module_id) handleStartNewModule();
+      if (editingId === mod.workflow_module_id) {
+        if (registry[0]) {
+          setSelection({ kind: 'platform', moduleKey: registry[0].module_key });
+        } else {
+          handleStartNewModule();
+        }
+      }
       await loadWorkspace();
       await onRuntimeChanged?.();
     }
@@ -362,279 +454,858 @@ export const NoCodeOrchestratorStudioView: React.FC<{
     [draft.fields_schema_json]
   );
 
+  const selectedPlatformEff = useMemo(() => {
+    if (!selectedPlatformModule) return null;
+    return resolveEffectiveModuleState(
+      selectedPlatformModule,
+      selectedTenantAccount?.plan_codigo,
+      selectedTenantAccount?.tenant_id
+    );
+  }, [selectedPlatformModule, selectedTenantAccount]);
+
+  const selectedPlatformOverrideValue = useMemo(() => {
+    if (!selectedPlatformModule || !selectedOverrideTenantId) return 'INHERIT';
+    const raw = selectedPlatformModule.tenant_overrides_json?.[selectedOverrideTenantId];
+    return raw === true ? 'FORCE_ON' : raw === false ? 'FORCE_OFF' : 'INHERIT';
+  }, [selectedPlatformModule, selectedOverrideTenantId]);
+
+  const activeEditingModuleRecord = useMemo(
+    () => (editingId ? dynamicModules.find((m) => m.workflow_module_id === editingId) || null : null),
+    [dynamicModules, editingId]
+  );
+
   return (
-    <div className="space-y-4">
-      <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-extrabold text-slate-900">Orquestador de Módulos y Flujos Sin Código</h2>
-          <p className="text-xs text-slate-600 mt-0.5">
-            Enciende o pausa módulos con precedencia en cascada (Empresa &gt; Plan &gt; Global) y ensambla nuevos procesos operativos listos para ejecutarse sin desplegar código.
-          </p>
+    <div className="w-full space-y-4">
+      {/* Studio Top Command Bar (Full-Bleed Azure Synapse Style) */}
+      <Card className="p-4 border-t-[3px] border-t-[#0F4C81] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <BrandIcon name="layers" size={18} duotone badged />
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base font-extrabold text-slate-900">
+                Orquestador de Módulos y Flujos Sin Código
+              </h2>
+              <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[10px] font-bold text-slate-700">
+                SYNAPSE STUDIO · 3 PANELES
+              </span>
+            </div>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Precedencia en cascada (<span className="font-semibold text-slate-800">Empresa &gt; Plan &gt; Global</span>) y ensamblador visual de máquinas de estado en tiempo real.
+            </p>
+          </div>
         </div>
-        <div className="flex gap-1.5 bg-slate-100 p-1 rounded-lg">
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="w-[270px]">
+            <EnterpriseSelect
+              value={selectedOverrideTenantId}
+              onChange={setSelectedOverrideTenantId}
+              options={tenantOptions}
+              size="sm"
+              placeholder="Simular contexto de empresa..."
+            />
+          </div>
           <button
             type="button"
-            onClick={() => setSubTab('switches')}
-            className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
-              subTab === 'switches' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'
-            }`}
+            onClick={handleStartNewModule}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 text-xs font-bold cursor-pointer"
           >
-            Interruptores Maestros ({registry.length})
+            <BrandIcon name="plus" size={13} />
+            <span>Nuevo Flujo No-Code</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('builder')}
-            className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
-              subTab === 'builder' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'
-            }`}
-          >
-            Ensamblador Visual de Flujos ({dynamicModules.length})
-          </button>
+          {selection.kind === 'workflow' && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => handlePublishModule()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0F4C81] hover:bg-[#0B3B64] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+            >
+              <BrandIcon name="play" size={13} />
+              <span>{saving ? 'Publicando...' : 'Publicar en Vivo'}</span>
+            </button>
+          )}
         </div>
       </Card>
 
       {loading ? (
         <Card className="p-6 text-xs text-slate-500">Cargando orquestador modular...</Card>
-      ) : subTab === 'switches' ? (
-        <div className="space-y-4">
-          <Card className="p-4 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-extrabold text-slate-900">
-                Precedencia en Cascada: Override por Empresa &gt; Política del Plan &gt; Interruptor Global
+      ) : (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+          {/* ================================================================= */}
+          {/* PANEL IZQUIERDO (3 cols): EXPLORADOR DE RECURSOS                  */}
+          {/* ================================================================= */}
+          <Card className="xl:col-span-3 p-3.5 space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-1.5">
+                <BrandIcon name="database" size={14} duotone />
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
+                  Explorador de Recursos
+                </span>
               </div>
-              <p className="text-[11px] text-slate-600 mt-0.5">
-                Selecciona una empresa para inspeccionar su estado efectivo o aplicar una excepción individual sin afectar a otros clientes.
-              </p>
+              <span className="font-mono text-[10px] font-bold text-slate-500">
+                {registry.length + dynamicModules.length} ítems
+              </span>
             </div>
-            <div className="w-[290px]">
-              <EnterpriseSelect
-                value={selectedOverrideTenantId}
-                onChange={setSelectedOverrideTenantId}
-                options={tenantOptions}
-                size="sm"
-                placeholder="Seleccionar empresa..."
+
+            <div className="relative">
+              <input
+                type="text"
+                value={explorerQuery}
+                onChange={(e) => setExplorerQuery(e.target.value)}
+                placeholder="Filtrar módulos o flujos..."
+                className="w-full rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs focus:bg-white focus:border-[#0078D4] outline-none"
               />
+            </div>
+
+            {/* Rama 1: Módulos de Plataforma */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Módulos de Plataforma ({filteredRegistry.length})
+                </span>
+              </div>
+              <div className="space-y-1 max-h-[260px] overflow-y-auto pr-0.5">
+                {filteredRegistry.map((entry) => {
+                  const eff = resolveEffectiveModuleState(
+                    entry,
+                    selectedTenantAccount?.plan_codigo,
+                    selectedTenantAccount?.tenant_id
+                  );
+                  const active =
+                    selection.kind === 'platform' &&
+                    selectedPlatformModule?.module_key === entry.module_key;
+
+                  return (
+                    <button
+                      key={entry.module_key}
+                      type="button"
+                      onClick={() => setSelection({ kind: 'platform', moduleKey: entry.module_key })}
+                      className={`w-full text-left px-2.5 py-2 rounded-lg border transition cursor-pointer flex items-center justify-between gap-2 ${
+                        active
+                          ? 'border-[#0078D4] bg-[#EFF6FF] text-slate-900'
+                          : 'border-transparent hover:border-slate-200 hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <div className="min-w-0 flex items-center gap-2">
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            eff.enabled ? 'bg-emerald-500' : 'bg-rose-400'
+                          }`}
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">{entry.nombre_ejecutivo}</div>
+                          <div className="text-[10px] font-mono text-slate-500 truncate">
+                            {entry.plane_scope === 'CONTROL' ? 'CTRL' : 'TENANT'} · {entry.workspace_group}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-mono text-[9px] font-bold shrink-0 ${
+                          eff.source === 'TENANT_OVERRIDE'
+                            ? 'bg-amber-100 text-amber-800'
+                            : eff.enabled
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-rose-50 text-rose-700'
+                        }`}
+                      >
+                        {eff.source === 'TENANT_OVERRIDE' ? 'OVR' : eff.enabled ? 'ON' : 'OFF'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Rama 2: Flujos Dinámicos No-Code */}
+            <div className="space-y-1.5 pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Flujos No-Code ({filteredDynamicModules.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={handleStartNewModule}
+                  className="text-[10px] font-bold text-[#0F4C81] hover:underline cursor-pointer"
+                >
+                  + Crear
+                </button>
+              </div>
+              <div className="space-y-1 max-h-[260px] overflow-y-auto pr-0.5">
+                {filteredDynamicModules.length === 0 ? (
+                  <div className="px-2 py-3 text-[11px] text-slate-400 text-center">
+                    Sin flujos ensamblados todavía.
+                  </div>
+                ) : (
+                  filteredDynamicModules.map((mod) => {
+                    const active =
+                      selection.kind === 'workflow' && selection.workflowId === mod.workflow_module_id;
+                    return (
+                      <button
+                        key={mod.workflow_module_id}
+                        type="button"
+                        onClick={() => handleSelectWorkflow(mod)}
+                        className={`w-full text-left px-2.5 py-2 rounded-lg border transition cursor-pointer space-y-0.5 ${
+                          active
+                            ? 'border-[#0078D4] bg-[#EFF6FF]'
+                            : 'border-transparent hover:border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-xs font-bold text-slate-900 truncate">
+                            {mod.nombre_ejecutivo}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[9px] font-bold text-slate-600 shrink-0">
+                            v{mod.version_num}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-500 flex items-center justify-between">
+                          <span>
+                            {mod.fields_schema_json.length} campos · {mod.workflow_states_json.length} etapas
+                          </span>
+                          {mod.expose_in_bi_canvas && (
+                            <span className="font-mono font-bold text-emerald-700">BI 360°</span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
             </div>
           </Card>
 
-          <div className="space-y-3">
-            {registry.map((entry) => {
-              const eff = resolveEffectiveModuleState(
-                entry,
-                selectedTenantAccount?.plan_codigo,
-                selectedTenantAccount?.tenant_id
-              );
-              const rawOverride = selectedOverrideTenantId
-                ? entry.tenant_overrides_json?.[selectedOverrideTenantId]
-                : undefined;
-              const overrideValue =
-                rawOverride === true ? 'FORCE_ON' : rawOverride === false ? 'FORCE_OFF' : 'INHERIT';
+          {/* ================================================================= */}
+          {/* PANEL CENTRAL (6 cols): LIENZO INTERACTIVO                        */}
+          {/* ================================================================= */}
+          <Card className="xl:col-span-6 p-4 space-y-4">
+            {selection.kind === 'platform' && selectedPlatformModule && selectedPlatformEff ? (
+              <>
+                <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <BrandIcon name="sliders" size={16} duotone badged />
+                      <h3 className="text-sm font-extrabold text-slate-900">
+                        {selectedPlatformModule.nombre_ejecutivo}
+                      </h3>
+                      <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                        {selectedPlatformModule.module_key}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 mt-1">{selectedPlatformModule.descripcion}</p>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold border ${
+                      selectedPlatformEff.enabled
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : 'bg-rose-50 text-rose-700 border-rose-200'
+                    }`}
+                  >
+                    Efectivo: {selectedPlatformEff.enabled ? 'ACTIVO' : 'PAUSADO'}
+                  </span>
+                </div>
 
-              return (
-                <Card key={entry.module_key} className="p-4 space-y-3">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-extrabold text-slate-900">{entry.nombre_ejecutivo}</span>
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">
-                          {entry.plane_scope === 'CONTROL' ? 'Centro Corporativo' : 'Empresas Clientes'} · {entry.workspace_group}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                            eff.enabled
-                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                              : 'bg-rose-50 text-rose-700 border-rose-200'
-                          }`}
-                        >
-                          Efectivo: {eff.enabled ? 'ACTIVO' : 'PAUSADO'} ({eff.source})
-                        </span>
+                {/* Diagrama Visual de Precedencia en Cascada */}
+                <div className="space-y-2">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                    Matriz de Precedencia en Cascada (Empresa &gt; Plan &gt; Global)
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                    <div
+                      className={`p-3 rounded-xl border ${
+                        selectedPlatformEff.source === 'TENANT_OVERRIDE'
+                          ? 'border-amber-400 bg-amber-50/70 ring-1 ring-amber-300'
+                          : 'border-slate-200 bg-slate-50/60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-500">
+                        <span>NIVEL 1 · PRIORIDAD MÁX.</span>
+                        {selectedPlatformEff.source === 'TENANT_OVERRIDE' && (
+                          <span className="text-amber-800">GANADOR</span>
+                        )}
                       </div>
-                      <p className="text-xs text-slate-600">{entry.descripcion}</p>
+                      <div className="text-xs font-extrabold text-slate-900 mt-1">Override por Empresa</div>
+                      <div className="text-[11px] text-slate-600 mt-0.5 truncate">
+                        {selectedTenantAccount ? selectedTenantAccount.razon_social : 'Sin empresa seleccionada'}
+                      </div>
+                      <div className="mt-2 font-mono text-[11px] font-bold text-slate-800">
+                        {selectedPlatformOverrideValue === 'FORCE_ON'
+                          ? 'FORZAR ACTIVO'
+                          : selectedPlatformOverrideValue === 'FORCE_OFF'
+                            ? 'FORZAR PAUSADO'
+                            : 'Heredar del Plan'}
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-4 flex-wrap">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-bold text-slate-700">Global</span>
-                        <Switch
-                          checked={entry.enabled_global}
-                          onChange={(next) => handleToggleGlobal(entry, next)}
+                    <div
+                      className={`p-3 rounded-xl border ${
+                        selectedPlatformEff.source === 'PLAN_ENTITLEMENT'
+                          ? 'border-[#0078D4] bg-[#EFF6FF] ring-1 ring-sky-200'
+                          : 'border-slate-200 bg-slate-50/60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-500">
+                        <span>NIVEL 2 · COMERCIAL</span>
+                        {selectedPlatformEff.source === 'PLAN_ENTITLEMENT' && (
+                          <span className="text-[#0F4C81]">GANADOR</span>
+                        )}
+                      </div>
+                      <div className="text-xs font-extrabold text-slate-900 mt-1">Política del Plan</div>
+                      <div className="text-[11px] text-slate-600 mt-0.5">
+                        Plan activo: {selectedTenantAccount?.plan_codigo || 'ENTERPRISE_AI'}
+                      </div>
+                      <div className="mt-2 font-mono text-[11px] font-bold text-slate-800">
+                        {selectedPlatformModule.plan_entitlements_json?.[
+                          selectedTenantAccount?.plan_codigo || 'ENTERPRISE_AI'
+                        ] !== false
+                          ? 'PERMITIDO'
+                          : 'BLOQUEADO'}
+                      </div>
+                    </div>
+
+                    <div
+                      className={`p-3 rounded-xl border ${
+                        selectedPlatformEff.source === 'GLOBAL_SWITCH'
+                          ? 'border-rose-400 bg-rose-50/70 ring-1 ring-rose-200'
+                          : 'border-slate-200 bg-slate-50/60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-500">
+                        <span>NIVEL 3 · INTERRUPTOR BASE</span>
+                        {selectedPlatformEff.source === 'GLOBAL_SWITCH' && (
+                          <span className="text-rose-700">GANADOR</span>
+                        )}
+                      </div>
+                      <div className="text-xs font-extrabold text-slate-900 mt-1">Interruptor Global</div>
+                      <div className="text-[11px] text-slate-600 mt-0.5">Gobierno maestro de plataforma</div>
+                      <div className="mt-2 font-mono text-[11px] font-bold text-slate-800">
+                        {selectedPlatformModule.enabled_global ? 'ENCENDIDO' : 'APAGADO GLOBAL'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Matriz interactiva por Plan */}
+                <div className="space-y-2 pt-2 border-t border-slate-100">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                    Habilitación por Plan Comercial
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {PLAN_CODES.map((planCode) => {
+                      const on = selectedPlatformModule.plan_entitlements_json?.[planCode] !== false;
+                      return (
+                        <button
+                          key={planCode}
+                          type="button"
+                          onClick={() => handleTogglePlan(selectedPlatformModule, planCode, !on)}
+                          className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-center justify-between ${
+                            on
+                              ? 'border-sky-200 bg-sky-50/60 hover:bg-sky-50'
+                              : 'border-slate-200 bg-white hover:bg-slate-50'
+                          }`}
+                        >
+                          <div>
+                            <div className="font-mono text-xs font-extrabold text-slate-900">{planCode}</div>
+                            <div className="text-[10px] text-slate-500 mt-0.5">
+                              {on ? 'Incluido en el plan' : 'No incluido'}
+                            </div>
+                          </div>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              on ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'
+                            }`}
+                          >
+                            {on ? 'ON' : 'OFF'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Sub-Capacidades */}
+                {Object.keys(selectedPlatformModule.sub_capabilities_json || {}).length > 0 && (
+                  <div className="space-y-2 pt-2 border-t border-slate-100">
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                      Sub-Capacidades Granulares del Módulo
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {Object.entries(selectedPlatformModule.sub_capabilities_json || {}).map(
+                        ([capKey, capVal]) => (
+                          <button
+                            key={capKey}
+                            type="button"
+                            onClick={() =>
+                              handleToggleSubCapability(selectedPlatformModule, capKey, !capVal)
+                            }
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer transition ${
+                              capVal
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100/70'
+                                : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            <BrandIcon name={capVal ? 'checkCircle' : 'xCircle'} size={13} />
+                            <span>{capKey.replace(/_/g, ' ')}</span>
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              /* LIENZO DEL CONSTRUCTOR VISUAL DE FLUJOS NO-CODE */
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                  <div className="flex items-center gap-2.5">
+                    <BrandIcon name="network" size={16} duotone badged />
+                    <div>
+                      <h3 className="text-sm font-extrabold text-slate-900">
+                        {editingId
+                          ? `Lienzo de Flujo: ${draft.nombre_ejecutivo || 'Sin título'}`
+                          : 'Nuevo Flujo No-Code'}
+                      </h3>
+                      <p className="text-[11px] text-slate-500">
+                        Haz clic en cualquier etapa del diagrama para editar su rol responsable y transiciones en el Inspector Derecho.
+                      </p>
+                    </div>
+                  </div>
+                  <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-sky-50 border border-sky-200 text-[#0F4C81]">
+                    {draft.target_plane === 'TENANT' ? 'Módulos Corporativos' : 'Centro Corporativo'}
+                  </span>
+                </div>
+
+                {/* 1. Diagrama Visual Interactivo de la Máquina de Estados */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                      1. Diagrama de Máquina de Estados ({draft.workflow_states_json.length} etapas)
+                    </h4>
+                    <span className="text-[10px] text-slate-500">Selecciona un nodo para inspeccionarlo</span>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center gap-2">
+                    {draft.workflow_states_json.map((st, idx) => {
+                      const isSelected = st.state_key === selectedStateKey;
+                      return (
+                        <React.Fragment key={st.state_key}>
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => setSelectedStateKey(st.state_key)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') setSelectedStateKey(st.state_key);
+                            }}
+                            className={`px-3 py-2.5 rounded-xl border text-left transition cursor-pointer min-w-[148px] ${
+                              isSelected
+                                ? 'border-[#0078D4] bg-white ring-2 ring-[#0078D4]/25 shadow-sm'
+                                : st.is_final
+                                  ? 'border-emerald-300 bg-emerald-50/70 hover:bg-emerald-50'
+                                  : 'border-slate-200 bg-white hover:border-slate-300'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[10px] font-bold text-slate-400">
+                                0{idx + 1}
+                              </span>
+                              {st.is_final && (
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-extrabold">
+                                  FINAL
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs font-extrabold text-slate-900 mt-0.5">{st.label}</div>
+                            <div className="text-[10px] font-mono text-slate-500 mt-0.5">
+                              Rol: {st.responsible_role}
+                            </div>
+                          </div>
+                          {idx < draft.workflow_states_json.length - 1 && (
+                            <span className="text-slate-400 font-bold text-sm select-none">→</span>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </div>
+
+                  {/* Quick Add Stage */}
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end bg-emerald-50/40 p-2.5 rounded-xl border border-emerald-100">
+                    <div className="md:col-span-4">
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Nueva Etapa</label>
+                      <input
+                        value={newStateLabel}
+                        onChange={(e) => setNewStateLabel(e.target.value)}
+                        placeholder="Ej. Aprobado por Ingeniería"
+                        className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+                      />
+                    </div>
+                    <div className="md:col-span-4">
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Rol Responsable</label>
+                      <EnterpriseSelect
+                        value={newStateRole}
+                        onChange={setNewStateRole}
+                        options={ROLE_OPTIONS}
+                        size="xs"
+                        searchable={false}
+                      />
+                    </div>
+                    <div className="md:col-span-2 flex items-center gap-1.5 pb-1">
+                      <Switch checked={newStateFinal} onChange={setNewStateFinal} />
+                      <span className="text-[11px] font-semibold text-slate-700">Final</span>
+                    </div>
+                    <div className="md:col-span-2">
+                      <button
+                        type="button"
+                        onClick={handleAddState}
+                        className="w-full px-2.5 py-1.5 rounded-md bg-emerald-700 text-white text-xs font-bold cursor-pointer hover:bg-emerald-800"
+                      >
+                        + Etapa
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Campos Dinámicos del Formulario */}
+                <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                  <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                    2. Esquema de Campos Dinámicos ({draft.fields_schema_json.length})
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {draft.fields_schema_json.map((f) => (
+                      <div
+                        key={f.field_key}
+                        className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900 truncate">{f.label}</div>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[9px] font-mono text-slate-600">
+                              {f.field_type}
+                            </span>
+                            {f.required && (
+                              <span className="text-[9px] font-bold text-rose-600">OBLIGATORIO</span>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft((p) => ({
+                              ...p,
+                              fields_schema_json: p.fields_schema_json.filter(
+                                (x) => x.field_key !== f.field_key
+                              ),
+                            }))
+                          }
+                          className="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer shrink-0 ml-2"
+                        >
+                          Quitar
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end bg-sky-50/40 p-2.5 rounded-xl border border-sky-100">
+                    <div className="md:col-span-4">
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Etiqueta</label>
+                      <input
+                        value={newFieldLabel}
+                        onChange={(e) => setNewFieldLabel(e.target.value)}
+                        placeholder="Ej. Lectura Post-Servicio (Ω)"
+                        className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+                      />
+                    </div>
+                    <div className="md:col-span-4">
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Tipo</label>
+                      <EnterpriseSelect
+                        value={newFieldType}
+                        onChange={(v) => setNewFieldType(v as DynamicWorkflowFieldType)}
+                        options={FIELD_TYPE_OPTIONS}
+                        size="xs"
+                      />
+                    </div>
+                    {newFieldType === 'SELECT' ? (
+                      <div className="md:col-span-2">
+                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Opciones</label>
+                        <input
+                          value={newFieldOptions}
+                          onChange={(e) => setNewFieldOptions(e.target.value)}
+                          placeholder="Alta, Media"
+                          className="w-full px-2 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
                         />
                       </div>
+                    ) : (
+                      <div className="md:col-span-2 flex items-center gap-1.5 pb-1">
+                        <Switch checked={newFieldRequired} onChange={setNewFieldRequired} />
+                        <span className="text-[11px] font-semibold text-slate-700">Req.</span>
+                      </div>
+                    )}
+                    <div className="md:col-span-2">
+                      <button
+                        type="button"
+                        onClick={handleAddField}
+                        className="w-full px-2.5 py-1.5 rounded-md bg-slate-900 text-white text-xs font-bold cursor-pointer hover:bg-slate-800"
+                      >
+                        + Campo
+                      </button>
+                    </div>
+                  </div>
+                </div>
 
-                      {selectedOverrideTenantId && (
-                        <div className="w-[205px]">
+                {/* 3. Reglas de Automatización */}
+                <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                  <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                    3. Reglas de Automatización ({draft.automation_rules_json.length})
+                  </h4>
+                  {draft.automation_rules_json.map((r) => (
+                    <div
+                      key={r.rule_id}
+                      className="flex items-center justify-between px-3 py-2 rounded-lg bg-amber-50/50 border border-amber-200 text-xs"
+                    >
+                      <div>
+                        <span className="font-mono font-extrabold text-amber-900">{r.trigger}</span>
+                        {r.condition_field && (
+                          <span className="ml-1.5 font-mono text-[11px] text-slate-700">
+                            [{r.condition_field} {r.condition_operator || 'GT'} {r.condition_value}]
+                          </span>
+                        )}
+                        {r.trigger === 'ON_STATE_CHANGE' && r.condition_value && (
+                          <span className="ml-1.5 font-mono text-[11px] text-slate-700">
+                            → {r.condition_value}
+                          </span>
+                        )}
+                        <span className="mx-1.5 text-slate-400">⇒</span>
+                        <span className="font-bold text-slate-900">{r.action}</span>
+                        <div className="text-[11px] text-slate-600">{r.action_message}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraft((p) => ({
+                            ...p,
+                            automation_rules_json: p.automation_rules_json.filter(
+                              (x) => x.rule_id !== r.rule_id
+                            ),
+                          }))
+                        }
+                        className="text-[11px] font-bold text-rose-600 cursor-pointer shrink-0 ml-2"
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  ))}
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end bg-amber-50/30 p-2.5 rounded-xl border border-amber-100">
+                    <div className="md:col-span-4">
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Disparador</label>
+                      <EnterpriseSelect
+                        value={newRuleTrigger}
+                        onChange={(v) => setNewRuleTrigger(v as DynamicWorkflowAutomationDto['trigger'])}
+                        options={TRIGGER_OPTIONS}
+                        size="xs"
+                        searchable={false}
+                      />
+                    </div>
+                    {newRuleTrigger === 'ON_FIELD_THRESHOLD' && (
+                      <>
+                        <div className="md:col-span-3">
+                          <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Campo</label>
                           <EnterpriseSelect
-                            value={overrideValue}
-                            onChange={(v) => handleTenantOverrideChange(entry.module_key, v)}
-                            options={OVERRIDE_OPTIONS}
+                            value={newRuleField || draftFieldOptions[0]?.value || ''}
+                            onChange={setNewRuleField}
+                            options={draftFieldOptions}
+                            size="xs"
+                          />
+                        </div>
+                        <div className="md:col-span-2">
+                          <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Condición</label>
+                          <EnterpriseSelect
+                            value={newRuleOp}
+                            onChange={(v) => setNewRuleOp(v as DynamicWorkflowConditionOperator)}
+                            options={OPERATOR_OPTIONS}
                             size="xs"
                             searchable={false}
                           />
                         </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-bold text-slate-500">Política por Plan:</span>
-                      {PLAN_CODES.map((planCode) => {
-                        const on = entry.plan_entitlements_json?.[planCode] !== false;
-                        return (
-                          <button
-                            key={planCode}
-                            type="button"
-                            onClick={() => handleTogglePlan(entry, planCode, !on)}
-                            className={`px-2.5 py-1 rounded-md text-[11px] font-bold border cursor-pointer transition ${
-                              on
-                                ? 'bg-sky-50 text-sky-800 border-sky-200'
-                                : 'bg-white text-slate-400 border-slate-200 line-through'
-                            }`}
-                          >
-                            {planCode}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {Object.keys(entry.sub_capabilities_json || {}).length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[11px] font-bold text-slate-500">Sub-funciones:</span>
-                        {Object.entries(entry.sub_capabilities_json || {}).map(([capKey, capVal]) => (
-                          <button
-                            key={capKey}
-                            type="button"
-                            onClick={() => handleToggleSubCapability(entry, capKey, !capVal)}
-                            className={`px-2 py-0.5 rounded text-[10px] font-semibold border cursor-pointer ${
-                              capVal
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : 'bg-slate-50 text-slate-400 border-slate-200'
-                            }`}
-                          >
-                            {capVal ? '✓ ' : '✕ '}
-                            {capKey.replace(/_/g, ' ')}
-                          </button>
-                        ))}
+                        <div className="md:col-span-3">
+                          <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Umbral</label>
+                          <input
+                            value={newRuleVal}
+                            onChange={(e) => setNewRuleVal(e.target.value)}
+                            className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-mono"
+                          />
+                        </div>
+                      </>
+                    )}
+                    {newRuleTrigger === 'ON_STATE_CHANGE' && (
+                      <div className="md:col-span-4">
+                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Etapa Destino</label>
+                        <input
+                          value={newRuleVal}
+                          onChange={(e) => setNewRuleVal(e.target.value)}
+                          placeholder="Ej. RECHAZADO"
+                          className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-mono"
+                        />
                       </div>
                     )}
-                  </div>
-                </Card>
-              );
-            })}
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Lista de Módulos Dinámicos */}
-          <Card className="p-4 lg:col-span-4 space-y-3 h-fit">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-700">Módulos Ensamblados</h3>
-              <button
-                type="button"
-                onClick={handleStartNewModule}
-                className="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-bold cursor-pointer hover:bg-slate-800"
-              >
-                + Nuevo Módulo
-              </button>
-            </div>
-            <div className="space-y-2">
-              {dynamicModules.map((mod) => (
-                <div
-                  key={mod.workflow_module_id}
-                  onClick={() => handleSelectModuleToEdit(mod)}
-                  className={`p-3 rounded-xl border cursor-pointer transition space-y-1 ${
-                    editingId === mod.workflow_module_id
-                      ? 'border-sky-500 bg-sky-50/50'
-                      : 'border-slate-200 hover:border-slate-300 bg-white'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-extrabold text-slate-900">{mod.nombre_ejecutivo}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-mono text-slate-600">
-                      v{mod.version_num}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    {mod.target_plane === 'TENANT' ? 'Módulos Corporativos' : 'Centro Corporativo'} ·{' '}
-                    {mod.fields_schema_json.length} campos · {mod.workflow_states_json.length} etapas
-                  </div>
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="text-[10px] font-semibold text-emerald-700">
-                      {mod.expose_in_bi_canvas ? `BI 360°: ${toBiDatasetKeyForWorkflow(mod.slug)}` : 'Sin BI'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(ev) => {
-                        ev.stopPropagation();
-                        handleDeleteModule(mod);
-                      }}
-                      className="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer"
-                    >
-                      Eliminar
-                    </button>
+                    <div className="md:col-span-5">
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Acción</label>
+                      <EnterpriseSelect
+                        value={newRuleAction}
+                        onChange={(v) => setNewRuleAction(v as DynamicWorkflowAutomationAction)}
+                        options={ACTION_OPTIONS}
+                        size="xs"
+                        searchable={false}
+                      />
+                    </div>
+                    <div className="md:col-span-5">
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Mensaje</label>
+                      <input
+                        value={newRuleMsg}
+                        onChange={(e) => setNewRuleMsg(e.target.value)}
+                        placeholder="Ej. Crear CAPA por lectura fuera de especificación"
+                        className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <button
+                        type="button"
+                        onClick={handleAddRule}
+                        className="w-full px-2.5 py-1.5 rounded-md bg-amber-600 text-white text-xs font-bold cursor-pointer hover:bg-amber-700"
+                      >
+                        + Regla
+                      </button>
+                    </div>
                   </div>
                 </div>
-              ))}
-            </div>
+              </div>
+            )}
           </Card>
 
-          {/* Ensamblador Visual de 4 Secciones */}
-          <Card className="p-4 lg:col-span-8">
-            <form onSubmit={handlePublishModule} className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                <div>
-                  <h3 className="text-sm font-extrabold text-slate-900">
-                    {editingId ? `Editando: ${draft.nombre_ejecutivo}` : 'Ensamblar Nuevo Módulo No-Code'}
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Al publicar, los clientes con plan autorizado verán el módulo en vivo bajo &quot;Módulos Corporativos&quot;.
-                  </p>
-                </div>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-4 py-2 rounded-lg bg-sky-700 text-white text-xs font-bold hover:bg-sky-800 disabled:opacity-50 cursor-pointer"
-                >
-                  {saving ? 'Publicando...' : 'Publicar Módulo en Vivo'}
-                </button>
+          {/* ================================================================= */}
+          {/* PANEL DERECHO (3 cols): INSPECTOR DE PROPIEDADES EN VIVO          */}
+          {/* ================================================================= */}
+          <Card className="xl:col-span-3 p-4 space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-1.5">
+                <BrandIcon name="settings" size={14} duotone />
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
+                  Inspector de Propiedades
+                </span>
               </div>
+              <span className="font-mono text-[10px] font-bold text-[#0F4C81]">EN VIVO</span>
+            </div>
 
-              {/* A. Identidad y Publicación */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Nombre Ejecutivo del Módulo *</label>
-                  <input
-                    value={draft.nombre_ejecutivo}
-                    onChange={(e) => setDraft((p) => ({ ...p, nombre_ejecutivo: e.target.value, slug: editingId ? p.slug : normalizeWorkflowSlug(e.target.value) }))}
-                    required
-                    placeholder="Ej. Control de Cambio de Ingeniería (ECN)"
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
-                  />
+            {selection.kind === 'platform' && selectedPlatformModule && selectedPlatformEff ? (
+              <div className="space-y-4 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                  <div className="text-[10px] font-mono uppercase text-slate-500">Clave del Módulo</div>
+                  <div className="font-mono font-bold text-slate-900">
+                    {selectedPlatformModule.module_key}
+                  </div>
+                  <div className="text-[11px] text-slate-600">
+                    Plano: <strong>{selectedPlatformModule.plane_scope}</strong> · Grupo:{' '}
+                    <strong>{selectedPlatformModule.workspace_group}</strong>
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Destino de Publicación</label>
-                  <EnterpriseSelect
-                    value={draft.target_plane}
-                    onChange={(v) => setDraft((p) => ({ ...p, target_plane: v as 'TENANT' | 'CONTROL' }))}
-                    options={TARGET_PLANE_OPTIONS}
-                    size="sm"
-                    searchable={false}
-                  />
-                </div>
-                <div className="md:col-span-2">
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Descripción para el Usuario Final</label>
-                  <input
-                    value={draft.descripcion}
-                    onChange={(e) => setDraft((p) => ({ ...p, descripcion: e.target.value }))}
-                    placeholder="Explica en una frase qué resuelve este flujo operativo..."
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
-                  />
-                </div>
-                <div className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+
+                <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-white">
                   <div>
-                    <div className="text-xs font-bold text-slate-800">Exponer en Analítica Ejecutiva 360° (BI Canvas)</div>
-                    <div className="text-[10px] text-slate-500">
-                      Fuente automática: {toBiDatasetKeyForWorkflow(draft.slug || draft.nombre_ejecutivo || 'nuevo')}
+                    <div className="font-bold text-slate-900">Interruptor Global</div>
+                    <div className="text-[10px] text-slate-500">Disponibilidad general SaaS</div>
+                  </div>
+                  <Switch
+                    checked={selectedPlatformModule.enabled_global}
+                    onChange={(next) => handleToggleGlobal(selectedPlatformModule, next)}
+                  />
+                </div>
+
+                {selectedOverrideTenantId && (
+                  <div className="space-y-1.5 p-3 rounded-xl border border-amber-200 bg-amber-50/40">
+                    <label className="block text-[11px] font-extrabold text-amber-950">
+                      Excepción Individual (Override)
+                    </label>
+                    <p className="text-[10px] text-amber-800">
+                      Aplica exclusivamente a{' '}
+                      <strong>{selectedTenantAccount?.razon_social || selectedOverrideTenantId}</strong>.
+                    </p>
+                    <EnterpriseSelect
+                      value={selectedPlatformOverrideValue}
+                      onChange={(v) =>
+                        handleTenantOverrideChange(selectedPlatformModule.module_key, v)
+                      }
+                      options={OVERRIDE_OPTIONS}
+                      size="xs"
+                      searchable={false}
+                    />
+                  </div>
+                )}
+
+                <div className="p-3 rounded-xl border border-slate-200 bg-white space-y-1">
+                  <div className="text-[10px] font-extrabold uppercase text-slate-500">
+                    Resolución Efectiva Actual
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-900">
+                      {selectedPlatformEff.enabled ? 'Visible y Operativo' : 'Oculto / Pausado'}
+                    </span>
+                    <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                      {selectedPlatformEff.source}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handlePublishModule} className="space-y-4 text-xs">
+                {/* Identidad y Publicación */}
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Nombre Ejecutivo *
+                    </label>
+                    <input
+                      value={draft.nombre_ejecutivo}
+                      onChange={(e) =>
+                        setDraft((p) => ({
+                          ...p,
+                          nombre_ejecutivo: e.target.value,
+                          slug: editingId ? p.slug : normalizeWorkflowSlug(e.target.value),
+                        }))
+                      }
+                      required
+                      placeholder="Ej. Control de Cambio (ECN)"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Descripción</label>
+                    <textarea
+                      rows={2}
+                      value={draft.descripcion}
+                      onChange={(e) => setDraft((p) => ({ ...p, descripcion: e.target.value }))}
+                      placeholder="Resumen operativo del flujo..."
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Destino de Publicación
+                    </label>
+                    <EnterpriseSelect
+                      value={draft.target_plane}
+                      onChange={(v) =>
+                        setDraft((p) => ({ ...p, target_plane: v as 'TENANT' | 'CONTROL' }))
+                      }
+                      options={TARGET_PLANE_OPTIONS}
+                      size="xs"
+                      searchable={false}
+                    />
+                  </div>
+                </div>
+
+                {/* Exposición BI 360° */}
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900">Exponer en BI Canvas 360°</div>
+                    <div className="font-mono text-[10px] text-emerald-700 truncate">
+                      {toBiDatasetKeyForWorkflow(draft.slug || draft.nombre_ejecutivo || 'nuevo')}
                     </div>
                   </div>
                   <Switch
@@ -642,8 +1313,10 @@ export const NoCodeOrchestratorStudioView: React.FC<{
                     onChange={(v) => setDraft((p) => ({ ...p, expose_in_bi_canvas: v }))}
                   />
                 </div>
-                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
-                  <div className="text-[11px] font-bold text-slate-700">Planes Habilitados:</div>
+
+                {/* Planes Habilitados */}
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-bold text-slate-700">Planes Habilitados</div>
                   <div className="flex flex-wrap gap-1.5">
                     {PLAN_CODES.map((code) => {
                       const active = draft.enabled_plans_json.includes(code);
@@ -659,8 +1332,10 @@ export const NoCodeOrchestratorStudioView: React.FC<{
                                 : [...p.enabled_plans_json, code],
                             }))
                           }
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
-                            active ? 'bg-sky-700 text-white border-sky-700' : 'bg-white text-slate-500 border-slate-200'
+                          className={`px-2 py-1 rounded text-[10px] font-mono font-bold border cursor-pointer ${
+                            active
+                              ? 'bg-[#0F4C81] text-white border-[#0F4C81]'
+                              : 'bg-white text-slate-500 border-slate-200'
                           }`}
                         >
                           {code}
@@ -669,276 +1344,117 @@ export const NoCodeOrchestratorStudioView: React.FC<{
                     })}
                   </div>
                 </div>
-              </div>
 
-              {/* B. Campos Dinámicos */}
-              <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
-                  1. Campos Dinámicos del Formulario ({draft.fields_schema_json.length})
-                </h4>
-                <div className="space-y-1.5">
-                  {draft.fields_schema_json.map((f) => (
-                    <div key={f.field_key} className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-                      <div>
-                        <span className="font-bold text-slate-900">{f.label}</span>
-                        <span className="ml-2 px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono text-slate-600">
-                          {f.field_type}
-                        </span>
-                        {f.required && <span className="ml-1.5 text-[10px] font-bold text-rose-600">*Obligatorio</span>}
-                      </div>
+                {/* Inspector de la Etapa Seleccionada */}
+                {selectedStage && (
+                  <div className="p-3 rounded-xl border border-sky-200 bg-sky-50/40 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#0F4C81]">
+                        Etapa Seleccionada
+                      </span>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          const removedKey = selectedStage.state_key;
                           setDraft((p) => ({
                             ...p,
-                            fields_schema_json: p.fields_schema_json.filter((x) => x.field_key !== f.field_key),
-                          }))
-                        }
-                        className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+                            workflow_states_json: p.workflow_states_json
+                              .filter((x) => x.state_key !== removedKey)
+                              .map((st) => ({
+                                ...st,
+                                allowed_transitions: (st.allowed_transitions || []).filter(
+                                  (k) => k !== removedKey
+                                ),
+                              })),
+                          }));
+                          setSelectedStateKey(null);
+                        }}
+                        className="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer"
                       >
-                        Quitar
+                        Eliminar etapa
                       </button>
                     </div>
-                  ))}
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end bg-sky-50/40 p-2.5 rounded-lg border border-sky-100">
-                  <div className="md:col-span-4">
-                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Etiqueta del Campo</label>
-                    <input
-                      value={newFieldLabel}
-                      onChange={(e) => setNewFieldLabel(e.target.value)}
-                      placeholder="Ej. Lectura Post-Servicio (Ω)"
-                      className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
-                    />
-                  </div>
-                  <div className="md:col-span-4">
-                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Tipo de Campo</label>
-                    <EnterpriseSelect
-                      value={newFieldType}
-                      onChange={(v) => setNewFieldType(v as DynamicWorkflowFieldType)}
-                      options={FIELD_TYPE_OPTIONS}
-                      size="xs"
-                    />
-                  </div>
-                  {newFieldType === 'SELECT' ? (
-                    <div className="md:col-span-2">
-                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Opciones (coma)</label>
-                      <input
-                        value={newFieldOptions}
-                        onChange={(e) => setNewFieldOptions(e.target.value)}
-                        placeholder="Alta, Media, Baja"
-                        className="w-full px-2 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
-                      />
-                    </div>
-                  ) : (
-                    <div className="md:col-span-2 flex items-center gap-1.5 pb-1">
-                      <Switch checked={newFieldRequired} onChange={setNewFieldRequired} />
-                      <span className="text-[11px] font-semibold text-slate-700">Obligatorio</span>
-                    </div>
-                  )}
-                  <div className="md:col-span-2">
-                    <button
-                      type="button"
-                      onClick={handleAddField}
-                      className="w-full px-2.5 py-1.5 rounded-md bg-slate-900 text-white text-xs font-bold cursor-pointer hover:bg-slate-800"
-                    >
-                      + Campo
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* C. Máquina de Estados */}
-              <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
-                  2. Máquina de Estados y Roles Responsables ({draft.workflow_states_json.length})
-                </h4>
-                <div className="flex flex-wrap gap-2">
-                  {draft.workflow_states_json.map((st, idx) => (
-                    <div key={st.state_key} className="px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs flex items-center gap-2">
-                      <span className="font-extrabold text-slate-400">{idx + 1}.</span>
-                      <div>
-                        <div className="font-bold text-slate-900">
-                          {st.label} {st.is_final && <span className="text-[10px] text-emerald-700">(Final)</span>}
-                        </div>
-                        <div className="text-[10px] text-slate-500">
-                          Responsable: {st.responsible_role}
-                          {st.allowed_transitions && st.allowed_transitions.length > 0 && (
-                            <> → {st.allowed_transitions.join(', ')}</>
-                          )}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDraft((p) => ({
-                            ...p,
-                            workflow_states_json: p.workflow_states_json.filter((x) => x.state_key !== st.state_key),
-                          }))
-                        }
-                        className="text-[10px] font-bold text-rose-600 cursor-pointer ml-1"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end bg-emerald-50/40 p-2.5 rounded-lg border border-emerald-100">
-                  <div className="md:col-span-4">
-                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Nombre de la Etapa</label>
-                    <input
-                      value={newStateLabel}
-                      onChange={(e) => setNewStateLabel(e.target.value)}
-                      placeholder="Ej. Aprobado por Ingeniería"
-                      className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
-                    />
-                  </div>
-                  <div className="md:col-span-4">
-                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Rol Responsable</label>
-                    <EnterpriseSelect
-                      value={newStateRole}
-                      onChange={setNewStateRole}
-                      options={ROLE_OPTIONS}
-                      size="xs"
-                      searchable={false}
-                    />
-                  </div>
-                  <div className="md:col-span-2 flex items-center gap-1.5 pb-1">
-                    <Switch checked={newStateFinal} onChange={setNewStateFinal} />
-                    <span className="text-[11px] font-semibold text-slate-700">Etapa Final</span>
-                  </div>
-                  <div className="md:col-span-2">
-                    <button
-                      type="button"
-                      onClick={handleAddState}
-                      className="w-full px-2.5 py-1.5 rounded-md bg-emerald-700 text-white text-xs font-bold cursor-pointer hover:bg-emerald-800"
-                    >
-                      + Etapa
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* D. Reglas de Automatización */}
-              <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                <h4 className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
-                  3. Reglas de Automatización ({draft.automation_rules_json.length})
-                </h4>
-                {draft.automation_rules_json.map((r) => (
-                  <div key={r.rule_id} className="flex items-center justify-between px-3 py-2 rounded-lg bg-amber-50/50 border border-amber-200 text-xs">
                     <div>
-                      <span className="font-extrabold text-amber-900">{r.trigger}</span>
-                      {r.condition_field && (
-                        <span className="ml-1.5 font-mono text-[11px] text-slate-700">
-                          [{r.condition_field} {r.condition_operator || 'GT'} {r.condition_value}]
-                        </span>
-                      )}
-                      {r.trigger === 'ON_STATE_CHANGE' && r.condition_value && (
-                        <span className="ml-1.5 font-mono text-[11px] text-slate-700">→ {r.condition_value}</span>
-                      )}
-                      <span className="mx-1.5 text-slate-400">⇒</span>
-                      <span className="font-bold text-slate-900">{r.action}</span>
-                      <div className="text-[11px] text-slate-600">{r.action_message}</div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDraft((p) => ({
-                          ...p,
-                          automation_rules_json: p.automation_rules_json.filter((x) => x.rule_id !== r.rule_id),
-                        }))
-                      }
-                      className="text-[11px] font-bold text-rose-600 cursor-pointer"
-                    >
-                      Quitar
-                    </button>
-                  </div>
-                ))}
-
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end bg-amber-50/30 p-2.5 rounded-lg border border-amber-100">
-                  <div className="md:col-span-4">
-                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Disparador</label>
-                    <EnterpriseSelect
-                      value={newRuleTrigger}
-                      onChange={(v) => setNewRuleTrigger(v as DynamicWorkflowAutomationDto['trigger'])}
-                      options={TRIGGER_OPTIONS}
-                      size="xs"
-                      searchable={false}
-                    />
-                  </div>
-                  {newRuleTrigger === 'ON_FIELD_THRESHOLD' && (
-                    <>
-                      <div className="md:col-span-3">
-                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Campo</label>
-                        <EnterpriseSelect
-                          value={newRuleField || draftFieldOptions[0]?.value || ''}
-                          onChange={setNewRuleField}
-                          options={draftFieldOptions}
-                          size="xs"
-                        />
-                      </div>
-                      <div className="md:col-span-2">
-                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Condición</label>
-                        <EnterpriseSelect
-                          value={newRuleOp}
-                          onChange={(v) => setNewRuleOp(v as DynamicWorkflowConditionOperator)}
-                          options={OPERATOR_OPTIONS}
-                          size="xs"
-                          searchable={false}
-                        />
-                      </div>
-                      <div className="md:col-span-3">
-                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Valor / Umbral (ej. 1e9)</label>
-                        <input
-                          value={newRuleVal}
-                          onChange={(e) => setNewRuleVal(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
-                        />
-                      </div>
-                    </>
-                  )}
-                  {newRuleTrigger === 'ON_STATE_CHANGE' && (
-                    <div className="md:col-span-4">
-                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Etapa Destino (Clave)</label>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                        Nombre de la Etapa
+                      </label>
                       <input
-                        value={newRuleVal}
-                        onChange={(e) => setNewRuleVal(e.target.value)}
-                        placeholder="Ej. RECHAZADO"
-                        className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+                        value={selectedStage.label}
+                        onChange={(e) => handleUpdateSelectedStage({ label: e.target.value })}
+                        className="w-full px-2.5 py-1 rounded-md border border-slate-300 bg-white text-xs"
                       />
                     </div>
-                  )}
-                  <div className="md:col-span-5">
-                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Acción a Ejecutar</label>
-                    <EnterpriseSelect
-                      value={newRuleAction}
-                      onChange={(v) => setNewRuleAction(v as DynamicWorkflowAutomationAction)}
-                      options={ACTION_OPTIONS}
-                      size="xs"
-                      searchable={false}
-                    />
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                        Rol Responsable
+                      </label>
+                      <EnterpriseSelect
+                        value={selectedStage.responsible_role}
+                        onChange={(v) => handleUpdateSelectedStage({ responsible_role: v })}
+                        options={ROLE_OPTIONS}
+                        size="xs"
+                        searchable={false}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between pt-0.5">
+                      <span className="text-[11px] font-semibold text-slate-700">Marcar como Etapa Final</span>
+                      <Switch
+                        checked={Boolean(selectedStage.is_final)}
+                        onChange={(v) => handleUpdateSelectedStage({ is_final: v })}
+                      />
+                    </div>
+                    {draft.workflow_states_json.length > 1 && (
+                      <div className="space-y-1 pt-1 border-t border-sky-100">
+                        <div className="text-[10px] font-bold text-slate-600">Transiciones Permitidas</div>
+                        <div className="flex flex-wrap gap-1">
+                          {draft.workflow_states_json
+                            .filter((st) => st.state_key !== selectedStage.state_key)
+                            .map((target) => {
+                              const allowed = (selectedStage.allowed_transitions || []).includes(
+                                target.state_key
+                              );
+                              return (
+                                <button
+                                  key={target.state_key}
+                                  type="button"
+                                  onClick={() => handleToggleStageTransition(target.state_key)}
+                                  className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                                    allowed
+                                      ? 'bg-emerald-600 text-white border-emerald-600'
+                                      : 'bg-white text-slate-600 border-slate-200'
+                                  }`}
+                                >
+                                  → {target.label}
+                                </button>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div className="md:col-span-5">
-                    <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Mensaje de la Acción</label>
-                    <input
-                      value={newRuleMsg}
-                      onChange={(e) => setNewRuleMsg(e.target.value)}
-                      placeholder="Ej. Crear CAPA por lectura fuera de especificación"
-                      className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
-                    />
-                  </div>
-                  <div className="md:col-span-2">
+                )}
+
+                {/* Botón de Publicación en Vivo */}
+                <div className="pt-2 border-t border-slate-100 space-y-2">
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="w-full py-2 rounded-lg bg-[#0F4C81] hover:bg-[#0B3B64] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                  >
+                    {saving ? 'Publicando...' : 'Publicar Módulo en Vivo'}
+                  </button>
+                  {activeEditingModuleRecord && (
                     <button
                       type="button"
-                      onClick={handleAddRule}
-                      className="w-full px-2.5 py-1.5 rounded-md bg-amber-600 text-white text-xs font-bold cursor-pointer hover:bg-amber-700"
+                      onClick={() => handleDeleteModule(activeEditingModuleRecord)}
+                      className="w-full py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-bold cursor-pointer"
                     >
-                      + Regla
+                      Eliminar Flujo Publicado
                     </button>
-                  </div>
+                  )}
                 </div>
-              </div>
-            </form>
+              </form>
+            )}
           </Card>
         </div>
       )}
