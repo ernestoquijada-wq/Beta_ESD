@@ -6,10 +6,19 @@ import {
   AiPlatformPolicyDto,
   ApiOperationResult,
   AssetLifecycleProfileDto,
+  AssetSequenceScopeConfigDto,
+  AssetSequenceScopeSavePayload,
   AuditTrailEntryDto,
   B2BCommercialLead,
   B2BQuoteRequestInput,
   B2BSolutionCatalogItem,
+  BiCustomDashboardDto,
+  BiCustomDashboardSavePayload,
+  BiDatasetKey,
+  BiQueryExecutionRequest,
+  BiQueryExecutionResult,
+  BiReadOnlyTokenCreateResult,
+  BiReadOnlyTokenDto,
   BrandingThemeResponse,
   CapaRcaSuggestion,
   CapaRcaSuggestionRequest,
@@ -41,6 +50,10 @@ import {
   KioskStationResponse,
   KnowledgeChunkInput,
   LabelTemplateDto,
+  OrgHierarchyLevelLabelsConfig,
+  OrgHierarchyNodeDto,
+  OrgHierarchyNodeSavePayload,
+  PlaneScope,
   PlantShiftDto,
   PredictiveAssetRisk,
   PrescriptiveRecommendation,
@@ -201,6 +214,30 @@ export interface IDataHubRepository {
   saveWebhook?(payload: TenantWebhookSavePayload): Promise<ApiOperationResult<TenantWebhookDto>>;
   deleteWebhook?(idWebhook: string): Promise<ApiOperationResult>;
   testWebhook?(idWebhook: string): Promise<{ success: boolean; delivery?: WebhookDeliveryLogDto; error?: string }>;
+  getBiCanvasWorkspace?(planeScope?: PlaneScope): Promise<{
+    success: boolean;
+    allowed_datasets: BiDatasetKey[];
+    dashboards: BiCustomDashboardDto[];
+    error?: string;
+  }>;
+  saveBiCustomDashboard?(payload: BiCustomDashboardSavePayload): Promise<{
+    success: boolean;
+    dashboard?: BiCustomDashboardDto;
+    error?: string;
+  }>;
+  deleteBiCustomDashboard?(dashboardId: string, planeScope?: PlaneScope): Promise<ApiOperationResult>;
+  executeBiCanvasQuery?(request: BiQueryExecutionRequest): Promise<BiQueryExecutionResult>;
+  listBiReadOnlyTokens?(): Promise<{
+    success: boolean;
+    tokens: BiReadOnlyTokenDto[];
+    error?: string;
+  }>;
+  createBiReadOnlyToken?(payload: {
+    label: string;
+    allowed_datasets?: BiDatasetKey[];
+    expires_in_days?: number;
+  }): Promise<BiReadOnlyTokenCreateResult>;
+  revokeBiReadOnlyToken?(tokenId: string): Promise<ApiOperationResult>;
 }
 
 export interface IAdminRepository {
@@ -261,6 +298,36 @@ export interface IAdminRepository {
   saveReportExportPolicy?(policy: ReportExportPolicy): Promise<{
     success: boolean;
     policy?: ReportExportPolicy;
+    error?: string;
+  }>;
+  getOrgHierarchyAndSequences?(): Promise<{
+    success: boolean;
+    level_labels: OrgHierarchyLevelLabelsConfig;
+    nodes: OrgHierarchyNodeDto[];
+    sequences: AssetSequenceScopeConfigDto[];
+    error?: string;
+  }>;
+  saveOrgLevelLabels?(labels: OrgHierarchyLevelLabelsConfig): Promise<{
+    success: boolean;
+    level_labels?: OrgHierarchyLevelLabelsConfig;
+    error?: string;
+  }>;
+  saveOrgHierarchyNode?(payload: OrgHierarchyNodeSavePayload): Promise<{
+    success: boolean;
+    node?: OrgHierarchyNodeDto;
+    error?: string;
+  }>;
+  deleteOrgHierarchyNode?(nodeId: string): Promise<ApiOperationResult>;
+  saveAssetSequenceScope?(payload: AssetSequenceScopeSavePayload): Promise<{
+    success: boolean;
+    sequence?: AssetSequenceScopeConfigDto;
+    error?: string;
+  }>;
+  previewNextScopedAssetId?(scopeKey: string): Promise<{
+    success: boolean;
+    next_id?: string;
+    scope_key?: string;
+    id_mode?: string;
     error?: string;
   }>;
 }

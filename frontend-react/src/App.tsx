@@ -17,6 +17,7 @@ import type {
   GlobalPainTelemetryCluster,
   InspectionExecutionMode,
   ModuleId,
+  OrgHierarchyNodeDto,
   PlantShiftDto,
   PredictiveAssetRisk,
   PrescriptiveRecommendation,
@@ -69,6 +70,8 @@ import { SsoFederationGovernancePanel } from './features/admin/SsoFederationGove
 import { TenantBillingPanel } from './features/admin/TenantBillingPanel';
 import { SaaSGlobalPainDashboard } from './features/admin/SaaSGlobalPainDashboard';
 import { SaasPlatformOrchestrationPanel } from './features/admin/SaasPlatformOrchestrationPanel';
+import { OrgHierarchySequencesPanel } from './features/admin/OrgHierarchySequencesPanel';
+import { SelfServiceBiCanvasPanel } from './features/bi/SelfServiceBiCanvasPanel';
 import {
   AiSecurityVaultPanel,
   AuditTrailPanel,
@@ -108,8 +111,8 @@ function normalizeAssetStatus(raw?: string): InventoryAssetItem['estado'] {
   return 'ACTIVO';
 }
 
-type AdminSubTabKey = 'flags' | 'turnos' | 'usuarios' | 'audit' | 'branding' | 'ia' | 'sso' | 'billing';
-type ControlPlaneSubTabKey = 'radar_b2b' | 'ai_registry' | 'staff_pods';
+type AdminSubTabKey = 'flags' | 'jerarquia' | 'turnos' | 'usuarios' | 'audit' | 'branding' | 'ia' | 'sso' | 'billing';
+type ControlPlaneSubTabKey = 'radar_b2b' | 'bi_canvas' | 'ai_registry' | 'staff_pods';
 
 const WorkspaceScreen: React.FC<{
   navigateToCommercialRoute: (route: CommercialRoute) => void;
@@ -165,6 +168,7 @@ const WorkspaceScreen: React.FC<{
   const [storageConfig, setStorageConfig] = useState<TenantStorageConfig | null>(null);
   const [triajePolicy, setTriajePolicy] = useState<TriajePolicyConfig | null>(null);
   const [triajeFindings, setTriajeFindings] = useState<TriajeFindingDto[]>([]);
+  const [orgNodes, setOrgNodes] = useState<OrgHierarchyNodeDto[]>([]);
 
   // Control Plane Global B2B State
   const [clusters, setClusters] = useState<GlobalPainTelemetryCluster[]>([]);
@@ -180,7 +184,7 @@ const WorkspaceScreen: React.FC<{
 
   const loadDomainData = useCallback(async () => {
     try {
-      const [dashRes, topoRes, qualRes, tktRes, driftRes, recRes, shiftsRes, triajeRes] = await Promise.all([
+      const [dashRes, topoRes, qualRes, tktRes, driftRes, recRes, shiftsRes, triajeRes, orgRes] = await Promise.all([
         repositories.dashboard.getSnapshot(false),
         repositories.assets.getTopology(),
         repositories.quality.getCatalog(),
@@ -189,6 +193,9 @@ const WorkspaceScreen: React.FC<{
         repositories.ai.getPrescriptiveRecommendations(''),
         repositories.admin.getPlantShifts ? repositories.admin.getPlantShifts().catch(() => null) : Promise.resolve(null),
         repositories.capa.getTriajeFindings().catch(() => null),
+        repositories.admin.getOrgHierarchyAndSequences
+          ? repositories.admin.getOrgHierarchyAndSequences().catch(() => null)
+          : Promise.resolve(null),
       ]);
 
       if (dashRes?.success) {
@@ -222,6 +229,9 @@ const WorkspaceScreen: React.FC<{
       if (recRes?.success) setRecommendations(recRes.recommendations || []);
       if (triajeRes?.success && Array.isArray(triajeRes.findings)) {
         setTriajeFindings(triajeRes.findings);
+      }
+      if (orgRes?.success && Array.isArray(orgRes.nodes)) {
+        setOrgNodes(orgRes.nodes);
       }
     } catch {
       // Interceptors already surface errors
@@ -371,6 +381,9 @@ const WorkspaceScreen: React.FC<{
           area_nombre: s.nombre_area || s.id_area,
           id_planta: s.id_planta,
           planta_nombre: plantNameMap.get(s.id_planta) || s.id_planta,
+          org_node_id: s.org_node_id,
+          org_node_path: s.org_node_path,
+          standard_pack_code: s.standard_pack_code,
           id_formulario_default: s.id_formulario_default,
           protocolo_nombre: protName,
           tipo_activo: s.tipo_activo,
@@ -546,11 +559,14 @@ const WorkspaceScreen: React.FC<{
 
       const canonicalSaasRole = normalizeControlPlaneRole(session?.rol);
       const canSeeRadar = canSaasRolePerform(session?.rol, 'RADAR_B2B');
+      const canSeeUxBi = canSaasRolePerform(session?.rol, 'UX_FRICTION_ANALYTICS');
+      const canSeeBiCanvas = canSeeRadar || canSeeUxBi;
       const canSeeAiPlatform = canSaasRolePerform(session?.rol, 'AI_PLATFORM_REGISTRY');
       const canSeeStaffPods = canSaasRolePerform(session?.rol, 'STAFF_PODS_ADMIN');
 
       const cpTabs: Array<{ id: ControlPlaneSubTabKey; label: string; show: boolean }> = [
         { id: 'radar_b2b', label: 'Radar Comercial B2B Dual', show: canSeeRadar },
+        { id: 'bi_canvas', label: '📊 BI Canvas 360°', show: canSeeBiCanvas },
         { id: 'ai_registry', label: 'IA Multi-Modelo (Capa 1)', show: canSeeAiPlatform },
         { id: 'staff_pods', label: 'Staff Departamental & Pods', show: canSeeStaffPods },
       ];
@@ -614,6 +630,10 @@ const WorkspaceScreen: React.FC<{
             />
           )}
 
+          {effectiveCpTab === 'bi_canvas' && canSeeBiCanvas && (
+            <SelfServiceBiCanvasPanel planeScope="CONTROL" />
+          )}
+
           {effectiveCpTab === 'ai_registry' && canSeeAiPlatform && (
             <SaasPlatformOrchestrationPanel key="cp-ai" initialTab="ai_registry" />
           )}
@@ -675,6 +695,7 @@ const WorkspaceScreen: React.FC<{
           assets={inventoryAssets}
           plants={effectivePlants}
           areas={effectiveAreas}
+          orgNodes={orgNodes}
           protocols={rawProtocols}
           nextConsecutiveId={nextConsecutiveId}
           onToggleAssetStatus={async (assetId, nextActive) => {
@@ -817,6 +838,7 @@ const WorkspaceScreen: React.FC<{
     if (activeNavId === 'admin') {
       const tabs: Array<{ id: AdminSubTabKey; label: string; show?: boolean }> = [
         { id: 'flags', label: 'Feature Flags' },
+        { id: 'jerarquia', label: 'Jerarquía & Secuencias por Sede' },
         { id: 'turnos', label: 'Turnos por Planta' },
         { id: 'usuarios', label: 'Usuarios RBAC' },
         { id: 'audit', label: 'Audit Trail ISO' },
@@ -897,6 +919,16 @@ const WorkspaceScreen: React.FC<{
                   toast.success('Feature Flags guardados en PostgreSQL');
                   await revalidateWorkspace({ forceRefresh: true });
                 }
+              }}
+            />
+          )}
+
+          {adminSubTab === 'jerarquia' && (
+            <OrgHierarchySequencesPanel
+              plants={effectivePlants}
+              onHierarchyChanged={async () => {
+                await loadDomainData();
+                await revalidateWorkspace({ forceRefresh: true });
               }}
             />
           )}

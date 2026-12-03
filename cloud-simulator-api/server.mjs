@@ -74,6 +74,24 @@ import {
   saveTenantAiGovernanceRecord,
   serializeTenantAiGovernance
 } from './ola5Sprint1Engine.mjs';
+import {
+  authenticateBiReadOnlyToken,
+  createBiReadOnlyTokenRecord,
+  deleteBiCustomDashboardRecord,
+  deleteOrgHierarchyNodeRecord,
+  ensureOla5Sprint2State,
+  executeBiCanvasQueryForContext,
+  exportBiDatasetWithToken,
+  generateNextScopedAssetIdForTenant,
+  getBiCanvasWorkspaceForContext,
+  listBiReadOnlyTokensRecord,
+  normalizeStandardPack,
+  revokeBiReadOnlyTokenRecord,
+  saveAssetSequenceScopeRecord,
+  saveBiCustomDashboardRecord,
+  saveOrgHierarchyNodeRecord,
+  saveOrgLevelLabelsRecord
+} from './ola5Sprint2Engine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '.data');
@@ -121,6 +139,7 @@ function ensureTenantOperationalDefaults(db) {
     if (created.length > 0) dirty = true;
   }
   if (ensureOla5ControlPlaneState(db)) dirty = true;
+  if (ensureOla5Sprint2State(db)) dirty = true;
   return dirty;
 }
 
@@ -432,9 +451,15 @@ async function handleRpcOperation(db, operation, args, ctx) {
       let idVal = String(item[idField] || '').trim();
       if (!idVal) {
         if (key === 'activos') {
-          const seq = computeNextAtomicAssetId(list, tenant.assetSequenceLast || 0, 'ESD');
-          tenant.assetSequenceLast = seq.nextNum;
-          idVal = seq.nextId;
+          const scopeKey = item.org_node_id || item.id_planta || tenant.plantas[0]?.id_planta || 'DEFAULT';
+          const scopedGen = generateNextScopedAssetIdForTenant(tenant, scopeKey, true);
+          if (scopedGen.success && scopedGen.next_id) {
+            idVal = scopedGen.next_id;
+          } else {
+            const seq = computeNextAtomicAssetId(list, tenant.assetSequenceLast || 0, 'ESD');
+            tenant.assetSequenceLast = seq.nextNum;
+            idVal = seq.nextId;
+          }
         } else {
           idVal = `${defaultPrefix}${String(list.length + 1).padStart(4, '0')}`;
         }
@@ -446,13 +471,19 @@ async function handleRpcOperation(db, operation, args, ctx) {
       }
       const idx = list.findIndex((row) => row[idField] === idVal);
       const areaObj = tenant.areas.find((ar) => ar.id_area === item.id_area);
+      const orgNodeObj = item.org_node_id
+        ? (tenant.orgHierarchyNodes || []).find((n) => n.node_id === item.org_node_id)
+        : null;
       const enriched = {
         ...item,
         [idField]: idVal,
         ...(key === 'activos'
           ? {
-              nombre_area: item.nombre_area || areaObj?.nombre_area || 'Área EPA',
-              id_planta: item.id_planta || areaObj?.id_planta || tenant.plantas[0]?.id_planta || 'PLT-AZT-01',
+              nombre_area: item.nombre_area || areaObj?.nombre_area || orgNodeObj?.nombre || 'Área EPA',
+              id_planta: item.id_planta || orgNodeObj?.id_planta_ref || areaObj?.id_planta || tenant.plantas[0]?.id_planta || 'PLT-AZT-01',
+              org_node_id: item.org_node_id ?? (idx >= 0 ? list[idx].org_node_id : null),
+              org_node_path: orgNodeObj?.path_materialized || item.org_node_path || (idx >= 0 ? list[idx].org_node_path : null),
+              standard_pack_code: normalizeStandardPack(item.standard_pack_code || orgNodeObj?.standard_pack_code || (idx >= 0 ? list[idx].standard_pack_code : 'ANSI_ESD_S2020')),
               estado: item.estado || (idx >= 0 ? list[idx].estado : 'ACTIVO'),
               estado_kpi: item.estado_kpi || (idx >= 0 ? list[idx].estado_kpi : 'SIN_AUDITORIA'),
               tipo_activo: item.tipo_activo || (idx >= 0 ? list[idx].tipo_activo : 'TAPETE_DISIPATIVO'),
@@ -575,7 +606,13 @@ async function handleRpcOperation(db, operation, args, ctx) {
         : relaciones
           ? relaciones.map((r) => r.id_pregunta)
           : [];
-      const saved = { ...protocol, id_formulario: id, preguntas_ids: preguntasIds, ...(relaciones ? { relaciones } : {}) };
+      const saved = {
+        ...protocol,
+        id_formulario: id,
+        standard_pack_code: normalizeStandardPack(protocol.standard_pack_code),
+        preguntas_ids: preguntasIds,
+        ...(relaciones ? { relaciones } : {})
+      };
       if (idx >= 0) tenant.formularios[idx] = { ...tenant.formularios[idx], ...saved };
       else tenant.formularios.push(saved);
       recordAuditEvent(tenant, session, 'CALIDAD', idx >= 0 ? 'ACTUALIZAR_CHECKLIST' : 'CREAR_CHECKLIST', `${id}: ${protocol.nombre_formulario || ''}`);
@@ -1070,6 +1107,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
       const record = {
         id_turno: idTurno,
         id_planta: idPlanta,
+        id_area_o_nodo: shift.id_area_o_nodo ? String(shift.id_area_o_nodo).trim() : null,
         codigo_turno: codigo,
         nombre_turno: String(shift.nombre_turno || codigo).trim(),
         hora_inicio: String(shift.hora_inicio || '06:00').trim(),
@@ -1078,6 +1116,11 @@ async function handleRpcOperation(db, operation, args, ctx) {
         dias_operacion: Array.isArray(shift.dias_operacion) && shift.dias_operacion.length > 0
           ? shift.dias_operacion.map(Number)
           : [1, 2, 3, 4, 5, 6],
+        responsable_nombre: shift.responsable_nombre ? String(shift.responsable_nombre).trim() : null,
+        responsable_email: shift.responsable_email ? String(shift.responsable_email).trim().toLowerCase() : null,
+        responsable_telefono: shift.responsable_telefono ? String(shift.responsable_telefono).trim() : null,
+        responsable_extension: shift.responsable_extension ? String(shift.responsable_extension).trim() : null,
+        standard_pack_code: normalizeStandardPack(shift.standard_pack_code),
         orden: Number(shift.orden || 1),
         activo: shift.activo !== false
       };
@@ -1776,10 +1819,15 @@ async function handleRpcOperation(db, operation, args, ctx) {
       tenant.sopChunks = tenant.sopChunks.filter((c) => c.source_doc_id !== codigo);
 
       const nowIso = new Date().toISOString();
+      const sopStandardPack = normalizeStandardPack(p.standard_pack_code);
+      for (const ch of chunks) {
+        ch.standard_pack_code = sopStandardPack;
+      }
       const docRecord = {
         id_sop_doc: idSopDoc,
         tenant_id: tenantId,
         id_planta: p.id_planta || null,
+        standard_pack_code: sopStandardPack,
         codigo_documento: codigo,
         titulo,
         version_doc: version,
@@ -1820,8 +1868,11 @@ async function handleRpcOperation(db, operation, args, ctx) {
     case 'getMatchingSopsForAsset': {
       const p = args[0] || {};
       const queryText = `${p.tipo_activo || ''} ${p.descripcion || ''} ${p.query || ''}`.trim();
+      const requestedPack = p.standard_pack_code ? normalizeStandardPack(p.standard_pack_code) : null;
       const matches = [];
       for (const ch of tenant.sopChunks || []) {
+        const chPack = normalizeStandardPack(ch.standard_pack_code);
+        if (requestedPack && chPack !== requestedPack) continue;
         const score = computeLexicalScore(
           queryText,
           `${ch.source_doc_id || ''} ${ch.doc_title || ''} ${ch.tipo_activo_aplicable || ''} ${ch.chunk_text || ''}`
@@ -2151,6 +2202,148 @@ async function handleRpcOperation(db, operation, args, ctx) {
       return res;
     }
 
+    /* ── Ola 5 Sprint 2: Jerarquía 5 Niveles, Secuencias por Sede, Self-Service BI 360° & BI Token ── */
+    case 'getOrgHierarchyAndSequences': {
+      ensureOla5Sprint2State(db);
+      return {
+        success: true,
+        level_labels: tenant.orgLevelLabels,
+        nodes: tenant.orgHierarchyNodes || [],
+        sequences: tenant.assetSequenceScopes || []
+      };
+    }
+
+    case 'saveOrgLevelLabels': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      ensureOla5Sprint2State(db);
+      const res = saveOrgLevelLabelsRecord(tenant, args[0] || {});
+      if (res.success) {
+        recordAuditEvent(tenant, session, 'ADMIN', 'ACTUALIZAR_NIVELES_JERARQUIA', Object.values(res.level_labels).join(' -> '));
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'saveOrgHierarchyNode': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR']);
+      assertTenantWritable(tenant);
+      ensureOla5Sprint2State(db);
+      const res = saveOrgHierarchyNodeRecord(tenant, args[0] || {});
+      if (res.success && res.node) {
+        recordAuditEvent(tenant, session, 'ADMIN', 'GUARDAR_NODO_ORG', `${res.node.path_materialized} (${res.node.standard_pack_code})`);
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'deleteOrgHierarchyNode': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      ensureOla5Sprint2State(db);
+      const res = deleteOrgHierarchyNodeRecord(tenant, args[0]);
+      if (res.success) {
+        recordAuditEvent(tenant, session, 'ADMIN', 'ELIMINAR_NODO_ORG', String(args[0] || ''));
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'saveAssetSequenceScope': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR']);
+      assertTenantWritable(tenant);
+      ensureOla5Sprint2State(db);
+      const res = saveAssetSequenceScopeRecord(tenant, args[0] || {});
+      if (res.success && res.sequence) {
+        recordAuditEvent(
+          tenant,
+          session,
+          'ADMIN',
+          'ACTUALIZAR_SECUENCIA_SEDE',
+          `${res.sequence.scope_key} (${res.sequence.id_mode} · ${res.sequence.prefix})`
+        );
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'previewNextScopedAssetId': {
+      ensureOla5Sprint2State(db);
+      return generateNextScopedAssetIdForTenant(tenant, String(args[0] || ''), false);
+    }
+
+    case 'getBiCanvasWorkspace': {
+      ensureOla5Sprint2State(db);
+      return getBiCanvasWorkspaceForContext(db, tenant, session, args[0] || 'TENANT');
+    }
+
+    case 'executeBiCanvasQuery': {
+      ensureOla5Sprint2State(db);
+      return executeBiCanvasQueryForContext(db, tenant, session, args[0] || {});
+    }
+
+    case 'saveBiCustomDashboard': {
+      ensureOla5Sprint2State(db);
+      const payload = args[0] || {};
+      if (String(payload.plane_scope || 'TENANT').toUpperCase() !== 'CONTROL') {
+        assertTenantWritable(tenant);
+      }
+      const res = saveBiCustomDashboardRecord(db, tenant, session, payload);
+      if (res.success && res.dashboard) {
+        recordAuditEvent(tenant, session, 'DATAHUB', 'GUARDAR_TABLERO_BI', `${res.dashboard.nombre} (${res.dashboard.widgets.length} widgets)`);
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'deleteBiCustomDashboard': {
+      ensureOla5Sprint2State(db);
+      const [dashboardId, planeScope] = args;
+      const res = deleteBiCustomDashboardRecord(db, tenant, session, dashboardId, planeScope || 'TENANT');
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'listBiReadOnlyTokens': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      ensureOla5Sprint2State(db);
+      return listBiReadOnlyTokensRecord(tenant);
+    }
+
+    case 'createBiReadOnlyToken': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      ensureOla5Sprint2State(db);
+      const res = createBiReadOnlyTokenRecord(tenant, session, args[0] || {});
+      if (res.success && res.token) {
+        recordAuditEvent(tenant, session, 'DATAHUB', 'CREAR_BI_READONLY_TOKEN', `${res.token.label} (${res.token.token_prefix})`);
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'revokeBiReadOnlyToken': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      ensureOla5Sprint2State(db);
+      const res = revokeBiReadOnlyTokenRecord(tenant, args[0]);
+      if (res.success) {
+        recordAuditEvent(tenant, session, 'DATAHUB', 'REVOCAR_BI_READONLY_TOKEN', String(args[0] || ''));
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
     /* ── Sprint 4: Motor RTLS IoT en Vivo (BLE / RFID UHF / UWB) ── */
     case 'getRtlsLiveSnapshot': {
       const idPlanta = String(args[0] || '').trim() || (session?.id_planta && session.id_planta !== 'GLOBAL' ? session.id_planta : '');
@@ -2414,6 +2607,22 @@ const server = http.createServer(async (req, res) => {
       } else {
         sendJson(res, 400, result);
       }
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/v1/bi/export') {
+      ensureOla5Sprint2State(db);
+      const authHeader = String(req.headers.authorization || '');
+      const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const dataset = url.searchParams.get('dataset') || 'AUDITS';
+      const standardPack = url.searchParams.get('standard_pack') || 'ALL';
+      const auth = authenticateBiReadOnlyToken(db, bearer, dataset);
+      if (!auth.ok) {
+        const status = auth.code === 'BI_DATASET_FORBIDDEN' ? 403 : 401;
+        sendJson(res, status, { success: false, code: auth.code, error: auth.error });
+        return;
+      }
+      sendJson(res, 200, exportBiDatasetWithToken(db, auth.tenant, auth.dataset, standardPack));
       return;
     }
 

@@ -22,11 +22,14 @@ import type {
   EsdAssetCategory,
   EstructuraEntityPayload,
   LabelSymbologyMode,
+  OrgHierarchyNodeDto,
   QualityProtocolPayload,
+  StandardPackCode,
   TopologyTableName,
   WorkspaceAreaCatalogItem,
   WorkspacePlantCatalogItem,
 } from '../../core/types/domain';
+import { STANDARD_PACK_CATALOG } from '../../../../src/domain/services/OrgBiOrchestrationService';
 import { LabelTemplateStudioModal } from './components/LabelTemplateStudioModal';
 import { QrBarcodePreview } from './components/QrBarcodePreview';
 import type { LabelAssetData } from './labelEngine';
@@ -38,6 +41,9 @@ export interface InventoryAssetItem {
   area_nombre: string;
   id_planta?: string;
   planta_nombre: string;
+  org_node_id?: string | null;
+  org_node_path?: string | null;
+  standard_pack_code?: StandardPackCode | string;
   id_formulario_default?: string;
   protocolo_nombre: string;
   tipo_activo?: string;
@@ -66,6 +72,7 @@ export interface AssetsInventoryViewProps {
   assets: InventoryAssetItem[];
   plants?: WorkspacePlantCatalogItem[];
   areas?: WorkspaceAreaCatalogItem[];
+  orgNodes?: OrgHierarchyNodeDto[];
   protocols?: QualityProtocolPayload[];
   nextConsecutiveId?: string;
   companyName?: string;
@@ -112,6 +119,7 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
   assets,
   plants = [],
   areas = [],
+  orgNodes = [],
   protocols = [],
   nextConsecutiveId = 'ESD-0007',
   companyName = 'ESD Control',
@@ -946,6 +954,41 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
                         { value: '', label: 'Selecciona área...' },
                         ...modalAreas.map((ar) => ({ value: ar.id_area, label: ar.nombre_area })),
                       ]}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">2b. Nodo Organizacional (5 Niveles)</label>
+                    <EnterpriseSelect
+                      value={String(draft.org_node_id || '')}
+                      placeholder="Vincular nodo jerárquico..."
+                      onChange={(v) => setDraft({ ...draft, org_node_id: v })}
+                      options={[
+                        { value: '', label: 'Sin nodo adicional (usar Área)' },
+                        ...orgNodes
+                          .filter((n) => !draft.id_planta || !n.id_planta_ref || n.id_planta_ref === String(draft.id_planta))
+                          .map((n) => ({
+                            value: n.node_id,
+                            label: `N${n.level_depth} · ${n.nombre}`,
+                            badge: n.codigo_unico,
+                            meta: n.path_materialized,
+                          })),
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Paquete Estándar (`standard_pack_code`)</label>
+                    <EnterpriseSelect
+                      searchable={false}
+                      value={String(draft.standard_pack_code || 'ANSI_ESD_S2020')}
+                      onChange={(v) => setDraft({ ...draft, standard_pack_code: v })}
+                      options={STANDARD_PACK_CATALOG.map((p) => ({
+                        value: p.code,
+                        label: p.label,
+                        badge: p.readyStatus === 'ACTIVE' ? 'ACTIVO' : 'OLA 6',
+                      }))}
                     />
                   </div>
                 </div>

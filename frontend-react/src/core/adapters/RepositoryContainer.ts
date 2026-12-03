@@ -75,7 +75,21 @@ export function createEnterpriseRepositoryContainer(): {
       getWebhooks: () => adapter.invoke('getTenantWebhooks', [], { silent: true }),
       saveWebhook: (payload) => adapter.invoke('saveTenantWebhook', [payload]),
       deleteWebhook: (idWebhook) => adapter.invoke('deleteTenantWebhook', [idWebhook]),
-      testWebhook: (idWebhook) => adapter.invoke('testTenantWebhook', [idWebhook])
+      testWebhook: (idWebhook) => adapter.invoke('testTenantWebhook', [idWebhook]),
+      getBiCanvasWorkspace: (planeScope) =>
+        adapter.invoke('getBiCanvasWorkspace', [planeScope || 'TENANT'], { silent: true }),
+      saveBiCustomDashboard: (payload) =>
+        adapter.invoke('saveBiCustomDashboard', [payload]),
+      deleteBiCustomDashboard: (dashboardId, planeScope) =>
+        adapter.invoke('deleteBiCustomDashboard', [dashboardId, planeScope || 'TENANT']),
+      executeBiCanvasQuery: (request) =>
+        adapter.invoke('executeBiCanvasQuery', [request], { silent: true }),
+      listBiReadOnlyTokens: () =>
+        adapter.invoke('listBiReadOnlyTokens', [], { silent: true }),
+      createBiReadOnlyToken: (payload) =>
+        adapter.invoke('createBiReadOnlyToken', [payload]),
+      revokeBiReadOnlyToken: (tokenId) =>
+        adapter.invoke('revokeBiReadOnlyToken', [tokenId])
     },
     admin: {
       getDirectory: () => adapter.invoke('getAdminData'),
@@ -126,7 +140,19 @@ export function createEnterpriseRepositoryContainer(): {
       getReportExportPolicy: () =>
         adapter.invoke('getReportExportPolicy', [], { silent: true }),
       saveReportExportPolicy: (policy) =>
-        adapter.invoke('saveReportExportPolicy', [policy])
+        adapter.invoke('saveReportExportPolicy', [policy]),
+      getOrgHierarchyAndSequences: () =>
+        adapter.invoke('getOrgHierarchyAndSequences', [], { silent: true }),
+      saveOrgLevelLabels: (labels) =>
+        adapter.invoke('saveOrgLevelLabels', [labels]),
+      saveOrgHierarchyNode: (payload) =>
+        adapter.invoke('saveOrgHierarchyNode', [payload]),
+      deleteOrgHierarchyNode: (nodeId) =>
+        adapter.invoke('deleteOrgHierarchyNode', [nodeId]),
+      saveAssetSequenceScope: (payload) =>
+        adapter.invoke('saveAssetSequenceScope', [payload]),
+      previewNextScopedAssetId: (scopeKey) =>
+        adapter.invoke('previewNextScopedAssetId', [scopeKey], { silent: true })
     },
     billing: {
       getPlansCatalog: () => adapter.invoke('getCommercialPlansCatalog', [], { silent: true }),

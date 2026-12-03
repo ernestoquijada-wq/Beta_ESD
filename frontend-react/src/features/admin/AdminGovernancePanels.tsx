@@ -8,6 +8,7 @@ import type {
   AiModelProviderType,
   AuditTrailEntryDto,
   CorporateRole,
+  OrgHierarchyNodeDto,
   PlantShiftDto,
   TenantAiGovernancePolicyDto,
   TenantAiOperationalTone,
@@ -773,12 +774,18 @@ export const PlantShiftsPanel: React.FC<{
     plants[0]?.timezone_iana || 'America/Mexico_City'
   );
   const [shifts, setShifts] = useState<PlantShiftDto[]>([]);
+  const [orgNodes, setOrgNodes] = useState<OrgHierarchyNodeDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const [editingId, setEditingId] = useState<string>('');
   const [codigo, setCodigo] = useState<string>('T1');
   const [nombre, setNombre] = useState<string>('Matutino');
+  const [idAreaONodo, setIdAreaONodo] = useState<string>('');
+  const [responsableNombre, setResponsableNombre] = useState<string>('');
+  const [responsableEmail, setResponsableEmail] = useState<string>('');
+  const [responsableTelefono, setResponsableTelefono] = useState<string>('');
+  const [responsableExtension, setResponsableExtension] = useState<string>('');
   const [horaInicio, setHoraInicio] = useState<string>('06:00');
   const [horaFin, setHoraFin] = useState<string>('14:00');
   const [dias, setDias] = useState<number[]>([1, 2, 3, 4, 5, 6]);
@@ -788,8 +795,12 @@ export const PlantShiftsPanel: React.FC<{
   const loadShifts = async (plantId: string) => {
     setLoading(true);
     try {
-      const res = await repositories.admin.getPlantShifts?.(plantId);
+      const [res, orgRes] = await Promise.all([
+        repositories.admin.getPlantShifts?.(plantId),
+        repositories.admin.getOrgHierarchyAndSequences?.(),
+      ]);
       if (res?.success) setShifts(res.turnos || []);
+      if (orgRes?.success) setOrgNodes(orgRes.nodes || []);
     } finally {
       setLoading(false);
     }
@@ -808,6 +819,11 @@ export const PlantShiftsPanel: React.FC<{
     const nextNum = shifts.length + 1;
     setCodigo(`T${nextNum}`);
     setNombre(`Turno ${nextNum}`);
+    setIdAreaONodo('');
+    setResponsableNombre('');
+    setResponsableEmail('');
+    setResponsableTelefono('');
+    setResponsableExtension('');
     setHoraInicio('06:00');
     setHoraFin('14:00');
     setDias([1, 2, 3, 4, 5, 6]);
@@ -819,6 +835,11 @@ export const PlantShiftsPanel: React.FC<{
     setEditingId(sh.id_turno);
     setCodigo(sh.codigo_turno);
     setNombre(sh.nombre_turno);
+    setIdAreaONodo(sh.id_area_o_nodo || '');
+    setResponsableNombre(sh.responsable_nombre || '');
+    setResponsableEmail(sh.responsable_email || '');
+    setResponsableTelefono(sh.responsable_telefono || '');
+    setResponsableExtension(sh.responsable_extension || '');
     setHoraInicio(sh.hora_inicio);
     setHoraFin(sh.hora_fin);
     setDias(sh.dias_operacion?.length ? sh.dias_operacion : [1, 2, 3, 4, 5, 6]);
@@ -838,12 +859,17 @@ export const PlantShiftsPanel: React.FC<{
       const res = await repositories.admin.savePlantShift?.({
         id_turno: editingId,
         id_planta: selectedPlantId,
+        id_area_o_nodo: idAreaONodo || null,
         codigo_turno: codigo.trim().toUpperCase(),
         nombre_turno: nombre.trim(),
         hora_inicio: horaInicio,
         hora_fin: horaFin,
         cruza_medianoche: crossesMidnight,
         dias_operacion: dias.length > 0 ? dias : [1, 2, 3, 4, 5],
+        responsable_nombre: responsableNombre.trim() || null,
+        responsable_email: responsableEmail.trim() || null,
+        responsable_telefono: responsableTelefono.trim() || null,
+        responsable_extension: responsableExtension.trim() || null,
         orden,
         activo,
         timezone_iana: timezoneIana,
@@ -1005,6 +1031,75 @@ export const PlantShiftsPanel: React.FC<{
               </div>
             </div>
 
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Nodo / Área / Proyecto Vinculado (Opcional)</label>
+              <EnterpriseSelect
+                value={idAreaONodo}
+                onChange={setIdAreaONodo}
+                options={[
+                  { value: '', label: 'Toda la Planta (Turno General)' },
+                  ...orgNodes
+                    .filter((n) => !n.id_planta_ref || n.id_planta_ref === selectedPlantId)
+                    .map((n) => ({
+                      value: n.node_id,
+                      label: `N${n.level_depth} · ${n.nombre}`,
+                      badge: n.codigo_unico,
+                      meta: n.path_materialized,
+                    })),
+                ]}
+              />
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+              <div className="font-bold text-slate-800 text-[11px]">
+                Contacto del Responsable en Turno (Alertas Dirigidas)
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-0.5">Nombre Responsable</label>
+                  <input
+                    type="text"
+                    value={responsableNombre}
+                    onChange={(e) => setResponsableNombre(e.target.value)}
+                    placeholder="Ej. Laura Torres"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-0.5">Correo Corporativo</label>
+                  <input
+                    type="email"
+                    value={responsableEmail}
+                    onChange={(e) => setResponsableEmail(e.target.value)}
+                    placeholder="responsable@empresa.com"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2">
+                  <label className="block font-semibold text-slate-600 mb-0.5">Celular / WhatsApp</label>
+                  <input
+                    type="tel"
+                    value={responsableTelefono}
+                    onChange={(e) => setResponsableTelefono(e.target.value)}
+                    placeholder="+52 33 1450 2200"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-0.5">Extensión</label>
+                  <input
+                    type="text"
+                    value={responsableExtension}
+                    onChange={(e) => setResponsableExtension(e.target.value)}
+                    placeholder="4101"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono"
+                  />
+                </div>
+              </div>
+            </div>
+
             <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
@@ -1066,7 +1161,20 @@ export const PlantShiftsPanel: React.FC<{
                       {WEEKDAYS_SHORT.filter((d) => (sh.dias_operacion || []).includes(d.id))
                         .map((d) => d.label)
                         .join(', ') || 'Todos'}
+                      {sh.id_area_o_nodo && (
+                        <span className="ml-2 font-mono text-indigo-700 font-semibold">
+                          · Nodo: {orgNodes.find((n) => n.node_id === sh.id_area_o_nodo)?.nombre || sh.id_area_o_nodo}
+                        </span>
+                      )}
                     </p>
+                    {(sh.responsable_nombre || sh.responsable_email || sh.responsable_telefono) && (
+                      <p className="text-[11px] text-slate-600 font-mono">
+                        Resp: <strong>{sh.responsable_nombre || 'N/A'}</strong>
+                        {sh.responsable_email ? ` · ${sh.responsable_email}` : ''}
+                        {sh.responsable_telefono ? ` · Tel/WA: ${sh.responsable_telefono}` : ''}
+                        {sh.responsable_extension ? ` ext. ${sh.responsable_extension}` : ''}
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <button

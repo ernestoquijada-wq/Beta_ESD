@@ -966,12 +966,18 @@ export interface WebhookDeliveryLogDto {
 export interface PlantShiftDto {
   id_turno: string;
   id_planta: string;
+  id_area_o_nodo?: string | null;
   codigo_turno: string;
   nombre_turno: string;
   hora_inicio: string;
   hora_fin: string;
   cruza_medianoche?: boolean;
   dias_operacion: number[];
+  responsable_nombre?: string | null;
+  responsable_email?: string | null;
+  responsable_telefono?: string | null;
+  responsable_extension?: string | null;
+  standard_pack_code?: StandardPackCode | string;
   orden?: number;
   activo: boolean;
 }
@@ -1119,6 +1125,9 @@ export interface DashboardStationDto {
   id_activo: string;
   id_planta: string;
   id_area: string;
+  org_node_id?: string | null;
+  org_node_path?: string | null;
+  standard_pack_code?: StandardPackCode | string;
   nombre_area?: string;
   descripcion: string;
   tipo_activo: string;
@@ -1279,6 +1288,7 @@ export interface QualityProtocolPayload {
   nombre_formulario: string;
   descripcion?: string;
   frecuencia_dias?: number;
+  standard_pack_code?: StandardPackCode | string;
   recurrencia?: RecurrenceRuleConfig;
   preguntas_ids?: string[];
   relaciones?: QualityProtocolRelation[];
@@ -2018,4 +2028,201 @@ export interface TenantAiGovernanceSavePayload {
   byom_endpoint_url?: string | null;
   byom_model_id?: string | null;
   byom_api_key_raw?: string;
+}
+
+/* --------------------------------------------------------------------------
+ * 9. OLA 5 (SPRINT 2): JERARQUÍA 5 NIVELES, SECUENCIAS POR SEDE, BI 360° & LPA PACK
+ * -------------------------------------------------------------------------- */
+
+export type StandardPackCode =
+  | 'ANSI_ESD_S2020'
+  | 'LPA_LAYERED_AUDIT'
+  | 'ISO_9001_IATF'
+  | 'CUSTOM_INDUSTRIAL';
+
+export interface OrgHierarchyLevelLabelsConfig {
+  level_1: string;
+  level_2: string;
+  level_3: string;
+  level_4: string;
+  level_5: string;
+}
+
+export interface OrgHierarchyNodeDto {
+  node_id: string;
+  tenant_id: string;
+  parent_node_id: string | null;
+  id_planta_ref?: string | null;
+  level_depth: 1 | 2 | 3 | 4 | 5;
+  level_type_label: string;
+  nombre: string;
+  codigo_unico: string;
+  color_etiqueta: string;
+  path_materialized: string;
+  standard_pack_code: StandardPackCode;
+  activo: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface OrgHierarchyNodeSavePayload {
+  node_id?: string;
+  parent_node_id?: string | null;
+  id_planta_ref?: string | null;
+  level_depth: 1 | 2 | 3 | 4 | 5;
+  level_type_label?: string;
+  nombre: string;
+  codigo_unico: string;
+  color_etiqueta?: string;
+  standard_pack_code?: StandardPackCode;
+  activo?: boolean;
+}
+
+export interface OrgHierarchyTreeNode extends OrgHierarchyNodeDto {
+  children: OrgHierarchyTreeNode[];
+}
+
+export type AssetIdSequenceMode = 'SEQUENTIAL' | 'ALPHANUM_RANDOM';
+
+export interface AssetSequenceScopeConfigDto {
+  scope_key: string;
+  scope_label: string;
+  id_planta?: string | null;
+  org_node_id?: string | null;
+  id_mode: AssetIdSequenceMode;
+  prefix: string;
+  padding_digits: number;
+  ultimo_consecutivo: number;
+  random_length: number;
+  standard_pack_code: StandardPackCode;
+  updated_at?: string;
+}
+
+export interface AssetSequenceScopeSavePayload {
+  scope_key: string;
+  scope_label?: string;
+  id_planta?: string | null;
+  org_node_id?: string | null;
+  id_mode: AssetIdSequenceMode;
+  prefix: string;
+  padding_digits?: number;
+  random_length?: number;
+  standard_pack_code?: StandardPackCode;
+}
+
+export type BiDatasetKey =
+  | 'AUDITS'
+  | 'CAPA'
+  | 'RUL_MTBF'
+  | 'RTLS'
+  | 'UX_FRICTION'
+  | 'COMMERCIAL_RADAR';
+
+export type BiMetricKey =
+  | 'COUNT'
+  | 'AVG_CYCLE_MIN'
+  | 'COMPLIANCE_PCT'
+  | 'MTBF_DAYS'
+  | 'FAILURE_RATE_PCT';
+
+export type BiDimensionKey =
+  | 'ORG_NODE'
+  | 'SHIFT'
+  | 'ASSET_CATEGORY'
+  | 'SEVERITY'
+  | 'COMPONENT'
+  | 'PLANT'
+  | 'STANDARD_PACK';
+
+export type BiWidgetType =
+  | 'KPI_SUMMARY'
+  | 'HEATMAP_MATRIX'
+  | 'BAR_SERIES'
+  | 'PIVOT_TABLE';
+
+export interface BiWidgetConfigDto {
+  widget_id: string;
+  title: string;
+  widget_type: BiWidgetType;
+  dataset: BiDatasetKey;
+  metric: BiMetricKey;
+  row_dimension: BiDimensionKey;
+  col_dimension?: BiDimensionKey | null;
+  standard_pack_filter?: StandardPackCode | 'ALL';
+}
+
+export interface BiCustomDashboardDto {
+  dashboard_id: string;
+  plane_scope: PlaneScope;
+  tenant_id?: string | null;
+  owner_email: string;
+  allowed_roles?: string[];
+  nombre: string;
+  descripcion?: string;
+  is_shared_org: boolean;
+  standard_pack_code: StandardPackCode | 'ALL';
+  widgets: BiWidgetConfigDto[];
+  updated_at: string;
+}
+
+export interface BiCustomDashboardSavePayload {
+  dashboard_id?: string;
+  plane_scope?: PlaneScope;
+  nombre: string;
+  descripcion?: string;
+  is_shared_org?: boolean;
+  standard_pack_code?: StandardPackCode | 'ALL';
+  widgets: BiWidgetConfigDto[];
+}
+
+export interface BiQueryExecutionRequest {
+  plane_scope: PlaneScope;
+  dataset: BiDatasetKey;
+  metric: BiMetricKey;
+  row_dimension: BiDimensionKey;
+  col_dimension?: BiDimensionKey | null;
+  standard_pack_filter?: StandardPackCode | 'ALL';
+}
+
+export interface BiHeatmapMatrixCell {
+  row_key: string;
+  col_key: string;
+  value: number;
+  count: number;
+  intensity: number;
+}
+
+export interface BiQueryExecutionResult {
+  success: boolean;
+  dataset: BiDatasetKey;
+  metric: BiMetricKey;
+  metric_label: string;
+  unit: string;
+  total_records: number;
+  summary_value: number;
+  row_keys: string[];
+  col_keys: string[];
+  cells: BiHeatmapMatrixCell[];
+  series: Array<{ label: string; value: number; count: number }>;
+  error?: string;
+}
+
+export interface BiReadOnlyTokenDto {
+  token_id: string;
+  tenant_id: string;
+  label: string;
+  token_prefix: string;
+  allowed_datasets: BiDatasetKey[];
+  expires_at_utc?: string | null;
+  revoked_at_utc?: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+export interface BiReadOnlyTokenCreateResult {
+  success: boolean;
+  token?: BiReadOnlyTokenDto;
+  raw_bearer_token?: string;
+  endpoint_url_template?: string;
+  error?: string;
 }

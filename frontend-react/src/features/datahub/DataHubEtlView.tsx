@@ -7,9 +7,10 @@ import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import { DataHubBiReportBuilderPanel } from './components/DataHubBiReportBuilderPanel';
 import { DataHubReportPolicyPanel } from './components/DataHubReportPolicyPanel';
 import { DataHubWebhooksPanel } from './components/DataHubWebhooksPanel';
+import { SelfServiceBiCanvasPanel } from '../bi/SelfServiceBiCanvasPanel';
 import { RtlsHardwareConfigPanel } from '../rtls/RtlsHardwareConfigPanel';
 
-type DataHubSectionTab = 'etl' | 'bi_builder' | 'report_policy' | 'webhooks' | 'rtls';
+type DataHubSectionTab = 'etl' | 'bi_canvas' | 'bi_builder' | 'report_policy' | 'webhooks' | 'rtls';
 
 const DATASETS = [
   { id: 'MASTER_EAV_PIVOT', label: 'Auditorías EAV', desc: 'Lecturas científicas y dictámenes S20.20' },
@@ -139,6 +140,7 @@ export const DataHubEtlView: React.FC = () => {
             {(
               [
                 { id: 'etl', label: 'Exportación ETL' },
+                { id: 'bi_canvas', label: '📊 BI Canvas 360° & Token' },
                 { id: 'bi_builder', label: 'BI & Report Builder' },
                 { id: 'report_policy', label: 'Política Reportes PDF/Excel' },
                 { id: 'webhooks', label: 'Conexiones Webhook' },
@@ -181,6 +183,8 @@ export const DataHubEtlView: React.FC = () => {
           )}
         </div>
       </Card>
+
+      {sectionTab === 'bi_canvas' && <SelfServiceBiCanvasPanel planeScope="TENANT" />}
 
       {sectionTab === 'bi_builder' && <DataHubBiReportBuilderPanel />}
 
