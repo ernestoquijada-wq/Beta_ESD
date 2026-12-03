@@ -511,29 +511,96 @@ export function generateNextScopedAssetIdForTenant(tenant, scopeKey, commitCount
   return { success: true, next_id: candidate, scope_key: scope.scope_key, id_mode: 'SEQUENTIAL', next_counter: nextNum };
 }
 
-export function resolveAllowedBiDatasetsForSession(session, planeScope = 'TENANT') {
+function resolveDynamicBiDatasetsForContext(db, tenant, session, planeScope = 'TENANT') {
+  const keys = [];
+  const labels = {};
+  const modules = db?.controlPlane?.dynamicWorkflowModules || [];
+  if (!Array.isArray(modules) || modules.length === 0) return { keys, labels };
+
   const scope = String(planeScope || 'TENANT').toUpperCase() === 'CONTROL' ? 'CONTROL' : 'TENANT';
+  const planCode = String(tenant?.entitlements?.plan_codigo || 'PRO_MULTI_SITE').toUpperCase();
+  const canonicalCp = normalizeControlPlaneRole(session?.rol);
+
+  for (const mod of modules) {
+    if (!mod.activo || !mod.expose_in_bi_canvas) continue;
+    if (scope === 'TENANT') {
+      if (mod.target_plane !== 'TENANT') continue;
+      const plans = Array.isArray(mod.enabled_plans_json) ? mod.enabled_plans_json.map((p) => String(p).toUpperCase()) : [];
+      if (plans.length > 0 && !plans.includes(planCode) && canonicalCp !== 'SAAS_OWNER') continue;
+    } else if (!canonicalCp) {
+      continue;
+    }
+    const key = `DYN_${String(mod.slug || '').toUpperCase().replace(/[^A-Z0-9_]/g, '_')}`;
+    keys.push(key);
+    labels[key] = `Flujo No-Code: ${mod.nombre_ejecutivo}`;
+  }
+  return { keys, labels };
+}
+
+export function resolveAllowedBiDatasetsForSession(session, planeScope = 'TENANT', db = null, tenant = null) {
+  const scope = String(planeScope || 'TENANT').toUpperCase() === 'CONTROL' ? 'CONTROL' : 'TENANT';
+  const dyn = db ? resolveDynamicBiDatasetsForContext(db, tenant, session, scope) : { keys: [] };
   if (scope === 'TENANT') {
-    return ['AUDITS', 'CAPA', 'RUL_MTBF', 'RTLS'];
+    return ['AUDITS', 'CAPA', 'RUL_MTBF', 'RTLS', ...dyn.keys];
   }
   const canonical = normalizeControlPlaneRole(session?.rol);
   if (!canonical) return [];
   if (canonical === 'SAAS_OWNER') {
-    return ['COMMERCIAL_RADAR', 'UX_FRICTION', 'AUDITS', 'CAPA', 'RUL_MTBF', 'RTLS'];
+    return ['COMMERCIAL_RADAR', 'UX_FRICTION', 'AUDITS', 'CAPA', 'RUL_MTBF', 'RTLS', ...dyn.keys];
   }
   if (canonical === 'SAAS_SALES_B2B') {
-    return ['COMMERCIAL_RADAR'];
+    return ['COMMERCIAL_RADAR', ...dyn.keys];
   }
   if (canonical === 'SAAS_PRODUCT_ANALYST') {
-    return ['UX_FRICTION'];
+    return ['UX_FRICTION', ...dyn.keys];
   }
   return [];
 }
 
-function buildFlatRecordsForDataset(db, tenant, dataset) {
-  const assetById = new Map((tenant.activos || []).map((a) => [a.id_activo, a]));
-  const plantNameById = new Map((tenant.plantas || []).map((p) => [p.id_planta, p.nombre_planta]));
-  const nodeById = new Map((tenant.orgHierarchyNodes || []).map((n) => [n.node_id, n]));
+function buildFlatRecordsForDataset(db, tenant, dataset, planeScope = 'TENANT') {
+  const assetById = new Map((tenant?.activos || []).map((a) => [a.id_activo, a]));
+  const plantNameById = new Map((tenant?.plantas || []).map((p) => [p.id_planta, p.nombre_planta]));
+  const nodeById = new Map((tenant?.orgHierarchyNodes || []).map((n) => [n.node_id, n]));
+
+  if (String(dataset || '').startsWith('DYN_')) {
+    const targetSlug = String(dataset).slice(4).toLowerCase();
+    const mod = (db?.controlPlane?.dynamicWorkflowModules || []).find(
+      (m) => String(m.slug || '').toLowerCase() === targetSlug
+    );
+    if (!mod) return [];
+    const finalStates = new Set(
+      (mod.workflow_states_json || []).filter((s) => s.is_final).map((s) => String(s.state_key).toUpperCase())
+    );
+    const stateLabelByKey = new Map(
+      (mod.workflow_states_json || []).map((s) => [String(s.state_key).toUpperCase(), s.label])
+    );
+    const allRecs = db?.dynamicWorkflowRecords || [];
+    const scopedRecs = allRecs.filter((r) => {
+      if (r.workflow_module_id !== mod.workflow_module_id) return false;
+      if (planeScope === 'TENANT') return r.tenant_id === tenant?.tenant_id;
+      return true;
+    });
+    return scopedRecs.map((r) => {
+      const stateKey = String(r.current_state || '').toUpperCase();
+      const isFinal = finalStates.has(stateKey);
+      const hasCapaAuto = (r.automation_logs_json || []).some((l) => l.action === 'CREATE_CAPA_TICKET');
+      const nodeObj = r.org_node_id ? nodeById.get(r.org_node_id) : null;
+      return {
+        org_node: nodeObj?.nombre || r.org_node_id || 'General Planta',
+        shift: String(r.created_at || '').slice(0, 10) || 'Hoy',
+        asset_category: r.id_activo_ref || mod.nombre_ejecutivo,
+        severity: stateLabelByKey.get(stateKey) || stateKey,
+        component: stateLabelByKey.get(stateKey) || stateKey,
+        plant: plantNameById.get(r.id_planta) || r.id_planta || 'Planta Principal',
+        standard_pack: 'CUSTOM_INDUSTRIAL',
+        passed: isFinal && !hasCapaAuto,
+        failed: hasCapaAuto || stateKey === 'RECHAZADO',
+        cycle_minutes: Math.max(1, (r.state_history_json || []).length * 15),
+        mtbf_days: 30,
+        weight: 1
+      };
+    });
+  }
 
   const resolveAssetNodeName = (asset) => {
     if (!asset) return 'Sin Nodo';
@@ -707,7 +774,7 @@ function computeMetricValue(bucket, metric) {
 export function executeBiCanvasQueryForContext(db, tenant, session, request) {
   const planeScope = String(request?.plane_scope || 'TENANT').toUpperCase() === 'CONTROL' ? 'CONTROL' : 'TENANT';
   const dataset = String(request?.dataset || 'AUDITS').toUpperCase();
-  const allowed = resolveAllowedBiDatasetsForSession(session, planeScope);
+  const allowed = resolveAllowedBiDatasetsForSession(session, planeScope, db, tenant);
 
   if (!allowed.includes(dataset)) {
     return {
@@ -727,7 +794,7 @@ export function executeBiCanvasQueryForContext(db, tenant, session, request) {
   }
 
   const packFilter = String(request?.standard_pack_filter || 'ALL').toUpperCase();
-  let rows = buildFlatRecordsForDataset(db, tenant, dataset);
+  let rows = buildFlatRecordsForDataset(db, tenant, dataset, planeScope);
   if (packFilter !== 'ALL') {
     rows = rows.filter((r) => normalizeStandardPack(r.standard_pack) === packFilter);
   }
@@ -797,27 +864,34 @@ export function executeBiCanvasQueryForContext(db, tenant, session, request) {
 
 export function getBiCanvasWorkspaceForContext(db, tenant, session, planeScope = 'TENANT') {
   const scope = String(planeScope || 'TENANT').toUpperCase() === 'CONTROL' ? 'CONTROL' : 'TENANT';
-  const allowedDatasets = resolveAllowedBiDatasetsForSession(session, scope);
+  const allowedDatasets = resolveAllowedBiDatasetsForSession(session, scope, db, tenant);
+  const { labels: dynamicDatasetLabels } = resolveDynamicBiDatasetsForContext(db, tenant, session, scope);
   if (scope === 'CONTROL') {
     if (!isControlPlaneRole(session?.rol)) {
-      return { success: false, allowed_datasets: [], dashboards: [], error: 'Acceso restringido al Control Plane.' };
+      return { success: false, allowed_datasets: [], dynamic_dataset_labels: {}, dashboards: [], error: 'Acceso restringido al Control Plane.' };
     }
     const dashboards = (db.controlPlane.internalBiDashboards || []).map((d) => ({
       ...d,
       widgets: (d.widgets || []).filter((w) => allowedDatasets.includes(w.dataset))
     }));
-    return { success: true, allowed_datasets: allowedDatasets, dashboards };
+    return {
+      success: true,
+      allowed_datasets: allowedDatasets,
+      dynamic_dataset_labels: dynamicDatasetLabels,
+      dashboards
+    };
   }
   return {
     success: true,
     allowed_datasets: allowedDatasets,
+    dynamic_dataset_labels: dynamicDatasetLabels,
     dashboards: tenant.biCustomDashboards || []
   };
 }
 
 export function saveBiCustomDashboardRecord(db, tenant, session, payload) {
   const scope = String(payload?.plane_scope || 'TENANT').toUpperCase() === 'CONTROL' ? 'CONTROL' : 'TENANT';
-  const allowedDatasets = resolveAllowedBiDatasetsForSession(session, scope);
+  const allowedDatasets = resolveAllowedBiDatasetsForSession(session, scope, db, tenant);
   if (allowedDatasets.length === 0) {
     return { success: false, error: 'Tu rol no tiene datasets autorizados en este plano BI.' };
   }

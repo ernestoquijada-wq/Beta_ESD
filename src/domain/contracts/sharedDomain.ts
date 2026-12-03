@@ -2116,7 +2116,8 @@ export type BiDatasetKey =
   | 'RUL_MTBF'
   | 'RTLS'
   | 'UX_FRICTION'
-  | 'COMMERCIAL_RADAR';
+  | 'COMMERCIAL_RADAR'
+  | `DYN_${string}`;
 
 export type BiMetricKey =
   | 'COUNT'
@@ -2722,10 +2723,22 @@ export interface PlatformModuleRegistryEntryDto {
   updated_at?: string;
 }
 
+export type DynamicWorkflowFieldType =
+  | 'TEXT'
+  | 'TEXTAREA'
+  | 'NUMBER'
+  | 'SELECT'
+  | 'DATE'
+  | 'PHOTO_EVIDENCE'
+  | 'SCIENTIFIC_READING'
+  | 'ASSET_REF'
+  | 'ORG_NODE_REF'
+  | 'BOOLEAN';
+
 export interface DynamicWorkflowFieldDto {
   field_key: string;
   label: string;
-  field_type: 'TEXT' | 'TEXTAREA' | 'NUMBER' | 'SELECT' | 'DATE' | 'PHOTO_EVIDENCE' | 'SCIENTIFIC_READING' | 'BOOLEAN';
+  field_type: DynamicWorkflowFieldType;
   required: boolean;
   options?: string[];
   min_value?: number;
@@ -2736,16 +2749,27 @@ export interface DynamicWorkflowStateDto {
   state_key: string;
   label: string;
   responsible_role: string;
+  allowed_transitions?: string[];
   require_comment?: boolean;
   is_final?: boolean;
 }
+
+export type DynamicWorkflowAutomationAction =
+  | 'CREATE_CAPA_TICKET'
+  | 'CREATE_SUPPORT_TICKET'
+  | 'SEND_SHIFT_ALERT'
+  | 'NOTIFY_SALES_OPPORTUNITY'
+  | 'DISPATCH_WEBHOOK';
+
+export type DynamicWorkflowConditionOperator = 'EQ' | 'NEQ' | 'GT' | 'LT' | 'CONTAINS';
 
 export interface DynamicWorkflowAutomationDto {
   rule_id: string;
   trigger: 'ON_CREATE' | 'ON_STATE_CHANGE' | 'ON_FIELD_THRESHOLD';
   condition_field?: string;
+  condition_operator?: DynamicWorkflowConditionOperator;
   condition_value?: string;
-  action: 'CREATE_CAPA_TICKET' | 'CREATE_SUPPORT_TICKET' | 'SEND_SHIFT_ALERT' | 'NOTIFY_SALES_OPPORTUNITY';
+  action: DynamicWorkflowAutomationAction;
   action_message: string;
 }
 
@@ -2765,4 +2789,53 @@ export interface DynamicWorkflowModuleDto {
   activo: boolean;
   version_num: number;
   updated_at?: string;
+}
+
+export interface DynamicWorkflowStateTransitionLogDto {
+  from_state: string | null;
+  to_state: string;
+  actor_email: string;
+  actor_role: string;
+  comment?: string;
+  timestamp: string;
+}
+
+export interface DynamicWorkflowAutomationLogDto {
+  rule_id: string;
+  trigger: 'ON_CREATE' | 'ON_STATE_CHANGE' | 'ON_FIELD_THRESHOLD';
+  action: DynamicWorkflowAutomationAction;
+  summary: string;
+  timestamp: string;
+}
+
+export interface DynamicWorkflowRecordDto {
+  record_id: string;
+  workflow_module_id: string;
+  module_slug: string;
+  tenant_id: string;
+  id_planta?: string | null;
+  org_node_id?: string | null;
+  id_activo_ref?: string | null;
+  current_state: string;
+  form_data_json: Record<string, string | number | boolean | null>;
+  state_history_json: DynamicWorkflowStateTransitionLogDto[];
+  automation_logs_json?: DynamicWorkflowAutomationLogDto[];
+  created_by_email: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EffectiveModuleResolutionDto {
+  module_key: string;
+  enabled: boolean;
+  source: 'TENANT_OVERRIDE' | 'PLAN_ENTITLEMENT' | 'GLOBAL_SWITCH';
+  sub_capabilities: Record<string, boolean>;
+}
+
+export interface NoCodeRuntimeWorkspaceResponse {
+  success: boolean;
+  registry: PlatformModuleRegistryEntryDto[];
+  effective_modules: Record<string, EffectiveModuleResolutionDto>;
+  dynamic_modules: DynamicWorkflowModuleDto[];
+  error?: string;
 }

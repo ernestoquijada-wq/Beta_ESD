@@ -278,15 +278,12 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
             {FOCUS_TITLES[focusSection].title}
           </h2>
           <p className="text-xs text-slate-600 mt-0.5">{FOCUS_TITLES[focusSection].subtitle}</p>
-          <p className="text-xs text-slate-500">
-            Cola filtrada estrictamente por tus Pods Regionales asignados · Notas internas aisladas del cliente · Escalamiento automático L1 → L2 por SLA.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex gap-1">
             {assignedPods.map((p) => (
               <span key={p} className="px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-800 font-mono text-[10px] font-bold">
-                Pod {p}
+                Región {p}
               </span>
             ))}
           </div>
@@ -297,31 +294,53 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
                 onClick={() => setSubTab('queue')}
                 className={`px-3 py-1 rounded-md cursor-pointer ${subTab === 'queue' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
               >
-                Cola Regional &amp; Assist
+                Bandeja y Asistente
               </button>
               <button
                 type="button"
                 onClick={() => setSubTab('sla_forms')}
                 className={`px-3 py-1 rounded-md cursor-pointer ${subTab === 'sla_forms' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
               >
-                SLAs &amp; Formularios Dinámicos
+                Tiempos de Respuesta y Formularios
               </button>
             </div>
           )}
         </div>
       </Card>
 
+      {focusSection === 'remote' && subTab === 'queue' && (
+        <Card className="p-3.5 border-indigo-200 bg-indigo-50/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div>
+            <span className="font-extrabold text-indigo-900">
+              Accesos Remotos Temporales Activos: {activeJitGrants.length}
+            </span>
+            <span className="text-indigo-700 ml-2">
+              · {jitAuditLogs.length} acción(es) auditadas con respaldo legal de autorización del cliente.
+            </span>
+          </div>
+          <span className="px-2 py-0.5 rounded-full bg-white border border-indigo-200 text-[10px] font-bold text-indigo-800">
+            Expiración automática 24h
+          </span>
+        </Card>
+      )}
+
+      {focusSection === 'assist' && subTab === 'queue' && (
+        <Card className="p-3.5 border-emerald-200 bg-emerald-50/40 text-xs text-emerald-900">
+          <span className="font-extrabold">Asistente de Solución Activo:</span> selecciona cualquier solicitud en la bandeja izquierda para visualizar diagnóstico guiado, pasos de resolución y respuesta sugerida en 1 clic.
+        </Card>
+      )}
+
       {subTab === 'queue' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-          {/* Lista de tickets por Pod */}
+          {/* Lista de solicitudes por región */}
           <Card className="xl:col-span-3 p-3 space-y-2">
             <div className="text-xs font-bold text-slate-700 px-1">
-              Tickets en tus Pods ({tickets.length})
+              Solicitudes en tu Región ({tickets.length})
             </div>
             {loading ? (
-              <div className="text-xs text-slate-500 p-3">Cargando cola regional...</div>
+              <div className="text-xs text-slate-500 p-3">Cargando bandeja regional...</div>
             ) : tickets.length === 0 ? (
-              <div className="text-xs text-slate-500 p-3">Sin tickets abiertos en tus Pods.</div>
+              <div className="text-xs text-slate-500 p-3">Sin solicitudes abiertas en tu región.</div>
             ) : (
               <div className="space-y-1.5 max-h-[540px] overflow-y-auto">
                 {tickets.map((t) => {

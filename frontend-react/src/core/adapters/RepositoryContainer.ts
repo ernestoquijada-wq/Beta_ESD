@@ -311,6 +311,24 @@ export function createEnterpriseRepositoryContainer(): {
         adapter.invoke('updateSaasCustomerOrderStatus', [orderId, estadoPedido]),
       getDirectionOverview: () =>
         adapter.invoke('getExecutiveDirectionOverview', [], { silent: true })
+    },
+    nocode: {
+      getRuntimeWorkspace: () =>
+        adapter.invoke('getNoCodeRuntimeWorkspace', [], { silent: true }),
+      saveModuleRegistryEntry: (entry) =>
+        adapter.invoke('savePlatformModuleRegistryEntry', [entry]),
+      setModuleTenantOverride: (payload) =>
+        adapter.invoke('setPlatformModuleTenantOverride', [payload]),
+      saveDynamicWorkflowModule: (moduleDef) =>
+        adapter.invoke('saveDynamicWorkflowModule', [moduleDef]),
+      deleteDynamicWorkflowModule: (workflowModuleId) =>
+        adapter.invoke('deleteDynamicWorkflowModule', [workflowModuleId]),
+      listDynamicWorkflowRecords: (workflowModuleId) =>
+        adapter.invoke('listDynamicWorkflowRecords', [workflowModuleId], { silent: true }),
+      createDynamicWorkflowRecord: (payload) =>
+        adapter.invoke('createDynamicWorkflowRecord', [payload]),
+      transitionDynamicWorkflowRecord: (payload) =>
+        adapter.invoke('transitionDynamicWorkflowRecord', [payload])
     }
   };
 

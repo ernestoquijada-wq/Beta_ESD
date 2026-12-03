@@ -133,6 +133,17 @@ import {
   updateExecutiveTenantAccountRecord,
   updateSaasCustomerOrderStatusRecord
 } from './controlPlaneExecutiveEngine.mjs';
+import {
+  createDynamicWorkflowRecordForTenant,
+  deleteDynamicWorkflowModuleRecord,
+  ensureNoCodeOrchestratorState,
+  getNoCodeRuntimeWorkspaceRecord,
+  listDynamicWorkflowRecordsForTenant,
+  saveDynamicWorkflowModuleRecord,
+  savePlatformModuleRegistryEntryRecord,
+  setPlatformModuleTenantOverrideRecord,
+  transitionDynamicWorkflowRecordForTenant
+} from './noCodeOrchestratorEngine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '.data');
@@ -184,6 +195,7 @@ function ensureTenantOperationalDefaults(db) {
   if (ensureOla5Sprint3State(db)) dirty = true;
   if (ensureOla5Sprint4State(db)) dirty = true;
   if (ensureControlPlaneExecutiveState(db)) dirty = true;
+  if (ensureNoCodeOrchestratorState(db)) dirty = true;
   return dirty;
 }
 
@@ -2765,6 +2777,75 @@ async function handleRpcOperation(db, operation, args, ctx) {
     case 'getExecutiveDirectionOverview': {
       assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
       return getExecutiveDirectionOverviewRecord(db, session);
+    }
+
+    /* ── No-Code Module Orchestrator & Dynamic Workflow Runner (Sprint B) ── */
+    case 'getNoCodeRuntimeWorkspace': {
+      return getNoCodeRuntimeWorkspaceRecord(db, tenant, session);
+    }
+
+    case 'savePlatformModuleRegistryEntry': {
+      assertRole(session, ['SAAS_OWNER']);
+      const res = savePlatformModuleRegistryEntryRecord(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'setPlatformModuleTenantOverride': {
+      assertRole(session, ['SAAS_OWNER']);
+      const res = setPlatformModuleTenantOverrideRecord(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'saveDynamicWorkflowModule': {
+      assertRole(session, ['SAAS_OWNER']);
+      const res = saveDynamicWorkflowModuleRecord(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'deleteDynamicWorkflowModule': {
+      assertRole(session, ['SAAS_OWNER']);
+      const res = deleteDynamicWorkflowModuleRecord(db, session, String(args[0] || ''));
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'listDynamicWorkflowRecords': {
+      return listDynamicWorkflowRecordsForTenant(db, tenant, session, String(args[0] || ''));
+    }
+
+    case 'createDynamicWorkflowRecord': {
+      assertTenantWritable(tenant);
+      const res = createDynamicWorkflowRecordForTenant(db, tenant, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'transitionDynamicWorkflowRecord': {
+      assertTenantWritable(tenant);
+      const res = transitionDynamicWorkflowRecordForTenant(db, tenant, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
     }
 
     default:

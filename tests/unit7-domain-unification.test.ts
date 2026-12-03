@@ -38,6 +38,7 @@ const STRICT_CONTRACT_FILES = [
   'src/domain/services/SupportUxOrchestrationService.ts',
   'src/domain/services/CmsPricingOrchestrationService.ts',
   'src/domain/services/ControlPlaneExecutiveService.ts',
+  'src/domain/services/NoCodeOrchestratorService.ts',
   'src/core/ai/B2BIntelligenceGateway.ts',
   'frontend-react/src/core/types/domain.ts',
   'frontend-react/src/core/contracts/IRepositories.ts',

@@ -15,6 +15,8 @@ import type {
   DashboardAuditRecordDto,
   DashboardStationDto,
   DualCommercialRadarResponse,
+  DynamicWorkflowModuleDto,
+  EffectiveModuleResolutionDto,
   GlobalPainTelemetryCluster,
   InspectionExecutionMode,
   ModuleId,
@@ -86,9 +88,10 @@ import {
 } from './features/executive/CorporateDirectionViews';
 import {
   MasterCatalogSuppliersView,
-  NoCodeOrchestratorPreviewCard,
   RulesAiConsolidatedView,
 } from './features/executive/MasterCatalogSuppliersView';
+import { NoCodeOrchestratorStudioView } from './features/executive/NoCodeOrchestratorStudioView';
+import { DynamicWorkflowRunnerView } from './features/nocode/DynamicWorkflowRunnerView';
 import {
   canRoleAccessExecutiveView,
   resolveExecutiveNavForRole,
@@ -189,6 +192,10 @@ const WorkspaceScreen: React.FC<{
   const [triajeFindings, setTriajeFindings] = useState<TriajeFindingDto[]>([]);
   const [orgNodes, setOrgNodes] = useState<OrgHierarchyNodeDto[]>([]);
 
+  // No-Code Orchestrator Runtime State (Sprint B)
+  const [effectiveModules, setEffectiveModules] = useState<Record<string, EffectiveModuleResolutionDto>>({});
+  const [dynamicModules, setDynamicModules] = useState<DynamicWorkflowModuleDto[]>([]);
+
   // Control Plane Global B2B State
   const [clusters, setClusters] = useState<GlobalPainTelemetryCluster[]>([]);
   const [solutionsCatalog, setSolutionsCatalog] = useState<B2BSolutionCatalogItem[]>([]);
@@ -200,6 +207,18 @@ const WorkspaceScreen: React.FC<{
   const [certifyingTicket, setCertifyingTicket] = useState<CapaTicketRecord | null>(null);
   const [matchedSopByTicket, setMatchedSopByTicket] = useState<Record<string, CapaMatchedSopCitation | null>>({});
   const [lifecycleAssetId, setLifecycleAssetId] = useState<string | null>(null);
+
+  const loadNoCodeRuntime = useCallback(async () => {
+    try {
+      const rtRes = await repositories.nocode.getRuntimeWorkspace().catch(() => null);
+      if (rtRes?.success) {
+        setEffectiveModules(rtRes.effective_modules || {});
+        setDynamicModules(rtRes.dynamic_modules || []);
+      }
+    } catch {
+      // Non-blocking runtime hydration
+    }
+  }, [repositories]);
 
   const loadDomainData = useCallback(async () => {
     try {
@@ -216,6 +235,7 @@ const WorkspaceScreen: React.FC<{
           ? repositories.admin.getOrgHierarchyAndSequences().catch(() => null)
           : Promise.resolve(null),
       ]);
+      await loadNoCodeRuntime();
 
       if (dashRes?.success) {
         setRawStations(dashRes.activos || []);
@@ -255,7 +275,7 @@ const WorkspaceScreen: React.FC<{
     } catch {
       // Interceptors already surface errors
     }
-  }, [repositories]);
+  }, [repositories, loadNoCodeRuntime]);
 
   useEffect(() => {
     if (!isLoadingAuth && session?.success !== false) {
@@ -483,9 +503,17 @@ const WorkspaceScreen: React.FC<{
     [capaTickets]
   );
 
+  const disabledModuleKeys = useMemo(() => {
+    const disabled = new Set<string>();
+    Object.values(effectiveModules).forEach((entry) => {
+      if (!entry.enabled) disabled.add(entry.module_key);
+    });
+    return disabled;
+  }, [effectiveModules]);
+
   const executiveNavGroups = useMemo<EnterpriseNavGroup[]>(() => {
     if (!isControlPlaneRole(session?.rol)) return [];
-    return resolveExecutiveNavForRole(session?.rol).map((grp) => ({
+    const baseGroups: EnterpriseNavGroup[] = resolveExecutiveNavForRole(session?.rol, disabledModuleKeys).map((grp) => ({
       label: grp.label,
       items: grp.items.map((item) => ({
         id: item.id,
@@ -495,41 +523,72 @@ const WorkspaceScreen: React.FC<{
         plane: 'CONTROL' as const,
       })),
     }));
-  }, [session?.rol]);
+    const controlDynamic = dynamicModules.filter((m) => m.activo && m.target_plane === 'CONTROL');
+    if (controlDynamic.length > 0) {
+      baseGroups.push({
+        label: 'Flujos Corporativos (No-Code)',
+        items: controlDynamic.map((m) => ({
+          id: `dyn_${m.workflow_module_id}`,
+          moduleId: 'control_plane' as ModuleId,
+          label: m.nombre_ejecutivo,
+          icon: <BrandIcon name={m.icon_name || 'layers'} size={16} />,
+          plane: 'CONTROL' as const,
+        })),
+      });
+    }
+    return baseGroups;
+  }, [session?.rol, disabledModuleKeys, dynamicModules]);
 
   const firstExecutiveNavId = executiveNavGroups[0]?.items[0]?.id || 'cp_onboarding';
 
-  const navGroups = useMemo<EnterpriseNavGroup[]>(
-    () => [
+  const navGroups = useMemo<EnterpriseNavGroup[]>(() => {
+    const filterTenant = (items: EnterpriseNavGroup['items']) =>
+      items.filter((i) => !disabledModuleKeys.has(i.moduleId));
+
+    const tenantGroups: EnterpriseNavGroup[] = [
       {
         label: 'Operación',
-        items: [
+        items: filterTenant([
           { id: 'dashboard', moduleId: 'dashboard', label: 'Centro de Control', icon: <BrandIcon name="gauge" size={16} /> },
           { id: 'kiosco', moduleId: 'kiosco', label: 'Auditorías y Kiosco', icon: <BrandIcon name="qr" size={16} /> },
           { id: 'capa', moduleId: 'capa', label: 'Gestión CAPA', icon: <BrandIcon name="wrench" size={16} />, badgeCount: openTicketsCount },
           { id: 'estructura', moduleId: 'estructura', label: 'Inventario de Activos', icon: <BrandIcon name="cpu" size={16} /> },
-        ],
+        ]),
       },
       {
         label: 'Ingeniería y Datos',
-        items: [
+        items: filterTenant([
           { id: 'calidad', moduleId: 'calidad', label: 'Calidad y Protocolos', icon: <BrandIcon name="clipboardCheck" size={16} /> },
           { id: 'sops', moduleId: 'sops', label: 'Procesos y SOPs', icon: <BrandIcon name="filePdf" size={16} /> },
           { id: 'datahub', moduleId: 'datahub', label: 'DataHub ETL', icon: <BrandIcon name="database" size={16} /> },
-        ],
+        ]),
       },
       {
         label: 'Organización',
-        items: [
+        items: filterTenant([
           { id: 'admin', moduleId: 'admin', label: 'Configuración y SSO', icon: <BrandIcon name="settings" size={16} /> },
           { id: 'billing', moduleId: 'billing', label: 'Suscripción y Facturación', icon: <BrandIcon name="fileCheck" size={16} /> },
           { id: 'soporte', moduleId: 'dashboard', label: 'Soporte Técnico', icon: <BrandIcon name="shield" size={16} /> },
-        ],
+        ]),
       },
-      ...executiveNavGroups,
-    ],
-    [openTicketsCount, executiveNavGroups]
-  );
+    ];
+
+    const tenantDynamic = dynamicModules.filter((m) => m.activo && m.target_plane === 'TENANT');
+    if (tenantDynamic.length > 0) {
+      tenantGroups.push({
+        label: 'Módulos Corporativos',
+        items: tenantDynamic.map((m) => ({
+          id: `dyn_${m.workflow_module_id}`,
+          moduleId: 'dashboard' as ModuleId,
+          label: m.nombre_ejecutivo,
+          icon: <BrandIcon name={m.icon_name || 'layers'} size={16} />,
+          plane: 'TENANT' as const,
+        })),
+      });
+    }
+
+    return [...tenantGroups, ...executiveNavGroups];
+  }, [openTicketsCount, executiveNavGroups, disabledModuleKeys, dynamicModules]);
 
   useEffect(() => {
     if (activePlaneView === 'CONTROL' && isControlPlaneRole(session?.rol)) {
@@ -678,7 +737,7 @@ const WorkspaceScreen: React.FC<{
       }
 
       if (effectiveExecView === 'cp_nocode_orchestrator') {
-        return <NoCodeOrchestratorPreviewCard />;
+        return <NoCodeOrchestratorStudioView onRuntimeChanged={loadNoCodeRuntime} />;
       }
 
       if (effectiveExecView === 'cp_master_catalog') {
@@ -711,6 +770,21 @@ const WorkspaceScreen: React.FC<{
           </p>
         </Card>
       );
+    }
+
+    if (activeNavId.startsWith('dyn_')) {
+      const targetModId = activeNavId.slice(4);
+      const matchedMod = dynamicModules.find((m) => m.workflow_module_id === targetModId);
+      if (matchedMod) {
+        return (
+          <DynamicWorkflowRunnerView
+            moduleDef={matchedMod}
+            stations={scopedStations}
+            orgNodes={orgNodes}
+            onDataMutated={loadDomainData}
+          />
+        );
+      }
     }
 
     if (activeNavId === 'kiosco') {

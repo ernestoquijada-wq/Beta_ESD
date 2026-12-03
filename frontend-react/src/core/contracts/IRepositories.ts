@@ -39,6 +39,8 @@ import {
   DashboardSnapshotResponse,
   DashboardSyncDeltaResponse,
   DualCommercialRadarResponse,
+  DynamicWorkflowModuleDto,
+  DynamicWorkflowRecordDto,
   EsdNotificationDto,
   EstructuraEntityPayload,
   EtlExecutionResult,
@@ -53,11 +55,13 @@ import {
   KioskStationResponse,
   KnowledgeChunkInput,
   LabelTemplateDto,
+  NoCodeRuntimeWorkspaceResponse,
   OrgHierarchyLevelLabelsConfig,
   OrgHierarchyNodeDto,
   OrgHierarchyNodeSavePayload,
   PlaneScope,
   PlantShiftDto,
+  PlatformModuleRegistryEntryDto,
   PredictiveAssetRisk,
   PrescriptiveRecommendation,
   PrescriptiveRecommendationStatus,
@@ -239,6 +243,7 @@ export interface IDataHubRepository {
   getBiCanvasWorkspace?(planeScope?: PlaneScope): Promise<{
     success: boolean;
     allowed_datasets: BiDatasetKey[];
+    dynamic_dataset_labels?: Record<string, string>;
     dashboards: BiCustomDashboardDto[];
     error?: string;
   }>;
@@ -743,6 +748,61 @@ export interface IExecutiveControlRepository {
   getDirectionOverview(): Promise<ExecutiveDirectionOverviewResponse>;
 }
 
+export interface INoCodeOrchestratorRepository {
+  getRuntimeWorkspace(): Promise<NoCodeRuntimeWorkspaceResponse>;
+  saveModuleRegistryEntry(entry: Partial<PlatformModuleRegistryEntryDto>): Promise<{
+    success: boolean;
+    entry?: PlatformModuleRegistryEntryDto;
+    error?: string;
+  }>;
+  setModuleTenantOverride(payload: {
+    module_key: string;
+    tenant_id: string;
+    enabled: boolean | null;
+  }): Promise<{
+    success: boolean;
+    entry?: PlatformModuleRegistryEntryDto;
+    error?: string;
+  }>;
+  saveDynamicWorkflowModule(moduleDef: Partial<DynamicWorkflowModuleDto>): Promise<{
+    success: boolean;
+    module?: DynamicWorkflowModuleDto;
+    error?: string;
+  }>;
+  deleteDynamicWorkflowModule(workflowModuleId: string): Promise<{
+    success: boolean;
+    error?: string;
+  }>;
+  listDynamicWorkflowRecords(workflowModuleId: string): Promise<{
+    success: boolean;
+    module?: DynamicWorkflowModuleDto;
+    records: DynamicWorkflowRecordDto[];
+    error?: string;
+  }>;
+  createDynamicWorkflowRecord(payload: {
+    workflow_module_id: string;
+    id_planta?: string | null;
+    org_node_id?: string | null;
+    id_activo_ref?: string | null;
+    form_data_json: Record<string, string | number | boolean | null>;
+  }): Promise<{
+    success: boolean;
+    record?: DynamicWorkflowRecordDto;
+    automations_fired?: number;
+    error?: string;
+  }>;
+  transitionDynamicWorkflowRecord(payload: {
+    record_id: string;
+    to_state: string;
+    comment?: string;
+  }): Promise<{
+    success: boolean;
+    record?: DynamicWorkflowRecordDto;
+    automations_fired?: number;
+    error?: string;
+  }>;
+}
+
 export interface IEnterpriseRepositories {
   auth: IAuthRepository;
   dashboard: IDashboardRepository;
@@ -761,4 +821,5 @@ export interface IEnterpriseRepositories {
   support: ISupportRepository;
   cms: ICmsRepository;
   executive: IExecutiveControlRepository;
+  nocode: INoCodeOrchestratorRepository;
 }

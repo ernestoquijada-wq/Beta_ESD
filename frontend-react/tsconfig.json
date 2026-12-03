@@ -26,6 +26,7 @@
     "../src/domain/services/SupportUxOrchestrationService.ts",
     "../src/domain/services/CmsPricingOrchestrationService.ts",
     "../src/domain/services/ControlPlaneExecutiveService.ts",
+    "../src/domain/services/NoCodeOrchestratorService.ts",
     "../src/shared/cms/CmsLandingRenderer.tsx"
   ]
 }

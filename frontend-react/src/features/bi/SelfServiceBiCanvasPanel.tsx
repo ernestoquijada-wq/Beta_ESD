@@ -17,13 +17,13 @@ import { Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import { STANDARD_PACK_CATALOG } from '../../../../src/domain/services/OrgBiOrchestrationService';
 
-const DATASET_LABELS: Record<BiDatasetKey, string> = {
+const BASE_DATASET_LABELS: Record<string, string> = {
   AUDITS: 'Auditorías EPA (S20.20 / LPA)',
   CAPA: 'Tickets y Resoluciones CAPA',
   RUL_MTBF: 'Vida Útil Predictiva (RUL / MTBF)',
   RTLS: 'Telemetría RTLS IoT & Geocercas',
-  UX_FRICTION: 'Fricción UX Anonimizada (Producto)',
-  COMMERCIAL_RADAR: 'Radar Comercial B2B (Dolor & Leads)',
+  UX_FRICTION: 'Experiencia y Adopción del Producto',
+  COMMERCIAL_RADAR: 'Oportunidades Comerciales B2B',
 };
 
 const METRIC_LABELS: Record<BiMetricKey, string> = {
@@ -69,6 +69,9 @@ export const SelfServiceBiCanvasPanel: React.FC<{
 }> = ({ planeScope }) => {
   const { repositories, session } = useEnterpriseContext();
   const [allowedDatasets, setAllowedDatasets] = useState<BiDatasetKey[]>([]);
+  const [dynamicDatasetLabels, setDynamicDatasetLabels] = useState<Record<string, string>>({});
+  const getDatasetLabel = (ds: BiDatasetKey): string =>
+    dynamicDatasetLabels[ds] || BASE_DATASET_LABELS[ds] || ds;
   const [dashboards, setDashboards] = useState<BiCustomDashboardDto[]>([]);
   const [activeDashboardId, setActiveDashboardId] = useState<string>('');
   const [dashName, setDashName] = useState('Mi Tablero Analítico 360°');
@@ -130,6 +133,7 @@ export const SelfServiceBiCanvasPanel: React.FC<{
       if (ws?.success) {
         const ds = ws.allowed_datasets || [];
         setAllowedDatasets(ds);
+        setDynamicDatasetLabels(ws.dynamic_dataset_labels || {});
         if (ds.length > 0 && !ds.includes(wDataset)) {
           setWDataset(ds[0]);
         }
@@ -174,7 +178,7 @@ export const SelfServiceBiCanvasPanel: React.FC<{
     }
     const newWidget: BiWidgetConfigDto = {
       widget_id: `w-${Date.now().toString(36)}`,
-      title: wTitle.trim() || `${DATASET_LABELS[wDataset]} · ${METRIC_LABELS[wMetric]}`,
+      title: wTitle.trim() || `${getDatasetLabel(wDataset)} · ${METRIC_LABELS[wMetric]}`,
       widget_type: wType,
       dataset: wDataset,
       metric: wMetric,
@@ -379,7 +383,7 @@ export const SelfServiceBiCanvasPanel: React.FC<{
               searchable={false}
               value={wDataset}
               onChange={(v) => setWDataset(v as BiDatasetKey)}
-              options={allowedDatasets.map((ds) => ({ value: ds, label: DATASET_LABELS[ds] }))}
+              options={allowedDatasets.map((ds) => ({ value: ds, label: getDatasetLabel(ds) }))}
             />
           </div>
           <div className="lg:col-span-2">
@@ -476,7 +480,7 @@ export const SelfServiceBiCanvasPanel: React.FC<{
                   <div>
                     <div className="font-bold text-sm text-slate-900">{w.title}</div>
                     <div className="text-[11px] font-mono text-slate-500">
-                      {w.dataset} · {METRIC_LABELS[w.metric]} · {w.row_dimension}
+                      {getDatasetLabel(w.dataset)} · {METRIC_LABELS[w.metric]} · {w.row_dimension}
                       {w.col_dimension ? ` × ${w.col_dimension}` : ''} · pack:{w.standard_pack_filter || 'ALL'}
                     </div>
                   </div>
