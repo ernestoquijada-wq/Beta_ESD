@@ -4,12 +4,16 @@ import {
   CommercialRoute,
 } from '../../features/commercial/CommercialOnboardingPortal';
 import { QrTriajeReportPortal } from '../../features/triaje/QrTriajeReportPortal';
+import { CmsPreviewPage } from '../../features/cms/CmsPreviewPage';
 
 const COMMERCIAL_ROUTES: CommercialRoute[] = ['/pricing', '/signup', '/checkout'];
 
 function resolveInitialRoute(): string {
   if (typeof window === 'undefined') return '/';
   const path = window.location.pathname;
+  if (path === '/preview') {
+    return '/preview';
+  }
   if (path === '/report' || new URLSearchParams(window.location.search).get('module') === 'report') {
     return '/report';
   }
@@ -48,6 +52,10 @@ export const EnterpriseRouter: React.FC<EnterpriseRouterProps> = ({ renderWorksp
       window.history.pushState({}, '', nextRoute);
     }
   }, []);
+
+  if (route === '/preview') {
+    return <CmsPreviewPage onBackToWorkspace={() => navigate('/')} />;
+  }
 
   if (route === '/report') {
     return <QrTriajeReportPortal onBackToWorkspace={() => navigate('/')} />;

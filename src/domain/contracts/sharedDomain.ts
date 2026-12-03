@@ -2409,3 +2409,120 @@ export interface UxFrictionDashboardResponse {
   }>;
   error?: string;
 }
+
+/* --------------------------------------------------------------------------
+ * 11. OLA 5 (SPRINT 4): ENTERPRISE CMS VISUAL STUDIO & DYNAMIC PRICING CATALOG
+ * -------------------------------------------------------------------------- */
+
+export type CmsBlockType =
+  | 'HERO'
+  | 'VALUE_PROPS'
+  | 'PRICING_TABLE'
+  | 'ROI_CALCULATOR'
+  | 'CASE_STUDIES'
+  | 'SECURITY_COMPLIANCE'
+  | 'TESTIMONIALS'
+  | 'FAQ'
+  | 'FINAL_CTA';
+
+export type CmsVersionStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+
+export interface CmsThemeTokensDto {
+  primary_color: string;
+  accent_color: string;
+  surface_bg: string;
+  text_color: string;
+  font_family: string;
+  border_radius: string;
+}
+
+export interface CmsBlockItemDto {
+  id: string;
+  title: string;
+  subtitle?: string;
+  metric?: string;
+  badge?: string;
+}
+
+export interface CmsBlockDto {
+  block_id: string;
+  block_type: CmsBlockType;
+  visible: boolean;
+  badge?: string;
+  title: string;
+  subtitle: string;
+  primary_cta_label?: string;
+  primary_cta_href?: string;
+  secondary_cta_label?: string;
+  secondary_cta_href?: string;
+  image_url?: string;
+  accent_color?: string;
+  items?: CmsBlockItemDto[];
+}
+
+export interface CmsLandingVersionDto {
+  version_id: string;
+  version_number: number;
+  status: CmsVersionStatus;
+  title: string;
+  seo_title: string;
+  seo_description: string;
+  theme_tokens: CmsThemeTokensDto;
+  blocks: CmsBlockDto[];
+  published_by?: string | null;
+  published_at?: string | null;
+  updated_by: string;
+  updated_at: string;
+}
+
+export interface CmsMediaAssetDto {
+  asset_id: string;
+  name: string;
+  url: string;
+  alt_text: string;
+  mime_type: string;
+  category: string;
+  uploaded_by: string;
+  created_at: string;
+}
+
+export interface SaasPricingAddonDto {
+  addon_code: string;
+  nombre: string;
+  descripcion: string;
+  price_usd_monthly: number;
+  price_mxn_monthly: number;
+  activo: boolean;
+}
+
+export interface SaasPricingPlanRecordDto {
+  plan_codigo: string;
+  nombre_comercial: string;
+  descripcion: string;
+  badge?: string;
+  recommended?: boolean;
+  price_usd_monthly: number;
+  price_mxn_monthly: number;
+  price_eur_monthly: number;
+  annual_discount_pct: number;
+  trial_days: number;
+  max_sites: number;
+  max_assets: number;
+  max_users: number;
+  max_rtls_gateways: number;
+  ai_monthly_quota: number;
+  highlights: string[];
+  addons_included: string[];
+  modules_entitled: Record<string, boolean>;
+  activo: boolean;
+  updated_at?: string;
+}
+
+export interface PublicCmsPublishedResponse {
+  success: boolean;
+  version: CmsLandingVersionDto;
+  pricing_plans: SaasPricingPlanRecordDto[];
+  addons: SaasPricingAddonDto[];
+  source?: 'LIVE_API' | 'FALLBACK_SNAPSHOT';
+  error?: string;
+}

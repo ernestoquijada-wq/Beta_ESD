@@ -75,6 +75,8 @@ import { SelfServiceBiCanvasPanel } from './features/bi/SelfServiceBiCanvasPanel
 import { TenantSupportPortalView } from './features/support/TenantSupportPortalView';
 import { ControlPlaneHelpdeskPanel } from './features/support/ControlPlaneHelpdeskPanel';
 import { UxFrictionDashboardPanel } from './features/support/UxFrictionDashboardPanel';
+import { CmsVisualStudioView } from './features/cms/CmsVisualStudioView';
+import { canPreviewCmsStudio } from '../../src/domain/services/CmsPricingOrchestrationService';
 import {
   AiSecurityVaultPanel,
   AuditTrailPanel,
@@ -115,7 +117,7 @@ function normalizeAssetStatus(raw?: string): InventoryAssetItem['estado'] {
 }
 
 type AdminSubTabKey = 'flags' | 'jerarquia' | 'turnos' | 'usuarios' | 'audit' | 'branding' | 'ia' | 'sso' | 'billing';
-type ControlPlaneSubTabKey = 'radar_b2b' | 'bi_canvas' | 'helpdesk' | 'ux_friction' | 'ai_registry' | 'staff_pods';
+type ControlPlaneSubTabKey = 'radar_b2b' | 'cms_studio' | 'bi_canvas' | 'helpdesk' | 'ux_friction' | 'ai_registry' | 'staff_pods';
 
 const WorkspaceScreen: React.FC<{
   navigateToCommercialRoute: (route: CommercialRoute) => void;
@@ -563,6 +565,7 @@ const WorkspaceScreen: React.FC<{
 
       const canonicalSaasRole = normalizeControlPlaneRole(session?.rol);
       const canSeeRadar = canSaasRolePerform(session?.rol, 'RADAR_B2B');
+      const canSeeCms = canPreviewCmsStudio(session?.rol);
       const canSeeHelpdesk = canSaasRolePerform(session?.rol, 'HELPDESK_REGIONAL');
       const canSeeUxBi = canSaasRolePerform(session?.rol, 'UX_FRICTION_ANALYTICS');
       const canSeeBiCanvas = canSeeRadar || canSeeUxBi;
@@ -571,6 +574,7 @@ const WorkspaceScreen: React.FC<{
 
       const cpTabs: Array<{ id: ControlPlaneSubTabKey; label: string; show: boolean }> = [
         { id: 'radar_b2b', label: 'Radar Comercial B2B Dual', show: canSeeRadar },
+        { id: 'cms_studio', label: '🎨 CMS & Pricing Studio', show: canSeeCms },
         { id: 'bi_canvas', label: '📊 BI Canvas 360°', show: canSeeBiCanvas },
         { id: 'helpdesk', label: '🎧 Helpdesk Regional & JIT', show: canSeeHelpdesk },
         { id: 'ux_friction', label: '🔍 Fricción UX (Zero-PII)', show: canSeeUxBi },
@@ -634,6 +638,12 @@ const WorkspaceScreen: React.FC<{
                   );
                 }
               }}
+            />
+          )}
+
+          {effectiveCpTab === 'cms_studio' && canSeeCms && (
+            <CmsVisualStudioView
+              onOpenPreviewRoute={(vId) => navigateToReportRoute(`/preview?v=${encodeURIComponent(vId)}`)}
             />
           )}
 

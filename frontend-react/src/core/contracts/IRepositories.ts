@@ -25,6 +25,8 @@ import {
   CapaTicketsResponse,
   CertificateExportResponse,
   CertificateRequestPayload,
+  CmsLandingVersionDto,
+  CmsMediaAssetDto,
   CommercialCheckoutRequest,
   CommercialLeadCrmStatus,
   CommercialPlanTier,
@@ -76,6 +78,8 @@ import {
   RtlsTelemetryEventDto,
   RtlsVendorProfile,
   RtlsVendorTestResultDto,
+  SaasPricingAddonDto,
+  SaasPricingPlanRecordDto,
   SaasStaffMemberDto,
   SaveBrandingPayload,
   SavedEtlProfile,
@@ -621,6 +625,49 @@ export interface ISupportRepository {
   getUxFrictionDashboard(): Promise<UxFrictionDashboardResponse>;
 }
 
+export interface ICmsRepository {
+  getStudioWorkspace(): Promise<{
+    success: boolean;
+    can_edit: boolean;
+    versions: CmsLandingVersionDto[];
+    media_assets: CmsMediaAssetDto[];
+    pricing_plans: SaasPricingPlanRecordDto[];
+    addons: SaasPricingAddonDto[];
+    error?: string;
+  }>;
+  saveDraftVersion(payload: Partial<CmsLandingVersionDto>): Promise<{
+    success: boolean;
+    version?: CmsLandingVersionDto;
+    error?: string;
+  }>;
+  publishVersion(versionId: string): Promise<{
+    success: boolean;
+    version?: CmsLandingVersionDto;
+    error?: string;
+  }>;
+  rollbackVersion(versionId: string): Promise<{
+    success: boolean;
+    version?: CmsLandingVersionDto;
+    error?: string;
+  }>;
+  saveMediaAsset(payload: Partial<CmsMediaAssetDto>): Promise<{
+    success: boolean;
+    asset?: CmsMediaAssetDto;
+    error?: string;
+  }>;
+  deleteMediaAsset(assetId: string): Promise<ApiOperationResult>;
+  savePricingPlan(plan: Partial<SaasPricingPlanRecordDto>): Promise<{
+    success: boolean;
+    plan?: SaasPricingPlanRecordDto;
+    error?: string;
+  }>;
+  savePricingAddon(addon: Partial<SaasPricingAddonDto>): Promise<{
+    success: boolean;
+    addon?: SaasPricingAddonDto;
+    error?: string;
+  }>;
+}
+
 export interface IEnterpriseRepositories {
   auth: IAuthRepository;
   dashboard: IDashboardRepository;
@@ -637,4 +684,5 @@ export interface IEnterpriseRepositories {
   superAdmin: ISuperAdminAnalyticsRepository;
   rtls: IRtlsRepository;
   support: ISupportRepository;
+  cms: ICmsRepository;
 }

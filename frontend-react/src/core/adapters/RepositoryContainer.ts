@@ -271,6 +271,24 @@ export function createEnterpriseRepositoryContainer(): {
         adapter.invoke('saveSupportFormSchema', [schema]),
       getUxFrictionDashboard: () =>
         adapter.invoke('getUxFrictionDashboard', [], { silent: true })
+    },
+    cms: {
+      getStudioWorkspace: () =>
+        adapter.invoke('getCmsStudioWorkspace', [], { silent: true }),
+      saveDraftVersion: (payload) =>
+        adapter.invoke('saveCmsDraftVersion', [payload]),
+      publishVersion: (versionId) =>
+        adapter.invoke('publishCmsVersion', [versionId]),
+      rollbackVersion: (versionId) =>
+        adapter.invoke('rollbackCmsVersion', [versionId]),
+      saveMediaAsset: (payload) =>
+        adapter.invoke('saveCmsMediaAsset', [payload]),
+      deleteMediaAsset: (assetId) =>
+        adapter.invoke('deleteCmsMediaAsset', [assetId]),
+      savePricingPlan: (plan) =>
+        adapter.invoke('saveSaasPricingPlan', [plan]),
+      savePricingAddon: (addon) =>
+        adapter.invoke('saveSaasPricingAddon', [addon])
     }
   };
 

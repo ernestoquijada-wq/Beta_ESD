@@ -1,17 +1,58 @@
 import React, { useEffect, useState } from 'react';
 import { X, FileCheck2 } from 'lucide-react';
-import { LEGAL_DOCUMENTS, LegalDocId, buildSignupUrl } from './config/siteConfig';
+import { LEGAL_DOCUMENTS, LegalDocId, SITE_LINKS, buildSignupUrl } from './config/siteConfig';
 import { Navbar } from './components/Navbar';
-import { HeroSection } from './components/HeroSection';
-import { BenefitsSection } from './components/BenefitsSection';
-import { PlatformBentoSection } from './components/PlatformBentoSection';
-import { SecuritySsoSection } from './components/SecuritySsoSection';
-import { PricingSection } from './components/PricingSection';
 import { FooterSection } from './components/FooterSection';
+import type {
+  CmsLandingVersionDto,
+  PublicCmsPublishedResponse,
+  SaasPricingAddonDto,
+  SaasPricingPlanRecordDto,
+} from '../../src/domain/contracts/sharedDomain';
+import {
+  createDefaultPricingAddons,
+  createDefaultPricingPlansCatalog,
+  createFallbackPublishedCmsSnapshot,
+} from '../../src/domain/services/CmsPricingOrchestrationService';
+import { CmsLandingRenderer } from '../../src/shared/cms/CmsLandingRenderer';
+
+const envMap = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
+const PUBLIC_API_BASE = String(envMap.VITE_API_BASE_URL || 'http://localhost:4000').replace(/\/+$/, '');
 
 export const App: React.FC = () => {
   const [activeLegalDocId, setActiveLegalDocId] = useState<LegalDocId | null>(null);
   const activeDoc = activeLegalDocId ? LEGAL_DOCUMENTS[activeLegalDocId] : null;
+
+  const [cmsVersion, setCmsVersion] = useState<CmsLandingVersionDto>(createFallbackPublishedCmsSnapshot);
+  const [pricingPlans, setPricingPlans] = useState<SaasPricingPlanRecordDto[]>(createDefaultPricingPlansCatalog);
+  const [addons, setAddons] = useState<SaasPricingAddonDto[]>(createDefaultPricingAddons);
+
+  useEffect(() => {
+    let active = true;
+    const previewId =
+      typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('preview') || '' : '';
+    const endpoint = `${PUBLIC_API_BASE}/v1/public/cms/published${previewId ? `?preview=${encodeURIComponent(previewId)}` : ''}`;
+
+    fetch(endpoint)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: PublicCmsPublishedResponse | null) => {
+        if (!active || !data?.success || !data.version) return;
+        setCmsVersion(data.version);
+        if (Array.isArray(data.pricing_plans) && data.pricing_plans.length > 0) {
+          setPricingPlans(data.pricing_plans);
+        }
+        if (Array.isArray(data.addons)) {
+          setAddons(data.addons);
+        }
+      })
+      .catch(() => {
+        // Fallback resiliente al snapshot local ya cargado inicialmente
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -23,16 +64,26 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeLegalDocId]);
 
+  const appBase = SITE_LINKS.appLoginUrl === '/' ? '' : SITE_LINKS.appLoginUrl;
+
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc] text-[#0f172a]">
       <Navbar />
 
       <main className="flex-1">
-        <HeroSection />
-        <BenefitsSection />
-        <PlatformBentoSection />
-        <SecuritySsoSection />
-        <PricingSection />
+        <CmsLandingRenderer
+          version={cmsVersion}
+          pricingPlans={pricingPlans}
+          addons={addons}
+          ctaBaseUrl={appBase}
+          onSelectPlanCta={(planCode, currency, cycle) => {
+            window.location.href = buildSignupUrl({
+              plan: planCode as 'STARTER_EPA' | 'PRO_MULTI_SITE' | 'ENTERPRISE_AI',
+              currency,
+              cycle,
+            });
+          }}
+        />
       </main>
 
       <FooterSection onOpenLegalDoc={(docId) => setActiveLegalDocId(docId)} />

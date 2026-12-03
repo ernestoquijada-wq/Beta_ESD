@@ -14,7 +14,18 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    "baseUrl": ".",
+    "paths": {
+      "react": ["./node_modules/@types/react/index.d.ts"],
+      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime.d.ts"]
+    }
   },
-  "include": ["src"]
+  "include": [
+    "src",
+    "../src/domain/contracts/sharedDomain.ts",
+    "../src/domain/services/SaasOrchestrationService.ts",
+    "../src/domain/services/CmsPricingOrchestrationService.ts",
+    "../src/shared/cms/CmsLandingRenderer.tsx"
+  ]
 }

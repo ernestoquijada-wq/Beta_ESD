@@ -8,6 +8,7 @@ import type {
 } from '../../core/types/domain';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
+import { getViteEnv } from '../../core/config/viteEnv';
 
 export type CommercialRoute = '/pricing' | '/signup' | '/checkout';
 
@@ -90,18 +91,37 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
 
   useEffect(() => {
     let active = true;
-    repositories.billing
-      .getPlansCatalog()
-      .then((res) => {
-        if (!active || !res?.success) return;
-        if (Array.isArray(res.plans) && res.plans.length > 0) {
-          setPlans(res.plans);
+    const apiBase = getViteEnv('VITE_AWS_API_BASE_URL', 'http://localhost:4000').replace(/\/+$/, '');
+
+    const loadPublicCatalog = async () => {
+      try {
+        const resp = await fetch(`${apiBase}/v1/public/pricing-catalog`);
+        if (resp.ok) {
+          const data = await resp.json();
+          if (active && data?.success && Array.isArray(data.plans) && data.plans.length > 0) {
+            setPlans(data.plans);
+            if (data.legal_versions) setLegalVersions(data.legal_versions);
+            return;
+          }
         }
-        if (res.legal_versions) {
-          setLegalVersions(res.legal_versions);
-        }
-      })
-      .catch(() => {});
+      } catch {
+        // Fallback resiliente al repositorio RPC local
+      }
+      repositories.billing
+        .getPlansCatalog()
+        .then((res) => {
+          if (!active || !res?.success) return;
+          if (Array.isArray(res.plans) && res.plans.length > 0) {
+            setPlans(res.plans);
+          }
+          if (res.legal_versions) {
+            setLegalVersions(res.legal_versions);
+          }
+        })
+        .catch(() => {});
+    };
+
+    loadPublicCatalog();
     return () => {
       active = false;
     };

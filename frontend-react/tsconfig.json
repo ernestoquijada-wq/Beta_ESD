@@ -11,13 +11,20 @@
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "react-jsx",
-    "strict": true
+    "strict": true,
+    "baseUrl": ".",
+    "paths": {
+      "react": ["./node_modules/@types/react/index.d.ts"],
+      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime.d.ts"]
+    }
   },
   "include": [
     "src",
     "../src/domain/contracts/sharedDomain.ts",
     "../src/domain/services/SaasOrchestrationService.ts",
     "../src/domain/services/OrgBiOrchestrationService.ts",
-    "../src/domain/services/SupportUxOrchestrationService.ts"
+    "../src/domain/services/SupportUxOrchestrationService.ts",
+    "../src/domain/services/CmsPricingOrchestrationService.ts",
+    "../src/shared/cms/CmsLandingRenderer.tsx"
   ]
 }

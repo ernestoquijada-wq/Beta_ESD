@@ -107,6 +107,19 @@ import {
   saveSupportSlaPolicyRecord,
   updateSupportTicketStatusRecord
 } from './ola5Sprint3Engine.mjs';
+import {
+  deleteCmsMediaAssetRecord,
+  ensureOla5Sprint4State,
+  getCmsStudioWorkspaceRecord,
+  getPublicPricingCatalogRecord,
+  getPublicPublishedCmsRecord,
+  publishCmsVersionRecord,
+  rollbackCmsVersionRecord,
+  saveCmsDraftVersionRecord,
+  saveCmsMediaAssetRecord,
+  saveSaasPricingAddonRecord,
+  saveSaasPricingPlanRecord
+} from './ola5Sprint4Engine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '.data');
@@ -156,6 +169,7 @@ function ensureTenantOperationalDefaults(db) {
   if (ensureOla5ControlPlaneState(db)) dirty = true;
   if (ensureOla5Sprint2State(db)) dirty = true;
   if (ensureOla5Sprint3State(db)) dirty = true;
+  if (ensureOla5Sprint4State(db)) dirty = true;
   return dirty;
 }
 
@@ -1448,12 +1462,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
     }
 
     case 'getCommercialPlansCatalog':
-      return {
-        success: true,
-        currencies: ['USD', 'MXN', 'EUR'],
-        legal_versions: { terms_version: 'v2026.11', privacy_version: 'v2026.11', dpa_version: 'v2026.11' },
-        plans: COMMERCIAL_PLANS
-      };
+      return getPublicPricingCatalogRecord(db);
 
     case 'provisionCommercialTrialSignup': {
       const p = args[0] || {};
@@ -1468,7 +1477,8 @@ async function handleRpcOperation(db, operation, args, ctx) {
         return { success: false, error: 'Debes aceptar Términos, Privacidad y DPA (Clickwrap obligatorio).' };
       }
 
-      const plan = COMMERCIAL_PLANS.find((pl) => pl.plan_codigo === p.plan_codigo) || COMMERCIAL_PLANS[1];
+      const dynamicPlans = getPublicPricingCatalogRecord(db).plans;
+      const plan = dynamicPlans.find((pl) => pl.plan_codigo === p.plan_codigo) || dynamicPlans[1] || COMMERCIAL_PLANS[1];
       const currency = ['USD', 'MXN', 'EUR'].includes(String(p.currency_code || '').toUpperCase())
         ? String(p.currency_code).toUpperCase()
         : 'USD';
@@ -1509,6 +1519,10 @@ async function handleRpcOperation(db, operation, args, ctx) {
           billing_email: email,
           read_only_mode: false,
           modules_entitled: plan.modules_entitled,
+          max_sites: plan.max_sites,
+          max_assets: plan.max_assets,
+          max_users: plan.max_users,
+          max_rtls_gateways: plan.max_rtls_gateways,
           ai_monthly_quota: plan.ai_monthly_quota
         },
         clickwrap: {
@@ -1570,7 +1584,8 @@ async function handleRpcOperation(db, operation, args, ctx) {
     case 'completeCommercialCheckout': {
       const p = args[0] || {};
       const targetTenant = (p.tenant_id && db.tenants[p.tenant_id]) || tenant;
-      const plan = COMMERCIAL_PLANS.find((pl) => pl.plan_codigo === p.plan_codigo) || COMMERCIAL_PLANS[1];
+      const dynamicPlans = getPublicPricingCatalogRecord(db).plans;
+      const plan = dynamicPlans.find((pl) => pl.plan_codigo === p.plan_codigo) || dynamicPlans[1] || COMMERCIAL_PLANS[1];
       const currency = ['USD', 'MXN', 'EUR'].includes(String(p.currency_code || '').toUpperCase())
         ? String(p.currency_code).toUpperCase()
         : 'USD';
@@ -2482,6 +2497,82 @@ async function handleRpcOperation(db, operation, args, ctx) {
       return buildUxFrictionDashboardRecord(db, 3);
     }
 
+    /* ── Ola 5 Sprint 4: Enterprise CMS Visual Studio & Dynamic Pricing Catalog ── */
+    case 'getCmsStudioWorkspace': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_MARKETING_GROWTH', 'SAAS_SALES_B2B']);
+      return getCmsStudioWorkspaceRecord(db, session);
+    }
+
+    case 'saveCmsDraftVersion': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_MARKETING_GROWTH']);
+      const res = saveCmsDraftVersionRecord(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'publishCmsVersion': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_MARKETING_GROWTH']);
+      const res = publishCmsVersionRecord(db, session, args[0]);
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'rollbackCmsVersion': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_MARKETING_GROWTH']);
+      const res = rollbackCmsVersionRecord(db, session, args[0]);
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'saveCmsMediaAsset': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_MARKETING_GROWTH']);
+      const res = saveCmsMediaAssetRecord(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'deleteCmsMediaAsset': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_MARKETING_GROWTH']);
+      const res = deleteCmsMediaAssetRecord(db, session, args[0]);
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'saveSaasPricingPlan': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_MARKETING_GROWTH']);
+      const res = saveSaasPricingPlanRecord(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'saveSaasPricingAddon': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_MARKETING_GROWTH']);
+      const res = saveSaasPricingAddonRecord(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
     /* ── Sprint 4: Motor RTLS IoT en Vivo (BLE / RFID UHF / UWB) ── */
     case 'getRtlsLiveSnapshot': {
       const idPlanta = String(args[0] || '').trim() || (session?.id_planta && session.id_planta !== 'GLOBAL' ? session.id_planta : '');
@@ -2745,6 +2836,17 @@ const server = http.createServer(async (req, res) => {
       } else {
         sendJson(res, 400, result);
       }
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/v1/public/cms/published') {
+      const previewId = url.searchParams.get('preview') || '';
+      sendJson(res, 200, getPublicPublishedCmsRecord(db, previewId));
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/v1/public/pricing-catalog') {
+      sendJson(res, 200, getPublicPricingCatalogRecord(db));
       return;
     }
 
