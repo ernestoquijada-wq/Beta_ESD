@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
 import type {
+  CalibratedInstrumentDto,
   DashboardStationDto,
   InspectionExecutionMode,
   KioskAuditAnswerPayload,
+  OrgHierarchyLevelLabelsConfig,
   QualityMetricPayload,
   QualityProtocolPayload,
   QualityQuestionOption,
@@ -21,6 +23,8 @@ import {
 
 export interface KioskAuditViewProps {
   stations: DashboardStationDto[];
+  calibratedInstruments?: CalibratedInstrumentDto[];
+  orgLevelLabels?: OrgHierarchyLevelLabelsConfig;
   preselectedAssetId?: string;
   preselectedMode?: InspectionExecutionMode;
   onAuditCompleted: () => Promise<void> | void;
@@ -175,6 +179,8 @@ function evaluateStepAnswer(
 
 export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
   stations,
+  calibratedInstruments = [],
+  orgLevelLabels,
   preselectedAssetId,
   preselectedMode,
   onAuditCompleted,
@@ -304,6 +310,13 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
 
   const handleFinishAudit = async () => {
     if (!stationData?.activo) return;
+    const matchedInst = calibratedInstruments.find((i) => i.id_instrumento === instrumentId);
+    if (matchedInst && (matchedInst.estado === 'VENCIDO' || matchedInst.estado === 'FUERA_DE_SERVICIO')) {
+      toast.error('Bloqueo Metrológico ANSI/ESD S20.20', {
+        description: `El instrumento ${matchedInst.id_instrumento} (${matchedInst.certificado_nist}) está ${matchedInst.estado}. Selecciona un equipo con calibración vigente.`,
+      });
+      return;
+    }
     setSubmitting(true);
     try {
       const stepEvidencesAll: CapturedEvidenceItem[] = [];
@@ -700,9 +713,11 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5">
-                    <span className="text-[10px] uppercase text-slate-400 font-bold block">Área EPA</span>
+                    <span className="text-[10px] uppercase text-slate-400 font-bold block">
+                      {orgLevelLabels?.level_3 || 'Cuadrante / Área EPA'}
+                    </span>
                     <span className="font-bold text-white truncate block">
-                      {stationData.activo.nombre_area || stationData.activo.id_area}
+                      {stationData.activo.org_node_path || stationData.activo.nombre_area || stationData.activo.id_area}
                     </span>
                   </div>
                   <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5">
@@ -1091,15 +1106,35 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    ID Instrumento Calibrado (ISO 13485 / AS9100)
+                    Instrumento Calibrado NIST (Catálogo Metrológico)
                   </label>
-                  <input
-                    type="text"
-                    value={instrumentId}
-                    onChange={(e) => setInstrumentId(e.target.value)}
-                    placeholder="Ej. MET-MEGGER-04 (opcional en perfil estándar)"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
-                  />
+                  {calibratedInstruments.length > 0 ? (
+                    <EnterpriseSelect
+                      value={instrumentId}
+                      onChange={(val) => {
+                        setInstrumentId(val);
+                        const inst = calibratedInstruments.find((i) => i.id_instrumento === val);
+                        setInstrumentCalUntil(inst ? inst.fecha_vencimiento : '');
+                      }}
+                      options={[
+                        { value: '', label: 'Seleccionar instrumento calibrado...' },
+                        ...calibratedInstruments.map((i) => ({
+                          value: i.id_instrumento,
+                          label: `${i.id_instrumento} · ${i.marca_modelo}`,
+                          badge: i.estado,
+                          meta: `NIST ${i.certificado_nist} · Vence ${i.fecha_vencimiento}`,
+                        })),
+                      ]}
+                    />
+                  ) : (
+                    <input
+                      type="text"
+                      value={instrumentId}
+                      onChange={(e) => setInstrumentId(e.target.value)}
+                      placeholder="Ej. INST-PRS801-01"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
+                    />
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">

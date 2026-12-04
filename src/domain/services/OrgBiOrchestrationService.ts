@@ -208,6 +208,26 @@ export function generateScopedAssetId(
   return { nextId: candidateId, nextCounter: candidateNum };
 }
 
+export function collectOrgSubtreeNodeIds(
+  nodes: readonly OrgHierarchyNodeDto[],
+  rootNodeId: string | null | undefined
+): Set<string> | null {
+  const cleanRoot = String(rootNodeId || '').trim();
+  if (!cleanRoot || cleanRoot === 'ALL' || cleanRoot === 'TODOS') return null;
+  const ids = new Set<string>([cleanRoot]);
+  let expanded = true;
+  while (expanded) {
+    expanded = false;
+    for (const node of nodes) {
+      if (node.parent_node_id && ids.has(node.parent_node_id) && !ids.has(node.node_id)) {
+        ids.add(node.node_id);
+        expanded = true;
+      }
+    }
+  }
+  return ids;
+}
+
 export function validateShiftContactPayload(
   shift: Pick<PlantShiftDto, 'responsable_email' | 'responsable_telefono' | 'responsable_extension'>
 ): { valid: boolean; errors: string[] } {

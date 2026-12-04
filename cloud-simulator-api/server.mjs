@@ -165,6 +165,21 @@ import {
   setPlatformModuleTenantOverrideRecord,
   transitionDynamicWorkflowRecordForTenant
 } from './noCodeOrchestratorEngine.mjs';
+import {
+  buildConsolidatedAuditPackRecord,
+  deleteCalibratedInstrumentRecord,
+  deleteCustomFieldDefinitionRecord,
+  deleteMultidisciplinaryTeamRecord,
+  ensureOlaC4State,
+  listCalibratedInstrumentsForTenant,
+  resolveDisciplineRoutingForCapa,
+  routeCapaTicketRecord,
+  saveCalibratedInstrumentRecord,
+  saveCustomFieldDefinitionRecord,
+  saveMultidisciplinaryTeamRecord,
+  syncUnifiedTopologyForTenant,
+  validateCatalogInstrumentInterlock
+} from './olaC4Engine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '.data');
@@ -217,6 +232,7 @@ function ensureTenantOperationalDefaults(db) {
   if (ensureOla5Sprint4State(db)) dirty = true;
   if (ensureControlPlaneExecutiveState(db)) dirty = true;
   if (ensureNoCodeOrchestratorState(db)) dirty = true;
+  if (ensureOlaC4State(db)) dirty = true;
   return dirty;
 }
 
@@ -483,7 +499,18 @@ const TENANT_PLANE_DATA_OPS = new Set([
   'exportFlatReport',
   'getAuditTrail',
   'uploadEvidenceBlob',
-  'getPredictiveDriftAlerts'
+  'getPredictiveDriftAlerts',
+  'getCustomFieldDefinitions',
+  'saveCustomFieldDefinition',
+  'deleteCustomFieldDefinition',
+  'getMultidisciplinaryTeams',
+  'saveMultidisciplinaryTeam',
+  'deleteMultidisciplinaryTeam',
+  'routeCapaTicket',
+  'getCalibratedInstruments',
+  'saveCalibratedInstrument',
+  'deleteCalibratedInstrument',
+  'generateConsolidatedAuditPack'
 ]);
 
 async function handleRpcOperation(db, operation, args, ctx) {
@@ -634,6 +661,10 @@ async function handleRpcOperation(db, operation, args, ctx) {
               id_planta: item.id_planta || orgNodeObj?.id_planta_ref || areaObj?.id_planta || tenant.plantas[0]?.id_planta || 'PLT-AZT-01',
               org_node_id: item.org_node_id ?? (idx >= 0 ? list[idx].org_node_id : null),
               org_node_path: orgNodeObj?.path_materialized || item.org_node_path || (idx >= 0 ? list[idx].org_node_path : null),
+              custom_attributes:
+                item.custom_attributes && typeof item.custom_attributes === 'object'
+                  ? item.custom_attributes
+                  : (idx >= 0 ? list[idx].custom_attributes : {}) || {},
               standard_pack_code: normalizeStandardPack(item.standard_pack_code || orgNodeObj?.standard_pack_code || (idx >= 0 ? list[idx].standard_pack_code : 'ANSI_ESD_S2020')),
               estado: item.estado || (idx >= 0 ? list[idx].estado : 'ACTIVO'),
               estado_kpi: item.estado_kpi || (idx >= 0 ? list[idx].estado_kpi : 'SIN_AUDITORIA'),
@@ -652,6 +683,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
       if (idx >= 0) list[idx] = { ...list[idx], ...enriched };
       else list.push(enriched);
       tenant[key] = list;
+      syncUnifiedTopologyForTenant(tenant);
       recordAuditEvent(tenant, session, 'ESTRUCTURA', idx >= 0 ? 'ACTUALIZAR' : 'CREAR', `${tabla}: ${idVal}`);
       db.syncVersion = Date.now();
       saveDatabase(db);
@@ -812,7 +844,19 @@ async function handleRpcOperation(db, operation, args, ctx) {
       }
       const nowDate = new Date();
       const nowIso = nowDate.toISOString(); // Sellado UTC autoritativo del servidor (ignora reloj del cliente)
-      const calCheck = validateLocalCalibrationInterlock(payload, tenant.storageConfig, nowDate);
+      const catalogInstCheck = validateCatalogInstrumentInterlock(tenant, payload.instrument_id, nowDate);
+      if (!catalogInstCheck.ok) {
+        return { success: false, code: catalogInstCheck.code, error: catalogInstCheck.error };
+      }
+      const effectiveCalPayload = catalogInstCheck.matched
+        ? {
+            ...payload,
+            instrument_id: catalogInstCheck.matched.id_instrumento,
+            instrument_cal_valid_until:
+              payload.instrument_cal_valid_until || `${catalogInstCheck.matched.fecha_vencimiento}T23:59:59.000Z`
+          }
+        : payload;
+      const calCheck = validateLocalCalibrationInterlock(effectiveCalPayload, tenant.storageConfig, nowDate);
       if (!calCheck.ok) {
         return { success: false, code: calCheck.code, error: calCheck.error };
       }
@@ -879,10 +923,13 @@ async function handleRpcOperation(db, operation, args, ctx) {
       tenant.auditorias.unshift({
         id_auditoria: auditId,
         id_activo: activo.id_activo,
+        org_node_id: activo.org_node_id || null,
+        org_node_path: activo.org_node_path || null,
         fecha: nowIso,
         recorded_at_utc: nowIso,
         instrument_id: calCheck.instrument_id,
         instrument_cal_valid_until: calCheck.instrument_cal_valid_until,
+        instrument_nist_cert: catalogInstCheck.matched?.certificado_nist || null,
         dictamen: hasFailure ? 'FALLA' : 'CUMPLE',
         auditor: session.email,
         valor_log10: answers.find((a) => typeof a.valor_log10 === 'number')?.valor_log10 ?? null,
@@ -912,13 +959,21 @@ async function handleRpcOperation(db, operation, args, ctx) {
         ]
           .filter(Boolean)
           .join(' — ');
+        const routed = resolveDisciplineRoutingForCapa(tenant, activo, combinedNotes, modo);
         tenant.tickets.unshift({
           id_ticket: ticketId,
           id_activo: activo.id_activo,
           id_planta: activo.id_planta,
           id_area: activo.id_area,
+          org_node_id: activo.org_node_id || null,
+          org_node_path: activo.org_node_path || null,
           id_auditoria: auditId,
           turno,
+          disciplina_responsable: routed.disciplina,
+          team_id: routed.team_id,
+          asignado_a_nombre: routed.lider_nombre,
+          asignado_a_email: routed.lider_email,
+          sla_horas: routed.sla_horas,
           lectura_resumen: lecturaResumen,
           origen: modo,
           estado: 'ABIERTO',
@@ -997,7 +1052,13 @@ async function handleRpcOperation(db, operation, args, ctx) {
       const serverNow = new Date();
       let mfaCheck = { ok: true, enforced: false, mfa_verified_at_utc: null, mfa_method: null };
       let serverGateScore = null;
+      let capaCatalogInst = null;
       if (targetState === 'CERRADO') {
+        const instCheck = validateCatalogInstrumentInterlock(tenant, payload.instrument_id, serverNow);
+        if (!instCheck.ok) {
+          return { success: false, code: instCheck.code, error: instCheck.error };
+        }
+        capaCatalogInst = instCheck.matched;
         const qualityCheck = validateLocalCapaQualityGate(payload, asset);
         if (!qualityCheck.ok) {
           return { success: false, code: qualityCheck.code, error: qualityCheck.error };
@@ -1031,6 +1092,10 @@ async function handleRpcOperation(db, operation, args, ctx) {
         ticket.medicion_cierre_log10 = payload.medicion_cierre_log10;
       }
       if (payload.sop_referencia) ticket.sop_referencia = String(payload.sop_referencia).trim();
+      if (payload.instrument_id) {
+        ticket.instrument_id = capaCatalogInst?.id_instrumento || String(payload.instrument_id).trim();
+        ticket.instrument_nist_cert = capaCatalogInst?.certificado_nist || null;
+      }
       const rawCapaEvs = [
         ...(Array.isArray(payload.evidencias) ? payload.evidencias : []),
         ...(payload.evidencia_url ? [payload.evidencia_url] : [])
@@ -3241,6 +3306,125 @@ async function handleRpcOperation(db, operation, args, ctx) {
           }
         }
         db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    /* ── Ola C4: Campos Personalizados, Equipos Multidisciplinarios, Instrumentos Calibrados y Expediente Consolidado ── */
+    case 'getCustomFieldDefinitions': {
+      return { success: true, definitions: tenant.customFieldDefinitions || [] };
+    }
+
+    case 'saveCustomFieldDefinition': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const res = saveCustomFieldDefinitionRecord(tenant, args[0] || {});
+      if (res.success) {
+        recordAuditEvent(tenant, session, 'ADMIN', 'GUARDAR_CAMPO_PERSONALIZADO', `${res.field.field_key} (${res.field.entity_scope})`);
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'deleteCustomFieldDefinition': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      const res = deleteCustomFieldDefinitionRecord(tenant, args[0]);
+      recordAuditEvent(tenant, session, 'ADMIN', 'ELIMINAR_CAMPO_PERSONALIZADO', String(args[0] || ''));
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return res;
+    }
+
+    case 'getMultidisciplinaryTeams': {
+      return { success: true, teams: tenant.multidisciplinaryTeams || [] };
+    }
+
+    case 'saveMultidisciplinaryTeam': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const res = saveMultidisciplinaryTeamRecord(tenant, args[0] || {});
+      if (res.success) {
+        recordAuditEvent(tenant, session, 'ADMIN', 'GUARDAR_EQUIPO_MULTIDISCIPLINARIO', `${res.team.disciplina}: ${res.team.nombre}`);
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'deleteMultidisciplinaryTeam': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      const res = deleteMultidisciplinaryTeamRecord(tenant, args[0]);
+      recordAuditEvent(tenant, session, 'ADMIN', 'ELIMINAR_EQUIPO_MULTIDISCIPLINARIO', String(args[0] || ''));
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return res;
+    }
+
+    case 'routeCapaTicket': {
+      assertRole(session, ['SUPERVISOR', 'TECNICO_CAPA', 'CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      const res = routeCapaTicketRecord(tenant, session, args[0] || {});
+      if (res.success) {
+        recordAuditEvent(
+          tenant,
+          session,
+          'CAPA',
+          'ENRUTAR_MULTIDISCIPLINARIO',
+          `${res.ticket.id_ticket} -> ${res.ticket.disciplina_responsable} (${res.ticket.asignado_a_nombre || 'Sin asignar'})`
+        );
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'getCalibratedInstruments': {
+      const requestedPlant = args[0]?.id_planta || (session?.id_planta && session.id_planta !== 'GLOBAL' ? session.id_planta : null);
+      return listCalibratedInstrumentsForTenant(tenant, requestedPlant);
+    }
+
+    case 'saveCalibratedInstrument': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const res = saveCalibratedInstrumentRecord(tenant, args[0] || {});
+      if (res.success) {
+        recordAuditEvent(
+          tenant,
+          session,
+          'METROLOGIA',
+          'GUARDAR_INSTRUMENTO_CALIBRADO',
+          `${res.instrument.id_instrumento} (${res.instrument.certificado_nist} · vence ${res.instrument.fecha_vencimiento})`
+        );
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'deleteCalibratedInstrument': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      const res = deleteCalibratedInstrumentRecord(tenant, args[0]);
+      recordAuditEvent(tenant, session, 'METROLOGIA', 'ELIMINAR_INSTRUMENTO_CALIBRADO', String(args[0] || ''));
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return res;
+    }
+
+    case 'generateConsolidatedAuditPack': {
+      const res = buildConsolidatedAuditPackRecord(tenant, session, args[0] || {});
+      if (res.success && res.pack) {
+        recordAuditEvent(
+          tenant,
+          session,
+          'AUDITORIA',
+          'EXPEDIENTE_AUDITORIA_CONSOLIDADO',
+          `${res.pack.summary.scope_label} · SHA256:${res.pack.manifest_sha256.slice(0, 16)}`
+        );
         saveDatabase(db);
       }
       return res;

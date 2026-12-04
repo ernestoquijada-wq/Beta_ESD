@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { persistEvidenceToLocalVault } from './vaultStorageEngine.mjs';
 import { resolveActiveShift } from './scheduleHelpers.mjs';
+import { resolveDisciplineRoutingForCapa } from './olaC4Engine.mjs';
 
 const TRIAJE_HMAC_SECRET = process.env.ESD_TRIAJE_QR_SECRET || 'esd-control-triaje-qr-hmac-v1';
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -287,13 +288,21 @@ export function resolveTriajeFindingAction(tenant, session, payload) {
     const turnoLabel = activeShift ? `${activeShift.nombre_turno} (${activeShift.codigo_turno})` : 'Matutino (T1)';
 
     const idTicket = `TKT-TRJ-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    const routed = resolveDisciplineRoutingForCapa(tenant, asset, `${finding.motivo} ${finding.notas || ''}`, 'TRIAJE_QR');
     const ticket = {
       id_ticket: idTicket,
       id_activo: finding.id_activo,
       id_planta: finding.id_planta,
       id_area: asset?.id_area || 'AREA-GENERAL',
+      org_node_id: asset?.org_node_id || null,
+      org_node_path: asset?.org_node_path || null,
       id_turno: activeShift?.id_turno || null,
       turno: turnoLabel,
+      disciplina_responsable: routed.disciplina,
+      team_id: routed.team_id,
+      asignado_a_nombre: routed.lider_nombre,
+      asignado_a_email: routed.lider_email,
+      sla_horas: routed.sla_horas,
       estado: 'ABIERTO',
       origen: 'TRIAJE_QR',
       prioridad: finding.motivo === 'DANO_FISICO' || finding.motivo === 'FALLA_OPERATIVA' ? 'ALTA' : 'MEDIA',

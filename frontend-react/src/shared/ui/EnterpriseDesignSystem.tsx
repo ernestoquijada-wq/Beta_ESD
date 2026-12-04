@@ -133,7 +133,7 @@ export interface MetricCardProps {
   value: React.ReactNode;
   subtitle?: string;
   icon?: string;
-  statusColor?: 'emerald' | 'rose' | 'amber' | 'blue' | 'gray' | 'slate';
+  statusColor?: 'emerald' | 'rose' | 'orange' | 'amber' | 'blue' | 'gray' | 'slate';
   active?: boolean;
   dimmed?: boolean;
   onClick?: () => void;
@@ -142,24 +142,37 @@ export interface MetricCardProps {
 const TOP_ACCENT_MAP: Record<NonNullable<MetricCardProps['statusColor']>, string> = {
   emerald: 'border-t-[3px] border-t-emerald-600',
   rose: 'border-t-[3px] border-t-rose-600',
-  amber: 'border-t-[3px] border-t-amber-600',
+  orange: 'border-t-[3px] border-t-orange-600',
+  amber: 'border-t-[3px] border-t-amber-500',
   blue: 'border-t-[3px] border-t-[#0078d4]',
   gray: 'border-t-[3px] border-t-slate-400',
   slate: 'border-t-[3px] border-t-[#0f4c81]',
 };
 
+const VALUE_TONE_MAP: Record<NonNullable<MetricCardProps['statusColor']>, string> = {
+  emerald: 'text-emerald-800',
+  rose: 'text-rose-700',
+  orange: 'text-orange-700',
+  amber: 'text-amber-800',
+  blue: 'text-[#0f4c81]',
+  gray: 'text-slate-700',
+  slate: 'text-slate-800',
+};
+
 const ICON_TONE_MAP: Record<NonNullable<MetricCardProps['statusColor']>, string> = {
-  emerald: 'bg-emerald-50 text-emerald-700',
-  rose: 'bg-rose-50 text-rose-700',
-  amber: 'bg-amber-50 text-amber-700',
-  blue: 'bg-sky-50 text-sky-700',
-  gray: 'bg-[var(--token-surface-subtle)] text-[var(--token-text-secondary)]',
-  slate: 'bg-[var(--token-surface-subtle)] text-[var(--token-text-primary)]',
+  emerald: 'bg-emerald-100/90 text-emerald-700 border border-emerald-200/80',
+  rose: 'bg-rose-100/90 text-rose-700 border border-rose-200/80',
+  orange: 'bg-orange-100/90 text-orange-700 border border-orange-200/80',
+  amber: 'bg-amber-100/90 text-amber-800 border border-amber-200/80',
+  blue: 'bg-sky-100/90 text-[#0078d4] border border-sky-200/80',
+  gray: 'bg-slate-200/75 text-slate-600 border border-slate-300/70',
+  slate: 'bg-slate-200/80 text-slate-800 border border-slate-300/70',
 };
 
 const DEFAULT_ICON_MAP: Record<NonNullable<MetricCardProps['statusColor']>, string> = {
   emerald: 'check',
   rose: 'alert',
+  orange: 'alert',
   amber: 'clock',
   blue: 'wrench',
   gray: 'layers',
@@ -186,6 +199,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
     <button
       type="button"
       aria-pressed={active}
+      data-tone={statusColor}
       data-active={active ? 'true' : 'false'}
       data-dimmed={!active && dimmed ? 'true' : 'false'}
       onClick={onClick}
@@ -198,7 +212,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
     >
       <div className="flex items-center justify-between gap-2 w-full">
         <div className="flex items-baseline gap-2 min-w-0">
-          <span className="text-xl font-bold text-[var(--token-text-primary)] tabular-nums leading-none">
+          <span className={`text-xl font-extrabold tabular-nums leading-none ${VALUE_TONE_MAP[statusColor]}`}>
             {value}
           </span>
           <span className="text-xs font-bold text-[var(--token-text-primary)] truncate">

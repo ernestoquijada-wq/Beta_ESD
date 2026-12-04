@@ -1,9 +1,17 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
-import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
+import { AnchoredPopover, BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
-import { EsdAssetIcon, getEsdAssetCategoryMeta } from '../../shared/ui/EsdAssetIcon';
+import {
+  EsdAssetIcon,
+  getEsdAssetCategoryMeta,
+  normalizeEsdAssetCategory,
+} from '../../shared/ui/EsdAssetIcon';
+import {
+  exportOperationalReport,
+  type OperationalExportFormat,
+} from '../../shared/utils/multiFormatReportExporter';
 import {
   ModuleCollectionScaffold,
   type KpiCardDescriptor,
@@ -14,6 +22,8 @@ import type {
   FloorplanConfigPayload,
   HeatmapModeKey,
   InspectionExecutionMode,
+  OrgHierarchyLevelLabelsConfig,
+  OrgHierarchyNodeDto,
   ParetoSliceKey,
   PlantShiftDto,
   PredictiveAssetRisk,
@@ -35,6 +45,7 @@ import {
   type StripeKpiFilterKey,
 } from './components/StripeOperationalCharts';
 import { useBiAnalytics } from './hooks/useBiAnalytics';
+import { collectOrgSubtreeNodeIds } from '../../../../src/domain/services/OrgBiOrchestrationService';
 import {
   DEFAULT_EXPORT_POLICY,
   KPI_LABELS,
@@ -62,6 +73,8 @@ export interface OperationalDashboardViewProps {
   rawTickets?: CapaTicketDto[];
   plants?: WorkspacePlantCatalogItem[];
   areas?: WorkspaceAreaCatalogItem[];
+  orgNodes?: OrgHierarchyNodeDto[];
+  orgLevelLabels?: OrgHierarchyLevelLabelsConfig;
   plantShifts?: PlantShiftDto[];
   reportExportPolicy?: ReportExportPolicy;
   nextConsecutiveId?: string;
@@ -142,6 +155,8 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
   rawTickets = [],
   plants = [],
   areas = [],
+  orgNodes = [],
+  orgLevelLabels,
   plantShifts = [],
   reportExportPolicy = DEFAULT_EXPORT_POLICY,
   nextConsecutiveId = 'ESD-0007',
@@ -172,11 +187,50 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
   const [drillDown, setDrillDown] = useState<DrillDownFilter | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Filtros en cascada en Visión Operativa
+  // Filtros Inteligentes multi-concepto en Monitoreo de Estaciones
   const [opPlantFilter, setOpPlantFilter] = useState<string>('TODAS');
   const [opAreaFilter, setOpAreaFilter] = useState<string>('TODAS');
+  const [opOrgNodeFilter, setOpOrgNodeFilter] = useState<string>('TODOS');
+  const [opCategoryFilter, setOpCategoryFilter] = useState<string>('TODAS');
+  const [opStatusFilter, setOpStatusFilter] = useState<string>('TODOS');
   const [opProtocolFilter, setOpProtocolFilter] = useState<string>('TODOS');
+  const [opDateFrom, setOpDateFrom] = useState<string>('');
+  const [opDateTo, setOpDateTo] = useState<string>('');
   const [stripeKpiFilter, setStripeKpiFilter] = useState<StripeKpiFilterKey | null>(null);
+  const [showPredictiveAlerts, setShowPredictiveAlerts] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      return window.localStorage.getItem('esd_control_predictive_expanded') !== '0';
+    } catch {
+      return true;
+    }
+  });
+
+  const togglePredictiveAlerts = () => {
+    setShowPredictiveAlerts((prev) => {
+      const next = !prev;
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem('esd_control_predictive_expanded', next ? '1' : '0');
+        } catch {
+          // Ignore storage error
+        }
+      }
+      return next;
+    });
+  };
+
+  const resetSmartFilters = useCallback(() => {
+    setOpPlantFilter('TODAS');
+    setOpAreaFilter('TODAS');
+    setOpOrgNodeFilter('TODOS');
+    setOpCategoryFilter('TODAS');
+    setOpStatusFilter('TODOS');
+    setOpProtocolFilter('TODOS');
+    setOpDateFrom('');
+    setOpDateTo('');
+    setStripeKpiFilter(null);
+  }, []);
 
   const predictiveRiskIds = useMemo(
     () =>
@@ -193,19 +247,124 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
     [stations]
   );
 
+  const uniqueCategoryOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const s of stations) {
+      const cat = normalizeEsdAssetCategory(s.tipo_activo, s.descripcion);
+      if (!seen.has(cat)) {
+        seen.set(cat, getEsdAssetCategoryMeta(cat).label);
+      }
+    }
+    return Array.from(seen.entries()).map(([value, label]) => ({ value, label }));
+  }, [stations]);
+
+  const auditDatesByAsset = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const a of rawAudits) {
+      const day = String(a.fecha || '').slice(0, 10);
+      if (!day) continue;
+      const list = map.get(a.id_activo) || [];
+      list.push(day);
+      map.set(a.id_activo, list);
+    }
+    return map;
+  }, [rawAudits]);
+
   const cascadingAreasOp = useMemo(() => {
     if (opPlantFilter === 'TODAS') return areas;
     return areas.filter((ar) => ar.id_planta === opPlantFilter);
   }, [areas, opPlantFilter]);
 
+  const opOrgSubtree = useMemo(
+    () => collectOrgSubtreeNodeIds(orgNodes, opOrgNodeFilter),
+    [orgNodes, opOrgNodeFilter]
+  );
+
+  const activeSmartFilterCount = useMemo(() => {
+    let count = 0;
+    if (opPlantFilter !== 'TODAS') count += 1;
+    if (opAreaFilter !== 'TODAS') count += 1;
+    if (opOrgNodeFilter !== 'TODOS') count += 1;
+    if (opCategoryFilter !== 'TODAS') count += 1;
+    if (opStatusFilter !== 'TODOS') count += 1;
+    if (opProtocolFilter !== 'TODOS') count += 1;
+    if (opDateFrom || opDateTo) count += 1;
+    return count;
+  }, [opPlantFilter, opAreaFilter, opOrgNodeFilter, opCategoryFilter, opStatusFilter, opProtocolFilter, opDateFrom, opDateTo]);
+
+  const smartFilterSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (opPlantFilter !== 'TODAS') {
+      const pl = plants.find((p) => p.id_planta === opPlantFilter);
+      parts.push(`Planta: ${pl?.nombre_planta || opPlantFilter}`);
+    }
+    if (opAreaFilter !== 'TODAS') {
+      const ar = areas.find((a) => a.id_area === opAreaFilter);
+      parts.push(`Área: ${ar?.nombre_area || opAreaFilter}`);
+    }
+    if (opOrgNodeFilter !== 'TODOS') {
+      const nd = orgNodes.find((n) => n.node_id === opOrgNodeFilter);
+      parts.push(`Cuadrante: ${nd?.nombre || opOrgNodeFilter}`);
+    }
+    if (opCategoryFilter !== 'TODAS') parts.push(`Categoría: ${opCategoryFilter}`);
+    if (opStatusFilter !== 'TODOS') parts.push(`Estado: ${opStatusFilter}`);
+    if (opProtocolFilter !== 'TODOS') parts.push(`Protocolo: ${opProtocolFilter}`);
+    if (opDateFrom || opDateTo) parts.push(`Fechas: ${opDateFrom || 'Inicio'} → ${opDateTo || 'Hoy'}`);
+    if (stripeKpiFilter) parts.push(`KPI BI: ${stripeKpiFilter}`);
+    return parts.length > 0 ? parts.join(' · ') : 'Todas las estaciones del alcance actual';
+  }, [
+    opPlantFilter,
+    opAreaFilter,
+    opOrgNodeFilter,
+    opCategoryFilter,
+    opStatusFilter,
+    opProtocolFilter,
+    opDateFrom,
+    opDateTo,
+    stripeKpiFilter,
+    plants,
+    areas,
+    orgNodes,
+  ]);
+
   const baseScopedStationsOp = useMemo(() => {
     return stations.filter((s) => {
       if (opPlantFilter !== 'TODAS' && s.id_planta !== opPlantFilter) return false;
       if (opAreaFilter !== 'TODAS' && s.id_area !== opAreaFilter) return false;
+      if (opOrgSubtree && (!s.org_node_id || !opOrgSubtree.has(s.org_node_id))) return false;
+      if (opCategoryFilter !== 'TODAS') {
+        const cat = normalizeEsdAssetCategory(s.tipo_activo, s.descripcion);
+        if (cat !== opCategoryFilter) return false;
+      }
+      if (opStatusFilter !== 'TODOS' && s.estado_auditoria !== opStatusFilter) return false;
       if (opProtocolFilter !== 'TODOS' && (s.protocolo || 'ANSI/ESD S20.20') !== opProtocolFilter) return false;
+      if (opDateFrom || opDateTo) {
+        const candidateDates = [
+          String(s.proxima_auditoria || '').slice(0, 10),
+          ...(auditDatesByAsset.get(s.id_activo) || []),
+        ].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+        if (candidateDates.length === 0) return false;
+        const matchesRange = candidateDates.some((d) => {
+          if (opDateFrom && d < opDateFrom) return false;
+          if (opDateTo && d > opDateTo) return false;
+          return true;
+        });
+        if (!matchesRange) return false;
+      }
       return true;
     });
-  }, [stations, opPlantFilter, opAreaFilter, opProtocolFilter]);
+  }, [
+    stations,
+    opPlantFilter,
+    opAreaFilter,
+    opOrgSubtree,
+    opCategoryFilter,
+    opStatusFilter,
+    opProtocolFilter,
+    opDateFrom,
+    opDateTo,
+    auditDatesByAsset,
+  ]);
 
   const opFilteredStations = useMemo(() => {
     if (!stripeKpiFilter) return baseScopedStationsOp;
@@ -218,7 +377,65 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
     });
   }, [baseScopedStationsOp, stripeKpiFilter, predictiveRiskIds]);
 
-  // Dynamic percentage subtitles on operational KPI cards
+  const handleExportMultiFormat = useCallback(
+    async (
+      format: OperationalExportFormat,
+      targetStations: DashboardStationSummary[],
+      activeCardFilter: DashboardKpiKey | null
+    ) => {
+      const total = targetStations.length;
+      const cumple = targetStations.filter(DASHBOARD_PREDICATES.CUMPLE).length;
+      const porVencer = targetStations.filter(DASHBOARD_PREDICATES.POR_VENCER).length;
+      const vencido = targetStations.filter(DASHBOARD_PREDICATES.VENCIDO).length;
+      const falla = targetStations.filter(DASHBOARD_PREDICATES.FALLA).length;
+      const capaAbiertos = targetStations.filter(DASHBOARD_PREDICATES.CAPA_OPEN).length;
+      const sinAuditoria = targetStations.filter(DASHBOARD_PREDICATES.SIN_AUDITORIA).length;
+      const pct = total > 0 ? Math.round((cumple / total) * 100) : 0;
+
+      const filterText = activeCardFilter
+        ? `${KPI_LABELS[activeCardFilter]} · ${smartFilterSummary}`
+        : smartFilterSummary;
+
+      try {
+        const res = await exportOperationalReport(format, {
+          title: 'Reporte Operativo de Estaciones ESD',
+          filterSummary: filterText,
+          generatedAt: new Date().toLocaleString('es-MX'),
+          rows: targetStations.map((st) => ({
+            id_activo: st.id_activo,
+            descripcion: st.descripcion,
+            tipo_activo: getEsdAssetCategoryMeta(st.tipo_activo, st.descripcion).label,
+            planta: st.planta || 'Planta Principal',
+            area: st.area || 'General EPA',
+            protocolo: st.protocolo || 'ANSI/ESD S20.20',
+            estado_auditoria: st.estado_auditoria,
+            ultima_lectura: st.ultima_lectura || 'Sin lectura',
+            ultima_auditoria: (auditDatesByAsset.get(st.id_activo) || []).slice().sort().pop() || '',
+            proxima_auditoria: String(st.proxima_auditoria || '').slice(0, 10),
+            tickets_abiertos: Number(st.tickets_abiertos || 0),
+          })),
+          kpis: {
+            total,
+            cumple,
+            por_vencer: porVencer,
+            vencido,
+            falla,
+            capa_abiertos: capaAbiertos,
+            sin_auditoria: sinAuditoria,
+            cumplimiento_pct: pct,
+          },
+        });
+        toast.success(`Reporte ${res.fileName} generado`, { description: res.hint });
+      } catch (err: unknown) {
+        toast.error('No se pudo generar el reporte', {
+          description: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+    [smartFilterSummary]
+  );
+
+  // Tarjetas KPI ordenadas en flujo natural de semáforo (En Norma → Por Vencer → Vencidas → Falla ESD → CAPA → Sin Auditar)
   const dashboardKpiCards = useMemo<ReadonlyArray<KpiCardDescriptor<DashboardKpiKey>>>(() => {
     const total = Math.max(1, opFilteredStations.length);
     const pct = (fn: (s: DashboardStationSummary) => boolean) =>
@@ -226,7 +443,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
     return [
       { key: 'CUMPLE', label: 'En Norma', subtitle: `${pct(DASHBOARD_PREDICATES.CUMPLE)}% dentro de S20.20`, icon: 'check', statusColor: 'emerald' },
       { key: 'POR_VENCER', label: 'Por Vencer', subtitle: `${pct(DASHBOARD_PREDICATES.POR_VENCER)}% recalibración ≤ 7d`, icon: 'clock', statusColor: 'amber' },
-      { key: 'VENCIDO', label: 'Vencidas', subtitle: `${pct(DASHBOARD_PREDICATES.VENCIDO)}% vigencia expirada`, icon: 'alert', statusColor: 'rose' },
+      { key: 'VENCIDO', label: 'Vencidas', subtitle: `${pct(DASHBOARD_PREDICATES.VENCIDO)}% vigencia expirada`, icon: 'alert', statusColor: 'orange' },
       { key: 'FALLA', label: 'Falla ESD', subtitle: `${pct(DASHBOARD_PREDICATES.FALLA)}% fuera de umbral ESD`, icon: 'flame', statusColor: 'rose' },
       { key: 'CAPA_OPEN', label: 'CAPA Abiertos', subtitle: `${opFilteredStations.filter(DASHBOARD_PREDICATES.CAPA_OPEN).length} estaciones bloqueadas`, icon: 'wrench', statusColor: 'blue' },
       { key: 'SIN_AUDITORIA', label: 'Sin Auditar', subtitle: `${pct(DASHBOARD_PREDICATES.SIN_AUDITORIA)}% pendientes de auditar`, icon: 'clipboardCheck', statusColor: 'gray' },
@@ -314,7 +531,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
             aria-label="Modo del Centro de Control"
           >
             {([
-              ['operativa', 'Visión Operativa', 'layers'],
+              ['operativa', 'Monitoreo de Estaciones', 'layers'],
               ['hotspots', 'Piso en Vivo (Hotspots)', 'sparkles'],
               ['cad', 'Plano CAD 2D/3D', 'globe'],
               ['bi', 'Inteligencia BI', 'barChart'],
@@ -360,28 +577,13 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
         </div>
       </div>
 
-      {/* PESTAÑA 1: VISIÓN OPERATIVA (STRIPE ANALYTICS + TABLA FILTRADA EN VIVO) */}
-      {activeTab === 'operativa' && (() => {
-        const scopedIds = new Set(baseScopedStationsOp.map((s) => s.id_activo));
-        const scopedAnalytics = analyticalRecords.filter((r) => scopedIds.has(r.id_activo));
-        const scopedTickets = rawTickets.filter((t) => scopedIds.has(t.id_activo));
-        const scopedRisks = predictiveRisks.filter((r) => scopedIds.has(r.id_activo));
-        return (
+      {/* PESTAÑA 1: MONITOREO DE ESTACIONES (OPERACIÓN DE PISO ENFOCADA + TARJETAS COLAPSABLES) */}
+      {activeTab === 'operativa' && (
         <div className="space-y-4 w-full">
-          <StripeOperationalAnalytics
-            stations={baseScopedStationsOp}
-            analyticalRecords={scopedAnalytics}
-            rawTickets={scopedTickets}
-            plantShifts={plantShifts}
-            predictiveRisks={scopedRisks}
-            activeKpiFilter={stripeKpiFilter}
-            onToggleKpiFilter={(k) => setStripeKpiFilter((prev) => (prev === k ? null : k))}
-          />
-
           {stripeKpiFilter && (
             <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-lg bg-sky-50 border border-sky-200 text-xs">
               <span className="font-bold text-[#0f4c81]">
-                Filtro KPI activo: {stripeKpiFilter} ({opFilteredStations.length} estaciones mostradas)
+                Filtro KPI desde Inteligencia BI: {stripeKpiFilter} ({opFilteredStations.length} estaciones mostradas)
               </span>
               <button
                 type="button"
@@ -395,37 +597,177 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
 
           <ModuleCollectionScaffold
             containerClassName="space-y-4"
+            collapsibleKpis
+            kpiStorageKey="esd_control_status_kpis_expanded"
+            kpiSectionTitle="Indicadores de Cumplimiento ESD (clic para filtrar activos)"
+            requireSelectionToShowItems
+            hasExternalFilter={activeSmartFilterCount > 0 || Boolean(stripeKpiFilter)}
+            onClearExternalFilters={resetSmartFilters}
+            disclosureLabel={
+              activeSmartFilterCount > 0
+                ? `Filtro Inteligente (${activeSmartFilterCount})`
+                : 'Filtro Inteligente'
+            }
             items={opFilteredStations}
-          predicates={DASHBOARD_PREDICATES}
-          kpiCards={dashboardKpiCards}
-          kpiLabels={KPI_LABELS}
-          defaultTitle="Monitoreo Operativo de Estaciones"
-          subtitle="Haz clic sobre cualquier estación para abrir su expediente técnico, lecturas y exportación."
-          disclosureTitle="Filtros y Exportación"
-          searchPlaceholder="Buscar ID, estación, área..."
-          getSearchableFields={getStationSearchFields}
-          renderBetweenKpisAndHeader={
-            <>
-              {prescriptiveRecommendations.length > 0 && (
-                <PrescriptiveRecommendationBanner
-                  recommendations={prescriptiveRecommendations}
-                  onAction={onActionRecommendation}
-                  onDismiss={onDismissRecommendation}
-                />
-              )}
-              <DashboardPredictiveBanner predictiveRisks={predictiveRisks} />
-            </>
-          }
+            predicates={DASHBOARD_PREDICATES}
+            kpiCards={dashboardKpiCards}
+            kpiLabels={KPI_LABELS}
+            defaultTitle="Monitoreo Operativo de Estaciones"
+            subtitle="Selecciona una tarjeta, usa el Filtro Inteligente o busca por ID/área para consultar y exportar reportes."
+            disclosureTitle="Filtro Inteligente por Planta, Área, Categoría, Estado y Fecha"
+            searchPlaceholder="Buscar ID, estación, área..."
+            getSearchableFields={getStationSearchFields}
+            renderHeaderActions={({ visibleItems: exportTargets, activeFilter: activeCard }) => (
+              <AnchoredPopover
+                className="w-72"
+                renderTrigger={(triggerProps) => (
+                  <button
+                    type="button"
+                    {...triggerProps}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0f4c81] hover:bg-[#0c3c66] text-white text-xs font-bold cursor-pointer shadow-xs transition-colors"
+                  >
+                    <BrandIcon name="download" size={13} />
+                    <span>Exportar Reporte</span>
+                    <BrandIcon name="chevronDown" size={11} />
+                  </button>
+                )}
+              >
+                {(close) => (
+                  <div className="p-2.5 space-y-2.5 text-xs">
+                    <div className="px-2 py-1 border-b border-slate-100">
+                      <div className="font-extrabold text-slate-800">
+                        Exportar ({exportTargets.length} activos)
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate">
+                        {activeCard ? KPI_LABELS[activeCard] : smartFilterSummary}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="px-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                        Formatos Office y Web
+                      </div>
+                      {([
+                        ['XLSX', 'Excel (.xlsx)', 'Libro multi-hoja (Estaciones + KPI)', 'bg-emerald-50 text-emerald-700'],
+                        ['PDF', 'PDF Ejecutivo (.pdf)', 'Documento ANSI/ESD S20.20 apaisado', 'bg-rose-50 text-rose-700'],
+                        ['PPTX', 'PowerPoint (.pptx)', 'Presentación ejecutiva con diapositivas', 'bg-orange-50 text-orange-700'],
+                        ['HTML', 'HTML Interactivo (.html)', 'Reporte web autocontenido e imprimible', 'bg-sky-50 text-[#0f4c81]'],
+                      ] as const).map(([fmt, title, desc, pill]) => (
+                        <button
+                          key={fmt}
+                          type="button"
+                          onClick={() => {
+                            close();
+                            void handleExportMultiFormat(fmt, exportTargets, activeCard);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 text-left cursor-pointer transition-colors"
+                        >
+                          <span className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-extrabold ${pill}`}>
+                            {fmt}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-bold text-slate-800">{title}</span>
+                            <span className="block text-[10px] text-slate-500 truncate">{desc}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="space-y-1 pt-1.5 border-t border-slate-100">
+                      <div className="px-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                        Extensiones Google Workspace
+                      </div>
+                      {([
+                        ['GOOGLE_SHEETS', 'Google Sheets', 'Copia tabla + .xlsx + abre sheets.new', 'bg-emerald-100 text-emerald-800', 'GS'],
+                        ['GOOGLE_SLIDES', 'Google Slides', 'Descarga .pptx + abre slides.new', 'bg-amber-100 text-amber-800', 'SL'],
+                        ['GOOGLE_DOCS', 'Google Docs', 'Descarga .doc + abre docs.new', 'bg-blue-100 text-blue-800', 'GD'],
+                      ] as const).map(([fmt, title, desc, pill, code]) => (
+                        <button
+                          key={fmt}
+                          type="button"
+                          onClick={() => {
+                            close();
+                            void handleExportMultiFormat(fmt, exportTargets, activeCard);
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 text-left cursor-pointer transition-colors"
+                        >
+                          <span className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-extrabold ${pill}`}>
+                            {code}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-bold text-slate-800">{title}</span>
+                            <span className="block text-[10px] text-slate-500 truncate">{desc}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </AnchoredPopover>
+            )}
+            renderBetweenKpisAndHeader={
+              <>
+                {prescriptiveRecommendations.length > 0 && (
+                  <PrescriptiveRecommendationBanner
+                    recommendations={prescriptiveRecommendations}
+                    onAction={onActionRecommendation}
+                    onDismiss={onDismissRecommendation}
+                  />
+                )}
+                {predictiveRisks.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 inline-flex items-center gap-1.5">
+                        <span>⚡ Alertas Predictivas de Deriva Log10</span>
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-mono text-[10px]">
+                          {predictiveRisks.length}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={togglePredictiveAlerts}
+                        aria-expanded={showPredictiveAlerts}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50/70 hover:bg-amber-100/70 text-[11px] font-bold text-amber-900 cursor-pointer"
+                      >
+                        <BrandIcon name={showPredictiveAlerts ? 'chevronDown' : 'chevronRight'} size={12} />
+                        <span>{showPredictiveAlerts ? 'Ocultar alertas' : 'Mostrar alertas'}</span>
+                      </button>
+                    </div>
+                    {showPredictiveAlerts && (
+                      <DashboardPredictiveBanner predictiveRisks={predictiveRisks} />
+                    )}
+                  </div>
+                )}
+              </>
+            }
           renderDisclosureContent={({ hasFilter, searchQuery, clearAll }) => (
-            <Card className="p-3.5 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <Card className="p-4 space-y-3.5 border-sky-200/80 bg-gradient-to-br from-sky-50/35 via-white to-white">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Planta Industrial</label>
+                  <h4 className="text-xs font-extrabold text-[#0f4c81] uppercase tracking-wider">
+                    Filtro Inteligente Multi-Concepto
+                  </h4>
+                  <p className="text-[11px] text-slate-500">
+                    Combina ubicación, categoría de equipo, estado normativo, protocolo y rango de fechas para ubicar activos al instante.
+                  </p>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-[11px] font-mono font-bold text-[#0f4c81]">
+                  {opFilteredStations.length} coincidencias
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    {orgLevelLabels?.level_1 || 'Planta Industrial'}
+                  </label>
                   <EnterpriseSelect
+                    searchable
                     value={opPlantFilter}
                     onChange={(v) => {
                       setOpPlantFilter(v);
                       setOpAreaFilter('TODAS');
+                      setOpOrgNodeFilter('TODOS');
                     }}
                     options={[
                       { value: 'TODAS', label: `Todas las Plantas (${plants.length})` },
@@ -434,8 +776,9 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Área / Cuadrante EPA</label>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Área / Zona EPA</label>
                   <EnterpriseSelect
+                    searchable
                     value={opAreaFilter}
                     onChange={(v) => setOpAreaFilter(v)}
                     options={[
@@ -445,8 +788,57 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
                   />
                 </div>
                 <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    {orgLevelLabels?.level_3 || 'Cuadrante / Nodo EPA'}
+                  </label>
+                  <EnterpriseSelect
+                    searchable
+                    value={opOrgNodeFilter}
+                    onChange={(v) => setOpOrgNodeFilter(v)}
+                    options={[
+                      { value: 'TODOS', label: `Todos los Cuadrantes (${orgNodes.length})` },
+                      ...orgNodes
+                        .filter((n) => opPlantFilter === 'TODAS' || !n.id_planta_ref || n.id_planta_ref === opPlantFilter)
+                        .map((n) => ({
+                          value: n.node_id,
+                          label: `N${n.level_depth} · ${n.nombre}`,
+                          meta: n.path_materialized,
+                        })),
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Categoría de Activo ESD</label>
+                  <EnterpriseSelect
+                    searchable
+                    value={opCategoryFilter}
+                    onChange={(v) => setOpCategoryFilter(v)}
+                    options={[
+                      { value: 'TODAS', label: `Todas las Categorías (${uniqueCategoryOptions.length})` },
+                      ...uniqueCategoryOptions,
+                    ]}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Estado Normativo</label>
+                  <EnterpriseSelect
+                    value={opStatusFilter}
+                    onChange={(v) => setOpStatusFilter(v)}
+                    options={[
+                      { value: 'TODOS', label: 'Todos los Estados' },
+                      { value: 'CUMPLE', label: 'En Norma (CUMPLE)', badge: 'OK', badgeTone: 'emerald' },
+                      { value: 'POR_VENCER', label: 'Por Vencer (≤ 7d)', badge: 'WARN', badgeTone: 'amber' },
+                      { value: 'VENCIDO', label: 'Vencidas', badge: 'EXP', badgeTone: 'rose' },
+                      { value: 'FALLA', label: 'Falla ESD', badge: 'FAIL', badgeTone: 'rose' },
+                      { value: 'SIN_AUDITORIA', label: 'Sin Auditar', badge: 'NEW', badgeTone: 'slate' },
+                    ]}
+                  />
+                </div>
+                <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Protocolo Normativo</label>
                   <EnterpriseSelect
+                    searchable
                     value={opProtocolFilter}
                     onChange={(v) => setOpProtocolFilter(v)}
                     options={[
@@ -455,38 +847,65 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
                     ]}
                   />
                 </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Fecha Auditoría / Vigencia (Desde)</label>
+                  <input
+                    type="date"
+                    value={opDateFrom}
+                    onChange={(e) => setOpDateFrom(e.target.value)}
+                    className="w-full rounded-lg border border-[var(--token-border-strong)] bg-white px-3 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:border-[#0078d4]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Fecha Auditoría / Vigencia (Hasta)</label>
+                  <input
+                    type="date"
+                    value={opDateTo}
+                    onChange={(e) => setOpDateTo(e.target.value)}
+                    className="w-full rounded-lg border border-[var(--token-border-strong)] bg-white px-3 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:border-[#0078d4]"
+                  />
+                </div>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
-                <div className="flex flex-wrap items-center gap-2">
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100 text-xs">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-bold text-slate-500 mr-1">Exportación rápida:</span>
+                  {([
+                    ['XLSX', 'Excel'],
+                    ['PDF', 'PDF'],
+                    ['PPTX', 'PowerPoint'],
+                    ['HTML', 'HTML'],
+                    ['GOOGLE_SHEETS', 'Google Sheets'],
+                    ['GOOGLE_SLIDES', 'Google Slides'],
+                    ['GOOGLE_DOCS', 'Google Docs'],
+                  ] as const).map(([fmt, lbl]) => (
+                    <button
+                      key={fmt}
+                      type="button"
+                      onClick={() => void handleExportMultiFormat(fmt, opFilteredStations, null)}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:border-[#0078d4] hover:text-[#0f4c81] text-[11px] font-bold text-slate-700 cursor-pointer transition-colors"
+                    >
+                      {lbl}
+                    </button>
+                  ))}
                   {onQuickExportDataset && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => onQuickExportDataset('ASSETS_INVENTORY', 'CSV_DOWNLOAD')}
-                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
-                      >
-                        Exportar Censo CSV
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onQuickExportDataset('MASTER_EAV_PIVOT', 'CSV_DOWNLOAD')}
-                        className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer"
-                      >
-                        Exportar Auditorías S20.20
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => onQuickExportDataset('MASTER_EAV_PIVOT', 'CSV_DOWNLOAD')}
+                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      CSV Auditorías EAV
+                    </button>
                   )}
                 </div>
-                {(hasFilter || searchQuery || opPlantFilter !== 'TODAS' || opAreaFilter !== 'TODAS' || opProtocolFilter !== 'TODOS') && (
+                {(hasFilter || searchQuery || activeSmartFilterCount > 0 || stripeKpiFilter) && (
                   <button
                     type="button"
                     onClick={() => {
-                      setOpPlantFilter('TODAS');
-                      setOpAreaFilter('TODAS');
-                      setOpProtocolFilter('TODOS');
+                      resetSmartFilters();
                       clearAll();
                     }}
-                    className="px-2.5 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 text-xs font-semibold cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-bold cursor-pointer"
                   >
                     Limpiar todos los filtros
                   </button>
@@ -600,8 +1019,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
           }
           />
         </div>
-        );
-      })()}
+      )}
 
       {/* PESTAÑA 2: PISO EN VIVO (HOTSPOTS) */}
       {activeTab === 'hotspots' && (
@@ -628,32 +1046,51 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
         />
       )}
 
-      {/* PESTAÑA 4: INTELIGENCIA BI EXPERTA + CONSTRUCTOR BI */}
+      {/* PESTAÑA 4: INTELIGENCIA BI (ANALÍTICA OPERATIVA STRIPE + BI EXPERTO + CONSTRUCTOR BI) */}
       {activeTab === 'bi' && (
-        <DashboardBiTab
-          analyticalRecords={analyticalRecords}
-          stations={stations}
-          rawAudits={rawAudits}
-          rawTickets={rawTickets}
-          plants={plants}
-          plantShifts={plantShifts}
-          paretoSlice={paretoSlice}
-          onParetoSliceChange={setParetoSlice}
-          paretoBars={paretoBars}
-          onDrillDownBar={handleParetoDrill}
-          heatmapMode={heatmapMode}
-          onHeatmapModeChange={setHeatmapMode}
-          heatmapMatrix={heatmapMatrix}
-          onDrillDownCell={handleHeatmapDrill}
-          drillDown={drillDown}
-          onClearDrillDown={() => setDrillDown(null)}
-          drillDownRecords={drillDownRecords}
-          stationById={stationById}
-          onOpenStation={openStationDrawer}
-          onQuickExportDataset={onQuickExportDataset}
-          onNavigateDataHub={onNavigateDataHub}
-          onPersistBiConfig={onPersistBiConfig}
-        />
+        <div className="space-y-5 w-full">
+          <StripeOperationalAnalytics
+            stations={stations}
+            analyticalRecords={analyticalRecords}
+            rawTickets={rawTickets}
+            plantShifts={plantShifts}
+            predictiveRisks={predictiveRisks}
+            activeKpiFilter={stripeKpiFilter}
+            onToggleKpiFilter={(k) => {
+              const next = stripeKpiFilter === k ? null : k;
+              setStripeKpiFilter(next);
+              if (next) {
+                setActiveTab('operativa');
+                toast.info(`Filtro KPI "${next}" aplicado en Monitoreo de Estaciones`);
+              }
+            }}
+          />
+
+          <DashboardBiTab
+            analyticalRecords={analyticalRecords}
+            stations={stations}
+            rawAudits={rawAudits}
+            rawTickets={rawTickets}
+            plants={plants}
+            plantShifts={plantShifts}
+            paretoSlice={paretoSlice}
+            onParetoSliceChange={setParetoSlice}
+            paretoBars={paretoBars}
+            onDrillDownBar={handleParetoDrill}
+            heatmapMode={heatmapMode}
+            onHeatmapModeChange={setHeatmapMode}
+            heatmapMatrix={heatmapMatrix}
+            onDrillDownCell={handleHeatmapDrill}
+            drillDown={drillDown}
+            onClearDrillDown={() => setDrillDown(null)}
+            drillDownRecords={drillDownRecords}
+            stationById={stationById}
+            onOpenStation={openStationDrawer}
+            onQuickExportDataset={onQuickExportDataset}
+            onNavigateDataHub={onNavigateDataHub}
+            onPersistBiConfig={onPersistBiConfig}
+          />
+        </div>
       )}
 
       <StationInspectorDrawer

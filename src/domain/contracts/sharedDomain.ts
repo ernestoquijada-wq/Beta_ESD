@@ -1139,6 +1139,7 @@ export interface DashboardStationDto {
   id_area: string;
   org_node_id?: string | null;
   org_node_path?: string | null;
+  custom_attributes?: Record<string, string | number | boolean>;
   standard_pack_code?: StandardPackCode | string;
   nombre_area?: string;
   descripcion: string;
@@ -1391,11 +1392,21 @@ export interface CapaTicketDto {
   id_activo: string;
   id_planta: string;
   id_area?: string;
+  org_node_id?: string | null;
+  org_node_path?: string | null;
   id_auditoria?: string;
   turno?: string;
+  disciplina_responsable?: MultidisciplinaryDiscipline;
+  team_id?: string | null;
+  asignado_a_nombre?: string | null;
+  asignado_a_email?: string | null;
+  sla_horas?: number | null;
+  instrument_id?: string | null;
+  instrument_nist_cert?: string | null;
+  routing_history?: CapaRoutingHistoryEntryDto[];
   lectura_resumen?: string;
   origen?: string;
-  estado: 'ABIERTO' | 'EN_PROCESO' | 'CERRADO';
+  estado: 'ABIERTO' | 'EN_PROCESO' | 'EN_VERIFICACION' | 'CERRADO';
   prioridad?: 'BAJA' | 'MEDIA' | 'ALTA' | 'CRITICA';
   fecha_creacion: string;
   fecha_cierre?: string | null;
@@ -1411,6 +1422,7 @@ export interface CapaTicketDto {
   ai_assisted_draft?: boolean;
   sop_referencia?: string;
   mfa_verified_at_utc?: string | null;
+  mfa_method?: string | null;
   reparado_por?: string;
   evidencia_url?: string;
   evidencias?: string[];
@@ -1436,12 +1448,13 @@ export interface ResolveCapaTicketPayload {
   ai_quality_score?: number;
   ai_assisted_draft?: boolean;
   sop_referencia?: string;
+  instrument_id?: string | null;
   step_up_mfa?: StepUpMfaEvidence;
   evidencia_url?: string;
   evidencias?: string[];
   medicion_cierre?: string;
   medicion_cierre_log10?: number | null;
-  estado?: 'EN_PROCESO' | 'CERRADO';
+  estado?: 'EN_PROCESO' | 'EN_VERIFICACION' | 'CERRADO';
 }
 
 export interface AuditTrailEntryDto {
@@ -2119,6 +2132,8 @@ export interface OrgHierarchyNodeDto {
   color_etiqueta: string;
   path_materialized: string;
   standard_pack_code: StandardPackCode;
+  custom_attributes?: Record<string, string | number | boolean>;
+  responsible_teams?: Partial<Record<MultidisciplinaryDiscipline, string>>;
   activo: boolean;
   created_at?: string;
   updated_at?: string;
@@ -2134,6 +2149,8 @@ export interface OrgHierarchyNodeSavePayload {
   codigo_unico: string;
   color_etiqueta?: string;
   standard_pack_code?: StandardPackCode;
+  custom_attributes?: Record<string, string | number | boolean>;
+  responsible_teams?: Partial<Record<MultidisciplinaryDiscipline, string>>;
   activo?: boolean;
 }
 
@@ -2897,4 +2914,151 @@ export interface NoCodeRuntimeWorkspaceResponse {
   effective_modules: Record<string, EffectiveModuleResolutionDto>;
   dynamic_modules: DynamicWorkflowModuleDto[];
   error?: string;
+}
+
+/* ── Ola C4: Campos Personalizados, Equipos Multidisciplinarios, Instrumentos Calibrados y Expediente Consolidado ── */
+
+export type MultidisciplinaryDiscipline = 'CALIDAD' | 'MANTENIMIENTO' | 'INGENIERIA' | 'PRODUCCION';
+
+export type CustomFieldScope = 'ASSET' | 'ORG_NODE' | 'BOTH';
+
+export type CustomFieldType = 'TEXT' | 'NUMBER' | 'SELECT' | 'DATE' | 'BOOLEAN';
+
+export interface CustomFieldDefinitionDto {
+  field_id: string;
+  field_key: string;
+  label: string;
+  entity_scope: CustomFieldScope;
+  field_type: CustomFieldType;
+  required: boolean;
+  options: string[];
+  placeholder?: string;
+  activo: boolean;
+}
+
+export interface MultidisciplinaryTeamDto {
+  team_id: string;
+  tenant_id?: string;
+  disciplina: MultidisciplinaryDiscipline;
+  nombre: string;
+  lider_nombre?: string | null;
+  lider_email?: string | null;
+  miembros_emails: string[];
+  sla_horas_objetivo: number;
+  id_planta?: string | null;
+  org_node_ids?: string[];
+  activo: boolean;
+  updated_at?: string;
+}
+
+export interface CapaRoutingHistoryEntryDto {
+  at: string;
+  by: string;
+  from_disciplina: string;
+  to_disciplina: string;
+  asignado_a: string;
+  nota?: string;
+}
+
+export type CalibratedInstrumentType =
+  | 'MEGOHMETRO'
+  | 'CAMPO_ELECTROSTATICO'
+  | 'CARGA_PLACA_IONIZADOR'
+  | 'VERIFICADOR_MUNEQUERA_CALZADO'
+  | 'TERMOHIGROMETRO';
+
+export type CalibratedInstrumentStatus = 'VIGENTE' | 'POR_VENCER' | 'VENCIDO' | 'FUERA_DE_SERVICIO';
+
+export interface CalibratedInstrumentDto {
+  id_instrumento: string;
+  tenant_id?: string;
+  id_planta?: string | null;
+  org_node_id?: string | null;
+  tipo_instrumento: CalibratedInstrumentType;
+  marca_modelo: string;
+  numero_serie: string;
+  certificado_nist: string;
+  laboratorio_calibracion?: string;
+  fecha_calibracion: string;
+  fecha_vencimiento: string;
+  estado: CalibratedInstrumentStatus;
+  certificado_vault_url?: string | null;
+  updated_at?: string;
+}
+
+export interface ConsolidatedAuditPackFilters {
+  id_planta?: string;
+  org_node_id?: string;
+  date_from?: string;
+  date_to?: string;
+}
+
+export interface ConsolidatedAuditPackDto {
+  manifest_sha256: string;
+  summary: {
+    tenant_id: string;
+    razon_social: string;
+    scope_label: string;
+    generated_at_utc: string;
+    generated_by: string;
+    total_assets: number;
+    compliant_assets: number;
+    compliance_rate_pct: number;
+    total_audits: number;
+    audits_pass: number;
+    audits_fail: number;
+    total_capas: number;
+    capas_closed: number;
+    capas_mfa_verified: number;
+    active_sops_count: number;
+    instruments_total: number;
+    instruments_vigentes: number;
+    instruments_vencidos: number;
+  };
+  audits: Array<{
+    id_auditoria: string;
+    fecha: string;
+    id_activo: string;
+    descripcion_activo: string;
+    planta: string;
+    cuadrante_path: string;
+    turno: string;
+    dictamen: string;
+    lectura_resumen: string;
+    instrument_id?: string | null;
+    instrument_nist_cert?: string | null;
+    auditor: string;
+  }>;
+  tickets: Array<{
+    id_ticket: string;
+    id_activo: string;
+    descripcion_activo: string;
+    planta: string;
+    cuadrante_path: string;
+    disciplina_responsable: string;
+    asignado_a: string;
+    estado: string;
+    origen: string;
+    fecha_creacion: string;
+    fecha_cierre?: string | null;
+    causa_raiz: string;
+    acciones_correctivas: string;
+    medicion_cierre?: string | null;
+    ai_quality_score?: number | null;
+    sop_referencia: string;
+    mfa_verified_at_utc?: string | null;
+    mfa_method?: string | null;
+    reparado_por?: string | null;
+  }>;
+  sops: Array<{
+    codigo_documento: string;
+    version_doc: string;
+    titulo: string;
+    tipo_activo_target: string;
+    standard_pack_code: string;
+    vigente_hasta?: string | null;
+    aprobado_por: string;
+    content_sha256?: string | null;
+  }>;
+  instruments: CalibratedInstrumentDto[];
 }

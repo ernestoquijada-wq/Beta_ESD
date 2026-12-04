@@ -20,7 +20,7 @@ export interface KpiCardDescriptor<K extends string> {
   label: string;
   subtitle: string;
   icon: string;
-  statusColor: 'emerald' | 'amber' | 'rose' | 'blue' | 'gray';
+  statusColor: 'emerald' | 'amber' | 'orange' | 'rose' | 'blue' | 'gray';
 }
 
 export function resolveKpiCardInteraction<K extends string>(

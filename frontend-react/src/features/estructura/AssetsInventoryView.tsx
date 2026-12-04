@@ -20,9 +20,11 @@ import {
   type KpiCardDescriptor,
 } from '../../shared/ui/ModuleCollectionScaffold';
 import type {
+  CustomFieldDefinitionDto,
   EsdAssetCategory,
   EstructuraEntityPayload,
   LabelSymbologyMode,
+  OrgHierarchyLevelLabelsConfig,
   OrgHierarchyNodeDto,
   QualityProtocolPayload,
   StandardPackCode,
@@ -30,7 +32,10 @@ import type {
   WorkspaceAreaCatalogItem,
   WorkspacePlantCatalogItem,
 } from '../../core/types/domain';
-import { STANDARD_PACK_CATALOG } from '../../../../src/domain/services/OrgBiOrchestrationService';
+import {
+  STANDARD_PACK_CATALOG,
+  collectOrgSubtreeNodeIds,
+} from '../../../../src/domain/services/OrgBiOrchestrationService';
 import { LabelTemplateStudioModal } from './components/LabelTemplateStudioModal';
 import { QrBarcodePreview } from './components/QrBarcodePreview';
 import type { LabelAssetData } from './labelEngine';
@@ -44,6 +49,7 @@ export interface InventoryAssetItem {
   planta_nombre: string;
   org_node_id?: string | null;
   org_node_path?: string | null;
+  custom_attributes?: Record<string, string | number | boolean>;
   standard_pack_code?: StandardPackCode | string;
   id_formulario_default?: string;
   protocolo_nombre: string;
@@ -74,6 +80,8 @@ export interface AssetsInventoryViewProps {
   plants?: WorkspacePlantCatalogItem[];
   areas?: WorkspaceAreaCatalogItem[];
   orgNodes?: OrgHierarchyNodeDto[];
+  orgLevelLabels?: OrgHierarchyLevelLabelsConfig;
+  customFieldDefs?: CustomFieldDefinitionDto[];
   protocols?: QualityProtocolPayload[];
   nextConsecutiveId?: string;
   companyName?: string;
@@ -113,6 +121,8 @@ const getAssetSearchFields = (a: InventoryAssetItem) => [
   a.id_activo,
   a.area_nombre,
   a.planta_nombre,
+  a.org_node_path || '',
+  ...Object.values(a.custom_attributes || {}).map((v) => String(v)),
 ];
 
 type ModalKind = 'PLANTA' | 'AREA' | 'ACTIVO';
@@ -122,6 +132,8 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
   plants = [],
   areas = [],
   orgNodes = [],
+  orgLevelLabels,
+  customFieldDefs = [],
   protocols = [],
   nextConsecutiveId = 'ESD-0007',
   companyName = 'ESD Control',
@@ -165,18 +177,23 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
     return areas.filter((ar) => ar.id_planta === filterPlanta);
   }, [areas, filterPlanta]);
 
+  const orgSubtreeIds = useMemo(
+    () => collectOrgSubtreeNodeIds(orgNodes, filterOrgNode),
+    [orgNodes, filterOrgNode]
+  );
+
   const cascadedAssets = useMemo(() => {
     return assets.filter((a) => {
       if (filterPlanta !== 'TODAS' && a.id_planta !== filterPlanta) return false;
       if (filterArea !== 'TODAS' && a.id_area !== filterArea) return false;
-      if (filterOrgNode !== 'TODOS' && a.org_node_id !== filterOrgNode) return false;
+      if (orgSubtreeIds && (!a.org_node_id || !orgSubtreeIds.has(a.org_node_id))) return false;
       if (filterProtocolo !== 'TODOS' && a.id_formulario_default !== filterProtocolo) return false;
       if (filterCategory && normalizeEsdAssetCategory(a.tipo_activo, a.descripcion) !== filterCategory) {
         return false;
       }
       return true;
     });
-  }, [assets, filterPlanta, filterArea, filterOrgNode, filterProtocolo, filterCategory]);
+  }, [assets, filterPlanta, filterArea, orgSubtreeIds, filterProtocolo, filterCategory]);
 
   // Previsualización en vivo de la secuencia configurada por sede / nodo al dar de alta activo
   useEffect(() => {
@@ -246,6 +263,14 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
     } else {
       const defPlant = String(item?.id_planta || plants[0]?.id_planta || '');
       const matchingArea = areas.find((ar) => ar.id_planta === defPlant);
+      const existingAttrs =
+        item && typeof item.custom_attributes === 'object' && item.custom_attributes !== null
+          ? (item.custom_attributes as Record<string, string | number | boolean>)
+          : {};
+      const attrDraft: Record<string, string | number | boolean> = {};
+      for (const [k, v] of Object.entries(existingAttrs)) {
+        attrDraft[`attr_${k}`] = v;
+      }
       setDraft({
         id_activo: String(item?.id_activo || ''),
         descripcion: String(item?.descripcion || ''),
@@ -257,6 +282,7 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
         tipo_activo: normalizeEsdAssetCategory(String(item?.tipo_activo || ''), String(item?.descripcion || '')),
         frecuencia_dias: Number(item?.frecuencia_dias || 7),
         estado: String(item?.estado || 'ACTIVO'),
+        ...attrDraft,
       });
     }
   };
@@ -274,7 +300,17 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
         setModalKind(null);
       } else {
         const isCreating = !String(draft.id_activo || '').trim();
-        const createdId = await onSaveEntity('DB_Activos', draft, 'id_activo');
+        const customAttributes: Record<string, string | number | boolean> = {};
+        const cleanPayload: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(draft)) {
+          if (k.startsWith('attr_')) {
+            if (v !== '' && v !== null && v !== undefined) customAttributes[k.slice(5)] = v;
+          } else {
+            cleanPayload[k] = v;
+          }
+        }
+        cleanPayload.custom_attributes = customAttributes;
+        const createdId = await onSaveEntity('DB_Activos', cleanPayload as EstructuraEntityPayload, 'id_activo');
         if (isCreating && typeof createdId === 'string' && createdId.trim()) {
           // Mantener abierto el modal mostrando inmediatamente el folio oficial y el QR/Code 128 generados
           setDraft((prev) => ({ ...prev, id_activo: createdId.trim() }));
@@ -477,7 +513,9 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
               </div>
               {orgNodes.length > 0 && (
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Nodo Jerárquico (5 Niveles)</label>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    {orgLevelLabels?.level_3 || 'Cuadrante / Nodo Jerárquico'}
+                  </label>
                   <EnterpriseSelect
                     searchable
                     value={filterOrgNode}
@@ -620,8 +658,23 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
                           </div>
 
                           <p className="text-xs text-[var(--token-text-muted)] truncate">
-                            {asset.area_nombre} · {asset.planta_nombre} · {asset.protocolo_nombre}
+                            {asset.org_node_path || asset.area_nombre} · {asset.planta_nombre} · {asset.protocolo_nombre}
                           </p>
+                          {asset.custom_attributes && Object.keys(asset.custom_attributes).length > 0 && (
+                            <div className="flex flex-wrap gap-1 pt-0.5">
+                              {Object.entries(asset.custom_attributes)
+                                .filter(([, val]) => val !== '' && val !== null && val !== undefined)
+                                .slice(0, 3)
+                                .map(([k, val]) => (
+                                  <span
+                                    key={k}
+                                    className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-mono text-slate-700"
+                                  >
+                                    {k}: {String(val)}
+                                  </span>
+                                ))}
+                            </div>
+                          )}
 
                           <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--token-border-subtle)]">
                             <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--token-text-secondary)] mwg-interactive-sibling cursor-pointer">
@@ -1073,12 +1126,52 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
                   onChange={(cat) => setDraft({ ...draft, tipo_activo: cat })}
                 />
 
+                {customFieldDefs.filter((f) => f.activo !== false && (f.entity_scope === 'ASSET' || f.entity_scope === 'BOTH')).length > 0 && (
+                  <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+                    <span className="text-[11px] font-bold text-slate-700 block">
+                      Campos Personalizados de Ubicación / Activo
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {customFieldDefs
+                        .filter((f) => f.activo !== false && (f.entity_scope === 'ASSET' || f.entity_scope === 'BOTH'))
+                        .map((fld) => {
+                          const attrKey = `attr_${fld.field_key}`;
+                          return (
+                            <div key={fld.field_id}>
+                              <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">
+                                {fld.label}
+                              </label>
+                              {fld.field_type === 'SELECT' && fld.options.length > 0 ? (
+                                <EnterpriseSelect
+                                  value={String(draft[attrKey] || '')}
+                                  onChange={(v) => setDraft({ ...draft, [attrKey]: v })}
+                                  options={[
+                                    { value: '', label: 'Seleccionar...' },
+                                    ...fld.options.map((o) => ({ value: o, label: o })),
+                                  ]}
+                                />
+                              ) : (
+                                <input
+                                  type={fld.field_type === 'NUMBER' ? 'number' : fld.field_type === 'DATE' ? 'date' : 'text'}
+                                  value={String(draft[attrKey] || '')}
+                                  onChange={(e) => setDraft({ ...draft, [attrKey]: e.target.value })}
+                                  placeholder={fld.placeholder || fld.label}
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+
                 {/* Vista previa instantánea de QR + Code 128 vinculada al Kiosco */}
                 <QrBarcodePreview
-                  assetId={String(draft.id_activo || nextConsecutiveId)}
+                  assetId={String(draft.id_activo || previewSeqId || nextConsecutiveId)}
                   isPreviewOnly={!draft.id_activo}
                   onOpenPrintStudio={(sym) => {
-                    const effectiveId = String(draft.id_activo || nextConsecutiveId);
+                    const effectiveId = String(draft.id_activo || previewSeqId || nextConsecutiveId);
                     const areaName =
                       areas.find((a) => a.id_area === String(draft.id_area || ''))?.nombre_area || 'Área EPA';
                     const plantName =

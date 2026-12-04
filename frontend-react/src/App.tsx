@@ -8,10 +8,12 @@ import { EnterpriseRouter } from './core/routing/EnterpriseRouter';
 import type {
   B2BCommercialLead,
   B2BSolutionCatalogItem,
+  CalibratedInstrumentDto,
   CapaRcaSuggestion,
   CapaTicketDto,
   CommercialLeadCrmStatus,
   ControlPlaneExecutiveViewId,
+  CustomFieldDefinitionDto,
   DashboardAuditRecordDto,
   DashboardStationDto,
   DualCommercialRadarResponse,
@@ -20,6 +22,8 @@ import type {
   GlobalPainTelemetryCluster,
   InspectionExecutionMode,
   ModuleId,
+  MultidisciplinaryTeamDto,
+  OrgHierarchyLevelLabelsConfig,
   OrgHierarchyNodeDto,
   PlantShiftDto,
   PredictiveAssetRisk,
@@ -78,6 +82,7 @@ import { TenantBillingPanel } from './features/admin/TenantBillingPanel';
 import { SaaSGlobalPainDashboard } from './features/admin/SaaSGlobalPainDashboard';
 import { SaasPlatformOrchestrationPanel } from './features/admin/SaasPlatformOrchestrationPanel';
 import { OrgHierarchySequencesPanel } from './features/admin/OrgHierarchySequencesPanel';
+import { TeamsAndInstrumentsPanel } from './features/admin/TeamsAndInstrumentsPanel';
 import { TenantSupportPortalView } from './features/support/TenantSupportPortalView';
 import { ControlPlaneHelpdeskPanel } from './features/support/ControlPlaneHelpdeskPanel';
 import { CmsVisualStudioView } from './features/cms/CmsVisualStudioView';
@@ -139,7 +144,7 @@ function normalizeAssetStatus(raw?: string): InventoryAssetItem['estado'] {
   return 'ACTIVO';
 }
 
-type AdminSubTabKey = 'flags' | 'jerarquia' | 'turnos' | 'usuarios' | 'audit' | 'branding' | 'ia' | 'sso';
+type AdminSubTabKey = 'flags' | 'jerarquia' | 'equipos_instrumentos' | 'turnos' | 'usuarios' | 'audit' | 'branding' | 'ia' | 'sso';
 
 const WorkspaceScreen: React.FC<{
   navigateToCommercialRoute: (route: CommercialRoute) => void;
@@ -195,6 +200,10 @@ const WorkspaceScreen: React.FC<{
   const [triajePolicy, setTriajePolicy] = useState<TriajePolicyConfig | null>(null);
   const [triajeFindings, setTriajeFindings] = useState<TriajeFindingDto[]>([]);
   const [orgNodes, setOrgNodes] = useState<OrgHierarchyNodeDto[]>([]);
+  const [orgLevelLabels, setOrgLevelLabels] = useState<OrgHierarchyLevelLabelsConfig | undefined>(undefined);
+  const [customFieldDefs, setCustomFieldDefs] = useState<CustomFieldDefinitionDto[]>([]);
+  const [teams, setTeams] = useState<MultidisciplinaryTeamDto[]>([]);
+  const [calibratedInstruments, setCalibratedInstruments] = useState<CalibratedInstrumentDto[]>([]);
 
   // No-Code Orchestrator Runtime State (Sprint B)
   const [effectiveModules, setEffectiveModules] = useState<Record<string, EffectiveModuleResolutionDto>>({});
@@ -232,7 +241,7 @@ const WorkspaceScreen: React.FC<{
       return;
     }
     try {
-      const [dashRes, topoRes, qualRes, tktRes, driftRes, recRes, shiftsRes, triajeRes, orgRes] = await Promise.all([
+      const [dashRes, topoRes, qualRes, tktRes, driftRes, recRes, shiftsRes, triajeRes, orgRes, fldRes, teamRes, instRes] = await Promise.all([
         repositories.dashboard.getSnapshot(false),
         repositories.assets.getTopology(),
         repositories.quality.getCatalog(),
@@ -243,6 +252,15 @@ const WorkspaceScreen: React.FC<{
         repositories.capa.getTriajeFindings().catch(() => null),
         repositories.admin.getOrgHierarchyAndSequences
           ? repositories.admin.getOrgHierarchyAndSequences().catch(() => null)
+          : Promise.resolve(null),
+        repositories.admin.getCustomFieldDefinitions
+          ? repositories.admin.getCustomFieldDefinitions().catch(() => null)
+          : Promise.resolve(null),
+        repositories.admin.getMultidisciplinaryTeams
+          ? repositories.admin.getMultidisciplinaryTeams().catch(() => null)
+          : Promise.resolve(null),
+        repositories.admin.getCalibratedInstruments
+          ? repositories.admin.getCalibratedInstruments().catch(() => null)
           : Promise.resolve(null),
       ]);
       await loadNoCodeRuntime();
@@ -281,6 +299,16 @@ const WorkspaceScreen: React.FC<{
       }
       if (orgRes?.success && Array.isArray(orgRes.nodes)) {
         setOrgNodes(orgRes.nodes);
+        if (orgRes.level_labels) setOrgLevelLabels(orgRes.level_labels);
+      }
+      if (fldRes?.success && Array.isArray(fldRes.definitions)) {
+        setCustomFieldDefs(fldRes.definitions);
+      }
+      if (teamRes?.success && Array.isArray(teamRes.teams)) {
+        setTeams(teamRes.teams);
+      }
+      if (instRes?.success && Array.isArray(instRes.instruments)) {
+        setCalibratedInstruments(instRes.instruments);
       }
     } catch {
       // Interceptors already surface errors
@@ -379,6 +407,9 @@ const WorkspaceScreen: React.FC<{
         id_activo: s.id_activo,
         id_planta: s.id_planta,
         id_area: s.id_area,
+        org_node_id: s.org_node_id,
+        org_node_path: s.org_node_path,
+        custom_attributes: s.custom_attributes,
         descripcion: s.descripcion,
         tipo_activo: s.tipo_activo,
         area: s.nombre_area || s.id_area,
@@ -389,6 +420,7 @@ const WorkspaceScreen: React.FC<{
           'ANSI/ESD S20.20',
         estado_auditoria: mapDashboardStatus(s.estado_kpi),
         ultima_lectura: s.ultima_lectura || undefined,
+        ultima_auditoria: s.ultima_auditoria ? String(s.ultima_auditoria).slice(0, 10) : undefined,
         tickets_abiertos: rawTickets.filter((t) => t.id_activo === s.id_activo && t.estado !== 'CERRADO').length,
         proxima_auditoria: s.proxima_auditoria ? String(s.proxima_auditoria).slice(0, 10) : undefined,
         coord_x: s.coord_x,
@@ -409,6 +441,8 @@ const WorkspaceScreen: React.FC<{
           descripcion_activo: st.descripcion,
           planta: plantNameMap.get(st.id_planta) || st.id_planta,
           area: st.nombre_area || st.id_area,
+          org_node_id: st.org_node_id,
+          org_node_path: st.org_node_path,
           turno: normalizeShiftLabel(au.turno),
           fecha: au.fecha,
           dictamen: au.dictamen === 'CUMPLE' ? 'CUMPLE' : 'NO CUMPLE',
@@ -435,6 +469,7 @@ const WorkspaceScreen: React.FC<{
           planta_nombre: plantNameMap.get(s.id_planta) || s.id_planta,
           org_node_id: s.org_node_id,
           org_node_path: s.org_node_path,
+          custom_attributes: s.custom_attributes,
           standard_pack_code: s.standard_pack_code,
           id_formulario_default: s.id_formulario_default,
           protocolo_nombre: protName,
@@ -476,6 +511,17 @@ const WorkspaceScreen: React.FC<{
       const base = {
         id_ticket: t.id_ticket,
         id_activo: t.id_activo,
+        id_planta: t.id_planta || asset?.id_planta,
+        org_node_id: t.org_node_id ?? asset?.org_node_id,
+        org_node_path: t.org_node_path ?? asset?.org_node_path,
+        disciplina_responsable: t.disciplina_responsable,
+        team_id: t.team_id,
+        asignado_a_nombre: t.asignado_a_nombre,
+        asignado_a_email: t.asignado_a_email,
+        sla_horas: t.sla_horas,
+        instrument_id: t.instrument_id,
+        instrument_nist_cert: t.instrument_nist_cert,
+        routing_history: t.routing_history,
         descripcion_activo: asset?.descripcion || t.id_activo,
         tipo_activo: asset?.tipo_activo,
         origen: t.origen || 'AUDITORIA',
@@ -823,6 +869,8 @@ const WorkspaceScreen: React.FC<{
       return (
         <KioskAuditView
           stations={scopedStations}
+          calibratedInstruments={calibratedInstruments}
+          orgLevelLabels={orgLevelLabels}
           preselectedAssetId={selectedKioskAssetId}
           preselectedMode={selectedKioskMode}
           onAuditCompleted={async () => {
@@ -842,6 +890,8 @@ const WorkspaceScreen: React.FC<{
           plants={effectivePlants}
           areas={effectiveAreas}
           orgNodes={orgNodes}
+          orgLevelLabels={orgLevelLabels}
+          customFieldDefs={customFieldDefs}
           protocols={rawProtocols}
           nextConsecutiveId={nextConsecutiveId}
           rtlsEnabled={!disabledModuleKeys.has('rtls')}
@@ -929,9 +979,22 @@ const WorkspaceScreen: React.FC<{
             ticket={certifyingTicket}
             rcaSuggestions={rcaByTicket[certifyingTicket.id_ticket] || []}
             matchedSop={matchedSopByTicket[certifyingTicket.id_ticket] || null}
+            teams={teams}
+            calibratedInstruments={calibratedInstruments}
             actorEmail={session?.email}
             onBack={() => setCertifyingTicket(null)}
             onOpenAssetLifecycle={(assetId) => setLifecycleAssetId(assetId)}
+            onRouteTicket={
+              repositories.capa.routeTicket
+                ? async (payload) => {
+                    const res = await repositories.capa.routeTicket!(payload);
+                    if (res?.success) {
+                      toast.success(`Ticket ${payload.id_ticket} enrutado a ${payload.disciplina_responsable}`);
+                      await loadDomainData();
+                    }
+                  }
+                : undefined
+            }
             onRequestMfaChallenge={
               repositories.capa.requestStepUpMfaChallenge
                 ? (action) => repositories.capa.requestStepUpMfaChallenge!(action)
@@ -966,6 +1029,7 @@ const WorkspaceScreen: React.FC<{
                 ai_quality_score: payload.ai_quality_score,
                 ai_assisted_draft: payload.ai_assisted_draft,
                 sop_referencia: payload.sop_referencia,
+                instrument_id: payload.instrument_id,
                 step_up_mfa: payload.step_up_mfa,
                 medicion_cierre: payload.medicion_cierre,
                 medicion_cierre_log10: payload.medicion_cierre_log10,
@@ -986,6 +1050,8 @@ const WorkspaceScreen: React.FC<{
       return (
         <CapaTicketsView
           tickets={capaTickets}
+          orgNodes={orgNodes}
+          orgLevelLabels={orgLevelLabels}
           triajeFindings={triajeFindings}
           onResolveTriajeFinding={async (payload) => {
             const res = await repositories.capa.resolveTriajeFinding(payload);
@@ -1035,7 +1101,13 @@ const WorkspaceScreen: React.FC<{
     }
 
     if (activeNavId === 'datahub') {
-      return <DataHubEtlView rtlsEnabled={!disabledModuleKeys.has('rtls')} />;
+      return (
+        <DataHubEtlView
+          rtlsEnabled={!disabledModuleKeys.has('rtls')}
+          orgNodes={orgNodes}
+          orgLevelLabels={orgLevelLabels}
+        />
+      );
     }
 
     if (activeNavId === 'billing') {
@@ -1050,6 +1122,7 @@ const WorkspaceScreen: React.FC<{
       const tabs: Array<{ id: AdminSubTabKey; label: string; show?: boolean }> = [
         { id: 'flags', label: 'Feature Flags' },
         { id: 'jerarquia', label: 'Jerarquía & Secuencias por Sede' },
+        { id: 'equipos_instrumentos', label: 'Equipos, Campos e Instrumentos NIST' },
         { id: 'turnos', label: 'Turnos por Planta' },
         { id: 'usuarios', label: 'Usuarios RBAC' },
         { id: 'audit', label: 'Audit Trail ISO' },
@@ -1143,6 +1216,17 @@ const WorkspaceScreen: React.FC<{
             />
           )}
 
+          {adminSubTab === 'equipos_instrumentos' && (
+            <TeamsAndInstrumentsPanel
+              plants={effectivePlants}
+              orgNodes={orgNodes}
+              onCatalogChanged={async () => {
+                await loadDomainData();
+                await revalidateWorkspace({ forceRefresh: true });
+              }}
+            />
+          )}
+
           {adminSubTab === 'turnos' && (
             <PlantShiftsPanel
               plants={effectivePlants}
@@ -1198,6 +1282,8 @@ const WorkspaceScreen: React.FC<{
         rawTickets={rawTickets}
         plants={effectivePlants}
         areas={effectiveAreas}
+        orgNodes={orgNodes}
+        orgLevelLabels={orgLevelLabels}
         plantShifts={effectiveShifts}
         nextConsecutiveId={nextConsecutiveId}
         predictiveRisks={predictiveRisks}
@@ -1376,6 +1462,7 @@ const WorkspaceScreen: React.FC<{
       const labels: Record<AdminSubTabKey, string> = {
         flags: 'Feature Flags',
         jerarquia: 'Jerarquía y Secuencias',
+        equipos_instrumentos: 'Equipos, Campos e Instrumentos NIST',
         turnos: 'Turnos por Planta',
         usuarios: 'Usuarios y Permisos',
         audit: 'Bitácora ISO',

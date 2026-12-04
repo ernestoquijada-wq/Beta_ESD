@@ -68,6 +68,7 @@ export function createEnterpriseRepositoryContainer(): {
       requestStepUpMfaChallenge: (action) =>
         adapter.invoke('requestStepUpMfaChallenge', [{ action: action || 'CAPA_CLOSURE' }]),
       addComment: (payload) => adapter.invoke('addCapaComment', [payload]),
+      routeTicket: (payload) => adapter.invoke('routeCapaTicket', [payload]),
       getTriajeFindings: () => adapter.invoke('getTriajeFindings', [], { silent: true }),
       submitTriajeReport: (payload) => adapter.invoke('submitTriajeReport', [payload]),
       resolveTriajeFinding: (payload) => adapter.invoke('resolveTriajeFinding', [payload])
@@ -75,6 +76,8 @@ export function createEnterpriseRepositoryContainer(): {
     datahub: {
       getPreview: (etlConfig) => adapter.invoke('getEtlPreviewData', [etlConfig]),
       exportReport: (etlConfig) => adapter.invoke('exportFlatReport', [etlConfig]),
+      generateConsolidatedAuditPack: (filters) =>
+        adapter.invoke('generateConsolidatedAuditPack', [filters || {}]),
       getWebhooks: () => adapter.invoke('getTenantWebhooks', [], { silent: true }),
       saveWebhook: (payload) => adapter.invoke('saveTenantWebhook', [payload]),
       deleteWebhook: (idWebhook) => adapter.invoke('deleteTenantWebhook', [idWebhook]),
@@ -155,7 +158,25 @@ export function createEnterpriseRepositoryContainer(): {
       saveAssetSequenceScope: (payload) =>
         adapter.invoke('saveAssetSequenceScope', [payload]),
       previewNextScopedAssetId: (scopeKey) =>
-        adapter.invoke('previewNextScopedAssetId', [scopeKey], { silent: true })
+        adapter.invoke('previewNextScopedAssetId', [scopeKey], { silent: true }),
+      getCustomFieldDefinitions: () =>
+        adapter.invoke('getCustomFieldDefinitions', [], { silent: true }),
+      saveCustomFieldDefinition: (payload) =>
+        adapter.invoke('saveCustomFieldDefinition', [payload]),
+      deleteCustomFieldDefinition: (fieldId) =>
+        adapter.invoke('deleteCustomFieldDefinition', [fieldId]),
+      getMultidisciplinaryTeams: () =>
+        adapter.invoke('getMultidisciplinaryTeams', [], { silent: true }),
+      saveMultidisciplinaryTeam: (payload) =>
+        adapter.invoke('saveMultidisciplinaryTeam', [payload]),
+      deleteMultidisciplinaryTeam: (teamId) =>
+        adapter.invoke('deleteMultidisciplinaryTeam', [teamId]),
+      getCalibratedInstruments: (filters) =>
+        adapter.invoke('getCalibratedInstruments', [filters || {}], { silent: true }),
+      saveCalibratedInstrument: (payload) =>
+        adapter.invoke('saveCalibratedInstrument', [payload]),
+      deleteCalibratedInstrument: (idInstrumento) =>
+        adapter.invoke('deleteCalibratedInstrument', [idInstrumento])
     },
     billing: {
       getPlansCatalog: () => adapter.invoke('getCommercialPlansCatalog', [], { silent: true }),

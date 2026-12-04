@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
+import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import {
   ModuleCollectionScaffold,
   type KpiCardDescriptor,
@@ -9,9 +10,14 @@ import type {
   CapaDiscussionCommentDto,
   CapaRcaSuggestion,
   CapaRootCauseCategory,
+  CapaRoutingHistoryEntryDto,
+  MultidisciplinaryDiscipline,
+  OrgHierarchyLevelLabelsConfig,
+  OrgHierarchyNodeDto,
   PrescriptiveRecommendation,
   TriajeFindingDto,
 } from '../../core/types/domain';
+import { collectOrgSubtreeNodeIds } from '../../../../src/domain/services/OrgBiOrchestrationService';
 import { PrescriptiveRecommendationBanner } from '../dashboard/components/PrescriptiveRecommendationBanner';
 import { CapaRcaSuggestionsPanel } from './components/CapaRcaSuggestionsPanel';
 import { TriajeFindingsPanel } from '../triaje/TriajeFindingsPanel';
@@ -19,6 +25,17 @@ import { TriajeFindingsPanel } from '../triaje/TriajeFindingsPanel';
 interface CapaTicketBase {
   id_ticket: string;
   id_activo: string;
+  id_planta?: string;
+  org_node_id?: string | null;
+  org_node_path?: string | null;
+  disciplina_responsable?: MultidisciplinaryDiscipline;
+  team_id?: string | null;
+  asignado_a_nombre?: string | null;
+  asignado_a_email?: string | null;
+  sla_horas?: number | null;
+  instrument_id?: string | null;
+  instrument_nist_cert?: string | null;
+  routing_history?: CapaRoutingHistoryEntryDto[];
   descripcion_activo: string;
   tipo_activo?: string;
   origen: string;
@@ -68,6 +85,8 @@ const CAPA_KPI_LABELS: Record<CapaKpiKey, string> = {
 
 export interface CapaTicketsViewProps {
   tickets: CapaTicketRecord[];
+  orgNodes?: OrgHierarchyNodeDto[];
+  orgLevelLabels?: OrgHierarchyLevelLabelsConfig;
   onCertifyTicket: (ticket: CapaTicketRecord) => void;
   triajeFindings?: TriajeFindingDto[];
   onResolveTriajeFinding?: (payload: {
@@ -101,10 +120,15 @@ const getCapaSearchFields = (t: CapaTicketRecord) => [
   t.id_activo,
   t.descripcion_activo,
   t.notas,
+  t.org_node_path || '',
+  t.disciplina_responsable || '',
+  t.asignado_a_nombre || '',
 ];
 
 export const CapaTicketsView: React.FC<CapaTicketsViewProps> = ({
   tickets,
+  orgNodes = [],
+  orgLevelLabels,
   onCertifyTicket,
   triajeFindings = [],
   onResolveTriajeFinding,
@@ -114,19 +138,73 @@ export const CapaTicketsView: React.FC<CapaTicketsViewProps> = ({
   onApplyRcaSuggestion,
   onActionRecommendation,
   onDismissRecommendation,
-}) => (
-  <ModuleCollectionScaffold
-    items={tickets}
-    predicates={CAPA_PREDICATES}
-    kpiCards={CAPA_KPI_CARDS}
-    kpiLabels={CAPA_KPI_LABELS}
-    defaultTitle="Bandeja General de Tickets CAPA"
-    defaultStatusDotColor="bg-rose-500"
-    searchPlaceholder="Buscar ticket, estación, nota..."
-    getSearchableFields={getCapaSearchFields}
-    renderContent={({ visibleItems: visibleTickets, layout }) => (
-      <>
-      {triajeFindings.length > 0 && onResolveTriajeFinding && (
+}) => {
+  const [filterNodeId, setFilterNodeId] = useState<string>('TODOS');
+  const [filterDiscipline, setFilterDiscipline] = useState<string>('TODAS');
+
+  const subtreeIds = useMemo(
+    () => collectOrgSubtreeNodeIds(orgNodes, filterNodeId),
+    [orgNodes, filterNodeId]
+  );
+
+  const scopedTickets = useMemo(() => {
+    return tickets.filter((t) => {
+      if (subtreeIds && (!t.org_node_id || !subtreeIds.has(t.org_node_id))) return false;
+      if (filterDiscipline !== 'TODAS' && (t.disciplina_responsable || 'MANTENIMIENTO') !== filterDiscipline) {
+        return false;
+      }
+      return true;
+    });
+  }, [tickets, subtreeIds, filterDiscipline]);
+
+  return (
+    <ModuleCollectionScaffold
+      items={scopedTickets}
+      predicates={CAPA_PREDICATES}
+      kpiCards={CAPA_KPI_CARDS}
+      kpiLabels={CAPA_KPI_LABELS}
+      defaultTitle="Bandeja Multidisciplinaria de Tickets CAPA"
+      defaultStatusDotColor="bg-rose-500"
+      searchPlaceholder="Buscar ticket, estación, cuadrante, disciplina o nota..."
+      getSearchableFields={getCapaSearchFields}
+      renderContent={({ visibleItems: visibleTickets, layout }) => (
+        <>
+          <Card className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                {orgLevelLabels?.level_3 || 'Cuadrante / Nodo Organizacional'}
+              </label>
+              <EnterpriseSelect
+                value={filterNodeId}
+                onChange={setFilterNodeId}
+                options={[
+                  { value: 'TODOS', label: 'Todos los Cuadrantes / Nodos' },
+                  ...orgNodes.map((n) => ({
+                    value: n.node_id,
+                    label: `N${n.level_depth} · ${n.nombre}`,
+                    meta: n.path_materialized,
+                  })),
+                ]}
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                Disciplina Responsable
+              </label>
+              <EnterpriseSelect
+                value={filterDiscipline}
+                onChange={setFilterDiscipline}
+                options={[
+                  { value: 'TODAS', label: 'Todas las Disciplinas' },
+                  { value: 'CALIDAD', label: 'Calidad y Metrología' },
+                  { value: 'MANTENIMIENTO', label: 'Mantenimiento Eléctrico / Tierras' },
+                  { value: 'INGENIERIA', label: 'Ingeniería de Procesos' },
+                  { value: 'PRODUCCION', label: 'Producción / Piso' },
+                ]}
+              />
+            </div>
+          </Card>
+          {triajeFindings.length > 0 && onResolveTriajeFinding && (
         <TriajeFindingsPanel
           findings={triajeFindings}
           onResolveFinding={onResolveTriajeFinding}
@@ -171,6 +249,18 @@ export const CapaTicketsView: React.FC<CapaTicketsViewProps> = ({
                 <p className="text-xs text-[var(--token-text-muted)] line-clamp-2">
                   {t.notas}
                 </p>
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                  {t.disciplina_responsable && (
+                    <span className="px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 font-bold">
+                      {t.disciplina_responsable}
+                    </span>
+                  )}
+                  {t.org_node_path && (
+                    <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-slate-600">
+                      {t.org_node_path}
+                    </span>
+                  )}
+                </div>
 
                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--token-border-subtle)]">
                   <span
@@ -255,7 +345,8 @@ export const CapaTicketsView: React.FC<CapaTicketsViewProps> = ({
           })}
         </Card>
       )}
-      </>
-    )}
-  />
-);
+        </>
+      )}
+    />
+  );
+};

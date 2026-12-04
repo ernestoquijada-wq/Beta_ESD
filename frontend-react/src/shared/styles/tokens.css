@@ -296,16 +296,81 @@ h4 {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  box-shadow: var(--token-shadow-xs);
   transition:
     transform var(--token-motion-fast) var(--token-ease-out),
+    box-shadow var(--token-motion-fast) ease,
     border-color var(--token-motion-fast) ease,
-    background-color var(--token-motion-fast) ease,
+    background var(--token-motion-fast) ease,
     opacity var(--token-motion-fast) ease;
 }
 
+.mwg-kpi-card[data-tone='rose'] {
+  background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 42%, #ffffff 100%);
+  border-color: #fecdd3;
+}
+
+.mwg-kpi-card[data-tone='orange'] {
+  background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 42%, #ffffff 100%);
+  border-color: #fed7aa;
+}
+
+.mwg-kpi-card[data-tone='amber'] {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 42%, #ffffff 100%);
+  border-color: #fde68a;
+}
+
+.mwg-kpi-card[data-tone='blue'] {
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 42%, #ffffff 100%);
+  border-color: #bae6fd;
+}
+
+.mwg-kpi-card[data-tone='emerald'] {
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 42%, #ffffff 100%);
+  border-color: #a7f3d0;
+}
+
+.mwg-kpi-card[data-tone='gray'],
+.mwg-kpi-card[data-tone='slate'] {
+  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 45%, #ffffff 100%);
+  border-color: #cbd5e1;
+}
+
+[data-theme='dark'] .mwg-kpi-card[data-tone='rose'] {
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.22) 0%, rgba(15, 23, 42, 0.92) 75%);
+  border-color: rgba(244, 63, 94, 0.45);
+}
+
+[data-theme='dark'] .mwg-kpi-card[data-tone='orange'] {
+  background: linear-gradient(135deg, rgba(234, 88, 12, 0.22) 0%, rgba(15, 23, 42, 0.92) 75%);
+  border-color: rgba(251, 146, 60, 0.45);
+}
+
+[data-theme='dark'] .mwg-kpi-card[data-tone='amber'] {
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.22) 0%, rgba(15, 23, 42, 0.92) 75%);
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+[data-theme='dark'] .mwg-kpi-card[data-tone='blue'] {
+  background: linear-gradient(135deg, rgba(0, 120, 212, 0.24) 0%, rgba(15, 23, 42, 0.92) 75%);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+[data-theme='dark'] .mwg-kpi-card[data-tone='emerald'] {
+  background: linear-gradient(135deg, rgba(5, 150, 105, 0.24) 0%, rgba(15, 23, 42, 0.92) 75%);
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+[data-theme='dark'] .mwg-kpi-card[data-tone='gray'],
+[data-theme='dark'] .mwg-kpi-card[data-tone='slate'] {
+  background: linear-gradient(135deg, rgba(100, 116, 139, 0.2) 0%, rgba(15, 23, 42, 0.92) 75%);
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
 .mwg-kpi-card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--token-shadow-sm);
   border-color: var(--token-border-strong);
-  background-color: var(--token-surface-hover);
 }
 
 .mwg-kpi-card:focus-visible {
@@ -315,7 +380,7 @@ h4 {
 
 .mwg-kpi-card[data-active='true'] {
   border-color: var(--token-brand-primary);
-  box-shadow: 0 0 0 1px var(--token-brand-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--token-brand-primary) 26%, transparent), var(--token-shadow-sm);
 }
 
 .mwg-kpi-card[data-dimmed='true'] {

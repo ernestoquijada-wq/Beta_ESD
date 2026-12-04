@@ -1,16 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
-import type { EtlPreviewResponse, SavedEtlProfile } from '../../core/types/domain';
+import type {
+  EtlPreviewResponse,
+  OrgHierarchyLevelLabelsConfig,
+  OrgHierarchyNodeDto,
+  SavedEtlProfile,
+} from '../../core/types/domain';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
+import { ConsolidatedAuditPackPanel } from './components/ConsolidatedAuditPackPanel';
 import { DataHubBiReportBuilderPanel } from './components/DataHubBiReportBuilderPanel';
 import { DataHubReportPolicyPanel } from './components/DataHubReportPolicyPanel';
 import { DataHubWebhooksPanel } from './components/DataHubWebhooksPanel';
 import { SelfServiceBiCanvasPanel } from '../bi/SelfServiceBiCanvasPanel';
 import { RtlsHardwareConfigPanel } from '../rtls/RtlsHardwareConfigPanel';
 
-type DataHubSectionTab = 'etl' | 'bi_canvas' | 'bi_builder' | 'report_policy' | 'webhooks' | 'rtls';
+type DataHubSectionTab = 'audit_pack' | 'etl' | 'bi_canvas' | 'bi_builder' | 'report_policy' | 'webhooks' | 'rtls';
 
 const DATASETS = [
   { id: 'MASTER_EAV_PIVOT', label: 'Auditorías EAV', desc: 'Lecturas científicas y dictámenes S20.20' },
@@ -20,9 +26,13 @@ const DATASETS = [
   { id: 'QUALITY_CATALOG', label: 'Catálogo Calidad', desc: 'Parámetros normativos y tolerancias' },
 ] as const;
 
-export const DataHubEtlView: React.FC<{ rtlsEnabled?: boolean }> = ({ rtlsEnabled = true }) => {
+export const DataHubEtlView: React.FC<{
+  rtlsEnabled?: boolean;
+  orgNodes?: OrgHierarchyNodeDto[];
+  orgLevelLabels?: OrgHierarchyLevelLabelsConfig;
+}> = ({ rtlsEnabled = true, orgNodes = [], orgLevelLabels }) => {
   const { repositories, etlProfiles, workspaceCatalogs, revalidateWorkspace } = useEnterpriseContext();
-  const [sectionTab, setSectionTab] = useState<DataHubSectionTab>('etl');
+  const [sectionTab, setSectionTab] = useState<DataHubSectionTab>('audit_pack');
   const [activeDataset, setActiveDataset] = useState<string>('MASTER_EAV_PIVOT');
   const [filterPlanta, setFilterPlanta] = useState<string>('TODAS');
   const [filterDictamen, setFilterDictamen] = useState<'TODOS' | 'SOLO_CUMPLE' | 'SOLO_FALLAS'>('TODOS');
@@ -139,6 +149,7 @@ export const DataHubEtlView: React.FC<{ rtlsEnabled?: boolean }> = ({ rtlsEnable
           <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs font-bold">
             {(
               [
+                { id: 'audit_pack', label: 'Expediente Auditoría S20.20' },
                 { id: 'etl', label: 'Exportación ETL' },
                 { id: 'bi_canvas', label: 'BI Canvas 360° & Token' },
                 { id: 'bi_builder', label: 'BI & Report Builder' },
@@ -183,6 +194,14 @@ export const DataHubEtlView: React.FC<{ rtlsEnabled?: boolean }> = ({ rtlsEnable
           )}
         </div>
       </Card>
+
+      {sectionTab === 'audit_pack' && (
+        <ConsolidatedAuditPackPanel
+          plants={workspaceCatalogs.plantas || []}
+          orgNodes={orgNodes}
+          level3Label={orgLevelLabels?.level_3 || 'Cuadrante / Nodo Organizacional'}
+        />
+      )}
 
       {sectionTab === 'bi_canvas' && <SelfServiceBiCanvasPanel planeScope="TENANT" />}
 

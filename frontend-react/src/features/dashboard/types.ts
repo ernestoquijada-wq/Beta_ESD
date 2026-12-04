@@ -8,6 +8,8 @@ export interface AnalyticalAuditRecord {
   descripcion_activo: string;
   planta: string;
   area: string;
+  org_node_id?: string | null;
+  org_node_path?: string | null;
   id_turno?: string;
   turno: ShiftLabel;
   fecha: string;
@@ -23,6 +25,9 @@ export interface DashboardStationSummary {
   tipo_activo?: string;
   area: string;
   planta: string;
+  org_node_id?: string | null;
+  org_node_path?: string | null;
+  custom_attributes?: Record<string, string | number | boolean>;
   protocolo?: string;
   estado_auditoria:
     | 'CUMPLE'
@@ -33,6 +38,7 @@ export interface DashboardStationSummary {
   tickets_abiertos?: number;
   ultima_lectura?: string;
   ultimo_auditor?: string;
+  ultima_auditoria?: string;
   proxima_auditoria?: string;
 }
 

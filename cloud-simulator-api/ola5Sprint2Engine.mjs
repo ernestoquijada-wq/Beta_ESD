@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { isControlPlaneRole, normalizeControlPlaneRole } from './ola5Sprint1Engine.mjs';
 import { computeAssetLifecycleProfile } from './sprint3Engine.mjs';
+import { resolvePlantIdForOrgNode, syncUnifiedTopologyForTenant } from './olaC4Engine.mjs';
 
 /**
  * ============================================================================
@@ -368,18 +369,37 @@ export function saveOrgHierarchyNodeRecord(tenant, payload) {
     color_etiqueta: String(payload?.color_etiqueta || '#1e40af').trim(),
     path_materialized: `/${codigoUnico}`,
     standard_pack_code: normalizeStandardPack(payload?.standard_pack_code),
+    custom_attributes:
+      payload?.custom_attributes && typeof payload.custom_attributes === 'object'
+        ? payload.custom_attributes
+        : undefined,
+    responsible_teams:
+      payload?.responsible_teams && typeof payload.responsible_teams === 'object'
+        ? payload.responsible_teams
+        : undefined,
     activo: payload?.activo !== false,
     updated_at: nowIso
   };
 
   const idx = nodes.findIndex((n) => n.node_id === nodeId);
   if (idx >= 0) {
-    nodes[idx] = { ...nodes[idx], ...record };
+    nodes[idx] = {
+      ...nodes[idx],
+      ...record,
+      custom_attributes: record.custom_attributes ?? nodes[idx].custom_attributes ?? {},
+      responsible_teams: record.responsible_teams ?? nodes[idx].responsible_teams ?? {}
+    };
   } else {
-    nodes.push({ ...record, created_at: nowIso });
+    nodes.push({
+      ...record,
+      custom_attributes: record.custom_attributes || {},
+      responsible_teams: record.responsible_teams || {},
+      created_at: nowIso
+    });
   }
   recomputeAllMaterializedPaths(nodes);
   tenant.orgHierarchyNodes = nodes;
+  syncUnifiedTopologyForTenant(tenant);
 
   const saved = nodes.find((n) => n.node_id === nodeId);
   return { success: true, node: saved };
@@ -449,10 +469,12 @@ export function saveAssetSequenceScopeRecord(tenant, payload) {
 
 export function generateNextScopedAssetIdForTenant(tenant, scopeKey, commitCounter = false) {
   const scopes = tenant.assetSequenceScopes || [];
+  const ancestorPlantId = resolvePlantIdForOrgNode(tenant.orgHierarchyNodes || [], scopeKey);
   const scope =
     scopes.find((s) => s.scope_key === scopeKey) ||
     scopes.find((s) => s.org_node_id === scopeKey) ||
     scopes.find((s) => s.id_planta === scopeKey) ||
+    (ancestorPlantId ? scopes.find((s) => s.scope_key === ancestorPlantId || s.id_planta === ancestorPlantId) : null) ||
     scopes[0] || {
       scope_key: scopeKey || 'DEFAULT',
       id_mode: 'SEQUENTIAL',

@@ -6,10 +6,13 @@ import { getViteEnv } from '../../../core/config/viteEnv';
 import { downloadCertifiedCapa8dPdf } from '../../../shared/utils/certifiedPdfExporter';
 import type {
   AuditTrailEntryDto,
+  CalibratedInstrumentDto,
   CapaCorrectiveActionType,
   CapaDiscussionCommentDto,
   CapaRcaSuggestion,
   CapaRootCauseCategory,
+  MultidisciplinaryDiscipline,
+  MultidisciplinaryTeamDto,
   StepUpMfaEvidence,
 } from '../../../core/types/domain';
 import {
@@ -32,9 +35,17 @@ export interface CapaWorkItemViewProps {
   };
   rcaSuggestions?: CapaRcaSuggestion[];
   matchedSop?: CapaMatchedSopCitation | null;
+  teams?: MultidisciplinaryTeamDto[];
+  calibratedInstruments?: CalibratedInstrumentDto[];
   actorEmail?: string;
   onBack: () => void;
   onOpenAssetLifecycle?: (assetId: string) => void;
+  onRouteTicket?: (payload: {
+    id_ticket: string;
+    disciplina_responsable: MultidisciplinaryDiscipline;
+    team_id?: string;
+    nota_enrutamiento?: string;
+  }) => Promise<void>;
   onRequestMfaChallenge?: (action?: string) => Promise<{
     success: boolean;
     challenge_id?: string;
@@ -69,6 +80,7 @@ export interface CapaWorkItemViewProps {
     ai_quality_score: number;
     ai_assisted_draft: boolean;
     sop_referencia?: string;
+    instrument_id?: string | null;
     step_up_mfa?: StepUpMfaEvidence;
     medicion_cierre: string;
     medicion_cierre_log10: number | null;
@@ -112,9 +124,12 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
   ticket,
   rcaSuggestions = [],
   matchedSop = null,
+  teams = [],
+  calibratedInstruments = [],
   actorEmail = 'ingenieria.esd@empresa.com',
   onBack,
   onOpenAssetLifecycle,
+  onRouteTicket,
   onRequestMfaChallenge,
   onLoadAuditTrail,
   onAddComment,
@@ -126,6 +141,11 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
     .toUpperCase()
     .includes('IONIZ');
   const [activeTab, setActiveTab] = useState<WorkItemTab>('evidencia');
+  const [selectedInstrumentId, setSelectedInstrumentId] = useState<string>(ticket.instrument_id || '');
+  const [routingDiscipline, setRoutingDiscipline] = useState<MultidisciplinaryDiscipline>(
+    ticket.disciplina_responsable || 'MANTENIMIENTO'
+  );
+  const [routingBusy, setRoutingBusy] = useState(false);
 
   // Formulario estructurado CAPA (consciente de tipo de activo: Ohms o Voltaje STM3.1)
   const [causaCategoria, setCausaCategoria] = useState<CapaRootCauseCategory>('CONEXION_TIERRA');
@@ -315,6 +335,13 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
   };
 
   const handleSubmitCertification = async () => {
+    const chosenInst = calibratedInstruments.find((i) => i.id_instrumento === selectedInstrumentId);
+    if (chosenInst && (chosenInst.estado === 'VENCIDO' || chosenInst.estado === 'FUERA_DE_SERVICIO')) {
+      toast.error('Bloqueo Metrológico ANSI/ESD S20.20', {
+        description: `El instrumento ${chosenInst.id_instrumento} (${chosenInst.certificado_nist}) está ${chosenInst.estado}. Selecciona un instrumento calibrado vigente.`,
+      });
+      return;
+    }
     if (!gateResult.passed) {
       toast.error(gateResult.issues[0] || 'Completa todos los criterios técnicos del AI Gatekeeper.');
       return;
@@ -348,6 +375,7 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
         ai_quality_score: gateResult.score,
         ai_assisted_draft: aiAssistedDraft,
         sop_referencia: matchedSop ? `${matchedSop.codigo_documento} ${matchedSop.section_ref}` : undefined,
+        instrument_id: selectedInstrumentId || undefined,
         step_up_mfa: mfaSigned
           ? {
               verified: true,
@@ -730,6 +758,48 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
                   </div>
 
                   <div className="space-y-3 pt-2 border-t border-slate-100">
+                    {calibratedInstruments.length > 0 && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Instrumento Calibrado NIST (Verificación de Cierre)
+                          </label>
+                          <EnterpriseSelect
+                            value={selectedInstrumentId}
+                            onChange={setSelectedInstrumentId}
+                            options={[
+                              { value: '', label: 'Seleccionar instrumento calibrado...' },
+                              ...calibratedInstruments.map((i) => ({
+                                value: i.id_instrumento,
+                                label: `${i.id_instrumento} · ${i.marca_modelo}`,
+                                badge: i.estado,
+                                meta: `NIST ${i.certificado_nist} · Vence ${i.fecha_vencimiento}`,
+                              })),
+                            ]}
+                          />
+                        </div>
+                        <div className="flex items-end">
+                          {selectedInstrumentId && (() => {
+                            const inst = calibratedInstruments.find((i) => i.id_instrumento === selectedInstrumentId);
+                            if (!inst) return null;
+                            const expired = inst.estado === 'VENCIDO' || inst.estado === 'FUERA_DE_SERVICIO';
+                            return (
+                              <span
+                                className={`px-2.5 py-2 rounded-lg border text-[11px] font-bold w-full ${
+                                  expired
+                                    ? 'bg-rose-50 border-rose-300 text-rose-800'
+                                    : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                }`}
+                              >
+                                {expired
+                                  ? `⛔ BLOQUEADO: Certificado ${inst.certificado_nist} venció el ${inst.fecha_vencimiento}`
+                                  : `✓ Certificado ${inst.certificado_nist} vigente hasta ${inst.fecha_vencimiento}`}
+                              </span>
+                            );
+                          })()}
+                        </div>
+                      </div>
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer">
                         <BrandIcon name="upload" size={13} />
@@ -891,6 +961,65 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
                 <span className="text-slate-500">Activo EPA</span>
                 <span className="font-mono font-bold text-[#0f4c81]">{ticket.id_activo}</span>
               </div>
+              {ticket.org_node_path && (
+                <div className="py-2 flex justify-between gap-2">
+                  <span className="text-slate-500">Cuadrante / Ruta</span>
+                  <span className="font-mono font-bold text-slate-800">{ticket.org_node_path}</span>
+                </div>
+              )}
+              <div className="py-2 flex justify-between gap-2">
+                <span className="text-slate-500">Disciplina</span>
+                <span className="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 font-bold text-[11px]">
+                  {ticket.disciplina_responsable || 'MANTENIMIENTO'}
+                </span>
+              </div>
+              {ticket.asignado_a_nombre && (
+                <div className="py-2 flex justify-between gap-2">
+                  <span className="text-slate-500">Responsable</span>
+                  <span className="font-semibold text-slate-800">{ticket.asignado_a_nombre}</span>
+                </div>
+              )}
+              {isOpen && onRouteTicket && (
+                <div className="py-2.5 space-y-1.5">
+                  <label className="block text-[11px] font-bold text-slate-700">
+                    Enrutar a Disciplina Inter-Área
+                  </label>
+                  <div className="flex gap-1.5">
+                    <div className="flex-1">
+                      <EnterpriseSelect
+                        value={routingDiscipline}
+                        onChange={(v) => setRoutingDiscipline(v as MultidisciplinaryDiscipline)}
+                        options={[
+                          { value: 'CALIDAD', label: 'Calidad' },
+                          { value: 'MANTENIMIENTO', label: 'Mantenimiento' },
+                          { value: 'INGENIERIA', label: 'Ingeniería' },
+                          { value: 'PRODUCCION', label: 'Producción' },
+                        ]}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={routingBusy}
+                      onClick={async () => {
+                        setRoutingBusy(true);
+                        try {
+                          const matchedTeam = teams.find((t) => t.disciplina === routingDiscipline);
+                          await onRouteTicket({
+                            id_ticket: ticket.id_ticket,
+                            disciplina_responsable: routingDiscipline,
+                            team_id: matchedTeam?.team_id,
+                          });
+                        } finally {
+                          setRoutingBusy(false);
+                        }
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {routingBusy ? '...' : 'Enrutar'}
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="py-2 flex justify-between gap-2">
                 <span className="text-slate-500">Categoría</span>
                 <span className="font-semibold text-slate-800">{ticket.tipo_activo || 'ESTACION_EPA'}</span>

@@ -20,8 +20,10 @@ import {
   BiReadOnlyTokenCreateResult,
   BiReadOnlyTokenDto,
   BrandingThemeResponse,
+  CalibratedInstrumentDto,
   CapaRcaSuggestion,
   CapaRcaSuggestionRequest,
+  CapaTicketDto,
   CapaTicketsResponse,
   CertificateExportResponse,
   CertificateRequestPayload,
@@ -31,8 +33,13 @@ import {
   CommercialLeadCrmStatus,
   CommercialPlanTier,
   CommercialSignupRequest,
+  ConsolidatedAuditPackDto,
+  ConsolidatedAuditPackFilters,
   CopilotAnalyticsLogsResponse,
   CopilotRagQueryRequest,
+  CustomFieldDefinitionDto,
+  MultidisciplinaryDiscipline,
+  MultidisciplinaryTeamDto,
   CopilotRagQueryResponse,
   CopilotStructuredResponse,
   CorporateUserSession,
@@ -224,6 +231,15 @@ export interface ICapaRepository {
     discussion_comments?: Array<{ id: string; author: string; role: string; body: string; timestamp: string }>;
     error?: string;
   }>;
+  routeTicket?(payload: {
+    id_ticket: string;
+    disciplina_responsable: MultidisciplinaryDiscipline;
+    team_id?: string;
+    asignado_a_nombre?: string;
+    asignado_a_email?: string;
+    estado?: 'ABIERTO' | 'EN_PROCESO' | 'EN_VERIFICACION';
+    nota_enrutamiento?: string;
+  }): Promise<{ success: boolean; ticket?: CapaTicketDto; error?: string }>;
   getTriajeFindings(): Promise<{
     success: boolean;
     findings: TriajeFindingDto[];
@@ -250,6 +266,11 @@ export interface ICapaRepository {
 export interface IDataHubRepository {
   getPreview(etlConfig: Partial<SavedEtlProfile>): Promise<EtlPreviewResponse>;
   exportReport(etlConfig: Partial<SavedEtlProfile>): Promise<EtlExecutionResult>;
+  generateConsolidatedAuditPack?(filters: ConsolidatedAuditPackFilters): Promise<{
+    success: boolean;
+    pack?: ConsolidatedAuditPackDto;
+    error?: string;
+  }>;
   getWebhooks?(): Promise<{ success: boolean; webhooks: TenantWebhookDto[]; deliveries: WebhookDeliveryLogDto[]; error?: string }>;
   saveWebhook?(payload: TenantWebhookSavePayload): Promise<ApiOperationResult<TenantWebhookDto>>;
   deleteWebhook?(idWebhook: string): Promise<ApiOperationResult>;
@@ -371,6 +392,50 @@ export interface IAdminRepository {
     id_mode?: string;
     error?: string;
   }>;
+  getCustomFieldDefinitions?(): Promise<{
+    success: boolean;
+    definitions: CustomFieldDefinitionDto[];
+    error?: string;
+  }>;
+  saveCustomFieldDefinition?(payload: Partial<CustomFieldDefinitionDto>): Promise<{
+    success: boolean;
+    field?: CustomFieldDefinitionDto;
+    definitions?: CustomFieldDefinitionDto[];
+    error?: string;
+  }>;
+  deleteCustomFieldDefinition?(fieldId: string): Promise<{
+    success: boolean;
+    definitions?: CustomFieldDefinitionDto[];
+    error?: string;
+  }>;
+  getMultidisciplinaryTeams?(): Promise<{
+    success: boolean;
+    teams: MultidisciplinaryTeamDto[];
+    error?: string;
+  }>;
+  saveMultidisciplinaryTeam?(payload: Partial<MultidisciplinaryTeamDto>): Promise<{
+    success: boolean;
+    team?: MultidisciplinaryTeamDto;
+    teams?: MultidisciplinaryTeamDto[];
+    error?: string;
+  }>;
+  deleteMultidisciplinaryTeam?(teamId: string): Promise<{
+    success: boolean;
+    teams?: MultidisciplinaryTeamDto[];
+    error?: string;
+  }>;
+  getCalibratedInstruments?(filters?: { id_planta?: string }): Promise<{
+    success: boolean;
+    instruments: CalibratedInstrumentDto[];
+    error?: string;
+  }>;
+  saveCalibratedInstrument?(payload: Partial<CalibratedInstrumentDto>): Promise<{
+    success: boolean;
+    instrument?: CalibratedInstrumentDto;
+    instruments?: CalibratedInstrumentDto[];
+    error?: string;
+  }>;
+  deleteCalibratedInstrument?(idInstrumento: string): Promise<ApiOperationResult>;
 }
 
 export interface IKioskRepository {
