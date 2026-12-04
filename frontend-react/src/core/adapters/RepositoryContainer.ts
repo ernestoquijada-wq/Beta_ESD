@@ -334,6 +334,8 @@ export function createEnterpriseRepositoryContainer(): {
         adapter.invoke('saveSaasCustomerOrder', [order]),
       updateOrderStatus: (orderId, estadoPedido) =>
         adapter.invoke('updateSaasCustomerOrderStatus', [orderId, estadoPedido]),
+      convertLeadToOrder: (payload) =>
+        adapter.invoke('convertCommercialLeadToOrder', [payload]),
       getDirectionOverview: () =>
         adapter.invoke('getExecutiveDirectionOverview', [], { silent: true })
     },

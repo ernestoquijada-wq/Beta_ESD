@@ -39,7 +39,8 @@ describe('Unit 21 — Ola 5 Sprint 4: Enterprise CMS Visual Studio, Pricing Engi
       assert.equal(canEditCmsStudio('SAAS_OWNER'), true);
       assert.equal(canEditCmsStudio('SAAS_MARKETING_GROWTH'), true);
       assert.equal(canEditCmsStudio('SAAS_SALES_B2B'), false);
-      assert.equal(canPreviewCmsStudio('SAAS_SALES_B2B'), true);
+      assert.equal(canPreviewCmsStudio('SAAS_SALES_B2B'), false);
+      assert.equal(canPreviewCmsStudio('SAAS_MARKETING_GROWTH'), true);
       assert.equal(canPreviewCmsStudio('CLIENT_ADMIN'), false);
 
       const db = createInitialDatabase();
@@ -49,9 +50,10 @@ describe('Unit 21 — Ola 5 Sprint 4: Enterprise CMS Visual Studio, Pricing Engi
       assert.equal(mktWs.success, true);
       assert.equal(mktWs.can_edit, true);
 
+      // Ola C5: SAAS_SALES_B2B aislado de CMS Studio (exclusivo Marketing y SAAS_OWNER)
       const salesWs = getCmsStudioWorkspaceRecord(db, { email: 'sofia.ramirez@esdcloud.io', rol: 'SAAS_SALES_B2B' });
-      assert.equal(salesWs.success, true);
-      assert.equal(salesWs.can_edit, false);
+      assert.equal(salesWs.success, false);
+      assert.ok(salesWs.error?.includes('CMS_RBAC_DENIED'));
 
       const salesBlockedSave = saveCmsDraftVersionRecord(
         db,

@@ -43,7 +43,7 @@ export function canEditCmsStudio(role: CorporateRole | string | null | undefined
 }
 
 export function canPreviewCmsStudio(role: CorporateRole | string | null | undefined): boolean {
-  return canSaasRolePerform(role, 'CMS_STUDIO') || canSaasRolePerform(role, 'RADAR_B2B');
+  return canSaasRolePerform(role, 'CMS_STUDIO');
 }
 
 export function createDefaultCmsThemeTokens(): CmsThemeTokensDto {

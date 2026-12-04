@@ -257,6 +257,8 @@ export type {
   TenantRoutingProfile,
   TenantStorageConfig,
   TenantSupportJitGrantDto,
+  SupportJitConfigAssistAction,
+  SupportJitDiagnosticSnapshotDto,
   TenantWebhookDto,
   TenantWebhookSavePayload,
   TopologyDataResponse,

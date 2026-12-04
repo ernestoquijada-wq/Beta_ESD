@@ -29,6 +29,7 @@ import type {
 
 export const CANONICAL_SAAS_ROLES: ReadonlyArray<CanonicalControlPlaneRole> = [
   'SAAS_OWNER',
+  'SAAS_CORPORATE_DIRECTOR',
   'SAAS_SALES_B2B',
   'SAAS_MARKETING_GROWTH',
   'SAAS_SUPPORT_L1',
@@ -60,6 +61,8 @@ const CONTROL_PLANE_ROLE_SET = new Set<string>([
   ...CANONICAL_SAAS_ROLES,
   'SAAS_CS_ANALYST',
   'SAAS_SUPPORT',
+  'SAAS_OPS',
+  'SAAS_MARKETING',
 ]);
 
 export function isControlPlaneRole(role: string | null | undefined): role is ControlPlaneRole {
@@ -87,6 +90,8 @@ export function normalizeControlPlaneRole(
 ): CanonicalControlPlaneRole | null {
   const upper = String(role || '').trim().toUpperCase();
   if (upper === 'SAAS_SUPPORT') return 'SAAS_SUPPORT_L1';
+  if (upper === 'SAAS_OPS') return 'SAAS_SUPPORT_L2';
+  if (upper === 'SAAS_MARKETING') return 'SAAS_MARKETING_GROWTH';
   if (upper === 'SAAS_CS_ANALYST') return 'SAAS_PRODUCT_ANALYST';
   if ((CANONICAL_SAAS_ROLES as readonly string[]).includes(upper)) {
     return upper as CanonicalControlPlaneRole;
@@ -97,6 +102,7 @@ export function normalizeControlPlaneRole(
 const ROLE_CAPABILITIES: Record<CanonicalControlPlaneRole, ReadonlySet<ControlPlaneCapability>> = {
   SAAS_OWNER: new Set<ControlPlaneCapability>([
     'RADAR_B2B',
+    'CORPORATE_FINANCE_DEMAND',
     'CMS_STUDIO',
     'PRICING_PLANS',
     'AI_PLATFORM_REGISTRY',
@@ -105,6 +111,10 @@ const ROLE_CAPABILITIES: Record<CanonicalControlPlaneRole, ReadonlySet<ControlPl
     'JIT_CONFIG_ASSIST',
     'UX_FRICTION_ANALYTICS',
     'STAFF_PODS_ADMIN',
+  ]),
+  SAAS_CORPORATE_DIRECTOR: new Set<ControlPlaneCapability>([
+    'CORPORATE_FINANCE_DEMAND',
+    'UX_FRICTION_ANALYTICS',
   ]),
   SAAS_SALES_B2B: new Set<ControlPlaneCapability>(['RADAR_B2B']),
   SAAS_MARKETING_GROWTH: new Set<ControlPlaneCapability>(['CMS_STUDIO', 'PRICING_PLANS']),

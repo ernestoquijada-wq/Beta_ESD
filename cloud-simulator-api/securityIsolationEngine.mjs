@@ -99,13 +99,17 @@ export function assertTenantPlaneAccess(session, tenant, db) {
   if (canonical === 'SAAS_OWNER') return;
 
   if (isControlPlaneRole(role)) {
+    const canUseJit = canonical === 'SAAS_SUPPORT_L1' || canonical === 'SAAS_SUPPORT_L2';
     const nowMs = Date.now();
-    const activeGrant = (db?.controlPlane?.supportJitGrants || []).find(
-      (g) =>
-        g.tenant_id === tenant?.tenant_id &&
-        g.status === 'ACTIVE' &&
-        new Date(g.expires_at).getTime() > nowMs
-    );
+    const activeGrant = canUseJit
+      ? (db?.controlPlane?.supportJitGrants || []).find((g) => {
+          if (g.tenant_id !== tenant?.tenant_id) return false;
+          if (g.revoked_at_utc) return false;
+          if (g.status && g.status !== 'ACTIVE') return false;
+          const expRaw = g.expires_at_utc || g.expires_at;
+          return expRaw ? new Date(expRaw).getTime() > nowMs : false;
+        })
+      : null;
     if (!activeGrant) {
       throw new HttpAuthError(
         403,

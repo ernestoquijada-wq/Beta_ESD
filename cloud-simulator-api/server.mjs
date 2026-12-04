@@ -122,6 +122,7 @@ import {
   getTenantSupportWorkspaceRecord,
   grantTenantSupportJitTokenRecord,
   postSupportTicketMessageRecord,
+  recordAnonymizedUxFrictionSignal,
   revokeTenantSupportJitTokenRecord,
   saveSupportFormSchemaRecord,
   saveSupportSlaPolicyRecord,
@@ -141,18 +142,24 @@ import {
   saveSaasPricingPlanRecord
 } from './ola5Sprint4Engine.mjs';
 import {
+  convertCommercialLeadToOrderRecord,
   createExecutiveTenantAccountRecord,
   ensureControlPlaneExecutiveState,
   getExecutiveCatalogAndSuppliersRecord,
   getExecutiveCustomerOrdersRecord,
   getExecutiveDirectionOverviewRecord,
   getExecutiveOnboardingAccountsRecord,
+  recordCommercialCheckoutOrder,
   saveSaasCommercialCatalogItemRecord,
   saveSaasCustomerOrderRecord,
   saveSaasSupplierRecord,
   updateExecutiveTenantAccountRecord,
   updateSaasCustomerOrderStatusRecord
 } from './controlPlaneExecutiveEngine.mjs';
+import {
+  computeLiveCustomerSuccessRadar,
+  computeLiveGlobalPainHeatmap
+} from './olaC5LiveExecutiveEngine.mjs';
 import {
   assertPlatformModuleEnabledForContext,
   createDynamicWorkflowRecordForTenant,
@@ -986,6 +993,13 @@ async function handleRpcOperation(db, operation, args, ctx) {
           causa_raiz: '',
           acciones_correctivas: ''
         });
+        recordAnonymizedUxFrictionSignal(db, {
+          modulo: 'kiosco',
+          componente: activo.tipo_activo || 'Estación EPA',
+          event_type: 'CAPA_RECURRENT_FAILURE',
+          tenant_id: tenant.tenant_id,
+          detail: `No conformidad recurrente en ${activo.tipo_activo || 'estaciones EPA'} (${modo})`
+        });
       }
       recomputeTenantPredictiveRisks(tenant);
       recordAuditEvent(tenant, session, 'KIOSCO', `${modo}_${hasFailure ? 'FALLA' : 'CUMPLE'}`, `${auditId} en ${activo.id_activo} (${lecturaResumen})`);
@@ -1056,11 +1070,27 @@ async function handleRpcOperation(db, operation, args, ctx) {
       if (targetState === 'CERRADO') {
         const instCheck = validateCatalogInstrumentInterlock(tenant, payload.instrument_id, serverNow);
         if (!instCheck.ok) {
+          recordAnonymizedUxFrictionSignal(db, {
+            modulo: 'metrologia',
+            componente: 'Instrumento NIST',
+            event_type: 'CALIBRATION_INTERLOCK_BLOCK',
+            tenant_id: tenant.tenant_id,
+            detail: 'Bloqueo preventivo por instrumento de medición vencido o fuera de servicio'
+          });
+          saveDatabase(db);
           return { success: false, code: instCheck.code, error: instCheck.error };
         }
         capaCatalogInst = instCheck.matched;
         const qualityCheck = validateLocalCapaQualityGate(payload, asset);
         if (!qualityCheck.ok) {
+          recordAnonymizedUxFrictionSignal(db, {
+            modulo: 'capa',
+            componente: 'AI Quality Gatekeeper',
+            event_type: 'CAPA_GATEKEEPER_BLOCK',
+            tenant_id: tenant.tenant_id,
+            detail: 'Rechazo de cierre CAPA por evidencia o causa raíz insuficiente (<75 pts)'
+          });
+          saveDatabase(db);
           return { success: false, code: qualityCheck.code, error: qualityCheck.error };
         }
         serverGateScore = qualityCheck.score;
@@ -2010,6 +2040,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
         paid_at: nowIso
       };
       targetTenant.invoices = [invoice, ...(targetTenant.invoices || [])];
+      const checkoutOrder = recordCommercialCheckoutOrder(db, targetTenant, plan, invoice, currency, cycle);
       db.syncVersion = Date.now();
       saveDatabase(db);
 
@@ -2017,7 +2048,8 @@ async function handleRpcOperation(db, operation, args, ctx) {
         success: true,
         redirect_route: '/',
         entitlements: targetTenant.entitlements,
-        invoice
+        invoice,
+        order: checkoutOrder
       };
     }
 
@@ -2422,14 +2454,14 @@ async function handleRpcOperation(db, operation, args, ctx) {
       return { success: true };
     }
 
-    /* ── Control Plane SuperAdmin B2B ── */
+    /* ── Control Plane SuperAdmin B2B (Telemetría 100% Viva, sin datos estáticos) ── */
     case 'getGlobalPainHeatmap':
-      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
-      return { success: true, clusters: db.controlPlane.painClusters };
+      assertRole(session, ['SAAS_OWNER', 'SAAS_CORPORATE_DIRECTOR', 'SAAS_SALES_B2B']);
+      return computeLiveGlobalPainHeatmap(db, 3);
 
     case 'getCustomerSuccessRadar':
-      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
-      return { success: true, radar: db.controlPlane.radarEntries };
+      assertRole(session, ['SAAS_OWNER', 'SAAS_CORPORATE_DIRECTOR', 'SAAS_SALES_B2B']);
+      return computeLiveCustomerSuccessRadar(db);
 
     case 'getCommercialLeads':
       assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
@@ -2893,12 +2925,13 @@ async function handleRpcOperation(db, operation, args, ctx) {
     }
 
     case 'revokeTenantSupportJitToken': {
-      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
-      assertTenantWritable(tenant);
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SAAS_OWNER', 'SAAS_SUPPORT_L1', 'SAAS_SUPPORT_L2']);
+      if (!isControlPlaneRole(session?.rol)) {
+        assertTenantWritable(tenant);
+      }
       ensureOla5Sprint3State(db);
       const res = revokeTenantSupportJitTokenRecord(db, tenant, session, args[0]);
       if (res.success) {
-        recordAuditEvent(tenant, session, 'SOPORTE', 'REVOCAR_TOKEN_JIT', String(args[0] || ''));
         db.syncVersion = Date.now();
         saveDatabase(db);
       }
@@ -2964,14 +2997,14 @@ async function handleRpcOperation(db, operation, args, ctx) {
     }
 
     case 'getUxFrictionDashboard': {
-      assertRole(session, ['SAAS_OWNER', 'SAAS_PRODUCT_ANALYST']);
+      assertRole(session, ['SAAS_OWNER', 'SAAS_CORPORATE_DIRECTOR', 'SAAS_PRODUCT_ANALYST']);
       ensureOla5Sprint3State(db);
       return buildUxFrictionDashboardRecord(db, 3);
     }
 
     /* ── Ola 5 Sprint 4: Enterprise CMS Visual Studio & Dynamic Pricing Catalog ── */
     case 'getCmsStudioWorkspace': {
-      assertRole(session, ['SAAS_OWNER', 'SAAS_MARKETING_GROWTH', 'SAAS_SALES_B2B']);
+      assertRole(session, ['SAAS_OWNER', 'SAAS_MARKETING_GROWTH']);
       return getCmsStudioWorkspaceRecord(db, session);
     }
 
@@ -3175,7 +3208,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
     }
 
     case 'getExecutiveCatalogAndSuppliers': {
-      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B', 'SAAS_MARKETING_GROWTH']);
+      assertRole(session, ['SAAS_OWNER', 'SAAS_CORPORATE_DIRECTOR', 'SAAS_SALES_B2B', 'SAAS_MARKETING_GROWTH']);
       return getExecutiveCatalogAndSuppliersRecord(db, session);
     }
 
@@ -3227,8 +3260,18 @@ async function handleRpcOperation(db, operation, args, ctx) {
       return res;
     }
 
-    case 'getExecutiveDirectionOverview': {
+    case 'convertCommercialLeadToOrder': {
       assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
+      const res = convertCommercialLeadToOrderRecord(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'getExecutiveDirectionOverview': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_CORPORATE_DIRECTOR']);
       return getExecutiveDirectionOverviewRecord(db, session);
     }
 

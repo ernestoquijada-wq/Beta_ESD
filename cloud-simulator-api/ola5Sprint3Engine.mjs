@@ -1,5 +1,117 @@
 import crypto from 'node:crypto';
 import { isControlPlaneRole, normalizeControlPlaneRole } from './ola5Sprint1Engine.mjs';
+import { syncUnifiedTopologyForTenant } from './olaC4Engine.mjs';
+
+const BLIND_HMAC_SALT = process.env.UX_FRICTION_BLIND_SALT || 'esd-control-zero-pii-k-anonymity-v2';
+
+export function computeBlindTenantHash(tenantId) {
+  return crypto
+    .createHmac('sha256', BLIND_HMAC_SALT)
+    .update(String(tenantId || 'anonymous'))
+    .digest('hex')
+    .slice(0, 16);
+}
+
+function appendTenantImmutableJitAudit(tenant, actorEmail, action, detail) {
+  if (!tenant) return;
+  tenant.auditLogs = Array.isArray(tenant.auditLogs) ? tenant.auditLogs : [];
+  const prevHash = tenant.auditLogs[0]?.record_hash || 'GENESIS_WORM_SHA256';
+  const idEvento = `EVT-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const fecha = new Date().toISOString();
+  const cleanDetail = String(detail || '');
+  const recordHash = crypto
+    .createHash('sha256')
+    .update(`${prevHash}|${idEvento}|${fecha}|${actorEmail}|SOPORTE_JIT|${action}|${cleanDetail}`)
+    .digest('hex');
+
+  tenant.auditLogs.unshift({
+    id_evento: idEvento,
+    fecha,
+    usuario: actorEmail,
+    modulo: 'SOPORTE_JIT',
+    accion: action,
+    detalle: cleanDetail,
+    prev_record_hash: prevHash,
+    record_hash: recordHash
+  });
+}
+
+export function buildSanitizedTenantJitSnapshot(db, tenant) {
+  const nowIso = new Date().toISOString();
+  const todayIso = nowIso.slice(0, 10);
+  const monthPrefix = nowIso.slice(0, 7);
+  const ent = tenant?.entitlements || {};
+
+  const gateways = tenant?.rtlsGateways || [];
+  const gatewaysOnline = gateways.filter((g) => String(g.estado || '').toUpperCase() === 'ONLINE').length;
+  const tags = tenant?.rtlsTags || [];
+  const openGeofenceAlerts = tags.filter((t) => Boolean(t.alerta_geocerca_activa)).length;
+
+  const webhooks = tenant?.webhooks || [];
+  const deliveries = tenant?.webhookDeliveries || [];
+  const recentFailures = deliveries.filter((d) => String(d.status || '').toUpperCase() !== 'SUCCESS').length;
+  const lastDeliveryStatus = deliveries[0]?.status || 'NO_DELIVERIES';
+
+  const ssoMappings = tenant?.ssoMappings || [];
+  const ssoProviders = Array.from(new Set(ssoMappings.map((m) => String(m.idp_provider || 'OIDC'))));
+
+  const assets = (tenant?.activos || []).filter((a) => a.estado !== 'BAJA');
+  const blockedAssets = assets.filter((a) => ['BLOQUEADA_NC', 'MANTENIMIENTO', 'BLOQUEADA_CAL'].includes(String(a.estado_operativo || '').toUpperCase())).length;
+  const openCapas = (tenant?.tickets || []).filter((t) => t.estado !== 'CERRADO').length;
+  const expiredInstruments = (tenant?.calibratedInstruments || []).filter(
+    (inst) => String(inst.fecha_vencimiento || '').slice(0, 10) < todayIso || String(inst.estado || '').toUpperCase() !== 'VIGENTE'
+  ).length;
+  const approvedSops = (tenant?.sopDocuments || []).filter(
+    (d) => String(d.estado_documento || 'APROBADO').toUpperCase() === 'APROBADO'
+  ).length;
+  const tenantUsersCount = (db?.personas || []).filter(
+    (p) => p.tenant_id === tenant?.tenant_id && !isControlPlaneRole(p.rol) && p.activo !== false
+  ).length;
+  const aiCallsMonth = (tenant?.iaLogs || []).filter((l) => String(l.fecha || '').startsWith(monthPrefix)).length;
+
+  return {
+    captured_at_utc: nowIso,
+    tenant_id: tenant?.tenant_id || 'UNKNOWN',
+    razon_social: tenant?.razon_social || tenant?.tenant_id || 'Tenant',
+    pod_code: tenant?.pod_code || 'MX-BAJIO',
+    plan_codigo: ent.plan_codigo || 'PRO_MULTI_SITE',
+    estado_suscripcion: ent.estado_suscripcion || 'ACTIVO',
+    read_only_mode: Boolean(ent.read_only_mode),
+    rtls_health: {
+      gateways_total: gateways.length,
+      gateways_online: gatewaysOnline,
+      gateways_offline: Math.max(0, gateways.length - gatewaysOnline),
+      active_tags: tags.length,
+      open_geofence_alerts: openGeofenceAlerts
+    },
+    webhooks_health: {
+      endpoints_total: webhooks.length,
+      active_endpoints: webhooks.filter((w) => w.activo !== false).length,
+      recent_failures: recentFailures,
+      last_delivery_status: String(lastDeliveryStatus)
+    },
+    sso_health: {
+      mappings_count: ssoMappings.length,
+      providers: ssoProviders,
+      require_sso_for_qr_report: Boolean(tenant?.triajePolicy?.require_sso_for_qr_report)
+    },
+    quotas_usage: {
+      sites: { used: (tenant?.plantas || []).filter((p) => p.activo !== 'BAJA').length, max: Number(ent.max_sites) || null },
+      assets: { used: assets.length, max: Number(ent.max_assets) || null },
+      users: { used: tenantUsersCount, max: Number(ent.max_users) || null },
+      rtls_gateways: { used: gateways.length, max: Number(ent.max_rtls_gateways) || null },
+      ai_month: { used: aiCallsMonth, max: Number(ent.ai_monthly_quota) || null }
+    },
+    operations_health: {
+      assets_total: assets.length,
+      assets_blocked: blockedAssets,
+      open_capas: openCapas,
+      expired_instruments: expiredInstruments,
+      approved_sops: approvedSops
+    },
+    config_assist_diff: null
+  };
+}
 
 /**
  * ============================================================================
@@ -392,7 +504,7 @@ export function ensureOla5Sprint3State(db) {
     db.controlPlane.supportJitAuditLogs = [];
     dirty = true;
   }
-  if (!Array.isArray(db.controlPlane.uxFrictionClusters) || db.controlPlane.uxFrictionClusters.length === 0) {
+  if (!Array.isArray(db.controlPlane.uxFrictionClusters)) {
     db.controlPlane.uxFrictionClusters = [
       {
         cluster_id: 'UXC-CAPA-01',
@@ -674,14 +786,45 @@ export function grantTenantSupportJitTokenRecord(db, tenant, session, payload) {
 export function revokeTenantSupportJitTokenRecord(db, tenant, session, grantId) {
   ensureOla5Sprint3State(db);
   const roleUpper = String(session?.rol || '').toUpperCase();
-  if (!['CLIENT_ADMIN', 'ADMIN', 'SAAS_OWNER'].includes(roleUpper)) {
-    return { success: false, error: 'Solo CLIENT_ADMIN puede revocar tokens JIT.' };
+  const canonical = normalizeControlPlaneRole(roleUpper);
+  const isSupportRole = canonical === 'SAAS_OWNER' || canonical === 'SAAS_SUPPORT_L1' || canonical === 'SAAS_SUPPORT_L2';
+  if (!['CLIENT_ADMIN', 'ADMIN'].includes(roleUpper) && !isSupportRole) {
+    return { success: false, error: 'Solo CLIENT_ADMIN o personal de soporte autorizado puede revocar tokens JIT.' };
   }
-  const found = (db.controlPlane.supportJitGrants || []).find(
-    (g) => g.grant_id === grantId && g.tenant_id === tenant.tenant_id
-  );
+  const found = (db.controlPlane.supportJitGrants || []).find((g) => {
+    if (g.grant_id !== grantId) return false;
+    if (isSupportRole) return true;
+    return g.tenant_id === tenant?.tenant_id;
+  });
   if (!found) return { success: false, error: `Token JIT '${grantId}' no encontrado.` };
-  found.revoked_at_utc = new Date().toISOString();
+  if (isSupportRole && canonical !== 'SAAS_OWNER') {
+    const staff = getStaffRecordForSession(db, session);
+    const podSet = new Set((staff?.assigned_pods || []).map((p) => String(p).toUpperCase()));
+    if (!podSet.has(String(found.allowed_pod_code || '').toUpperCase())) {
+      return { success: false, error: `JIT_POD_MISMATCH: Token asignado al Pod ${found.allowed_pod_code}.` };
+    }
+  }
+  const nowIso = new Date().toISOString();
+  found.revoked_at_utc = nowIso;
+  const targetTenant = db.tenants?.[found.tenant_id] || tenant;
+  const revokeAudit = {
+    audit_id: `JITAUD-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+    grant_id: found.grant_id,
+    tenant_id: found.tenant_id,
+    staff_email: session?.email || 'client-admin@local',
+    staff_role: canonical || roleUpper,
+    action_code: 'REVOKE_JIT',
+    target_resource: 'jit_session',
+    detail: `Token JIT ${found.grant_id} revocado inmediatamente por ${session?.email || roleUpper}.`,
+    created_at: nowIso
+  };
+  db.controlPlane.supportJitAuditLogs.unshift(revokeAudit);
+  appendTenantImmutableJitAudit(
+    targetTenant,
+    session?.email || 'client-admin@local',
+    'REVOCAR_TOKEN_JIT',
+    `${found.grant_id} revocado inmediatamente (${found.access_scope})`
+  );
   return { success: true, id: grantId, message: `Token JIT ${grantId} revocado inmediatamente.` };
 }
 
@@ -745,7 +888,8 @@ export function updateSupportTicketStatusRecord(db, session, payload) {
   if (!ticket) return { success: false, error: 'Ticket no encontrado.' };
 
   const staff = getStaffRecordForSession(db, session);
-  if (canonical !== 'SAAS_OWNER' && !(staff?.assigned_pods || []).includes(ticket.pod_code)) {
+  const podSet = new Set((staff?.assigned_pods || []).map((p) => String(p).toUpperCase()));
+  if (canonical !== 'SAAS_OWNER' && !podSet.has(String(ticket.pod_code || '').toUpperCase())) {
     return { success: false, error: `Acceso denegado: este ticket pertenece al Pod ${ticket.pod_code}.` };
   }
 
@@ -777,7 +921,8 @@ export function executeSupportJitActionRecord(db, session, payload) {
   }
 
   const staff = getStaffRecordForSession(db, session);
-  if (canonical !== 'SAAS_OWNER' && !(staff?.assigned_pods || []).includes(grant.allowed_pod_code)) {
+  const podSet = new Set((staff?.assigned_pods || []).map((p) => String(p).toUpperCase()));
+  if (canonical !== 'SAAS_OWNER' && !podSet.has(String(grant.allowed_pod_code || '').toUpperCase())) {
     return { success: false, error: `JIT_POD_MISMATCH: Token asignado exclusivamente al Pod ${grant.allowed_pod_code}.` };
   }
 
@@ -797,6 +942,60 @@ export function executeSupportJitActionRecord(db, session, payload) {
     }
   }
 
+  const targetTenant = db.tenants?.[grant.tenant_id] || null;
+  const diagnosticSnapshot = targetTenant ? buildSanitizedTenantJitSnapshot(db, targetTenant) : null;
+
+  if (actionCode === 'CONFIG_ASSIST' && targetTenant && diagnosticSnapshot) {
+    const remediationCode = String(payload?.remediation_code || 'VERIFY_TOPOLOGY_SYNC').toUpperCase();
+    if (remediationCode === 'VERIFY_TOPOLOGY_SYNC') {
+      const beforeNodes = (targetTenant.orgHierarchyNodes || []).length;
+      const beforeAreas = (targetTenant.areas || []).length;
+      syncUnifiedTopologyForTenant(targetTenant);
+      diagnosticSnapshot.config_assist_diff = {
+        remediation_code: 'VERIFY_TOPOLOGY_SYNC',
+        summary: 'Sincronización de Topología Única orgHierarchyNodes <-> DB_Areas verificada.',
+        before: { org_nodes: beforeNodes, legacy_areas: beforeAreas },
+        after: {
+          org_nodes: (targetTenant.orgHierarchyNodes || []).length,
+          legacy_areas: (targetTenant.areas || []).length
+        }
+      };
+    } else if (remediationCode === 'RESET_WEBHOOK_FAILURES') {
+      const beforeFailures = (targetTenant.webhookDeliveries || []).filter((d) => d.status !== 'SUCCESS').length;
+      targetTenant.webhookDeliveries = (targetTenant.webhookDeliveries || []).filter((d) => d.status === 'SUCCESS');
+      diagnosticSnapshot.webhooks_health.recent_failures = 0;
+      diagnosticSnapshot.config_assist_diff = {
+        remediation_code: 'RESET_WEBHOOK_FAILURES',
+        summary: 'Cola de fallos de webhooks depurada para reintento limpio.',
+        before: { failed_deliveries: beforeFailures },
+        after: { failed_deliveries: 0 }
+      };
+    } else if (remediationCode === 'CLEAR_EXPIRED_READ_ONLY') {
+      const prevReadOnly = Boolean(targetTenant.entitlements?.read_only_mode);
+      const isStatusActive = ['ACTIVO', 'TRIAL'].includes(String(targetTenant.entitlements?.estado_suscripcion || '').toUpperCase());
+      if (isStatusActive && targetTenant.entitlements) {
+        targetTenant.entitlements.read_only_mode = false;
+      }
+      diagnosticSnapshot.read_only_mode = Boolean(targetTenant.entitlements?.read_only_mode);
+      diagnosticSnapshot.config_assist_diff = {
+        remediation_code: 'CLEAR_EXPIRED_READ_ONLY',
+        summary: isStatusActive
+          ? 'Bandera read_only_mode liberada para cuenta con suscripción vigente.'
+          : 'Suscripción en estado no activo; se preserva read_only_mode.',
+        before: { read_only_mode: prevReadOnly },
+        after: { read_only_mode: Boolean(targetTenant.entitlements?.read_only_mode) }
+      };
+    } else {
+      const prevRisks = (targetTenant.predictiveRisks || []).length;
+      diagnosticSnapshot.config_assist_diff = {
+        remediation_code: 'RECOMPUTE_PREDICTIVE_RUL',
+        summary: 'Diagnóstico de alertas predictivas RUL/MTBF auditado en vivo.',
+        before: { predictive_risks_count: prevRisks },
+        after: { predictive_risks_count: (targetTenant.predictiveRisks || []).length }
+      };
+    }
+  }
+
   const audit = {
     audit_id: `JITAUD-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
     grant_id: grant.grant_id,
@@ -810,7 +1009,13 @@ export function executeSupportJitActionRecord(db, session, payload) {
   };
 
   db.controlPlane.supportJitAuditLogs.unshift(audit);
-  return { success: true, audit };
+  appendTenantImmutableJitAudit(
+    targetTenant,
+    audit.staff_email,
+    `JIT_${actionCode}`,
+    `[${grant.grant_id}] ${audit.target_resource} · ${audit.detail}`
+  );
+  return { success: true, audit, diagnostic_snapshot: diagnosticSnapshot };
 }
 
 export function getSupportAgentAssistRecord(db, session, idTicketSoporte) {
@@ -851,16 +1056,49 @@ export function getSupportAgentAssistRecord(db, session, idTicketSoporte) {
     ticket.sla_status === 'AT_RISK' ||
     ticket.sla_status === 'BREACHED';
 
+  const liveTenant = db.tenants?.[ticket.tenant_id] || null;
+  const liveSnap = liveTenant ? buildSanitizedTenantJitSnapshot(db, liveTenant) : null;
+  const liveSignals = [];
+  if (liveSnap) {
+    if (liveSnap.rtls_health.gateways_offline > 0) {
+      liveSignals.push(`${liveSnap.rtls_health.gateways_offline} gateway(s) RTLS fuera de línea`);
+    }
+    if (liveSnap.webhooks_health.recent_failures > 0) {
+      liveSignals.push(`${liveSnap.webhooks_health.recent_failures} fallo(s) recientes en webhooks`);
+    }
+    if (liveSnap.operations_health.expired_instruments > 0) {
+      liveSignals.push(`${liveSnap.operations_health.expired_instruments} instrumento(s) NIST vencido(s)`);
+    }
+    if (liveSnap.operations_health.open_capas > 0) {
+      liveSignals.push(`${liveSnap.operations_health.open_capas} ticket(s) CAPA abierto(s)`);
+    }
+    if (liveSnap.read_only_mode) {
+      liveSignals.push(`tenant en read_only_mode (${liveSnap.estado_suscripcion})`);
+    }
+  }
+
+  const baseDiagnosis = diagMap[ticket.categoria] || diagMap.INCIDENTE_TECNICO;
+  const enrichedDiagnosis =
+    liveSignals.length > 0
+      ? `${baseDiagnosis} Telemetría viva detectada: ${liveSignals.join('; ')}.`
+      : baseDiagnosis;
+
   const steps = docs.length > 0
-    ? [...docs[0].pasos, `Validar respuestas dinámicas capturadas: ${answersSummary || 'sin campos extra'}.`]
+    ? [
+        ...docs[0].pasos,
+        `Validar respuestas dinámicas capturadas: ${answersSummary || 'sin campos extra'}.`,
+        ...(liveSignals.length > 0 ? [`Revisar señales vivas en Consola JIT: ${liveSignals.join(', ')}.`] : [])
+      ]
     : [
         'Revisar contexto técnico de sesión adjunto y validar si existe un Token JIT 24h vigente.',
         'Ejecutar diagnóstico en modo READ_ONLY_DIAG y documentar evidencia en Nota Interna.'
       ];
 
+  const confidencePct = Math.min(98, (docs.length > 0 ? 88 : 74) + (liveSignals.length > 0 ? 6 : 0));
+
   const draft = [
     `Hola, hemos revisado tu ticket ${ticket.id_ticket_soporte} ("${ticket.asunto}") en el Pod ${ticket.pod_code}.`,
-    `Diagnóstico probable: ${diagMap[ticket.categoria] || diagMap.INCIDENTE_TECNICO}`,
+    `Diagnóstico probable: ${enrichedDiagnosis}`,
     `Pasos recomendados: 1) ${steps[0]} 2) ${steps[1] || 'Confirmar resultado en consola.'}`,
     needsL2
       ? 'Si deseas que nuestro equipo L2 realice una verificación asistida, puedes emitir un Token JIT temporal (máx. 24h) desde tu módulo de Soporte.'
@@ -870,8 +1108,8 @@ export function getSupportAgentAssistRecord(db, session, idTicketSoporte) {
   return {
     success: true,
     id_ticket_soporte: ticket.id_ticket_soporte,
-    probable_diagnosis: diagMap[ticket.categoria] || diagMap.INCIDENTE_TECNICO,
-    confidence_pct: docs.length > 0 ? 90 : 76,
+    probable_diagnosis: enrichedDiagnosis,
+    confidence_pct: confidencePct,
     recommended_escalation: needsL2 ? 'ESCALATE_L2' : 'KEEP_L1',
     escalation_reason: needsL2
       ? `Sugerido escalar a L2 (severidad ${ticket.severidad} · SLA ${ticket.sla_status} · categoría ${ticket.categoria}).`
@@ -946,25 +1184,45 @@ export function saveSupportFormSchemaRecord(db, session, payload) {
   return { success: true, schema: record };
 }
 
-export function recordAnonymizedUxFrictionSignal(db, { modulo, componente, event_type }) {
+export function recordAnonymizedUxFrictionSignal(db, { modulo, componente, event_type, tenant_id, detail }) {
   ensureOla5Sprint3State(db);
+  const cleanModulo = String(modulo || 'general').trim().toLowerCase();
+  const cleanEvent = String(event_type || 'COPILOT_PRODUCT_QUESTION').trim().toUpperCase();
+  const blindHash = computeBlindTenantHash(tenant_id || 'anonymous');
   const existing = (db.controlPlane.uxFrictionClusters || []).find(
-    (c) => c.modulo === modulo && c.event_type === event_type
+    (c) => String(c.modulo || '').toLowerCase() === cleanModulo && String(c.event_type || '').toUpperCase() === cleanEvent
   );
   if (existing) {
-    existing.total_eventos += 1;
+    existing.total_eventos = Number(existing.total_eventos || 0) + 1;
+    if (!Array.isArray(existing.tenant_blind_hashes)) {
+      const seedCount = Math.max(0, Number(existing.distinct_tenants || 0));
+      existing.tenant_blind_hashes = Array.from({ length: seedCount }, (_, idx) => `seed_${existing.cluster_id}_${idx}`);
+    }
+    if (!existing.tenant_blind_hashes.includes(blindHash)) {
+      existing.tenant_blind_hashes.push(blindHash);
+    }
+    existing.distinct_tenants = existing.tenant_blind_hashes.length;
+    existing.last_seen_at = new Date().toISOString();
+    existing.live_signal = true;
   } else {
     db.controlPlane.uxFrictionClusters.push({
       cluster_id: `UXC-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
-      modulo: modulo || 'general',
-      componente: componente || 'Copiloto Producto',
-      event_type: event_type || 'COPILOT_PRODUCT_QUESTION',
-      etiqueta_anonimizada: `Consultas recurrentes sobre uso de ${modulo || 'plataforma'} (${componente || 'guía oficial'})`,
+      modulo: cleanModulo,
+      componente: componente || 'Operación Planta',
+      event_type: cleanEvent,
+      etiqueta_anonimizada:
+        detail || `Señal operativa recurrente en módulo ${cleanModulo} (${componente || cleanEvent})`,
       total_eventos: 1,
       distinct_tenants: 1,
-      avg_resolution_min: 3.5,
-      roadmap_recommendation: `Mejorar onboarding contextual en módulo ${modulo || 'general'}.`,
-      b2b_training_opportunity: null
+      tenant_blind_hashes: [blindHash],
+      avg_resolution_min: 4.0,
+      roadmap_recommendation: `Reforzar guía operativa y validaciones preventivas en módulo ${cleanModulo}.`,
+      b2b_training_opportunity:
+        cleanEvent.includes('GATEKEEPER') || cleanEvent.includes('CALIBRATION')
+          ? `Taller práctico de cumplimiento ANSI/ESD S20.20 enfocado en ${componente || cleanModulo}.`
+          : null,
+      live_signal: true,
+      last_seen_at: new Date().toISOString()
     });
   }
 }
@@ -972,13 +1230,22 @@ export function recordAnonymizedUxFrictionSignal(db, { modulo, componente, event
 export function buildUxFrictionDashboardRecord(db, kMin = 3) {
   ensureOla5Sprint3State(db);
   const k = Math.max(3, Number(kMin || 3));
-  const raw = db.controlPlane.uxFrictionClusters || [];
+  const raw = (db.controlPlane.uxFrictionClusters || []).map((c) => {
+    const distinctCount = Array.isArray(c.tenant_blind_hashes)
+      ? c.tenant_blind_hashes.length
+      : Number(c.distinct_tenants || 0);
+    return {
+      ...c,
+      distinct_tenants: distinctCount
+    };
+  });
   const passed = [];
   let suppressed = 0;
 
   for (const c of raw) {
     if (Number(c.distinct_tenants || 0) >= k) {
-      passed.push({ ...c, k_anonymity_passed: true });
+      const { tenant_blind_hashes: _omit, ...publicCluster } = c;
+      passed.push({ ...publicCluster, k_anonymity_passed: true });
     } else {
       suppressed += 1;
     }

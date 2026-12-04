@@ -571,6 +571,9 @@ export function resolveAllowedBiDatasetsForSession(session, planeScope = 'TENANT
   if (canonical === 'SAAS_OWNER') {
     return ['COMMERCIAL_RADAR', 'UX_FRICTION', 'AUDITS', 'CAPA', 'RUL_MTBF', 'RTLS', ...dyn.keys];
   }
+  if (canonical === 'SAAS_CORPORATE_DIRECTOR') {
+    return ['COMMERCIAL_RADAR', 'UX_FRICTION', ...dyn.keys];
+  }
   if (canonical === 'SAAS_SALES_B2B') {
     return ['COMMERCIAL_RADAR', ...dyn.keys];
   }

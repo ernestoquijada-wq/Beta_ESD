@@ -82,6 +82,7 @@ import { TenantBillingPanel } from './features/admin/TenantBillingPanel';
 import { SaaSGlobalPainDashboard } from './features/admin/SaaSGlobalPainDashboard';
 import { SaasPlatformOrchestrationPanel } from './features/admin/SaasPlatformOrchestrationPanel';
 import { OrgHierarchySequencesPanel } from './features/admin/OrgHierarchySequencesPanel';
+import { ReportTemplatesConfigPanel } from './features/admin/ReportTemplatesConfigPanel';
 import { TeamsAndInstrumentsPanel } from './features/admin/TeamsAndInstrumentsPanel';
 import { TenantSupportPortalView } from './features/support/TenantSupportPortalView';
 import { ControlPlaneHelpdeskPanel } from './features/support/ControlPlaneHelpdeskPanel';
@@ -144,7 +145,7 @@ function normalizeAssetStatus(raw?: string): InventoryAssetItem['estado'] {
   return 'ACTIVO';
 }
 
-type AdminSubTabKey = 'flags' | 'jerarquia' | 'equipos_instrumentos' | 'turnos' | 'usuarios' | 'audit' | 'branding' | 'ia' | 'sso';
+type AdminSubTabKey = 'flags' | 'jerarquia' | 'equipos_instrumentos' | 'turnos' | 'usuarios' | 'audit' | 'branding' | 'reportes' | 'ia' | 'sso';
 
 const WorkspaceScreen: React.FC<{
   navigateToCommercialRoute: (route: CommercialRoute) => void;
@@ -749,14 +750,18 @@ const WorkspaceScreen: React.FC<{
               radarEntries={radarEntries}
               commercialLeads={commercialLeads}
               dualCommercialRadar={dualCommercialRadar}
-              onSaveSolutionCatalog={async (sol) => {
-                const res = await repositories.superAdmin.upsertSolutionCatalogItem(sol);
-                if (res?.success) {
-                  toast.success('Solución comercial guardada');
-                  const refreshed = await repositories.superAdmin.getSolutionsCatalog();
-                  if (refreshed?.success) setSolutionsCatalog(refreshed.solutions || []);
-                }
-              }}
+              onSaveSolutionCatalog={
+                canonicalSaasRole === 'SAAS_OWNER'
+                  ? async (sol) => {
+                      const res = await repositories.superAdmin.upsertSolutionCatalogItem(sol);
+                      if (res?.success) {
+                        toast.success('Solución comercial guardada');
+                        const refreshed = await repositories.superAdmin.getSolutionsCatalog();
+                        if (refreshed?.success) setSolutionsCatalog(refreshed.solutions || []);
+                      }
+                    }
+                  : undefined
+              }
               onUpdateLeadStatus={async (idSol, nextStatus: CommercialLeadCrmStatus) => {
                 const res = await repositories.superAdmin.updateCommercialLeadStatus(idSol, nextStatus);
                 if (res?.success) {
@@ -764,6 +769,18 @@ const WorkspaceScreen: React.FC<{
                   setCommercialLeads((prev) =>
                     prev.map((l) => (l.id_solicitud === idSol ? { ...l, estado_crm: nextStatus } : l))
                   );
+                }
+              }}
+              onConvertLeadToOrder={async (idSol) => {
+                if (!repositories.executive.convertLeadToOrder) return;
+                const res = await repositories.executive.convertLeadToOrder({ id_solicitud: idSol });
+                if (res?.success && res.order) {
+                  toast.success(`Oportunidad ${idSol} convertida en Pedido ${res.order.order_id}`);
+                  setCommercialLeads((prev) =>
+                    prev.map((l) => (l.id_solicitud === idSol ? { ...l, estado_crm: 'COTIZACION_ENVIADA' } : l))
+                  );
+                } else {
+                  toast.error(res?.error || 'No se pudo convertir la oportunidad en pedido.');
                 }
               }}
             />
@@ -1127,6 +1144,7 @@ const WorkspaceScreen: React.FC<{
         { id: 'usuarios', label: 'Usuarios RBAC' },
         { id: 'audit', label: 'Audit Trail ISO' },
         { id: 'branding', label: 'Identidad & Tema' },
+        { id: 'reportes', label: 'Plantillas de Reportes' },
         { id: 'ia', label: 'IA Corporativa & BYOM' },
         { id: 'sso', label: 'SSO Entra ID & BYOS' },
       ];
@@ -1239,6 +1257,7 @@ const WorkspaceScreen: React.FC<{
           {adminSubTab === 'usuarios' && <UsersRbacPanel plants={effectivePlants} />}
           {adminSubTab === 'audit' && <AuditTrailPanel />}
           {adminSubTab === 'branding' && <BrandingIdentityPanel />}
+          {adminSubTab === 'reportes' && <ReportTemplatesConfigPanel />}
           {adminSubTab === 'ia' && <AiSecurityVaultPanel />}
 
           {adminSubTab === 'sso' && (
@@ -1467,6 +1486,7 @@ const WorkspaceScreen: React.FC<{
         usuarios: 'Usuarios y Permisos',
         audit: 'Bitácora ISO',
         branding: 'Identidad y Tema',
+        reportes: 'Plantillas de Reportes',
         ia: 'IA Corporativa y BYOM',
         sso: 'SSO Entra ID y Storage',
       };

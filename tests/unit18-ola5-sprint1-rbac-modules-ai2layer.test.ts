@@ -86,10 +86,12 @@ describe('Unit 18 — Ola 5 Sprint 1: Aislamiento Tenant/SaaS, RBAC Departamenta
     });
   });
 
-  describe('2. RBAC Departamental SaaS (6 Roles + Alias Retrocompatibles + Pods)', () => {
-    it('soporta los 6 roles canónicos y normaliza alias heredados sin romper compatibilidad', () => {
-      assert.equal(CANONICAL_SAAS_ROLES.length, 6);
+  describe('2. RBAC Departamental SaaS (7 Roles + Alias Retrocompatibles + Pods)', () => {
+    it('soporta los 7 roles canónicos y normaliza alias heredados sin romper compatibilidad', () => {
+      assert.equal(CANONICAL_SAAS_ROLES.length, 7);
+      assert.ok(CANONICAL_SAAS_ROLES.includes('SAAS_CORPORATE_DIRECTOR'));
       assert.equal(normalizeControlPlaneRole('SAAS_SUPPORT'), 'SAAS_SUPPORT_L1');
+      assert.equal(normalizeControlPlaneRole('SAAS_OPS'), 'SAAS_SUPPORT_L2');
       assert.equal(normalizeControlPlaneRole('SAAS_CS_ANALYST'), 'SAAS_PRODUCT_ANALYST');
       assert.equal(isControlPlaneRole('SAAS_SALES_B2B'), true);
       assert.equal(isControlPlaneRole('SAAS_MARKETING_GROWTH'), true);

@@ -122,6 +122,8 @@ import {
   TenantEntitlements,
   TenantStorageConfig,
   TenantSupportJitGrantDto,
+  SupportJitConfigAssistAction,
+  SupportJitDiagnosticSnapshotDto,
   TenantWebhookDto,
   TenantWebhookSavePayload,
   TopologyDataResponse,
@@ -707,7 +709,13 @@ export interface ISupportRepository {
     action_code: 'READ_ONLY_DIAG' | 'CONFIG_ASSIST';
     target_resource: string;
     detail: string;
-  }): Promise<{ success: boolean; audit?: SupportJitAuditLogEntryDto; error?: string }>;
+    remediation_code?: SupportJitConfigAssistAction;
+  }): Promise<{
+    success: boolean;
+    audit?: SupportJitAuditLogEntryDto;
+    diagnostic_snapshot?: SupportJitDiagnosticSnapshotDto | null;
+    error?: string;
+  }>;
   getAgentAssist(idTicketSoporte: string): Promise<SupportAgentAssistResponse>;
   saveSlaPolicy(policy: Partial<SupportSlaPolicyDto>): Promise<{
     success: boolean;
@@ -826,6 +834,17 @@ export interface IExecutiveControlRepository {
     error?: string;
   }>;
   updateOrderStatus(orderId: string, estadoPedido: SaasOrderStatus): Promise<{
+    success: boolean;
+    order?: SaasCustomerOrderDto;
+    error?: string;
+  }>;
+  convertLeadToOrder?(payload: {
+    id_solicitud: string;
+    item_id?: string;
+    cantidad?: number;
+    moneda?: SupportedCurrency;
+    notas_comerciales?: string;
+  }): Promise<{
     success: boolean;
     order?: SaasCustomerOrderDto;
     error?: string;

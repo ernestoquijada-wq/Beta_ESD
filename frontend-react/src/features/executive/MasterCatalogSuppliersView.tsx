@@ -10,6 +10,14 @@ import type {
 } from '../../core/types/domain';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect, type EnterpriseSelectOption } from '../../shared/ui/EnterpriseSelect';
+import {
+  SmartFilterExportBar,
+  buildDynamicFacetOptions,
+} from '../../shared/ui/SmartFilterExportBar';
+import {
+  exportTabularDatasetReport,
+  type OperationalExportFormat,
+} from '../../shared/utils/multiFormatReportExporter';
 import { SaasPlatformOrchestrationPanel } from '../admin/SaasPlatformOrchestrationPanel';
 import { ControlPlaneHelpdeskPanel } from '../support/ControlPlaneHelpdeskPanel';
 import { computeGrossMarginPct } from '../../../../src/domain/services/ControlPlaneExecutiveService';
@@ -67,6 +75,12 @@ export const MasterCatalogSuppliersView: React.FC<{
     itemId: null,
   });
   const [searchFilter, setSearchFilter] = useState('');
+  const [adminFacets, setAdminFacets] = useState<Record<string, string>>({
+    tipo: 'ALL',
+    proveedor: 'ALL',
+    region: 'ALL',
+    categoriaSup: 'ALL',
+  });
   const [loading, setLoading] = useState(true);
 
   // Form Proveedor (solo SAAS_OWNER)
@@ -183,25 +197,109 @@ export const MasterCatalogSuppliersView: React.FC<{
 
   const filteredCatalog = useMemo(() => {
     const q = searchFilter.trim().toLowerCase();
-    if (!q) return catalog;
-    return catalog.filter(
-      (c) =>
+    return catalog.filter((c) => {
+      if (adminFacets.tipo !== 'ALL' && c.tipo_item !== adminFacets.tipo) return false;
+      if (adminFacets.proveedor !== 'ALL' && (c.supplier_id || 'DIRECTO') !== adminFacets.proveedor) return false;
+      if (!q) return true;
+      return (
         c.nombre.toLowerCase().includes(q) ||
         c.sku.toLowerCase().includes(q) ||
         c.tipo_item.toLowerCase().includes(q)
-    );
-  }, [catalog, searchFilter]);
+      );
+    });
+  }, [catalog, searchFilter, adminFacets.tipo, adminFacets.proveedor]);
 
   const filteredSuppliers = useMemo(() => {
     const q = searchFilter.trim().toLowerCase();
-    if (!q) return suppliers;
-    return suppliers.filter(
-      (s) =>
+    return suppliers.filter((s) => {
+      if (adminFacets.region !== 'ALL' && s.pais_region !== adminFacets.region) return false;
+      if (adminFacets.categoriaSup !== 'ALL' && s.categoria_principal !== adminFacets.categoriaSup) return false;
+      if (!q) return true;
+      return (
         s.nombre_comercial.toLowerCase().includes(q) ||
         s.pais_region.toLowerCase().includes(q) ||
         s.categoria_principal.toLowerCase().includes(q)
-    );
-  }, [suppliers, searchFilter]);
+      );
+    });
+  }, [suppliers, searchFilter, adminFacets.region, adminFacets.categoriaSup]);
+
+  const handleExportMasterCatalog = async (format: OperationalExportFormat) => {
+    if (activeBranch === 'suppliers') {
+      const res = await exportTabularDatasetReport(format, {
+        filePrefix: 'ESD_Proveedores_Maestros',
+        title: 'Catálogo Maestro de Proveedores Aliados',
+        filterSummary:
+          Object.entries(adminFacets)
+            .filter(([, v]) => v !== 'ALL')
+            .map(([k, v]) => `${k.toUpperCase()}: ${v}`)
+            .join(' · ') || 'Todos los proveedores',
+        generatedAt: new Date().toLocaleString('es-MX'),
+        columns: ['ID', 'Proveedor', 'Categoría', 'Región', 'Contacto', 'Email', 'Entrega (días)', 'SLA %'],
+        rows: filteredSuppliers.map((s) => [
+          s.supplier_id,
+          s.nombre_comercial,
+          s.categoria_principal,
+          s.pais_region,
+          s.contacto_nombre || '—',
+          s.contacto_email || '—',
+          s.lead_time_dias,
+          `${s.sla_cumplimiento_pct}%`,
+        ]),
+        kpis: [
+          { label: 'Proveedores', value: filteredSuppliers.length, accent: 'indigo' },
+          { label: 'Artículos Catálogo', value: filteredCatalog.length, accent: 'blue' },
+          { label: 'Planes SaaS', value: plans.length, accent: 'emerald' },
+        ],
+      });
+      toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+      return;
+    }
+
+    const supNameById = new Map(suppliers.map((s) => [s.supplier_id, s.nombre_comercial]));
+    const cols = [
+      'SKU',
+      'Nombre',
+      'Tipo',
+      'Proveedor',
+      ...(canViewMargins ? ['Costo USD'] : []),
+      'Precio Lista USD',
+      'Precio Lista MXN',
+      ...(canViewMargins ? ['Margen %'] : []),
+      'Stock Ref.',
+    ];
+    const rows = filteredCatalog.map((c) => {
+      const margin = computeGrossMarginPct(Number(c.costo_unitario_usd ?? 0), Number(c.precio_lista_usd ?? 0));
+      return [
+        c.sku,
+        c.nombre,
+        c.tipo_item,
+        c.supplier_id ? supNameById.get(c.supplier_id) || c.supplier_id : 'Directo Plataforma',
+        ...(canViewMargins ? [Number(c.costo_unitario_usd ?? 0)] : []),
+        c.precio_lista_usd,
+        c.precio_lista_mxn ?? Math.round(c.precio_lista_usd * 19.8),
+        ...(canViewMargins ? [`${margin}%`] : []),
+        c.stock_referencia ?? 0,
+      ];
+    });
+    const res = await exportTabularDatasetReport(format, {
+      filePrefix: 'ESD_Catalogo_Maestro',
+      title: 'Catálogo Maestro de Productos y Servicios',
+      filterSummary:
+        Object.entries(adminFacets)
+          .filter(([, v]) => v !== 'ALL')
+          .map(([k, v]) => `${k.toUpperCase()}: ${v}`)
+          .join(' · ') || 'Catálogo completo',
+      generatedAt: new Date().toLocaleString('es-MX'),
+      columns: cols,
+      rows,
+      kpis: [
+        { label: 'Artículos', value: filteredCatalog.length, accent: 'indigo' },
+        { label: 'Proveedores', value: filteredSuppliers.length, accent: 'blue' },
+        { label: 'Planes SaaS', value: plans.length, accent: 'emerald' },
+      ],
+    });
+    toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+  };
 
   const selectedPlan = useMemo(
     () =>
@@ -224,6 +322,9 @@ export const MasterCatalogSuppliersView: React.FC<{
   const handleSaveSupplier = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supNombre.trim()) return;
+    const existingSup = editingSupplierId
+      ? suppliers.find((s) => s.supplier_id === editingSupplierId)
+      : null;
     const res = await repositories.executive.saveSupplier({
       supplier_id: editingSupplierId || undefined,
       nombre_comercial: supNombre.trim(),
@@ -232,7 +333,7 @@ export const MasterCatalogSuppliersView: React.FC<{
       contacto_nombre: supContacto.trim(),
       contacto_email: supEmail.trim(),
       lead_time_dias: Number(supLeadDays || 5),
-      sla_cumplimiento_pct: 98.5,
+      sla_cumplimiento_pct: existingSup?.sla_cumplimiento_pct ?? 100,
       activo: true,
     });
     if (res?.success) {
@@ -322,6 +423,52 @@ export const MasterCatalogSuppliersView: React.FC<{
           )}
         </div>
       </Card>
+
+      <SmartFilterExportBar
+        title="Filtro Inteligente de Catálogo y Proveedores"
+        subtitle="Filtra dinámicamente artículos, tipos de ítem, proveedores y regiones según la configuración viva; respeta la protección RBAC de márgenes al exportar."
+        searchValue={searchFilter}
+        onSearchChange={setSearchFilter}
+        searchPlaceholder="Buscar SKU, producto, proveedor o región..."
+        facets={[
+          {
+            key: 'tipo',
+            label: 'Tipo de Artículo',
+            value: adminFacets.tipo,
+            options: buildDynamicFacetOptions([...ITEM_TYPE_OPTIONS.map((i) => i.value), ...catalog.map((c) => c.tipo_item)]),
+          },
+          {
+            key: 'proveedor',
+            label: 'Proveedor Asignado',
+            value: adminFacets.proveedor,
+            options: [
+              { value: 'DIRECTO', label: 'Directo Plataforma' },
+              ...suppliers.map((s) => ({ value: s.supplier_id, label: s.nombre_comercial })),
+            ],
+          },
+          {
+            key: 'region',
+            label: 'Región Proveedor',
+            value: adminFacets.region,
+            options: buildDynamicFacetOptions([...REGION_OPTIONS.map((r) => r.value), ...suppliers.map((s) => s.pais_region)]),
+          },
+          {
+            key: 'categoriaSup',
+            label: 'Categoría Proveedor',
+            value: adminFacets.categoriaSup,
+            options: buildDynamicFacetOptions([...SUPPLIER_CATEGORY_OPTIONS.map((s) => s.value), ...suppliers.map((s) => s.categoria_principal)]),
+          },
+        ]}
+        onFacetChange={(k, v) => setAdminFacets((prev) => ({ ...prev, [k]: v }))}
+        totalCount={activeBranch === 'suppliers' ? suppliers.length : catalog.length}
+        filteredCount={activeBranch === 'suppliers' ? filteredSuppliers.length : filteredCatalog.length}
+        onClearAll={() => {
+          setSearchFilter('');
+          setAdminFacets({ tipo: 'ALL', proveedor: 'ALL', region: 'ALL', categoriaSup: 'ALL' });
+        }}
+        onExport={handleExportMasterCatalog}
+        compact
+      />
 
       {loading ? (
         <Card className="p-6 text-xs text-slate-500">Cargando catálogo maestro...</Card>

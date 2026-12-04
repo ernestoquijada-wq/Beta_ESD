@@ -291,7 +291,7 @@ function canRoleEditCms(session) {
 
 function canRolePreviewCms(session) {
   const canonical = normalizeControlPlaneRole(session?.rol);
-  return canonical === 'SAAS_OWNER' || canonical === 'SAAS_MARKETING_GROWTH' || canonical === 'SAAS_SALES_B2B';
+  return canonical === 'SAAS_OWNER' || canonical === 'SAAS_MARKETING_GROWTH';
 }
 
 export function getCmsStudioWorkspaceRecord(db, session) {
@@ -304,7 +304,7 @@ export function getCmsStudioWorkspaceRecord(db, session) {
       media_assets: [],
       pricing_plans: [],
       addons: [],
-      error: 'CMS_RBAC_DENIED: Solo SAAS_OWNER, SAAS_MARKETING_GROWTH (edición) y SAAS_SALES_B2B (vista previa) pueden abrir el CMS Studio.'
+      error: 'CMS_RBAC_DENIED: Solo SAAS_OWNER y SAAS_MARKETING_GROWTH pueden abrir el CMS Studio.'
     };
   }
   return {

@@ -207,9 +207,11 @@ export function canRoleAccessExecutiveView(
     case 'cp_onboarding':
     case 'cp_opportunities':
     case 'cp_orders':
+      return canSaasRolePerform(canonical, 'RADAR_B2B');
+
     case 'cp_revenue':
     case 'cp_demand_suppliers':
-      return canSaasRolePerform(canonical, 'RADAR_B2B');
+      return canSaasRolePerform(canonical, 'CORPORATE_FINANCE_DEMAND');
 
     case 'cp_support_inbox':
     case 'cp_support_assist':
@@ -220,7 +222,7 @@ export function canRoleAccessExecutiveView(
       return canSaasRolePerform(canonical, 'UX_FRICTION_ANALYTICS');
 
     case 'cp_web_editor':
-      return canSaasRolePerform(canonical, 'CMS_STUDIO') || canSaasRolePerform(canonical, 'RADAR_B2B');
+      return canSaasRolePerform(canonical, 'CMS_STUDIO');
 
     case 'cp_master_catalog':
       return canSaasRolePerform(canonical, 'PRICING_PLANS');
@@ -324,7 +326,12 @@ export function computeProductDemandRanking(params: {
   for (const ord of params.orders) {
     if (ord.estado_pedido === 'CANCELADO') continue;
     const prev = agg.get(ord.item_id) || { units: 0, ordersCount: 0, revenueUsd: 0, marginUsd: 0 };
-    const revUsd = ord.moneda === 'MXN' ? ord.subtotal / 19.8 : ord.subtotal;
+    const revUsd =
+      ord.moneda === 'MXN'
+        ? ord.subtotal / 19.8
+        : ord.moneda === 'EUR'
+          ? ord.subtotal / 0.92
+          : ord.subtotal;
     prev.units += Number(ord.cantidad || 1);
     prev.ordersCount += 1;
     prev.revenueUsd += revUsd;

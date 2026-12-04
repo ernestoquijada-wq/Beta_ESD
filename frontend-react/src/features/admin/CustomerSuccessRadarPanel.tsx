@@ -11,6 +11,7 @@ export interface CustomerSuccessRadarPanelProps {
   radarEntries: RadarSaludTenant[];
   commercialLeads: B2BCommercialLead[];
   onUpdateLeadStatus?: (idSolicitud: string, nextStatus: CommercialLeadCrmStatus) => void;
+  onConvertLeadToOrder?: (idSolicitud: string) => void;
 }
 
 /**
@@ -20,6 +21,7 @@ export const CustomerSuccessRadarPanel: React.FC<CustomerSuccessRadarPanelProps>
   radarEntries,
   commercialLeads,
   onUpdateLeadStatus,
+  onConvertLeadToOrder,
 }) => {
   return (
     <div className="space-y-4">
@@ -132,29 +134,40 @@ export const CustomerSuccessRadarPanel: React.FC<CustomerSuccessRadarPanelProps>
                   </p>
                 </div>
 
-                {onUpdateLeadStatus ? (
-                  <div className="w-48 shrink-0">
-                    <EnterpriseSelect
-                      size="xs"
-                      searchable={false}
-                      value={lead.estado_crm}
-                      onChange={(v) =>
-                        onUpdateLeadStatus(lead.id_solicitud, v as CommercialLeadCrmStatus)
-                      }
-                      options={[
-                        { value: 'NUEVA', label: 'NUEVA', badgeTone: 'blue' },
-                        { value: 'ASIGNADA_INGENIERIA', label: 'ASIGNADA_INGENIERIA', badgeTone: 'amber' },
-                        { value: 'COTIZACION_ENVIADA', label: 'COTIZACION_ENVIADA', badgeTone: 'blue' },
-                        { value: 'CERRADA_GANADA', label: 'CERRADA_GANADA', badgeTone: 'emerald' },
-                        { value: 'DESCARTADA', label: 'DESCARTADA', badgeTone: 'rose' },
-                      ]}
-                    />
-                  </div>
-                ) : (
-                  <span className="rounded bg-[var(--token-surface-subtle)] px-2 py-1 text-[11px] font-bold">
-                    {lead.estado_crm}
-                  </span>
-                )}
+                <div className="flex items-center gap-2 shrink-0">
+                  {onConvertLeadToOrder && (
+                    <button
+                      type="button"
+                      onClick={() => onConvertLeadToOrder(lead.id_solicitud)}
+                      className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-[11px] font-bold text-sky-800 hover:bg-sky-100 cursor-pointer"
+                    >
+                      Convertir en Pedido
+                    </button>
+                  )}
+                  {onUpdateLeadStatus ? (
+                    <div className="w-44 shrink-0">
+                      <EnterpriseSelect
+                        size="xs"
+                        searchable={false}
+                        value={lead.estado_crm}
+                        onChange={(v) =>
+                          onUpdateLeadStatus(lead.id_solicitud, v as CommercialLeadCrmStatus)
+                        }
+                        options={[
+                          { value: 'NUEVA', label: 'NUEVA', badgeTone: 'blue' },
+                          { value: 'ASIGNADA_INGENIERIA', label: 'ASIGNADA_INGENIERIA', badgeTone: 'amber' },
+                          { value: 'COTIZACION_ENVIADA', label: 'COTIZACION_ENVIADA', badgeTone: 'blue' },
+                          { value: 'CERRADA_GANADA', label: 'CERRADA_GANADA', badgeTone: 'emerald' },
+                          { value: 'DESCARTADA', label: 'DESCARTADA', badgeTone: 'rose' },
+                        ]}
+                      />
+                    </div>
+                  ) : (
+                    <span className="rounded bg-[var(--token-surface-subtle)] px-2 py-1 text-[11px] font-bold">
+                      {lead.estado_crm}
+                    </span>
+                  )}
+                </div>
               </div>
             ))
           )}

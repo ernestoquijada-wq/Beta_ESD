@@ -16,17 +16,20 @@ export type PlaneScope = 'CONTROL' | 'TENANT';
 
 export type CanonicalControlPlaneRole =
   | 'SAAS_OWNER'
+  | 'SAAS_CORPORATE_DIRECTOR'
   | 'SAAS_SALES_B2B'
   | 'SAAS_MARKETING_GROWTH'
   | 'SAAS_SUPPORT_L1'
   | 'SAAS_SUPPORT_L2'
   | 'SAAS_PRODUCT_ANALYST';
 
-/** Incluye alias retrocompatibles (`SAAS_CS_ANALYST` -> `SAAS_PRODUCT_ANALYST`, `SAAS_SUPPORT` -> `SAAS_SUPPORT_L1`) */
+/** Incluye alias retrocompatibles (`SAAS_CS_ANALYST` -> `SAAS_PRODUCT_ANALYST`, `SAAS_SUPPORT` -> `SAAS_SUPPORT_L1`, `SAAS_OPS` -> `SAAS_SUPPORT_L2`, `SAAS_MARKETING` -> `SAAS_MARKETING_GROWTH`) */
 export type ControlPlaneRole =
   | CanonicalControlPlaneRole
   | 'SAAS_CS_ANALYST'
-  | 'SAAS_SUPPORT';
+  | 'SAAS_SUPPORT'
+  | 'SAAS_OPS'
+  | 'SAAS_MARKETING';
 
 export type TenantPlaneRole = 'CLIENT_ADMIN' | 'ADMIN' | 'SUPERVISOR' | 'TECNICO_CAPA' | 'AUDITOR';
 
@@ -1987,6 +1990,7 @@ export interface RtlsSimulationActionPayload {
 
 export type ControlPlaneCapability =
   | 'RADAR_B2B'
+  | 'CORPORATE_FINANCE_DEMAND'
   | 'CMS_STUDIO'
   | 'PRICING_PLANS'
   | 'AI_PLATFORM_REGISTRY'
@@ -3061,4 +3065,62 @@ export interface ConsolidatedAuditPackDto {
     content_sha256?: string | null;
   }>;
   instruments: CalibratedInstrumentDto[];
+}
+
+/* --------------------------------------------------------------------------
+ * 16. OLA C5: CONSOLA REMOTA JIT SANITIZADA & TELEMETRÍA EJECUTIVA VIVA
+ * -------------------------------------------------------------------------- */
+
+export type SupportJitConfigAssistAction =
+  | 'RECOMPUTE_PREDICTIVE_RUL'
+  | 'VERIFY_TOPOLOGY_SYNC'
+  | 'CLEAR_EXPIRED_READ_ONLY'
+  | 'RESET_WEBHOOK_FAILURES';
+
+export interface SupportJitDiagnosticSnapshotDto {
+  captured_at_utc: string;
+  tenant_id: string;
+  razon_social: string;
+  pod_code: string;
+  plan_codigo: string;
+  estado_suscripcion: string;
+  read_only_mode: boolean;
+  rtls_health: {
+    gateways_total: number;
+    gateways_online: number;
+    gateways_offline: number;
+    active_tags: number;
+    open_geofence_alerts: number;
+  };
+  webhooks_health: {
+    endpoints_total: number;
+    active_endpoints: number;
+    recent_failures: number;
+    last_delivery_status: string;
+  };
+  sso_health: {
+    mappings_count: number;
+    providers: string[];
+    require_sso_for_qr_report: boolean;
+  };
+  quotas_usage: {
+    sites: { used: number; max: number | null };
+    assets: { used: number; max: number | null };
+    users: { used: number; max: number | null };
+    rtls_gateways: { used: number; max: number | null };
+    ai_month: { used: number; max: number | null };
+  };
+  operations_health: {
+    assets_total: number;
+    assets_blocked: number;
+    open_capas: number;
+    expired_instruments: number;
+    approved_sops: number;
+  };
+  config_assist_diff?: {
+    remediation_code: SupportJitConfigAssistAction;
+    summary: string;
+    before: Record<string, string | number | boolean | null>;
+    after: Record<string, string | number | boolean | null>;
+  } | null;
 }

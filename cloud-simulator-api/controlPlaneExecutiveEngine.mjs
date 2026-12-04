@@ -15,6 +15,19 @@ import { createCleanIsolatedTenant } from './securityIsolationEngine.mjs';
  *    son visibles EXCLUSIVAMENTE para SAAS_OWNER (ocultos para Sales y Marketing).
  */
 
+const FX_TO_USD = {
+  USD: 1,
+  MXN: 19.8,
+  EUR: 0.92
+};
+
+export function convertCurrencyToUsd(amount, currency = 'USD') {
+  const val = Number(amount || 0);
+  const curr = String(currency || 'USD').toUpperCase();
+  const rate = FX_TO_USD[curr] || 1;
+  return val / rate;
+}
+
 function computeMarginPct(costUsd, priceUsd) {
   const p = Math.max(0, Number(priceUsd || 0));
   const c = Math.max(0, Number(costUsd || 0));
@@ -262,9 +275,21 @@ export function ensureControlPlaneExecutiveState(db) {
 
 function serializeOnboardingAccount(db, tenant) {
   const ent = tenant.entitlements || {};
-  const plans = getPublicPricingCatalogRecord(db).plans || [];
+  const catalogSnapshot = getPublicPricingCatalogRecord(db);
+  const plans = catalogSnapshot.plans || [];
+  const addons = catalogSnapshot.addons || [];
   const matchedPlan = plans.find((p) => p.plan_codigo === ent.plan_codigo);
-  const mrrUsd = Number(matchedPlan?.prices_monthly?.USD || 399);
+  const baseMonthlyUsd = Number(matchedPlan?.prices_monthly?.USD ?? 399);
+  const discountPct = Number(matchedPlan?.annual_discount_pct ?? 20);
+  const effectivePlanMonthlyUsd =
+    String(ent.billing_cycle || 'MONTHLY').toUpperCase() === 'ANNUAL'
+      ? baseMonthlyUsd * (1 - discountPct / 100)
+      : baseMonthlyUsd;
+  const activeAddonCodes = new Set(Array.isArray(ent.addons_entitled) ? ent.addons_entitled : []);
+  const addonsMonthlyUsd = addons
+    .filter((a) => a.activo !== false && activeAddonCodes.has(a.addon_code))
+    .reduce((sum, a) => sum + Number(a.price_usd_monthly || 0), 0);
+  const mrrUsd = Number((effectivePlanMonthlyUsd + addonsMonthlyUsd).toFixed(2));
 
   const chk = tenant.onboardingChecklist || {
     sso_configurado: false,
@@ -439,13 +464,15 @@ export function getExecutiveCatalogAndSuppliersRecord(db, session) {
     margen_estimado_pct: canViewMargins ? item.margen_estimado_pct : null
   }));
 
+  const canonicalRole = normalizeControlPlaneRole(session?.rol);
   return {
     success: true,
     can_view_margins: canViewMargins,
     can_manage_suppliers: canViewMargins,
-    suppliers: canViewMargins || normalizeControlPlaneRole(session?.rol) === 'SAAS_SALES_B2B'
-      ? db.controlPlane.saasSuppliers || []
-      : [],
+    suppliers:
+      canViewMargins || canonicalRole === 'SAAS_CORPORATE_DIRECTOR' || canonicalRole === 'SAAS_SALES_B2B'
+        ? db.controlPlane.saasSuppliers || []
+        : [],
     catalog
   };
 }
@@ -609,6 +636,19 @@ export function updateSaasCustomerOrderStatusRecord(db, session, orderId, nextSt
   if (!found) return { success: false, error: `Pedido '${orderId}' no encontrado.` };
   found.estado_pedido = statusUpper;
   found.updated_at = new Date().toISOString();
+
+  // Descuento automático de stock físico una sola vez al aprobar/entregar/cerrar
+  if (
+    !found.stock_deducted &&
+    ['APROBADO_CLIENTE', 'ORDEN_PROVEEDOR', 'ENTREGADO', 'CERRADO_GANADO'].includes(statusUpper)
+  ) {
+    const catItem = (db.controlPlane.saasCommercialCatalog || []).find((c) => c.item_id === found.item_id);
+    if (catItem && catItem.stock_referencia < 999) {
+      catItem.stock_referencia = Math.max(0, Number(catItem.stock_referencia || 0) - Number(found.cantidad || 1));
+      found.stock_deducted = true;
+    }
+  }
+
   return {
     success: true,
     order: {
@@ -616,6 +656,95 @@ export function updateSaasCustomerOrderStatusRecord(db, session, orderId, nextSt
       margen_estimado: isOwnerRole(session) ? found.margen_estimado : null
     }
   };
+}
+
+export function convertCommercialLeadToOrderRecord(db, session, payload) {
+  ensureControlPlaneExecutiveState(db);
+  const leadId = String(payload?.id_solicitud || '').trim();
+  const lead = (db.controlPlane.commercialLeads || []).find((l) => l.id_solicitud === leadId);
+  if (!lead) return { success: false, error: `Oportunidad comercial '${leadId}' no encontrada.` };
+
+  const catalog = db.controlPlane.saasCommercialCatalog || [];
+  const requestedItemId = String(payload?.item_id || '').trim();
+  const matchedItem =
+    catalog.find((c) => c.item_id === requestedItemId) ||
+    catalog.find((c) =>
+      String(lead.nombre_solucion || '').toLowerCase().includes(String(c.tipo_item || '').toLowerCase().slice(0, 6))
+    ) ||
+    catalog[0];
+
+  if (!matchedItem) {
+    return { success: false, error: 'No hay artículos disponibles en el catálogo comercial.' };
+  }
+
+  const orderRes = saveSaasCustomerOrderRecord(db, session, {
+    tenant_id: lead.tenant_id || 'TNT-PLEXUS-01',
+    razon_social: lead.razon_social || lead.empresa_cliente || lead.tenant_id,
+    source_lead_id: lead.id_solicitud,
+    item_id: matchedItem.item_id,
+    cantidad: Math.max(1, Number(payload?.cantidad || lead.cantidad_estimada || 1)),
+    moneda: payload?.moneda || 'USD',
+    estado_pedido: payload?.estado_pedido || 'COTIZACION',
+    notas_comerciales: payload?.notas_comerciales || `Convertido desde oportunidad ${lead.id_solicitud}: ${lead.nombre_solucion || ''}`
+  });
+
+  if (orderRes.success) {
+    lead.estado_crm = 'COTIZADO';
+    lead.linked_order_id = orderRes.order.order_id;
+  }
+  return orderRes;
+}
+
+export function recordCommercialCheckoutOrder(db, tenant, plan, invoice, currency, cycle) {
+  ensureControlPlaneExecutiveState(db);
+  const subtotalMajor = Number(((invoice?.subtotal_minor_units || 0) / 100).toFixed(2));
+  const nowIso = new Date().toISOString();
+  const planItemId = `CAT-PLAN-${plan.plan_codigo}`;
+  let planCatalogItem = (db.controlPlane.saasCommercialCatalog || []).find((c) => c.item_id === planItemId);
+  if (!planCatalogItem) {
+    const baseUsd = Number(plan.prices_monthly?.USD || 399);
+    const baseMxn = Number(plan.prices_monthly?.MXN || Math.round(baseUsd * 19.8));
+    planCatalogItem = {
+      item_id: planItemId,
+      sku: `SAAS-${plan.plan_codigo}`,
+      tipo_item: 'SAAS_PLAN',
+      nombre: `Suscripción ${plan.nombre_comercial}`,
+      descripcion: plan.descripcion || `Plan comercial ${plan.plan_codigo}`,
+      supplier_id: null,
+      costo_unitario_usd: Math.round(baseUsd * 0.18),
+      precio_lista_usd: baseUsd,
+      precio_lista_mxn: baseMxn,
+      margen_estimado_pct: computeMarginPct(Math.round(baseUsd * 0.18), baseUsd),
+      stock_referencia: 999,
+      plan_codigo_ref: plan.plan_codigo,
+      activo: true,
+      updated_at: nowIso
+    };
+    db.controlPlane.saasCommercialCatalog.push(planCatalogItem);
+  }
+
+  const revUsd = convertCurrencyToUsd(subtotalMajor, currency);
+  const order = {
+    order_id: `ORD-SUB-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+    tenant_id: tenant.tenant_id,
+    razon_social: tenant.razon_social || tenant.tenant_id,
+    pod_code: tenant.pod_code || 'MX-BAJIO',
+    source_lead_id: null,
+    item_id: planCatalogItem.item_id,
+    supplier_id: null,
+    cantidad: 1,
+    moneda: currency,
+    precio_unitario: subtotalMajor,
+    subtotal: subtotalMajor,
+    margen_estimado: Number((revUsd * 0.82).toFixed(2)),
+    estado_pedido: 'CERRADO_GANADO',
+    responsable_ventas_email: tenant.entitlements?.billing_email || 'self-serve@esdcloud.io',
+    notas_comerciales: `Checkout ${cycle} · Factura ${invoice?.id_invoice || 'PAID'}`,
+    created_at: nowIso,
+    updated_at: nowIso
+  };
+  db.controlPlane.saasCustomerOrders.unshift(order);
+  return order;
 }
 
 export function getExecutiveDirectionOverviewRecord(db, session) {
@@ -639,7 +768,7 @@ export function getExecutiveDirectionOverviewRecord(db, session) {
 
   for (const ord of orders) {
     if (ord.estado_pedido === 'CANCELADO') continue;
-    const revUsd = ord.moneda === 'MXN' ? ord.subtotal / 19.8 : ord.subtotal;
+    const revUsd = convertCurrencyToUsd(ord.subtotal, ord.moneda);
     if (ord.estado_pedido === 'CERRADO_GANADO' || ord.estado_pedido === 'ENTREGADO') {
       pedidosCerradosUsd += revUsd;
     } else {
@@ -653,7 +782,7 @@ export function getExecutiveDirectionOverviewRecord(db, session) {
     const podAccs = accounts.filter((a) => a.pod_code === p.pod_code);
     const podClosedUsd = orders
       .filter((o) => o.pod_code === p.pod_code && (o.estado_pedido === 'CERRADO_GANADO' || o.estado_pedido === 'ENTREGADO'))
-      .reduce((acc, o) => acc + (o.moneda === 'MXN' ? o.subtotal / 19.8 : o.subtotal), 0);
+      .reduce((acc, o) => acc + convertCurrencyToUsd(o.subtotal, o.moneda), 0);
     return {
       pod_code: p.pod_code,
       pod_nombre: p.nombre,
@@ -672,7 +801,7 @@ export function getExecutiveDirectionOverviewRecord(db, session) {
     const prev = demandMap.get(o.item_id) || { units: 0, count: 0, rev: 0, margin: 0 };
     prev.units += Number(o.cantidad || 1);
     prev.count += 1;
-    prev.rev += o.moneda === 'MXN' ? o.subtotal / 19.8 : o.subtotal;
+    prev.rev += convertCurrencyToUsd(o.subtotal, o.moneda);
     prev.margin += Number(o.margen_estimado || 0);
     demandMap.set(o.item_id, prev);
   }
@@ -698,14 +827,26 @@ export function getExecutiveDirectionOverviewRecord(db, session) {
     .filter(Boolean)
     .sort((a, b) => b.ingresos_usd - a.ingresos_usd);
 
-  const suppliersSummary = suppliers.map((s) => ({
-    supplier_id: s.supplier_id,
-    nombre_comercial: s.nombre_comercial,
-    categoria_principal: s.categoria_principal,
-    lead_time_dias: s.lead_time_dias,
-    sla_cumplimiento_pct: s.sla_cumplimiento_pct,
-    pedidos_asociados: orders.filter((o) => o.supplier_id === s.supplier_id && o.estado_pedido !== 'CANCELADO').length
-  }));
+  const suppliersSummary = suppliers.map((s) => {
+    const supOrders = orders.filter((o) => o.supplier_id === s.supplier_id);
+    const nonCancelled = supOrders.filter((o) => o.estado_pedido !== 'CANCELADO');
+    const fulfilled = supOrders.filter((o) => o.estado_pedido === 'ENTREGADO' || o.estado_pedido === 'CERRADO_GANADO');
+    const cancelled = supOrders.filter((o) => o.estado_pedido === 'CANCELADO');
+    const liveSlaPct =
+      fulfilled.length + cancelled.length > 0
+        ? Number(((fulfilled.length / (fulfilled.length + cancelled.length)) * 100).toFixed(1))
+        : nonCancelled.length > 0
+          ? 100
+          : Number(s.sla_cumplimiento_pct ?? 100);
+    return {
+      supplier_id: s.supplier_id,
+      nombre_comercial: s.nombre_comercial,
+      categoria_principal: s.categoria_principal,
+      lead_time_dias: s.lead_time_dias,
+      sla_cumplimiento_pct: liveSlaPct,
+      pedidos_asociados: nonCancelled.length
+    };
+  });
 
   return {
     success: true,

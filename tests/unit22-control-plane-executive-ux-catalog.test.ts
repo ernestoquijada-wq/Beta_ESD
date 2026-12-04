@@ -85,12 +85,19 @@ test('Menú lateral ejecutivo en 4 Espacios de Negocio respeta RBAC departamenta
   const salesNav = resolveExecutiveNavForRole('SAAS_SALES_B2B');
   const salesIds = salesNav.flatMap((g) => g.items.map((i) => i.id));
   assert.ok(salesIds.includes('cp_onboarding'));
+  assert.ok(salesIds.includes('cp_opportunities'));
   assert.ok(salesIds.includes('cp_orders'));
-  assert.ok(salesIds.includes('cp_revenue'));
-  assert.ok(salesIds.includes('cp_demand_suppliers'));
+  // Ola C5: SAAS_SALES_B2B aislado de Dirección Corporativa y CMS
+  assert.equal(salesIds.includes('cp_revenue'), false);
+  assert.equal(salesIds.includes('cp_demand_suppliers'), false);
+  assert.equal(salesIds.includes('cp_web_editor'), false);
   assert.equal(salesIds.includes('cp_internal_team'), false);
   assert.equal(salesIds.includes('cp_rules_ai'), false);
   assert.equal(salesIds.includes('cp_support_inbox'), false);
+
+  const corpDirNav = resolveExecutiveNavForRole('SAAS_CORPORATE_DIRECTOR');
+  const corpDirIds = corpDirNav.flatMap((g) => g.items.map((i) => i.id));
+  assert.deepEqual(corpDirIds.sort(), ['cp_demand_suppliers', 'cp_product_improvement', 'cp_revenue']);
 
   const mktNav = resolveExecutiveNavForRole('SAAS_MARKETING_GROWTH');
   const mktIds = mktNav.flatMap((g) => g.items.map((i) => i.id));

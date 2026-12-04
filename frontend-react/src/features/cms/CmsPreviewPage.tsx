@@ -22,7 +22,8 @@ export const CmsPreviewPage: React.FC<{
   const [source, setSource] = useState<'LIVE_API' | 'FALLBACK_SNAPSHOT'>('FALLBACK_SNAPSHOT');
 
   useEffect(() => {
-    const apiBase = getViteEnv('VITE_AWS_API_BASE_URL', 'http://localhost:4000').replace(/\/+$/, '');
+    const rawBase = getViteEnv('VITE_AWS_API_BASE_URL', 'http://localhost:4000').replace(/\/+$/, '');
+    const apiBase = rawBase.replace(/\/v1$/i, '');
     const previewId =
       typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('v') || '' : '';
     const url = `${apiBase}/v1/public/cms/published${previewId ? `?preview=${encodeURIComponent(previewId)}` : ''}`;

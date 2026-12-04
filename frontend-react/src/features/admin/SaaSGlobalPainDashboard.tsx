@@ -40,6 +40,7 @@ export interface SaaSGlobalPainDashboardProps {
   onCreateSolutionFromGap?: (cluster: GlobalPainTelemetryCluster) => void;
   onSaveSolutionCatalog?: (solution: B2BSolutionCatalogItem) => Promise<void> | void;
   onUpdateLeadStatus?: (idSolicitud: string, nextStatus: CommercialLeadCrmStatus) => void;
+  onConvertLeadToOrder?: (idSolicitud: string) => void;
 }
 
 /**
@@ -56,6 +57,7 @@ export const SaaSGlobalPainDashboard: React.FC<SaaSGlobalPainDashboardProps> = (
   onCreateSolutionFromGap,
   onSaveSolutionCatalog,
   onUpdateLeadStatus,
+  onConvertLeadToOrder,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -341,6 +343,7 @@ export const SaaSGlobalPainDashboard: React.FC<SaaSGlobalPainDashboardProps> = (
           radarEntries={radarEntries}
           commercialLeads={commercialLeads}
           onUpdateLeadStatus={onUpdateLeadStatus}
+          onConvertLeadToOrder={onConvertLeadToOrder}
         />
       )}
 

@@ -24,11 +24,15 @@ export interface LegalDocumentSummary {
 }
 
 const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
+const DEFAULT_APP_ORIGIN =
+  typeof window !== 'undefined' && window.location.port === '5175'
+    ? `${window.location.protocol}//${window.location.hostname}:5173`
+    : '';
 
 export const SITE_LINKS = {
-  appLoginUrl: env.VITE_APP_URL || '/',
-  signupBaseUrl: env.VITE_SIGNUP_URL || '/signup',
-  pricingBaseUrl: env.VITE_PRICING_URL || '/pricing',
+  appLoginUrl: env.VITE_APP_URL || (DEFAULT_APP_ORIGIN ? `${DEFAULT_APP_ORIGIN}/` : '/'),
+  signupBaseUrl: env.VITE_SIGNUP_URL || `${DEFAULT_APP_ORIGIN}/signup`,
+  pricingBaseUrl: env.VITE_PRICING_URL || `${DEFAULT_APP_ORIGIN}/pricing`,
   salesEmail: env.VITE_SALES_EMAIL || 'ventas@esdcontrol.io'
 } as const;
 

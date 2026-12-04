@@ -14,7 +14,7 @@ export interface CmsLandingRendererProps {
   interactiveSelection?: boolean;
   selectedBlockId?: string | null;
   onSelectBlock?: (blockId: string) => void;
-  onSelectPlanCta?: (planCode: string, currency: 'USD' | 'MXN', cycle: 'MONTHLY' | 'ANNUAL') => void;
+  onSelectPlanCta?: (planCode: string, currency: 'USD' | 'MXN' | 'EUR', cycle: 'MONTHLY' | 'ANNUAL') => void;
   ctaBaseUrl?: string;
 }
 
@@ -262,7 +262,7 @@ export const CmsLandingRenderer: React.FC<CmsLandingRendererProps> = ({
   onSelectPlanCta,
   ctaBaseUrl = '',
 }) => {
-  const [currency, setCurrency] = useState<'USD' | 'MXN'>('USD');
+  const [currency, setCurrency] = useState<'USD' | 'MXN' | 'EUR'>('USD');
   const [cycle, setCycle] = useState<'MONTHLY' | 'ANNUAL'>('ANNUAL');
 
   // Simulador interactivo en vivo ("Pruébalo en 10 segundos")
@@ -862,7 +862,7 @@ export const CmsLandingRenderer: React.FC<CmsLandingRendererProps> = ({
                   </div>
 
                   <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
-                    {(['USD', 'MXN'] as const).map((curr) => (
+                    {(['USD', 'MXN', 'EUR'] as const).map((curr) => (
                       <button
                         key={curr}
                         type="button"

@@ -7,6 +7,8 @@ import type {
   SupportFormFieldType,
   SupportFormSchemaDto,
   SupportJitAuditLogEntryDto,
+  SupportJitConfigAssistAction,
+  SupportJitDiagnosticSnapshotDto,
   SupportSlaPolicyDto,
   SupportTicketCategory,
   SupportTicketDto,
@@ -16,6 +18,14 @@ import type {
 } from '../../core/types/domain';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
+import {
+  SmartFilterExportBar,
+  buildDynamicFacetOptions,
+} from '../../shared/ui/SmartFilterExportBar';
+import {
+  exportTabularDatasetReport,
+  type OperationalExportFormat,
+} from '../../shared/utils/multiFormatReportExporter';
 import {
   canSaasRolePerform,
   normalizeControlPlaneRole,
@@ -95,13 +105,29 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
   const [assist, setAssist] = useState<SupportAgentAssistResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Filtro Inteligente Dinámico (reglas SLA + pods + campos dinámicos de formSchemas)
+  const [ticketSearch, setTicketSearch] = useState('');
+  const [ticketFacets, setTicketFacets] = useState<Record<string, string>>({
+    pod: 'ALL',
+    sla: 'ALL',
+    severidad: 'ALL',
+    estado: 'ALL',
+    categoria: 'ALL',
+    tier: 'ALL',
+    plan: 'ALL',
+  });
+  const [ticketDateFrom, setTicketDateFrom] = useState('');
+  const [ticketDateTo, setTicketDateTo] = useState('');
+
   // Mensaje de soporte
   const [msgBody, setMsgBody] = useState('');
   const [isInternalNote, setIsInternalNote] = useState(false);
   const [sendingMsg, setSendingMsg] = useState(false);
 
-  // JIT Action Form
-  const [jitDetail, setJitDetail] = useState('Verificación de logs de gateway RTLS y claims OIDC');
+  // JIT Action Form & Live Diagnostic Console (Ola C5)
+  const [jitDetail, setJitDetail] = useState('Verificación de salud RTLS, webhooks, SSO y cuotas de plan');
+  const [jitRemediation, setJitRemediation] = useState<SupportJitConfigAssistAction>('VERIFY_TOPOLOGY_SYNC');
+  const [jitSnapshot, setJitSnapshot] = useState<SupportJitDiagnosticSnapshotDto | null>(null);
 
   // Editor SLA (SAAS_OWNER)
   const [slaPlan, setSlaPlan] = useState('ENTERPRISE_AI');
@@ -142,9 +168,118 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
     loadQueue();
   }, [repositories]);
 
+  // Descubrimiento automático de facetas para campos dinámicos de formSchemas / custom_fields_json
+  const dynamicCustomTicketFacets = useMemo(() => {
+    const labelByKey = new Map<string, string>();
+    for (const sc of formSchemas) {
+      for (const f of sc.fields || []) {
+        if (f.field_key) labelByKey.set(f.field_key, f.label || f.field_key);
+      }
+    }
+    const valsByKey = new Map<string, Set<string>>();
+    for (const t of tickets) {
+      const cf = t.form_answers_json;
+      if (!cf || typeof cf !== 'object') continue;
+      for (const [k, rawV] of Object.entries(cf)) {
+        const s = String(rawV ?? '').trim();
+        if (!s) continue;
+        const set = valsByKey.get(k) || new Set<string>();
+        set.add(s);
+        valsByKey.set(k, set);
+      }
+    }
+    return Array.from(valsByKey.entries()).map(([key, set]) => ({
+      key: `cf_${key}`,
+      rawKey: key,
+      label: labelByKey.get(key) || key.replace(/[_-]+/g, ' '),
+      options: buildDynamicFacetOptions(Array.from(set)),
+    }));
+  }, [tickets, formSchemas]);
+
+  const filteredTickets = useMemo(() => {
+    const q = ticketSearch.trim().toLowerCase();
+    return tickets.filter((t) => {
+      if (ticketFacets.pod !== 'ALL' && t.pod_code !== ticketFacets.pod) return false;
+      if (ticketFacets.sla !== 'ALL' && t.sla_status !== ticketFacets.sla) return false;
+      if (ticketFacets.severidad !== 'ALL' && t.severidad !== ticketFacets.severidad) return false;
+      if (ticketFacets.estado !== 'ALL' && t.estado !== ticketFacets.estado) return false;
+      if (ticketFacets.categoria !== 'ALL' && t.categoria !== ticketFacets.categoria) return false;
+      if (ticketFacets.tier !== 'ALL' && t.assigned_tier !== ticketFacets.tier) return false;
+      if (ticketFacets.plan !== 'ALL' && t.plan_codigo !== ticketFacets.plan) return false;
+      for (const df of dynamicCustomTicketFacets) {
+        const wanted = ticketFacets[df.key];
+        if (wanted && wanted !== 'ALL') {
+          if (String(t.form_answers_json?.[df.rawKey] ?? '') !== wanted) return false;
+        }
+      }
+      const day = String(t.created_at || '').slice(0, 10);
+      if (ticketDateFrom && day && day < ticketDateFrom) return false;
+      if (ticketDateTo && day && day > ticketDateTo) return false;
+      if (!q) return true;
+      return `${t.id_ticket_soporte} ${t.asunto} ${t.tenant_id} ${t.pod_code} ${t.categoria} ${t.descripcion || ''}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [tickets, ticketSearch, ticketFacets, dynamicCustomTicketFacets, ticketDateFrom, ticketDateTo]);
+
+  const handleExportTickets = async (format: OperationalExportFormat) => {
+    const customCols = dynamicCustomTicketFacets.map((f) => f.label);
+    const cols = [
+      'Folio',
+      'Asunto',
+      'Tenant',
+      'Pod',
+      'Plan',
+      'Categoría',
+      'Severidad',
+      'Nivel',
+      'Estado',
+      'SLA',
+      'Fecha',
+      ...customCols,
+    ];
+    const rows = filteredTickets.map((t) => [
+      t.id_ticket_soporte,
+      t.asunto,
+      t.tenant_id,
+      t.pod_code,
+      t.plan_codigo,
+      t.categoria,
+      t.severidad,
+      t.assigned_tier,
+      t.estado,
+      `${t.sla_status} (${Math.round(Number(t.sla_elapsed_pct || 0))}%)`,
+      String(t.created_at || '').slice(0, 10),
+      ...dynamicCustomTicketFacets.map((f) => String(t.form_answers_json?.[f.rawKey] ?? '—')),
+    ]);
+    const breached = filteredTickets.filter((t) => t.sla_status === 'BREACHED').length;
+    const atRisk = filteredTickets.filter((t) => t.sla_status === 'AT_RISK').length;
+    const res = await exportTabularDatasetReport(format, {
+      filePrefix: 'ESD_Mesa_Soporte_Tickets',
+      title: 'Bandeja de Mesa de Soporte y Cumplimiento SLA',
+      filterSummary: Object.entries(ticketFacets)
+        .filter(([, v]) => v && v !== 'ALL')
+        .map(([k, v]) => `${k.replace(/^cf_/, '').toUpperCase()}: ${v}`)
+        .join(' · ') || 'Todos los tickets regionales',
+      generatedAt: new Date().toLocaleString('es-MX'),
+      columns: cols,
+      rows,
+      kpis: [
+        { label: 'Tickets Filtrados', value: filteredTickets.length, accent: 'indigo' },
+        { label: 'SLA Incumplido', value: breached, accent: 'rose' },
+        { label: 'SLA En Riesgo', value: atRisk, accent: 'amber' },
+        { label: 'Auto-Escalados L2', value: filteredTickets.filter((t) => t.auto_escalated_l2).length, accent: 'blue' },
+      ],
+    });
+    toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+  };
+
   const selectedTicket = useMemo(
-    () => tickets.find((t) => t.id_ticket_soporte === selectedTicketId) || null,
-    [tickets, selectedTicketId]
+    () =>
+      filteredTickets.find((t) => t.id_ticket_soporte === selectedTicketId) ||
+      tickets.find((t) => t.id_ticket_soporte === selectedTicketId) ||
+      null,
+    [filteredTickets, tickets, selectedTicketId]
   );
 
   useEffect(() => {
@@ -196,18 +331,36 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
     }
   };
 
+  const visibleJitGrants = useMemo(() => {
+    if (focusSection === 'remote' || !selectedTicket) return activeJitGrants;
+    return activeJitGrants.filter((g) => g.tenant_id === selectedTicket.tenant_id);
+  }, [activeJitGrants, focusSection, selectedTicket]);
+
   const handleRunJitAction = async (grant: TenantSupportJitGrantDto, actionCode: 'READ_ONLY_DIAG' | 'CONFIG_ASSIST') => {
     const res = await repositories.support.executeJitAction({
       grant_id: grant.grant_id,
       action_code: actionCode,
       target_resource: selectedTicket?.categoria || 'tenant_diagnostics',
       detail: jitDetail.trim() || `Acción ${actionCode} sobre ${grant.tenant_id}`,
+      remediation_code: actionCode === 'CONFIG_ASSIST' ? jitRemediation : undefined,
     });
     if (res?.success) {
-      toast.success(`Acción JIT (${actionCode}) registrada en bitácora inmutable`);
+      if (res.diagnostic_snapshot) setJitSnapshot(res.diagnostic_snapshot);
+      toast.success(`Acción JIT (${actionCode}) ejecutada y sellada en bitácora legal inmutable`);
       await loadQueue();
     } else {
       toast.error(res?.error || 'Acción JIT rechazada.');
+    }
+  };
+
+  const handleRevokeJitGrant = async (grantId: string) => {
+    const res = await repositories.support.revokeJitToken(grantId);
+    if (res?.success) {
+      if (jitSnapshot) setJitSnapshot(null);
+      toast.success(`Token JIT ${grantId} revocado inmediatamente`);
+      await loadQueue();
+    } else {
+      toast.error(res?.error || 'No se pudo revocar el Token JIT.');
     }
   };
 
@@ -361,6 +514,47 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
       )}
 
       {subTab === 'queue' && (
+        <div className="space-y-3">
+          <SmartFilterExportBar
+            title="Filtro Inteligente de Soporte"
+            subtitle="Filtra tickets por Pod regional, estado SLA, severidad, categoría, plan comercial, fechas y campos dinámicos configurados en formularios."
+            searchValue={ticketSearch}
+            onSearchChange={setTicketSearch}
+            searchPlaceholder="Buscar folio, asunto, empresa o descripción..."
+            facets={[
+              { key: 'pod', label: 'Región / Pod', value: ticketFacets.pod, options: buildDynamicFacetOptions([...assignedPods, ...tickets.map((t) => t.pod_code)]) },
+              { key: 'sla', label: 'Estado SLA', value: ticketFacets.sla, options: buildDynamicFacetOptions(['BREACHED', 'AT_RISK', 'ON_TRACK', 'MET', ...tickets.map((t) => t.sla_status)]) },
+              { key: 'severidad', label: 'Severidad', value: ticketFacets.severidad, options: buildDynamicFacetOptions([...SUPPORT_TICKET_SEVERITIES.map((s) => s.code), ...tickets.map((t) => t.severidad)]) },
+              { key: 'estado', label: 'Estado Ticket', value: ticketFacets.estado, options: buildDynamicFacetOptions(tickets.map((t) => t.estado)) },
+              { key: 'categoria', label: 'Categoría', value: ticketFacets.categoria, options: buildDynamicFacetOptions([...SUPPORT_TICKET_CATEGORIES.map((c) => c.code), ...tickets.map((t) => t.categoria)]) },
+              { key: 'tier', label: 'Nivel Atención', value: ticketFacets.tier, options: buildDynamicFacetOptions(['L1', 'L2', ...tickets.map((t) => t.assigned_tier)]) },
+              { key: 'plan', label: 'Plan Comercial', value: ticketFacets.plan, options: buildDynamicFacetOptions(tickets.map((t) => t.plan_codigo)) },
+              ...dynamicCustomTicketFacets.map((df) => ({
+                key: df.key,
+                label: df.label,
+                value: ticketFacets[df.key] || 'ALL',
+                options: df.options,
+              })),
+            ]}
+            onFacetChange={(k, v) => setTicketFacets((prev) => ({ ...prev, [k]: v }))}
+            enableDateRange
+            dateLabel="Fecha Ticket"
+            dateFrom={ticketDateFrom}
+            dateTo={ticketDateTo}
+            onDateFromChange={setTicketDateFrom}
+            onDateToChange={setTicketDateTo}
+            totalCount={tickets.length}
+            filteredCount={filteredTickets.length}
+            onClearAll={() => {
+              setTicketSearch('');
+              setTicketFacets({ pod: 'ALL', sla: 'ALL', severidad: 'ALL', estado: 'ALL', categoria: 'ALL', tier: 'ALL', plan: 'ALL' });
+              setTicketDateFrom('');
+              setTicketDateTo('');
+            }}
+            onExport={handleExportTickets}
+            compact
+          />
+
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
           {/* ================================================================= */}
           {/* COLUMNA IZQUIERDA (3 cols): COLA REGIONAL CON BARRA SLA MINI      */}
@@ -368,7 +562,7 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
           <Card className="xl:col-span-3 p-3.5 space-y-2.5">
             <div className="flex items-center justify-between px-1 pb-2 border-b border-slate-100">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
-                Solicitudes en tu Región ({tickets.length})
+                Solicitudes en tu Región ({filteredTickets.length})
               </span>
               <button
                 type="button"
@@ -380,11 +574,11 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
             </div>
             {loading ? (
               <div className="text-xs text-slate-500 p-3">Cargando bandeja regional...</div>
-            ) : tickets.length === 0 ? (
-              <div className="text-xs text-slate-500 p-3">Sin solicitudes abiertas en tu región.</div>
+            ) : filteredTickets.length === 0 ? (
+              <div className="text-xs text-slate-500 p-3">Sin solicitudes que coincidan con el filtro.</div>
             ) : (
               <div className="space-y-2 max-h-[640px] overflow-y-auto pr-0.5">
-                {tickets.map((t) => {
+                {filteredTickets.map((t) => {
                   const active = t.id_ticket_soporte === selectedTicketId;
                   const slaPct = Math.max(0, Math.min(100, Number(t.sla_elapsed_pct || 0)));
                   return (
@@ -780,17 +974,17 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
                       )}
                     </Card>
 
-                    {/* Tarjeta 2: Acceso Remoto Autorizado (24h) + Auditoría Legal */}
+                    {/* Tarjeta 2: Consola Remota JIT Autorizada (24h) + Diagnóstico Vivo + Auditoría Legal */}
                     <Card className="p-4 space-y-3 border-t-[3px] border-t-emerald-600">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <BrandIcon name="shieldCheck" size={16} duotone badged />
                           <div>
                             <h3 className="text-sm font-extrabold text-slate-900">
-                              Acceso Remoto Autorizado (24h)
+                              Consola Remota JIT (24h)
                             </h3>
                             <p className="text-[10px] text-slate-500">
-                              Accesos Remotos Temporales Activos: {activeJitGrants.length}
+                              Grants activos {focusSection !== 'remote' && selectedTicket ? `para ${selectedTicket.tenant_id}` : 'en tus Pods'}: {visibleJitGrants.length}
                             </p>
                           </div>
                         </div>
@@ -799,9 +993,10 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
                         </span>
                       </div>
 
-                      {activeJitGrants.length === 0 ? (
+                      {visibleJitGrants.length === 0 ? (
                         <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600">
-                          El cliente no ha otorgado un token temporal JIT activo. Solicítalo al{' '}
+                          El cliente no ha otorgado un token temporal JIT activo
+                          {focusSection !== 'remote' && selectedTicket ? ` para ${selectedTicket.tenant_id}` : ''}. Solicítalo al{' '}
                           <strong className="font-mono">CLIENT_ADMIN</strong> desde su portal si requieres diagnóstico directo.
                         </div>
                       ) : (
@@ -813,7 +1008,21 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
                             placeholder="Detalle técnico a registrar en bitácora inmutable..."
                             className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
                           />
-                          {activeJitGrants.map((g) => (
+                          {canConfigAssist && (
+                            <EnterpriseSelect
+                              searchable={false}
+                              size="xs"
+                              value={jitRemediation}
+                              onChange={(v) => setJitRemediation(v as SupportJitConfigAssistAction)}
+                              options={[
+                                { value: 'VERIFY_TOPOLOGY_SYNC', label: 'Asistencia L2: Sincronizar Topología Única' },
+                                { value: 'RESET_WEBHOOK_FAILURES', label: 'Asistencia L2: Depurar Cola Fallida Webhooks' },
+                                { value: 'CLEAR_EXPIRED_READ_ONLY', label: 'Asistencia L2: Liberar Read-Only Vigente' },
+                                { value: 'RECOMPUTE_PREDICTIVE_RUL', label: 'Asistencia L2: Auditar Alertas RUL/MTBF' },
+                              ]}
+                            />
+                          )}
+                          {visibleJitGrants.map((g) => (
                             <div
                               key={g.grant_id}
                               className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 text-xs space-y-2"
@@ -842,12 +1051,52 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
                                     onClick={() => handleRunJitAction(g, 'CONFIG_ASSIST')}
                                     className="px-2.5 py-1 rounded-md bg-indigo-700 hover:bg-indigo-800 text-white text-[11px] font-bold cursor-pointer"
                                   >
-                                    Asistencia Config L2
+                                    Ejecutar Asistencia L2
                                   </button>
                                 )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleRevokeJitGrant(g.grant_id)}
+                                  className="px-2.5 py-1 rounded-md bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-bold cursor-pointer"
+                                >
+                                  Revocar JIT
+                                </button>
                               </div>
                             </div>
                           ))}
+                        </div>
+                      )}
+
+                      {jitSnapshot && (
+                        <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 space-y-2 text-[11px]">
+                          <div className="flex items-center justify-between font-mono font-bold text-[#0F4C81]">
+                            <span>TELEMETRÍA SANITIZADA · {jitSnapshot.tenant_id}</span>
+                            <span>{jitSnapshot.plan_codigo} ({jitSnapshot.estado_suscripcion})</span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5 font-mono text-[10px] text-slate-700">
+                            <div className="bg-white rounded p-1.5 border border-slate-200">
+                              <strong>RTLS:</strong> {jitSnapshot.rtls_health.gateways_online}/{jitSnapshot.rtls_health.gateways_total} online · {jitSnapshot.rtls_health.open_geofence_alerts} alertas
+                            </div>
+                            <div className="bg-white rounded p-1.5 border border-slate-200">
+                              <strong>Webhooks:</strong> {jitSnapshot.webhooks_health.active_endpoints} activos · {jitSnapshot.webhooks_health.recent_failures} fallos
+                            </div>
+                            <div className="bg-white rounded p-1.5 border border-slate-200">
+                              <strong>SSO/QR:</strong> {jitSnapshot.sso_health.mappings_count} mapeos · QR SSO: {jitSnapshot.sso_health.require_sso_for_qr_report ? 'ON' : 'OFF'}
+                            </div>
+                            <div className="bg-white rounded p-1.5 border border-slate-200">
+                              <strong>Planta:</strong> {jitSnapshot.operations_health.open_capas} CAPAs · {jitSnapshot.operations_health.expired_instruments} inst. venc.
+                            </div>
+                            <div className="col-span-2 bg-white rounded p-1.5 border border-slate-200">
+                              <strong>Cuotas:</strong> Sitios {jitSnapshot.quotas_usage.sites.used}/{jitSnapshot.quotas_usage.sites.max ?? '∞'} · Activos {jitSnapshot.quotas_usage.assets.used}/{jitSnapshot.quotas_usage.assets.max ?? '∞'} · Usuarios {jitSnapshot.quotas_usage.users.used}/{jitSnapshot.quotas_usage.users.max ?? '∞'}
+                            </div>
+                          </div>
+                          {jitSnapshot.config_assist_diff && (
+                            <div className="rounded bg-indigo-50 border border-indigo-200 p-2 font-mono text-[10px] text-indigo-900">
+                              <div className="font-bold">DIFF CONFIG_ASSIST: {jitSnapshot.config_assist_diff.remediation_code}</div>
+                              <div>{jitSnapshot.config_assist_diff.summary}</div>
+                              <div>Antes: {JSON.stringify(jitSnapshot.config_assist_diff.before)} → Después: {JSON.stringify(jitSnapshot.config_assist_diff.after)}</div>
+                            </div>
+                          )}
                         </div>
                       )}
 
@@ -856,7 +1105,7 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
                           <div className="text-[10px] font-extrabold uppercase text-slate-500">
                             Bitácora Legal Inmutable ({jitAuditLogs.length})
                           </div>
-                          {jitAuditLogs.slice(0, 3).map((a) => (
+                          {jitAuditLogs.slice(0, 4).map((a) => (
                             <div
                               key={a.audit_id}
                               className="text-[10px] font-mono text-slate-600 bg-slate-50 rounded px-2 py-1 border border-slate-200"
@@ -876,6 +1125,7 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
               </Card>
             )}
           </div>
+        </div>
         </div>
       )}
 

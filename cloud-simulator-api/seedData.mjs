@@ -7,6 +7,12 @@ export const ROLES = {
     modulos: ['control_plane', 'dashboard', 'kiosco', 'estructura', 'calidad', 'sops', 'capa', 'datahub', 'admin', 'billing', 'copiloto_ia'],
     permisos: ['*', 'control_plane:*']
   },
+  SAAS_CORPORATE_DIRECTOR: {
+    rol: 'SAAS_CORPORATE_DIRECTOR',
+    plane: 'CONTROL',
+    modulos: ['control_plane'],
+    permisos: ['control_plane:corporate_finance_demand', 'control_plane:ux_friction_analytics']
+  },
   SAAS_SALES_B2B: {
     rol: 'SAAS_SALES_B2B',
     plane: 'CONTROL',
@@ -19,6 +25,12 @@ export const ROLES = {
     modulos: ['control_plane'],
     permisos: ['control_plane:cms_studio', 'control_plane:pricing_plans']
   },
+  SAAS_MARKETING: {
+    rol: 'SAAS_MARKETING_GROWTH',
+    plane: 'CONTROL',
+    modulos: ['control_plane'],
+    permisos: ['control_plane:cms_studio', 'control_plane:pricing_plans']
+  },
   SAAS_SUPPORT_L1: {
     rol: 'SAAS_SUPPORT_L1',
     plane: 'CONTROL',
@@ -26,6 +38,12 @@ export const ROLES = {
     permisos: ['control_plane:helpdesk_regional', 'control_plane:jit_diag_read']
   },
   SAAS_SUPPORT_L2: {
+    rol: 'SAAS_SUPPORT_L2',
+    plane: 'CONTROL',
+    modulos: ['control_plane'],
+    permisos: ['control_plane:helpdesk_regional', 'control_plane:jit_diag_read', 'control_plane:jit_config_assist']
+  },
+  SAAS_OPS: {
     rol: 'SAAS_SUPPORT_L2',
     plane: 'CONTROL',
     modulos: ['control_plane'],
@@ -214,6 +232,17 @@ export function createInitialDatabase() {
         org_id: 'ORG-PLEXUS-GLOBAL',
         id_planta: 'PLT-AZT-01',
         idp: 'GOOGLE_WORKSPACE_OIDC',
+        activo: true,
+        ultimo_acceso: isoNow
+      },
+      {
+        email: 'patricia.vega@esdcloud.io',
+        nombre: 'Patricia Vega (Dirección Corporativa SaaS)',
+        rol: 'SAAS_CORPORATE_DIRECTOR',
+        tenant_id: 'TNT-PLEXUS-01',
+        org_id: 'ORG-PLEXUS-GLOBAL',
+        id_planta: 'GLOBAL',
+        idp: 'MICROSOFT_ENTRA_OIDC',
         activo: true,
         ultimo_acceso: isoNow
       },

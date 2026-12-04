@@ -20,11 +20,12 @@ import {
 type OrchestrationSubTab = 'ai_registry' | 'staff_pods';
 
 const ROLE_LABELS: Record<CanonicalControlPlaneRole, string> = {
-  SAAS_OWNER: 'SaaS Owner (Control Total)',
-  SAAS_SALES_B2B: 'Ventas B2B (Solo Radar Comercial)',
-  SAAS_MARKETING_GROWTH: 'Marketing & Growth (CMS & Precios)',
-  SAAS_SUPPORT_L1: 'Soporte L1 (Regional · Diagnóstico Read-Only)',
-  SAAS_SUPPORT_L2: 'Soporte L2 (Regional · Asistencia Config JIT)',
+  SAAS_OWNER: 'SaaS Owner (Superadmin General · Control Total)',
+  SAAS_CORPORATE_DIRECTOR: 'Dirección Corporativa (Finanzas MRR/ARR, Demanda y Mejora)',
+  SAAS_SALES_B2B: 'Ventas B2B (Altas, Oportunidades y Pedidos Comerciales)',
+  SAAS_MARKETING_GROWTH: 'Marketing & Growth (CMS Web & Catálogo de Precios)',
+  SAAS_SUPPORT_L1: 'Soporte L1 (Regional · Diagnóstico JIT Read-Only)',
+  SAAS_SUPPORT_L2: 'Soporte L2 / Ops (Regional · Asistencia Config JIT)',
   SAAS_PRODUCT_ANALYST: 'Product & UX Analyst (Telemetría Anonimizada)',
 };
 

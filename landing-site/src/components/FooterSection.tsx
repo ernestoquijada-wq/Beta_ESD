@@ -48,7 +48,7 @@ export const FooterSection: React.FC<FooterSectionProps> = ({ onOpenLegalDoc }) 
                   </a>
                 </li>
                 <li>
-                  <a href="#plataforma" className="hover:text-white transition">
+                  <a href="#beneficios" className="hover:text-white transition">
                     Kiosco y CAPA
                   </a>
                 </li>

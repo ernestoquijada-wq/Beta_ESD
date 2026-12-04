@@ -11,6 +11,7 @@ import { encryptByomSecret } from './vaultStorageEngine.mjs';
 
 export const CANONICAL_SAAS_ROLES = [
   'SAAS_OWNER',
+  'SAAS_CORPORATE_DIRECTOR',
   'SAAS_SALES_B2B',
   'SAAS_MARKETING_GROWTH',
   'SAAS_SUPPORT_L1',
@@ -21,6 +22,8 @@ export const CANONICAL_SAAS_ROLES = [
 export const CONTROL_PLANE_ROLE_SET = new Set([
   ...CANONICAL_SAAS_ROLES,
   'SAAS_SUPPORT',
+  'SAAS_OPS',
+  'SAAS_MARKETING',
   'SAAS_CS_ANALYST'
 ]);
 
@@ -50,6 +53,8 @@ export const VALID_AI_TIERS = new Set([
 export function normalizeControlPlaneRole(role) {
   const upper = String(role || '').trim().toUpperCase();
   if (upper === 'SAAS_SUPPORT') return 'SAAS_SUPPORT_L1';
+  if (upper === 'SAAS_OPS') return 'SAAS_SUPPORT_L2';
+  if (upper === 'SAAS_MARKETING') return 'SAAS_MARKETING_GROWTH';
   if (upper === 'SAAS_CS_ANALYST') return 'SAAS_PRODUCT_ANALYST';
   if (CANONICAL_SAAS_ROLES.includes(upper)) return upper;
   return null;
@@ -200,6 +205,16 @@ export function createDefaultSaasStaffMembers() {
       nombre_completo: 'Marcos Delgado (Soporte L2 Bajío)',
       saas_role: 'SAAS_SUPPORT_L2',
       assigned_pods: ['MX-BAJIO'],
+      mfa_enforced: true,
+      activo: true,
+      updated_at: nowIso
+    },
+    {
+      staff_id: 'STF-DIR-01',
+      email: 'patricia.vega@esdcloud.io',
+      nombre_completo: 'Patricia Vega (Dirección Corporativa)',
+      saas_role: 'SAAS_CORPORATE_DIRECTOR',
+      assigned_pods: ['MX-NORTE', 'MX-BAJIO', 'LATAM', 'NA-EU'],
       mfa_enforced: true,
       activo: true,
       updated_at: nowIso

@@ -268,7 +268,7 @@ export function resolveAllowedBiDatasetsForRole(
     return [];
   }
   const allowed: BiDatasetKey[] = [];
-  if (canSaasRolePerform(role, 'RADAR_B2B')) {
+  if (canSaasRolePerform(role, 'RADAR_B2B') || canSaasRolePerform(role, 'CORPORATE_FINANCE_DEMAND')) {
     allowed.push('COMMERCIAL_RADAR');
   }
   if (canSaasRolePerform(role, 'UX_FRICTION_ANALYTICS')) {

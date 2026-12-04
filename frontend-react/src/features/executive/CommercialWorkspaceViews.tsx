@@ -10,11 +10,19 @@ import type {
 } from '../../core/types/domain';
 import { Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect, type EnterpriseSelectOption } from '../../shared/ui/EnterpriseSelect';
+import {
+  SmartFilterExportBar,
+  buildDynamicFacetOptions,
+} from '../../shared/ui/SmartFilterExportBar';
+import {
+  exportTabularDatasetReport,
+  type OperationalExportFormat,
+} from '../../shared/utils/multiFormatReportExporter';
 
-const PLAN_OPTIONS: EnterpriseSelectOption[] = [
+const FALLBACK_PLAN_OPTIONS: EnterpriseSelectOption[] = [
   { value: 'STARTER_EPA', label: 'Starter EPA (USD 149/mes)' },
   { value: 'PRO_MULTI_SITE', label: 'Pro Multi-Site (USD 399/mes)' },
-  { value: 'ENTERPRISE_AI', label: 'Enterprise AI (USD 990/mes)' },
+  { value: 'ENTERPRISE_AI', label: 'Enterprise AI (USD 899/mes)' },
 ];
 
 const POD_OPTIONS: EnterpriseSelectOption[] = [
@@ -67,6 +75,7 @@ function formatUsd(val: number): string {
 export const OnboardingAccountsView: React.FC = () => {
   const { repositories } = useEnterpriseContext();
   const [accounts, setAccounts] = useState<SaasTenantOnboardingAccountDto[]>([]);
+  const [planOptions, setPlanOptions] = useState<EnterpriseSelectOption[]>(FALLBACK_PLAN_OPTIONS);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -80,11 +89,31 @@ export const OnboardingAccountsView: React.FC = () => {
   const [trialDays, setTrialDays] = useState('14');
   const [currencyCode, setCurrencyCode] = useState<SupportedCurrency>('USD');
 
+  // Filtro Inteligente Dinámico para Cuentas/Empresas
+  const [searchTerm, setSearchTerm] = useState('');
+  const [facetFilters, setFacetFilters] = useState<Record<string, string>>({
+    pod: 'ALL',
+    plan: 'ALL',
+    status: 'ALL',
+    onboarding: 'ALL',
+  });
+
   const loadAccounts = async () => {
     setLoading(true);
     try {
-      const res = await repositories.executive.getOnboardingAccounts();
+      const [res, catalogRes] = await Promise.all([
+        repositories.executive.getOnboardingAccounts(),
+        repositories.billing.getPlansCatalog().catch(() => null),
+      ]);
       if (res?.success) setAccounts(res.accounts || []);
+      if (catalogRes?.success && Array.isArray(catalogRes.plans) && catalogRes.plans.length > 0) {
+        setPlanOptions(
+          catalogRes.plans.map((pl) => ({
+            value: pl.plan_codigo,
+            label: `${pl.nombre_comercial} (USD ${pl.prices_monthly?.USD ?? 0}/mes · ${pl.max_sites || 'Ilim.'} plantas)`,
+          }))
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -94,12 +123,69 @@ export const OnboardingAccountsView: React.FC = () => {
     loadAccounts();
   }, [repositories]);
 
-  const kpis = useMemo(() => {
-    const active = accounts.filter((a) => a.estado_suscripcion === 'ACTIVO').length;
-    const trial = accounts.filter((a) => a.estado_suscripcion === 'TRIAL').length;
-    const mrr = accounts.reduce((acc, a) => acc + Number(a.mrr_usd_estimado || 0), 0);
-    return { total: accounts.length, active, trial, mrr };
+  const dynamicPodOptions = useMemo<EnterpriseSelectOption[]>(() => {
+    const known = new Map(POD_OPTIONS.map((p) => [p.value, p.label]));
+    for (const acc of accounts) {
+      if (acc.pod_code && !known.has(acc.pod_code)) {
+        known.set(acc.pod_code, acc.pod_code);
+      }
+    }
+    return Array.from(known.entries()).map(([value, label]) => ({ value, label }));
   }, [accounts]);
+
+  const filteredAccounts = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return accounts.filter((a) => {
+      if (facetFilters.pod !== 'ALL' && a.pod_code !== facetFilters.pod) return false;
+      if (facetFilters.plan !== 'ALL' && a.plan_codigo !== facetFilters.plan) return false;
+      if (facetFilters.status !== 'ALL' && a.estado_suscripcion !== facetFilters.status) return false;
+      if (facetFilters.onboarding === 'COMPLETO' && a.onboarding_progress_pct < 100) return false;
+      if (facetFilters.onboarding === 'PENDIENTE' && a.onboarding_progress_pct >= 100) return false;
+      if (!q) return true;
+      return `${a.razon_social} ${a.admin_email} ${a.tenant_id} ${a.pod_code} ${a.plan_codigo}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [accounts, searchTerm, facetFilters]);
+
+  const kpis = useMemo(() => {
+    const active = filteredAccounts.filter((a) => a.estado_suscripcion === 'ACTIVO').length;
+    const trial = filteredAccounts.filter((a) => a.estado_suscripcion === 'TRIAL').length;
+    const mrr = filteredAccounts.reduce((acc, a) => acc + Number(a.mrr_usd_estimado || 0), 0);
+    return { total: filteredAccounts.length, active, trial, mrr };
+  }, [filteredAccounts]);
+
+  const handleExportAccounts = async (format: OperationalExportFormat) => {
+    const res = await exportTabularDatasetReport(format, {
+      filePrefix: 'ESD_Cartera_Empresas',
+      title: 'Cartera de Empresas y Onboarding',
+      filterSummary: Object.entries(facetFilters)
+        .filter(([, v]) => v !== 'ALL')
+        .map(([k, v]) => `${k.toUpperCase()}: ${v}`)
+        .join(' · ') || 'Todas las cuentas',
+      generatedAt: new Date().toLocaleString('es-MX'),
+      columns: ['Tenant ID', 'Razón Social', 'Región / Pod', 'Plan', 'Estado', 'Plantas', 'Activos', 'MRR USD', 'Onboarding %', 'Admin Email'],
+      rows: filteredAccounts.map((a) => [
+        a.tenant_id,
+        a.razon_social,
+        a.pod_code,
+        a.plan_codigo,
+        a.estado_suscripcion,
+        a.total_plantas,
+        a.total_activos,
+        a.mrr_usd_estimado,
+        `${a.onboarding_progress_pct}%`,
+        a.admin_email,
+      ]),
+      kpis: [
+        { label: 'Empresas', value: kpis.total, accent: 'indigo' },
+        { label: 'Activas', value: kpis.active, accent: 'emerald' },
+        { label: 'En Prueba', value: kpis.trial, accent: 'blue' },
+        { label: 'MRR Total', value: formatUsd(kpis.mrr), accent: 'amber' },
+      ],
+    });
+    toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+  };
 
   const handleCreateAccount = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -184,6 +270,46 @@ export const OnboardingAccountsView: React.FC = () => {
         </Card>
       </div>
 
+      <SmartFilterExportBar
+        title="Filtro Inteligente"
+        subtitle="Filtra cuentas dinámicamente por Región/Pod, Plan comercial, Estado de suscripción o avance de Onboarding."
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Buscar empresa, correo admin, tenant ID..."
+        facets={[
+          { key: 'pod', label: 'Región / Pod', value: facetFilters.pod, options: dynamicPodOptions },
+          {
+            key: 'plan',
+            label: 'Plan Comercial',
+            value: facetFilters.plan,
+            options: buildDynamicFacetOptions([...planOptions.map((p) => p.value), ...accounts.map((a) => a.plan_codigo)]),
+          },
+          {
+            key: 'status',
+            label: 'Estado Suscripción',
+            value: facetFilters.status,
+            options: buildDynamicFacetOptions([...SUBSCRIPTION_STATUS_OPTIONS.map((s) => s.value), ...accounts.map((a) => a.estado_suscripcion)]),
+          },
+          {
+            key: 'onboarding',
+            label: 'Avance Onboarding',
+            value: facetFilters.onboarding,
+            options: [
+              { value: 'PENDIENTE', label: 'En proceso (< 100%)' },
+              { value: 'COMPLETO', label: 'Completado (100%)' },
+            ],
+          },
+        ]}
+        onFacetChange={(k, v) => setFacetFilters((prev) => ({ ...prev, [k]: v }))}
+        totalCount={accounts.length}
+        filteredCount={filteredAccounts.length}
+        onClearAll={() => {
+          setSearchTerm('');
+          setFacetFilters({ pod: 'ALL', plan: 'ALL', status: 'ALL', onboarding: 'ALL' });
+        }}
+        onExport={handleExportAccounts}
+      />
+
       {showCreateForm && (
         <Card className="p-4 border-sky-200 bg-sky-50/30">
           <form onSubmit={handleCreateAccount} className="space-y-3">
@@ -226,7 +352,7 @@ export const OnboardingAccountsView: React.FC = () => {
                 <EnterpriseSelect
                   value={planCodigo}
                   onChange={setPlanCodigo}
-                  options={PLAN_OPTIONS}
+                  options={planOptions}
                   size="sm"
                   searchable={false}
                 />
@@ -236,9 +362,9 @@ export const OnboardingAccountsView: React.FC = () => {
                 <EnterpriseSelect
                   value={podCode}
                   onChange={setPodCode}
-                  options={POD_OPTIONS}
+                  options={dynamicPodOptions}
                   size="sm"
-                  searchable={false}
+                  searchable
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -289,7 +415,11 @@ export const OnboardingAccountsView: React.FC = () => {
         <Card className="p-6 text-xs text-slate-500">Cargando cartera de empresas...</Card>
       ) : (
         <div className="space-y-3">
-          {accounts.map((acc) => {
+          {filteredAccounts.length === 0 ? (
+            <Card className="p-6 text-center text-xs text-slate-500">
+              No se encontraron empresas para los criterios seleccionados.
+            </Card>
+          ) : filteredAccounts.map((acc) => {
             const checklistItems: Array<{
               key: keyof SaasTenantOnboardingAccountDto['onboarding_checklist'];
               label: string;
@@ -338,7 +468,7 @@ export const OnboardingAccountsView: React.FC = () => {
                             `Plan actualizado para ${acc.razon_social}`
                           )
                         }
-                        options={PLAN_OPTIONS}
+                        options={planOptions}
                         size="xs"
                         searchable={false}
                       />
@@ -450,6 +580,18 @@ export const CustomerOrdersPipelineView: React.FC = () => {
   const [moneda, setMoneda] = useState<SupportedCurrency>('USD');
   const [notas, setNotas] = useState('');
 
+  // Filtro Inteligente Dinámico para Pedidos y Cotizaciones
+  const [orderSearch, setOrderSearch] = useState('');
+  const [orderFacets, setOrderFacets] = useState<Record<string, string>>({
+    pod: 'ALL',
+    cliente: 'ALL',
+    proveedor: 'ALL',
+    estado: 'ALL',
+    moneda: 'ALL',
+  });
+  const [orderDateFrom, setOrderDateFrom] = useState('');
+  const [orderDateTo, setOrderDateTo] = useState('');
+
   const loadAll = async () => {
     setLoading(true);
     try {
@@ -496,21 +638,88 @@ export const CustomerOrdersPipelineView: React.FC = () => {
     [catalog]
   );
 
+  const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (orderFacets.pod !== 'ALL' && o.pod_code !== orderFacets.pod) return false;
+      if (orderFacets.cliente !== 'ALL' && o.razon_social !== orderFacets.cliente) return false;
+      if (orderFacets.proveedor !== 'ALL' && (o.supplier_nombre || 'Directo Plataforma') !== orderFacets.proveedor) return false;
+      if (orderFacets.estado !== 'ALL' && o.estado_pedido !== orderFacets.estado) return false;
+      if (orderFacets.moneda !== 'ALL' && o.moneda !== orderFacets.moneda) return false;
+      const day = String(o.created_at || '').slice(0, 10);
+      if (orderDateFrom && day && day < orderDateFrom) return false;
+      if (orderDateTo && day && day > orderDateTo) return false;
+      if (!q) return true;
+      return `${o.order_id} ${o.razon_social} ${o.item_nombre || o.item_id} ${o.supplier_nombre || ''} ${o.notas_comerciales || ''}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [orders, orderSearch, orderFacets, orderDateFrom, orderDateTo]);
+
   const summary = useMemo(() => {
-    const active = orders.filter((o) => !['CERRADO_GANADO', 'ENTREGADO', 'CANCELADO'].includes(o.estado_pedido));
-    const closed = orders.filter((o) => o.estado_pedido === 'CERRADO_GANADO' || o.estado_pedido === 'ENTREGADO');
+    const active = filteredOrders.filter((o) => !['CERRADO_GANADO', 'ENTREGADO', 'CANCELADO'].includes(o.estado_pedido));
+    const closed = filteredOrders.filter((o) => o.estado_pedido === 'CERRADO_GANADO' || o.estado_pedido === 'ENTREGADO');
     const sumUsd = (list: SaasCustomerOrderDto[]) =>
-      list.reduce((acc, o) => acc + (o.moneda === 'MXN' ? o.subtotal / 19.8 : o.subtotal), 0);
-    const totalMargin = orders
+      list.reduce(
+        (acc, o) =>
+          acc + (o.moneda === 'MXN' ? o.subtotal / 19.8 : o.moneda === 'EUR' ? o.subtotal / 0.92 : o.subtotal),
+        0
+      );
+    const totalMargin = filteredOrders
       .filter((o) => o.estado_pedido !== 'CANCELADO')
       .reduce((acc, o) => acc + Number(o.margen_estimado || 0), 0);
     return {
-      totalCount: orders.length,
+      totalCount: filteredOrders.length,
       pipelineUsd: sumUsd(active),
       closedUsd: sumUsd(closed),
       totalMargin,
     };
-  }, [orders]);
+  }, [filteredOrders]);
+
+  const handleExportOrders = async (format: OperationalExportFormat) => {
+    const cols = [
+      'Folio',
+      'Cliente',
+      'Región / Pod',
+      'Producto / Servicio',
+      'Proveedor',
+      'Cant.',
+      'Moneda',
+      'Subtotal',
+      ...(canViewMargins ? ['Margen USD'] : []),
+      'Etapa',
+    ];
+    const rows = filteredOrders.map((o) => [
+      o.order_id,
+      o.razon_social,
+      o.pod_code,
+      o.item_nombre || o.item_id,
+      o.supplier_nombre || 'Directo Plataforma',
+      o.cantidad,
+      o.moneda,
+      o.subtotal,
+      ...(canViewMargins ? [typeof o.margen_estimado === 'number' ? o.margen_estimado : 0] : []),
+      o.estado_pedido,
+    ]);
+    const res = await exportTabularDatasetReport(format, {
+      filePrefix: 'ESD_Pedidos_Cotizaciones',
+      title: 'Pipeline de Pedidos y Cotizaciones',
+      filterSummary: Object.entries(orderFacets)
+        .filter(([, v]) => v !== 'ALL')
+        .map(([k, v]) => `${k.toUpperCase()}: ${v}`)
+        .join(' · ') || 'Todos los pedidos',
+      generatedAt: new Date().toLocaleString('es-MX'),
+      columns: cols,
+      rows,
+      kpis: [
+        { label: 'Pedidos', value: summary.totalCount, accent: 'indigo' },
+        { label: 'En Negociación', value: formatUsd(summary.pipelineUsd), accent: 'blue' },
+        { label: 'Cerrados', value: formatUsd(summary.closedUsd), accent: 'emerald' },
+        ...(canViewMargins ? [{ label: 'Margen Bruto', value: formatUsd(summary.totalMargin), accent: 'amber' as const }] : []),
+      ],
+    });
+    toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+  };
 
   const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -576,6 +785,37 @@ export const CustomerOrdersPipelineView: React.FC = () => {
           </Card>
         )}
       </div>
+
+      <SmartFilterExportBar
+        title="Filtro Inteligente"
+        subtitle="Filtra cotizaciones y pedidos dinámicamente por región, empresa, proveedor, etapa comercial, moneda y fechas."
+        searchValue={orderSearch}
+        onSearchChange={setOrderSearch}
+        searchPlaceholder="Buscar folio, cliente, SKU o nota..."
+        facets={[
+          { key: 'pod', label: 'Región / Pod', value: orderFacets.pod, options: buildDynamicFacetOptions(orders.map((o) => o.pod_code)) },
+          { key: 'cliente', label: 'Empresa Cliente', value: orderFacets.cliente, options: buildDynamicFacetOptions(orders.map((o) => o.razon_social)) },
+          { key: 'proveedor', label: 'Proveedor', value: orderFacets.proveedor, options: buildDynamicFacetOptions(orders.map((o) => o.supplier_nombre || 'Directo Plataforma')) },
+          { key: 'estado', label: 'Etapa Comercial', value: orderFacets.estado, options: buildDynamicFacetOptions([...ORDER_STATUS_OPTIONS.map((s) => s.value), ...orders.map((o) => o.estado_pedido)]) },
+          { key: 'moneda', label: 'Moneda', value: orderFacets.moneda, options: buildDynamicFacetOptions(orders.map((o) => o.moneda)) },
+        ]}
+        onFacetChange={(k, v) => setOrderFacets((prev) => ({ ...prev, [k]: v }))}
+        enableDateRange
+        dateLabel="Fecha Pedido"
+        dateFrom={orderDateFrom}
+        dateTo={orderDateTo}
+        onDateFromChange={setOrderDateFrom}
+        onDateToChange={setOrderDateTo}
+        totalCount={orders.length}
+        filteredCount={filteredOrders.length}
+        onClearAll={() => {
+          setOrderSearch('');
+          setOrderFacets({ pod: 'ALL', cliente: 'ALL', proveedor: 'ALL', estado: 'ALL', moneda: 'ALL' });
+          setOrderDateFrom('');
+          setOrderDateTo('');
+        }}
+        onExport={handleExportOrders}
+      />
 
       <Card className="p-4">
         <form onSubmit={handleCreateOrder} className="space-y-3">
@@ -660,7 +900,7 @@ export const CustomerOrdersPipelineView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {orders.map((ord) => (
+              {filteredOrders.map((ord) => (
                 <tr key={ord.order_id} className="hover:bg-slate-50/70">
                   <td className="py-2.5 pr-3 font-mono font-bold text-slate-800">{ord.order_id}</td>
                   <td className="py-2.5 pr-3">
