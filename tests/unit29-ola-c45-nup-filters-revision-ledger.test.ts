@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   buildLabelsPrintDocumentHtml,
   computeLabelImpositionPlan,
@@ -13,10 +15,22 @@ import {
   INITIAL_UNIFIED_OPERATIONAL_FILTERS,
 } from '../frontend-react/src/shared/utils/hierarchicalFilterHelpers.ts';
 import {
+  ALL_TENANT_ASSIGNABLE_ROLES,
+  TENANT_MODULE_CONFIG_ROLES,
+  isTenantPlaneRole,
+  resolveAllowedAdminTabsForRole,
+} from '../src/domain/services/SaasOrchestrationService.ts';
+import { createInitialDatabase } from '../cloud-simulator-api/seedData.mjs';
+import { ensureOla5ControlPlaneState } from '../cloud-simulator-api/ola5Sprint1Engine.mjs';
+import { ensureOla5Sprint3State } from '../cloud-simulator-api/ola5Sprint3Engine.mjs';
+import { ensureOla5Sprint4State } from '../cloud-simulator-api/ola5Sprint4Engine.mjs';
+import { ensureControlPlaneExecutiveState } from '../cloud-simulator-api/controlPlaneExecutiveEngine.mjs';
+import {
   appendEntityRevision,
   compareEntityRevisionsByCode,
   computeGitTokenDiff,
   computeRevisionDiff,
+  ensureOlaC45SeedAndRolesState,
   formatRevisionCode,
   generateRevisionStorytelling,
   getEntityRevisionHistory,
@@ -253,6 +267,71 @@ describe('Unit 29 — Ola C4.5: Imposición N-Up, Filtros Jerárquicos Homologad
       const orderHist = getEntityRevisionHistory(db, tenant, 'COMMERCIAL_ORDER', 'ORD-777');
       assert.equal(orderHist.revisions.length, 1);
       assert.equal(orderHist.revisions[0].revision_code, 'Rev A');
+    });
+  });
+
+  describe('4. Migración SQL 013, Roles de Configuración por Módulo y Semilla Completa de BD', () => {
+    it('valida Migración 013 (tabla universal_revision_ledger WORM + FORCE RLS + 5 roles por módulo)', () => {
+      const sql = fs.readFileSync(
+        path.join(process.cwd(), 'database/migrations/013_ola_c45_revision_ledger_and_module_config_roles.sql'),
+        'utf8'
+      );
+      assert.ok(sql.includes('CREATE TABLE IF NOT EXISTS public.universal_revision_ledger'));
+      assert.ok(sql.includes('ALTER TABLE public.universal_revision_ledger ENABLE ROW LEVEL SECURITY'));
+      assert.ok(sql.includes('ALTER TABLE public.universal_revision_ledger FORCE ROW LEVEL SECURITY'));
+      assert.ok(sql.includes('trg_revision_ledger_no_update_delete'));
+      for (const role of TENANT_MODULE_CONFIG_ROLES) {
+        assert.ok(sql.includes(`'${role}'`), `Falta seed del rol ${role} en Migración 013`);
+        assert.equal(isTenantPlaneRole(role), true);
+      }
+      assert.equal(ALL_TENANT_ASSIGNABLE_ROLES.length, 9);
+    });
+
+    it('aplica segregación estricta de pestañas de configuración por rol (SoD)', () => {
+      // ADMIN_SSO_TI configura SSO/Usuarios/Flags, NO Plantillas
+      const ssoTabs = resolveAllowedAdminTabsForRole('ADMIN_SSO_TI');
+      assert.ok(ssoTabs.includes('sso'));
+      assert.ok(ssoTabs.includes('usuarios'));
+      assert.ok(!ssoTabs.includes('reportes'));
+
+      // ADMIN_REPORTES configura Plantillas/Branding, NO SSO
+      const repTabs = resolveAllowedAdminTabsForRole('ADMIN_REPORTES');
+      assert.ok(repTabs.includes('reportes'));
+      assert.ok(repTabs.includes('branding'));
+      assert.ok(!repTabs.includes('sso'));
+
+      // ADMIN_CALIDAD y ADMIN_PLANTA con sus ámbitos propios
+      assert.ok(resolveAllowedAdminTabsForRole('ADMIN_CALIDAD').includes('equipos_instrumentos'));
+      assert.ok(resolveAllowedAdminTabsForRole('ADMIN_PLANTA').includes('jerarquia'));
+      assert.ok(resolveAllowedAdminTabsForRole('ADMIN_PLANTA').includes('turnos'));
+
+      // AUDITOR_EXTERNO solo consulta bitácora ISO (cero SSO ni edición)
+      assert.deepEqual(Array.from(resolveAllowedAdminTabsForRole('AUDITOR_EXTERNO')), ['audit']);
+    });
+
+    it('hidrata BD con las 5 personas de roles por módulo, plantillas N-Up y revisiones en todos los dominios', () => {
+      const db = createInitialDatabase();
+      ensureOla5ControlPlaneState(db);
+      ensureOla5Sprint3State(db);
+      ensureOla5Sprint4State(db);
+      ensureControlPlaneExecutiveState(db);
+      const t = db.tenants['TNT-PLEXUS-01'];
+      t.labelTemplates = [];
+      ensureOlaC45SeedAndRolesState(db);
+
+      const rolesSeeded = new Set(db.personas.map((p: { rol: string }) => p.rol));
+      for (const r of TENANT_MODULE_CONFIG_ROLES) {
+        assert.ok(rolesSeeded.has(r), `Falta persona demo con rol ${r}`);
+      }
+      assert.ok(t.labelTemplates.some((tpl: { id_plantilla: string }) => tpl.id_plantilla === 'TPL-A4-3X7'));
+      assert.ok(t.labelTemplates.some((tpl: { id_plantilla: string }) => tpl.id_plantilla === 'TPL-AVERY-3X7'));
+
+      const entityTypesSeeded = new Set(
+        (db.revision_ledger as Array<{ entity_type: string }>).map((r) => r.entity_type)
+      );
+      for (const expectedType of ['ASSET', 'QUALITY_METRIC', 'QUALITY_PROTOCOL', 'CAPA_TICKET', 'TENANT_ACCOUNT', 'COMMERCIAL_ORDER', 'SUPPORT_TICKET', 'CATALOG_ITEM', 'CMS_VERSION']) {
+        assert.ok(entityTypesSeeded.has(expectedType), `Falta ejemplo de revision_ledger para ${expectedType}`);
+      }
     });
   });
 });

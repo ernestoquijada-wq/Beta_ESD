@@ -32,7 +32,12 @@ export const TENANT_ASSIGNABLE_ROLE_SET = new Set([
   'ADMIN',
   'SUPERVISOR',
   'TECNICO_CAPA',
-  'AUDITOR'
+  'AUDITOR',
+  'ADMIN_SSO_TI',
+  'ADMIN_REPORTES',
+  'ADMIN_CALIDAD',
+  'ADMIN_PLANTA',
+  'AUDITOR_EXTERNO'
 ]);
 
 export const VALID_AI_PROVIDERS = new Set([

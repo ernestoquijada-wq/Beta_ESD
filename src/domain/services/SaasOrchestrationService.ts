@@ -44,6 +44,83 @@ export const TENANT_ASSIGNABLE_ROLES: ReadonlyArray<TenantPlaneRole> = [
   'AUDITOR',
 ];
 
+export const TENANT_MODULE_CONFIG_ROLES: ReadonlyArray<TenantPlaneRole> = [
+  'ADMIN_SSO_TI',
+  'ADMIN_REPORTES',
+  'ADMIN_CALIDAD',
+  'ADMIN_PLANTA',
+  'AUDITOR_EXTERNO',
+];
+
+export const ALL_TENANT_ASSIGNABLE_ROLES: ReadonlyArray<TenantPlaneRole> = [
+  ...TENANT_ASSIGNABLE_ROLES,
+  ...TENANT_MODULE_CONFIG_ROLES,
+];
+
+export const TENANT_ROLE_METADATA: Record<
+  string,
+  { label: string; scope: string; allowedAdminTabs: ReadonlyArray<string> }
+> = {
+  CLIENT_ADMIN: {
+    label: 'CLIENT_ADMIN · Administrador General Empresa',
+    scope: 'Acceso total a los 10 módulos de configuración del Tenant Plane y Facturación',
+    allowedAdminTabs: ['flags', 'jerarquia', 'equipos_instrumentos', 'turnos', 'usuarios', 'audit', 'branding', 'reportes', 'ia', 'sso'],
+  },
+  ADMIN: {
+    label: 'ADMIN · Administrador Corporativo',
+    scope: 'Acceso completo a configuración, SSO, plantillas, usuarios y operación',
+    allowedAdminTabs: ['flags', 'jerarquia', 'equipos_instrumentos', 'turnos', 'usuarios', 'audit', 'branding', 'reportes', 'ia', 'sso'],
+  },
+  ADMIN_SSO_TI: {
+    label: 'ADMIN_SSO_TI · Admin TI, SSO & Seguridad',
+    scope: 'Configura SSO Entra ID, Google Workspace OAuth, BYOS, Feature Flags y Usuarios RBAC',
+    allowedAdminTabs: ['sso', 'flags', 'usuarios', 'audit'],
+  },
+  ADMIN_REPORTES: {
+    label: 'ADMIN_REPORTES · Admin Plantillas y BI',
+    scope: 'Configura Plantillas de Reportes, Branding y DataHub ETL (sin acceso a SSO)',
+    allowedAdminTabs: ['reportes', 'branding'],
+  },
+  ADMIN_CALIDAD: {
+    label: 'ADMIN_CALIDAD · Admin Calidad S20.20',
+    scope: 'Configura Protocolos, Banco de Preguntas, Instrumentos NIST, SOPs y cierres CAPA',
+    allowedAdminTabs: ['equipos_instrumentos', 'audit'],
+  },
+  ADMIN_PLANTA: {
+    label: 'ADMIN_PLANTA · Admin Planta y Topología',
+    scope: 'Configura Jerarquía, Secuencias por Sede, Turnos, Inventario y Etiquetas N-Up',
+    allowedAdminTabs: ['jerarquia', 'turnos', 'equipos_instrumentos'],
+  },
+  AUDITOR_EXTERNO: {
+    label: 'AUDITOR_EXTERNO · Auditor ISO / ANSI (Solo Lectura)',
+    scope: 'Consulta Audit Trail ISO y UniversalRevisionLedger (Git Diff + Narrativa) sin edición',
+    allowedAdminTabs: ['audit'],
+  },
+  SUPERVISOR: {
+    label: 'SUPERVISOR · Supervisor Operativo EPA',
+    scope: 'Operación en planta, inventario, calidad, CAPA y reportes',
+    allowedAdminTabs: [],
+  },
+  TECNICO_CAPA: {
+    label: 'TECNICO_CAPA · Especialista CAPA',
+    scope: 'Resolución de tickets CAPA, verificaciones y SOPs',
+    allowedAdminTabs: [],
+  },
+  AUDITOR: {
+    label: 'AUDITOR · Auditor de Piso (Kiosco)',
+    scope: 'Ejecución de auditorías y verificaciones en piso',
+    allowedAdminTabs: [],
+  },
+};
+
+export function resolveAllowedAdminTabsForRole(role: string | null | undefined): ReadonlyArray<string> {
+  const upper = String(role || '').trim().toUpperCase();
+  if (upper === 'SAAS_OWNER' || upper === 'CLIENT_ADMIN' || upper === 'ADMIN') {
+    return ['flags', 'jerarquia', 'equipos_instrumentos', 'turnos', 'usuarios', 'audit', 'branding', 'reportes', 'ia', 'sso'];
+  }
+  return TENANT_ROLE_METADATA[upper]?.allowedAdminTabs || [];
+}
+
 export const AI_PROVIDER_CATALOG: ReadonlyArray<{
   provider: AiModelProviderType;
   label: string;
@@ -76,7 +153,12 @@ export function isTenantPlaneRole(role: string | null | undefined): role is Tena
     upper === 'ADMIN' ||
     upper === 'SUPERVISOR' ||
     upper === 'TECNICO_CAPA' ||
-    upper === 'AUDITOR'
+    upper === 'AUDITOR' ||
+    upper === 'ADMIN_SSO_TI' ||
+    upper === 'ADMIN_REPORTES' ||
+    upper === 'ADMIN_CALIDAD' ||
+    upper === 'ADMIN_PLANTA' ||
+    upper === 'AUDITOR_EXTERNO'
   );
 }
 

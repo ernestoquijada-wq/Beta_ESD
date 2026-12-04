@@ -96,6 +96,36 @@ export const ROLES = {
     plane: 'TENANT',
     modulos: ['dashboard', 'kiosco', 'sops', 'copiloto_ia'],
     permisos: ['assets:view', 'sops:view', 'kiosk:execute']
+  },
+  ADMIN_SSO_TI: {
+    rol: 'ADMIN_SSO_TI',
+    plane: 'TENANT',
+    modulos: ['dashboard', 'admin', 'copiloto_ia'],
+    permisos: ['config:sso', 'config:google_workspace', 'config:flags', 'config:usuarios', 'audit:view', 'revisions:view']
+  },
+  ADMIN_REPORTES: {
+    rol: 'ADMIN_REPORTES',
+    plane: 'TENANT',
+    modulos: ['dashboard', 'datahub', 'admin', 'copiloto_ia'],
+    permisos: ['config:reportes', 'config:branding', 'reports:generate', 'datahub:manage', 'revisions:view', 'revisions:export']
+  },
+  ADMIN_CALIDAD: {
+    rol: 'ADMIN_CALIDAD',
+    plane: 'TENANT',
+    modulos: ['dashboard', 'kiosco', 'calidad', 'sops', 'capa', 'admin', 'copiloto_ia'],
+    permisos: ['config:calidad', 'config:instrumentos', 'quality:view', 'quality:write', 'sops:write', 'capa:view', 'capa:resolve', 'revisions:view', 'revisions:export']
+  },
+  ADMIN_PLANTA: {
+    rol: 'ADMIN_PLANTA',
+    plane: 'TENANT',
+    modulos: ['dashboard', 'kiosco', 'estructura', 'capa', 'admin', 'copiloto_ia'],
+    permisos: ['config:jerarquia', 'config:turnos', 'config:etiquetas', 'assets:view', 'assets:write', 'map:edit', 'revisions:view']
+  },
+  AUDITOR_EXTERNO: {
+    rol: 'AUDITOR_EXTERNO',
+    plane: 'TENANT',
+    modulos: ['dashboard', 'estructura', 'calidad', 'sops', 'capa', 'datahub', 'admin'],
+    permisos: ['assets:view', 'quality:view', 'capa:view', 'sops:view', 'audit:view', 'revisions:view', 'revisions:export']
   }
 };
 
@@ -236,6 +266,61 @@ export function createInitialDatabase() {
         ultimo_acceso: isoNow
       },
       {
+        email: 'roberto.ti@plexus-esd.com',
+        nombre: 'Roberto Díaz (Admin TI & SSO)',
+        rol: 'ADMIN_SSO_TI',
+        tenant_id: 'TNT-PLEXUS-01',
+        org_id: 'ORG-PLEXUS-GLOBAL',
+        id_planta: 'GLOBAL',
+        idp: 'MICROSOFT_ENTRA_OIDC',
+        activo: true,
+        ultimo_acceso: isoNow
+      },
+      {
+        email: 'elena.reportes@plexus-esd.com',
+        nombre: 'Elena Vargas (Admin Plantillas & Reportes)',
+        rol: 'ADMIN_REPORTES',
+        tenant_id: 'TNT-PLEXUS-01',
+        org_id: 'ORG-PLEXUS-GLOBAL',
+        id_planta: 'GLOBAL',
+        idp: 'GOOGLE_WORKSPACE_OIDC',
+        activo: true,
+        ultimo_acceso: isoNow
+      },
+      {
+        email: 'javier.calidad@plexus-esd.com',
+        nombre: 'Javier Morales (Admin Calidad S20.20)',
+        rol: 'ADMIN_CALIDAD',
+        tenant_id: 'TNT-PLEXUS-01',
+        org_id: 'ORG-PLEXUS-GLOBAL',
+        id_planta: 'GLOBAL',
+        idp: 'MICROSOFT_ENTRA_OIDC',
+        activo: true,
+        ultimo_acceso: isoNow
+      },
+      {
+        email: 'fernando.planta@plexus-esd.com',
+        nombre: 'Fernando Cruz (Admin Planta & Topología)',
+        rol: 'ADMIN_PLANTA',
+        tenant_id: 'TNT-PLEXUS-01',
+        org_id: 'ORG-PLEXUS-GLOBAL',
+        id_planta: 'PLT-AZT-01',
+        idp: 'MICROSOFT_ENTRA_OIDC',
+        activo: true,
+        ultimo_acceso: isoNow
+      },
+      {
+        email: 'claudia.iso@tuv-auditor.com',
+        nombre: 'Claudia Herrera (Auditor Externo ISO/ANSI)',
+        rol: 'AUDITOR_EXTERNO',
+        tenant_id: 'TNT-PLEXUS-01',
+        org_id: 'ORG-PLEXUS-GLOBAL',
+        id_planta: 'GLOBAL',
+        idp: 'GOOGLE_WORKSPACE_OIDC',
+        activo: true,
+        ultimo_acceso: isoNow
+      },
+      {
         email: 'patricia.vega@esdcloud.io',
         nombre: 'Patricia Vega (Dirección Corporativa SaaS)',
         rol: 'SAAS_CORPORATE_DIRECTOR',
@@ -314,6 +399,19 @@ export function createInitialDatabase() {
           ui: {
             theme_mode: 'light',
             color_primario: '#1e40af',
+            report_template_config: {
+              companyName: 'Plexus EPA Operations',
+              documentControlCode: 'FOR-ESD-014 Rev. 04',
+              headerColorHex: '#0F4C81',
+              footerText: 'Documento controlado · Trazabilidad oficial ANSI/ESD S20.20 & ISO 9001',
+              pdfOrientation: 'landscape',
+              includeKpiSummary: true,
+              includeFilterCriteria: true,
+              includeTimestamp: true,
+              googleWorkspaceAuthMode: 'PLATFORM_DEFAULT',
+              googleDriveApiVersion: 'v3',
+              googleAutoCreateFolder: true
+            },
             feature_flags: createDefaultFeatureFlags(),
             etl_profiles: [
               {

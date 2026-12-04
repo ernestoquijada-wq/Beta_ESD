@@ -120,6 +120,7 @@ import {
   canSaasRolePerform,
   isControlPlaneRole,
   normalizeControlPlaneRole,
+  resolveAllowedAdminTabsForRole,
 } from '../../src/domain/services/SaasOrchestrationService';
 import { AgenticCopilotDrawer } from './features/copilot/AgenticCopilotDrawer';
 import { LocalCloudToolbar } from './features/workspace/LocalCloudToolbar';
@@ -226,10 +227,23 @@ const WorkspaceScreen: React.FC<{
   const [matchedSopByTicket, setMatchedSopByTicket] = useState<Record<string, CapaMatchedSopCitation | null>>({});
   const [lifecycleAssetId, setLifecycleAssetId] = useState<string | null>(null);
 
+  const allowedAdminTabs = useMemo(
+    () => resolveAllowedAdminTabsForRole(session?.rol),
+    [session?.rol]
+  );
+  const canConfigureSso = canManageBilling || String(session?.rol || '').toUpperCase() === 'ADMIN_SSO_TI';
+
+  // Auto-ajusta pestaña activa de administración al primer módulo autorizado por rol
+  useEffect(() => {
+    if (allowedAdminTabs.length > 0 && !allowedAdminTabs.includes(adminSubTab)) {
+      setAdminSubTab(allowedAdminTabs[0] as AdminSubTabKey);
+    }
+  }, [allowedAdminTabs, adminSubTab]);
+
   // Aviso por rol cuando el usuario intenta exportar a Google Workspace y TI aún no lo activa en SSO
   useEffect(() => {
     const handleGoogleNotConfigured = () => {
-      if (canManageBilling) {
+      if (canConfigureSso) {
         toast.warning('Google Workspace pendiente de activación', {
           description:
             'Configura la integración OAuth 2.0 en Configuración y SSO para habilitar creación directa en Google Sheets, Docs y Slides.',
@@ -254,7 +268,7 @@ const WorkspaceScreen: React.FC<{
     window.addEventListener(GOOGLE_WORKSPACE_OAUTH_SETUP_EVENT, handleGoogleNotConfigured);
     return () =>
       window.removeEventListener(GOOGLE_WORKSPACE_OAUTH_SETUP_EVENT, handleGoogleNotConfigured);
-  }, [canManageBilling, activePlaneView, activeSiteId, switchWorkspaceContext]);
+  }, [canConfigureSso, activePlaneView, activeSiteId, switchWorkspaceContext]);
 
   const loadNoCodeRuntime = useCallback(async () => {
     try {
@@ -1184,17 +1198,18 @@ const WorkspaceScreen: React.FC<{
     }
 
     if (activeNavId === 'admin') {
+      const allowedSet = new Set(allowedAdminTabs);
       const tabs: Array<{ id: AdminSubTabKey; label: string; show?: boolean }> = [
-        { id: 'flags', label: 'Feature Flags' },
-        { id: 'jerarquia', label: 'Jerarquía & Secuencias por Sede' },
-        { id: 'equipos_instrumentos', label: 'Equipos, Campos e Instrumentos NIST' },
-        { id: 'turnos', label: 'Turnos por Planta' },
-        { id: 'usuarios', label: 'Usuarios RBAC' },
-        { id: 'audit', label: 'Audit Trail ISO' },
-        { id: 'branding', label: 'Identidad & Tema' },
-        { id: 'reportes', label: 'Plantillas de Reportes' },
-        { id: 'ia', label: 'IA Corporativa & BYOM' },
-        { id: 'sso', label: 'SSO Entra ID & BYOS' },
+        { id: 'flags', label: 'Feature Flags', show: allowedSet.has('flags') },
+        { id: 'jerarquia', label: 'Jerarquía & Secuencias por Sede', show: allowedSet.has('jerarquia') },
+        { id: 'equipos_instrumentos', label: 'Equipos, Campos e Instrumentos NIST', show: allowedSet.has('equipos_instrumentos') },
+        { id: 'turnos', label: 'Turnos por Planta', show: allowedSet.has('turnos') },
+        { id: 'usuarios', label: 'Usuarios RBAC', show: allowedSet.has('usuarios') },
+        { id: 'audit', label: 'Audit Trail ISO', show: allowedSet.has('audit') },
+        { id: 'branding', label: 'Identidad & Tema', show: allowedSet.has('branding') },
+        { id: 'reportes', label: 'Plantillas de Reportes', show: allowedSet.has('reportes') },
+        { id: 'ia', label: 'IA Corporativa & BYOM', show: allowedSet.has('ia') },
+        { id: 'sso', label: 'SSO Entra ID & BYOS', show: allowedSet.has('sso') },
       ];
 
       return (
@@ -1307,7 +1322,7 @@ const WorkspaceScreen: React.FC<{
           {adminSubTab === 'branding' && <BrandingIdentityPanel />}
           {adminSubTab === 'reportes' && (
             <ReportTemplatesConfigPanel
-              onOpenSsoSettings={canManageBilling ? () => setAdminSubTab('sso') : undefined}
+              onOpenSsoSettings={canConfigureSso ? () => setAdminSubTab('sso') : undefined}
             />
           )}
           {adminSubTab === 'ia' && <AiSecurityVaultPanel />}

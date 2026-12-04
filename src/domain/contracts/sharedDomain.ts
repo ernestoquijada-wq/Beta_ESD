@@ -31,7 +31,20 @@ export type ControlPlaneRole =
   | 'SAAS_OPS'
   | 'SAAS_MARKETING';
 
-export type TenantPlaneRole = 'CLIENT_ADMIN' | 'ADMIN' | 'SUPERVISOR' | 'TECNICO_CAPA' | 'AUDITOR';
+export type TenantModuleConfigRole =
+  | 'ADMIN_SSO_TI'
+  | 'ADMIN_REPORTES'
+  | 'ADMIN_CALIDAD'
+  | 'ADMIN_PLANTA'
+  | 'AUDITOR_EXTERNO';
+
+export type TenantPlaneRole =
+  | 'CLIENT_ADMIN'
+  | 'ADMIN'
+  | 'SUPERVISOR'
+  | 'TECNICO_CAPA'
+  | 'AUDITOR'
+  | TenantModuleConfigRole;
 
 export type CorporateRole = ControlPlaneRole | TenantPlaneRole;
 

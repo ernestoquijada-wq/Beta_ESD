@@ -19,11 +19,12 @@ import { Card, Switch } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import {
   AI_PROVIDER_CATALOG,
-  TENANT_ASSIGNABLE_ROLES,
+  ALL_TENANT_ASSIGNABLE_ROLES,
+  TENANT_ROLE_METADATA,
   filterDirectoryForTenantPlane,
 } from '../../../../src/domain/services/SaasOrchestrationService';
 
-const ASSIGNABLE_ROLES: ReadonlyArray<TenantPlaneRole> = TENANT_ASSIGNABLE_ROLES;
+const ASSIGNABLE_ROLES: ReadonlyArray<TenantPlaneRole> = ALL_TENANT_ASSIGNABLE_ROLES;
 
 export const UsersRbacPanel: React.FC<{ plants: WorkspacePlantCatalogItem[] }> = ({ plants }) => {
   const { repositories } = useEnterpriseContext();
@@ -109,8 +110,12 @@ export const UsersRbacPanel: React.FC<{ plants: WorkspacePlantCatalogItem[] }> =
               <EnterpriseSelect
                 value={rol}
                 onChange={(v) => setRol(v as CorporateRole)}
-                searchable={false}
-                options={ASSIGNABLE_ROLES.map((r) => ({ value: r, label: r }))}
+                searchable
+                options={ASSIGNABLE_ROLES.map((r) => ({
+                  value: r,
+                  label: TENANT_ROLE_METADATA[r]?.label || r,
+                  meta: TENANT_ROLE_METADATA[r]?.scope,
+                }))}
               />
             </div>
             <div>

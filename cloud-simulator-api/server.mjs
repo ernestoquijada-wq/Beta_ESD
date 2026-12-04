@@ -81,6 +81,7 @@ import {
 import {
   appendEntityRevision,
   compareEntityRevisionsByCode,
+  ensureOlaC45SeedAndRolesState,
   ensureRevisionLedgerStore,
   getEntityRevisionHistory,
   recordAutoRevisionForOperation
@@ -247,6 +248,7 @@ function ensureTenantOperationalDefaults(db) {
   if (ensureControlPlaneExecutiveState(db)) dirty = true;
   if (ensureNoCodeOrchestratorState(db)) dirty = true;
   if (ensureOlaC4State(db)) dirty = true;
+  if (ensureOlaC45SeedAndRolesState(db)) dirty = true;
   return dirty;
 }
 

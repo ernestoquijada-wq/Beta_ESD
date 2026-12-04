@@ -478,9 +478,33 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: asset1.id_activo,
       entity_label: asset1.descripcion,
       changed_at: '2026-11-05T14:15:00.000Z',
-      actor_email: 'ernesto.quijada@esdcontrol.io',
-      actor_role: 'SAAS_OWNER',
+      actor_email: 'fernando.planta@plexus-esd.com',
+      actor_role: 'ADMIN_PLANTA',
       change_reason: 'Reubicación a Cuadrante SMT-A1 y ajuste de frecuencia de auditoría de 14 a 7 días por criticidad OEM',
+      change_kind: 'UPDATE',
+      snapshot_json: {
+        id_activo: asset1.id_activo,
+        descripcion: asset1.descripcion,
+        tipo_activo: asset1.tipo_activo,
+        id_planta: asset1.id_planta,
+        id_area: asset1.id_area,
+        org_node_path: asset1.org_node_path || 'Planta Azteca / Nave 1 / Cuadrante SMT-A1',
+        frecuencia_dias: Number(asset1.frecuencia_dias || 7),
+        estado: asset1.estado || 'ACTIVO',
+        id_formulario_default: asset1.id_formulario_default || 'FRM-S2020-DIARIO',
+        coord_x: 22,
+        coord_y: 30,
+      },
+    });
+    appendEntityRevision(db, {
+      tenant_id: tenantId,
+      entity_type: 'ASSET',
+      entity_id: asset1.id_activo,
+      entity_label: asset1.descripcion,
+      changed_at: '2026-12-02T09:45:00.000Z',
+      actor_email: 'javier.calidad@plexus-esd.com',
+      actor_role: 'ADMIN_CALIDAD',
+      change_reason: 'Sincronización de coordenadas CAD 2D/3D definitivas y validación de etiqueta híbrida QR + Code 128',
       change_kind: 'UPDATE',
       snapshot_json: {
         id_activo: asset1.id_activo,
@@ -498,7 +522,53 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
     });
   }
 
-  // 2. Semilla Ingeniería: Primera Pregunta de Calidad (Rev A → Rev B)
+  // 1b. Segundo activo en planta (Ionizador ESD-0003: Rev A → Rev B)
+  const asset3 = (activeTenant.activos || []).find((a) => a.id_activo === 'ESD-0003');
+  if (asset3) {
+    appendEntityRevision(db, {
+      tenant_id: tenantId,
+      entity_type: 'ASSET',
+      entity_id: asset3.id_activo,
+      entity_label: asset3.descripcion,
+      changed_at: '2026-10-20T11:00:00.000Z',
+      actor_email: 'fernando.planta@plexus-esd.com',
+      actor_role: 'ADMIN_PLANTA',
+      change_reason: 'Alta inicial de ionizador de banco SIMCO en Línea SMT',
+      change_kind: 'CREATE',
+      snapshot_json: {
+        id_activo: asset3.id_activo,
+        descripcion: asset3.descripcion,
+        tipo_activo: asset3.tipo_activo,
+        id_planta: asset3.id_planta,
+        id_area: asset3.id_area,
+        frecuencia_dias: 30,
+        estado: 'ACTIVO',
+      },
+    });
+    appendEntityRevision(db, {
+      tenant_id: tenantId,
+      entity_type: 'ASSET',
+      entity_id: asset3.id_activo,
+      entity_label: asset3.descripcion,
+      changed_at: '2026-11-29T15:30:00.000Z',
+      actor_email: 'javier.calidad@plexus-esd.com',
+      actor_role: 'ADMIN_CALIDAD',
+      change_reason: 'Incremento de frecuencia de verificación de balance iónico (30d → 7d) tras alerta predictiva STM3.1',
+      change_kind: 'UPDATE',
+      snapshot_json: {
+        id_activo: asset3.id_activo,
+        descripcion: asset3.descripcion,
+        tipo_activo: asset3.tipo_activo,
+        id_planta: asset3.id_planta,
+        id_area: asset3.id_area,
+        frecuencia_dias: Number(asset3.frecuencia_dias || 7),
+        estado: asset3.estado || 'ACTIVO',
+        id_formulario_default: asset3.id_formulario_default || 'FRM-IONIZADORES',
+      },
+    });
+  }
+
+  // 2. Semilla Ingeniería: Pregunta de Calidad y Protocolo (Rev A → Rev B → Rev C)
   const metric1 = (activeTenant.preguntas || [])[0];
   if (metric1) {
     appendEntityRevision(db, {
@@ -508,8 +578,8 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_label: metric1.texto_pregunta,
       changed_at: '2026-09-18T10:00:00.000Z',
       actor_email: 'auditor.iso@plexus.com',
-      actor_role: 'INGENIERO_CALIDAD',
-      change_reason: 'Definición inicial de criterio resistivo ANSI/ESD S20.20 Tabla 3',
+      actor_role: 'ADMIN_CALIDAD',
+      change_reason: 'Definición inicial de criterio resistivo ANSI/ESD S20.20-2014 Tabla 3',
       change_kind: 'CREATE',
       snapshot_json: {
         id_pregunta: metric1.id_pregunta,
@@ -519,7 +589,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
         valor_max: 1e9,
         unidad_medida: metric1.unidad_medida || 'Ω',
         norma_referencia: 'ANSI/ESD S20.20-2014',
-        obligatoria: true,
+        obligatoria: false,
       },
     });
     appendEntityRevision(db, {
@@ -528,9 +598,9 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: metric1.id_pregunta,
       entity_label: metric1.texto_pregunta,
       changed_at: '2026-11-18T16:40:00.000Z',
-      actor_email: 'ernesto.quijada@esdcontrol.io',
-      actor_role: 'SAAS_OWNER',
-      change_reason: 'Actualización a ANSI/ESD S20.20-2021: endurecimiento del límite inferior de 1×10^5 Ω a 1×10^6 Ω',
+      actor_email: 'javier.calidad@plexus-esd.com',
+      actor_role: 'ADMIN_CALIDAD',
+      change_reason: 'Actualización a ANSI/ESD S20.20-2021: endurecimiento del límite inferior de 1×10^5 Ω a 1×10^6 Ω y candado STRICT_BLOCK',
       change_kind: 'UPDATE',
       snapshot_json: {
         id_pregunta: metric1.id_pregunta,
@@ -545,6 +615,46 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
     });
   }
 
+  const proto1 = (activeTenant.formularios || [])[0];
+  if (proto1) {
+    appendEntityRevision(db, {
+      tenant_id: tenantId,
+      entity_type: 'QUALITY_PROTOCOL',
+      entity_id: proto1.id_formulario,
+      entity_label: proto1.nombre_formulario,
+      changed_at: '2026-10-01T09:00:00.000Z',
+      actor_email: 'javier.calidad@plexus-esd.com',
+      actor_role: 'ADMIN_CALIDAD',
+      change_reason: 'Emisión inicial de protocolo diario EPA (frecuencia semanal)',
+      change_kind: 'CREATE',
+      snapshot_json: {
+        id_formulario: proto1.id_formulario,
+        nombre_formulario: proto1.nombre_formulario,
+        frecuencia_dias: 7,
+        preguntas_ids: (proto1.preguntas_ids || []).slice(0, 2),
+        activo: true,
+      },
+    });
+    appendEntityRevision(db, {
+      tenant_id: tenantId,
+      entity_type: 'QUALITY_PROTOCOL',
+      entity_id: proto1.id_formulario,
+      entity_label: proto1.nombre_formulario,
+      changed_at: '2026-11-24T13:15:00.000Z',
+      actor_email: 'javier.calidad@plexus-esd.com',
+      actor_role: 'ADMIN_CALIDAD',
+      change_reason: 'Ajuste de recurrencia operativa y vinculación completa de preguntas S20.20-2021',
+      change_kind: 'UPDATE',
+      snapshot_json: {
+        id_formulario: proto1.id_formulario,
+        nombre_formulario: proto1.nombre_formulario,
+        frecuencia_dias: Number(proto1.frecuencia_dias || 1),
+        preguntas_ids: proto1.preguntas_ids || [],
+        activo: proto1.activo !== false,
+      },
+    });
+  }
+
   // 3. Semilla CAPA: Primer ticket CAPA (Rev A → Rev B)
   const capa1 = (activeTenant.tickets || [])[0];
   if (capa1) {
@@ -554,8 +664,8 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: capa1.id_ticket,
       entity_label: `${capa1.id_ticket} · ${capa1.id_activo}`,
       changed_at: capa1.fecha_creacion || '2026-11-28T09:00:00.000Z',
-      actor_email: 'kiosco.epa@plexus.com',
-      actor_role: 'AUDITOR_PISO',
+      actor_email: 'ana.ruiz@plexus-esd.com',
+      actor_role: 'AUDITOR',
       change_reason: 'Apertura automática de ticket CAPA por lectura fuera de especificación S20.20',
       change_kind: 'CREATE',
       snapshot_json: {
@@ -573,8 +683,8 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: capa1.id_ticket,
       entity_label: `${capa1.id_ticket} · ${capa1.id_activo}`,
       changed_at: '2026-12-01T11:20:00.000Z',
-      actor_email: 'ing.calidad@plexus.com',
-      actor_role: 'INGENIERO_CALIDAD',
+      actor_email: 'javier.calidad@plexus-esd.com',
+      actor_role: 'ADMIN_CALIDAD',
       change_reason: 'Enrutamiento multidisciplinario hacia Mantenimiento Eléctrico y asignación de instrumento NIST',
       change_kind: 'WORKFLOW',
       snapshot_json: {
@@ -585,6 +695,276 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
         asignado_a_nombre: capa1.asignado_a_nombre || 'Equipo Mantenimiento EPA',
         lectura_resumen: capa1.lectura_resumen || '58 V (fuera de ±35V)',
         sintoma_notas: capa1.sintoma_notas || capa1.notas || 'Desbalance de ionizador detectado en auditoría.',
+      },
+    });
+  }
+
+  // 4. Semilla Ventas / Comercial (Cuenta Corporativa + Pedido Comercial)
+  appendEntityRevision(db, {
+    tenant_id: tenantId,
+    entity_type: 'TENANT_ACCOUNT',
+    entity_id: 'TNT-PLEXUS-01',
+    entity_label: 'Plexus Manufactura Electrónica S.A. de C.V.',
+    changed_at: '2026-08-10T10:00:00.000Z',
+    actor_email: 'sofia.ramirez@esdcloud.io',
+    actor_role: 'SAAS_SALES_B2B',
+    change_reason: 'Alta inicial de cuenta corporativa en Plan PRO Multi-Site',
+    change_kind: 'CREATE',
+    snapshot_json: {
+      tenant_id: 'TNT-PLEXUS-01',
+      razon_social: 'Plexus Manufactura Electrónica S.A. de C.V.',
+      plan_codigo: 'PRO_MULTI_SITE',
+      estado_suscripcion: 'TRIAL',
+      pod_code: 'MX-BAJIO',
+    },
+  });
+  appendEntityRevision(db, {
+    tenant_id: tenantId,
+    entity_type: 'TENANT_ACCOUNT',
+    entity_id: 'TNT-PLEXUS-01',
+    entity_label: 'Plexus Manufactura Electrónica S.A. de C.V.',
+    changed_at: '2026-10-15T17:30:00.000Z',
+    actor_email: 'sofia.ramirez@esdcloud.io',
+    actor_role: 'SAAS_SALES_B2B',
+    change_reason: 'Upgrade anual a Enterprise AI con SSO Entra ID, BYOS y 5 plantas activas',
+    change_kind: 'STATUS_CHANGE',
+    snapshot_json: {
+      tenant_id: 'TNT-PLEXUS-01',
+      razon_social: 'Plexus Manufactura Electrónica S.A. de C.V.',
+      plan_codigo: 'ENTERPRISE_AI',
+      estado_suscripcion: 'ACTIVO',
+      pod_code: 'MX-BAJIO',
+    },
+  });
+
+  const cp = db.controlPlane || db.control_plane || {};
+
+  const firstOrder = (cp.saasCustomerOrders || cp.customer_orders || db.executive_orders || [])[0];
+  if (firstOrder) {
+    appendEntityRevision(db, {
+      tenant_id: tenantId,
+      entity_type: 'COMMERCIAL_ORDER',
+      entity_id: firstOrder.order_id,
+      entity_label: `${firstOrder.order_id} · ${firstOrder.razon_social || ''}`,
+      changed_at: '2026-11-10T12:00:00.000Z',
+      actor_email: 'sofia.ramirez@esdcloud.io',
+      actor_role: 'SAAS_SALES_B2B',
+      change_reason: 'Emisión inicial de cotización B2B',
+      change_kind: 'CREATE',
+      snapshot_json: {
+        order_id: firstOrder.order_id,
+        razon_social: firstOrder.razon_social,
+        cantidad: firstOrder.cantidad,
+        subtotal: firstOrder.subtotal,
+        estado_pedido: 'COTIZADO',
+      },
+    });
+    appendEntityRevision(db, {
+      tenant_id: tenantId,
+      entity_type: 'COMMERCIAL_ORDER',
+      entity_id: firstOrder.order_id,
+      entity_label: `${firstOrder.order_id} · ${firstOrder.razon_social || ''}`,
+      changed_at: '2026-11-22T15:00:00.000Z',
+      actor_email: 'sofia.ramirez@esdcloud.io',
+      actor_role: 'SAAS_SALES_B2B',
+      change_reason: 'Confirmación de orden de compra y paso a seguimiento de entrega',
+      change_kind: 'STATUS_CHANGE',
+      snapshot_json: {
+        order_id: firstOrder.order_id,
+        razon_social: firstOrder.razon_social,
+        cantidad: firstOrder.cantidad,
+        subtotal: firstOrder.subtotal,
+        estado_pedido: firstOrder.estado_pedido || 'EN_NEGOCIACION',
+      },
+    });
+  }
+
+  // 5. Semilla Mesa de Soporte & JIT
+  const firstSupport = (cp.supportTickets || db.support_tickets || cp.support_tickets || [])[0];
+  if (firstSupport) {
+    appendEntityRevision(db, {
+      tenant_id: tenantId,
+      entity_type: 'SUPPORT_TICKET',
+      entity_id: firstSupport.id_ticket_soporte,
+      entity_label: `${firstSupport.id_ticket_soporte} · ${firstSupport.asunto}`,
+      changed_at: '2026-11-29T08:40:00.000Z',
+      actor_email: 'valeria.soto@esdcloud.io',
+      actor_role: 'SAAS_SUPPORT_L1',
+      change_reason: 'Recepción de ticket en Mesa de Soporte Regional L1',
+      change_kind: 'CREATE',
+      snapshot_json: {
+        id_ticket_soporte: firstSupport.id_ticket_soporte,
+        asunto: firstSupport.asunto,
+        severidad: firstSupport.severidad,
+        estado: 'ABIERTO',
+        assigned_tier: 'L1',
+      },
+    });
+    appendEntityRevision(db, {
+      tenant_id: tenantId,
+      entity_type: 'SUPPORT_TICKET',
+      entity_id: firstSupport.id_ticket_soporte,
+      entity_label: `${firstSupport.id_ticket_soporte} · ${firstSupport.asunto}`,
+      changed_at: '2026-12-01T14:05:00.000Z',
+      actor_email: 'hector.navarro@esdcloud.io',
+      actor_role: 'SAAS_SUPPORT_L2',
+      change_reason: 'Escalamiento controlado L1 → L2 con diagnóstico asistido JIT',
+      change_kind: 'WORKFLOW',
+      snapshot_json: {
+        id_ticket_soporte: firstSupport.id_ticket_soporte,
+        asunto: firstSupport.asunto,
+        severidad: firstSupport.severidad,
+        estado: firstSupport.estado || 'ESCALADO_L2',
+        assigned_tier: firstSupport.assigned_tier || 'L2',
+      },
+    });
+  }
+
+  // 6. Semilla Corporativo / Superadmin (Catálogo, Proveedor, CMS, Regla No-Code)
+  const firstCat = (cp.saasCommercialCatalog || cp.commercial_catalog || db.executive_catalog || [])[0];
+  if (firstCat) {
+    appendEntityRevision(db, {
+      tenant_id: tenantId,
+      entity_type: 'CATALOG_ITEM',
+      entity_id: firstCat.item_id || firstCat.sku,
+      entity_label: `${firstCat.sku} · ${firstCat.nombre}`,
+      changed_at: '2026-09-01T09:00:00.000Z',
+      actor_email: 'ernesto.quijada@plexus-esd.com',
+      actor_role: 'SAAS_OWNER',
+      change_reason: 'Alta inicial de SKU en Catálogo Maestro',
+      change_kind: 'CREATE',
+      snapshot_json: {
+        sku: firstCat.sku,
+        nombre: firstCat.nombre,
+        precio_lista_usd: Math.max(10, Number(firstCat.precio_lista_usd || 100) - 20),
+        stock_referencia: 15,
+      },
+    });
+    appendEntityRevision(db, {
+      tenant_id: tenantId,
+      entity_type: 'CATALOG_ITEM',
+      entity_id: firstCat.item_id || firstCat.sku,
+      entity_label: `${firstCat.sku} · ${firstCat.nombre}`,
+      changed_at: '2026-11-15T16:00:00.000Z',
+      actor_email: 'ernesto.quijada@plexus-esd.com',
+      actor_role: 'SAAS_OWNER',
+      change_reason: 'Actualización de tarifa vigente y reabastecimiento de stock de referencia',
+      change_kind: 'UPDATE',
+      snapshot_json: {
+        sku: firstCat.sku,
+        nombre: firstCat.nombre,
+        precio_lista_usd: Number(firstCat.precio_lista_usd || 100),
+        stock_referencia: Number(firstCat.stock_referencia || 40),
+      },
+    });
+  }
+
+  const firstSup = (cp.saasSuppliers || cp.suppliers || db.executive_suppliers || [])[0];
+  if (firstSup) {
+    appendEntityRevision(db, {
+      tenant_id: tenantId,
+      entity_type: 'SUPPLIER',
+      entity_id: firstSup.supplier_id,
+      entity_label: firstSup.nombre_comercial || firstSup.supplier_id,
+      changed_at: '2026-09-10T10:30:00.000Z',
+      actor_email: 'ernesto.quijada@plexus-esd.com',
+      actor_role: 'SAAS_OWNER',
+      change_reason: 'Alta inicial de proveedor homologado para hardware/calibración EPA',
+      change_kind: 'CREATE',
+      snapshot_json: {
+        supplier_id: firstSup.supplier_id,
+        nombre_comercial: firstSup.nombre_comercial,
+        lead_time_dias: Number(firstSup.lead_time_dias || 14) + 5,
+        sla_cumplimiento_pct: 94.0,
+      },
+    });
+    appendEntityRevision(db, {
+      tenant_id: tenantId,
+      entity_type: 'SUPPLIER',
+      entity_id: firstSup.supplier_id,
+      entity_label: firstSup.nombre_comercial || firstSup.supplier_id,
+      changed_at: '2026-11-20T12:15:00.000Z',
+      actor_email: 'ernesto.quijada@plexus-esd.com',
+      actor_role: 'SAAS_OWNER',
+      change_reason: 'Recertificación trimestral de SLA y mejora de lead time logístico',
+      change_kind: 'UPDATE',
+      snapshot_json: {
+        supplier_id: firstSup.supplier_id,
+        nombre_comercial: firstSup.nombre_comercial,
+        lead_time_dias: Number(firstSup.lead_time_dias || 10),
+        sla_cumplimiento_pct: Number(firstSup.sla_cumplimiento_pct || 98.5),
+      },
+    });
+  }
+
+  const firstCms = (cp.cmsLandingVersions || db.cms_landing_versions || db.cms_versions || [])[0];
+  if (firstCms) {
+    appendEntityRevision(db, {
+      tenant_id: tenantId,
+      entity_type: 'CMS_VERSION',
+      entity_id: firstCms.version_id,
+      entity_label: `CMS v${firstCms.version_number} · ${firstCms.status}`,
+      changed_at: '2026-10-05T10:00:00.000Z',
+      actor_email: 'diego.castillo@esdcloud.io',
+      actor_role: 'SAAS_MARKETING_GROWTH',
+      change_reason: 'Borrador inicial de landing corporativa S20.20',
+      change_kind: 'CREATE',
+      snapshot_json: {
+        version_id: firstCms.version_id,
+        version_number: firstCms.version_number,
+        status: 'DRAFT',
+      },
+    });
+    appendEntityRevision(db, {
+      tenant_id: tenantId,
+      entity_type: 'CMS_VERSION',
+      entity_id: firstCms.version_id,
+      entity_label: `CMS v${firstCms.version_number} · ${firstCms.status}`,
+      changed_at: '2026-11-28T18:00:00.000Z',
+      actor_email: 'diego.castillo@esdcloud.io',
+      actor_role: 'SAAS_MARKETING_GROWTH',
+      change_reason: 'Publicación en producción sincronizada con /pricing',
+      change_kind: 'WORKFLOW',
+      snapshot_json: {
+        version_id: firstCms.version_id,
+        version_number: firstCms.version_number,
+        status: firstCms.status || 'PUBLISHED',
+      },
+    });
+  }
+
+  const firstWf = (cp.dynamicWorkflowModules || db.dynamic_workflow_modules || [])[0];
+  if (firstWf) {
+    appendEntityRevision(db, {
+      tenant_id: tenantId,
+      entity_type: 'WORKFLOW_RULE',
+      entity_id: firstWf.workflow_module_id,
+      entity_label: firstWf.nombre_ejecutivo || firstWf.workflow_module_id,
+      changed_at: '2026-10-18T11:00:00.000Z',
+      actor_email: 'ernesto.quijada@plexus-esd.com',
+      actor_role: 'SAAS_OWNER',
+      change_reason: 'Creación inicial de flujo No-Code sin aprobación dual',
+      change_kind: 'CREATE',
+      snapshot_json: {
+        workflow_module_id: firstWf.workflow_module_id,
+        nombre_ejecutivo: firstWf.nombre_ejecutivo,
+        activo: false,
+      },
+    });
+    appendEntityRevision(db, {
+      tenant_id: tenantId,
+      entity_type: 'WORKFLOW_RULE',
+      entity_id: firstWf.workflow_module_id,
+      entity_label: firstWf.nombre_ejecutivo || firstWf.workflow_module_id,
+      changed_at: '2026-11-30T16:10:00.000Z',
+      actor_email: 'ernesto.quijada@plexus-esd.com',
+      actor_role: 'SAAS_OWNER',
+      change_reason: 'Activación productiva de máquina de estados y candados RBAC',
+      change_kind: 'WORKFLOW',
+      snapshot_json: {
+        workflow_module_id: firstWf.workflow_module_id,
+        nombre_ejecutivo: firstWf.nombre_ejecutivo,
+        activo: firstWf.activo !== false,
       },
     });
   }
@@ -610,9 +990,9 @@ function resolveCurrentEntitySnapshot(db, tenant, entityType, entityId) {
     const p = (activeTenant.formularios || []).find((x) => x.id_formulario === entityId);
     return p ? { label: p.nombre_formulario || p.id_formulario, snapshot: p } : null;
   }
-  const cp = db.control_plane || db;
+  const cp = db.controlPlane || db.control_plane || db;
   if (entityType === 'COMMERCIAL_ORDER') {
-    const o = (cp.customer_orders || db.executive_orders || []).find((x) => x.order_id === entityId);
+    const o = (cp.saasCustomerOrders || cp.customer_orders || db.executive_orders || []).find((x) => x.order_id === entityId);
     return o ? { label: `${o.order_id} · ${o.razon_social || o.tenant_id}`, snapshot: o } : null;
   }
   if (entityType === 'TENANT_ACCOUNT') {
@@ -620,23 +1000,23 @@ function resolveCurrentEntitySnapshot(db, tenant, entityType, entityId) {
     return acc ? { label: acc.razon_social || acc.tenant_id || entityId, snapshot: acc } : null;
   }
   if (entityType === 'SUPPORT_TICKET') {
-    const st = (db.support_tickets || cp.support_tickets || []).find((x) => x.id_ticket_soporte === entityId);
+    const st = (cp.supportTickets || db.support_tickets || cp.support_tickets || []).find((x) => x.id_ticket_soporte === entityId);
     return st ? { label: `${st.id_ticket_soporte} · ${st.asunto}`, snapshot: st } : null;
   }
   if (entityType === 'CATALOG_ITEM') {
-    const ci = (cp.commercial_catalog || db.executive_catalog || []).find((x) => x.item_id === entityId || x.sku === entityId);
+    const ci = (cp.saasCommercialCatalog || cp.commercial_catalog || db.executive_catalog || []).find((x) => x.item_id === entityId || x.sku === entityId);
     return ci ? { label: `${ci.sku} · ${ci.nombre}`, snapshot: ci } : null;
   }
   if (entityType === 'SUPPLIER') {
-    const sup = (cp.suppliers || db.executive_suppliers || []).find((x) => x.supplier_id === entityId);
+    const sup = (cp.saasSuppliers || cp.suppliers || db.executive_suppliers || []).find((x) => x.supplier_id === entityId);
     return sup ? { label: sup.nombre_comercial || sup.supplier_id, snapshot: sup } : null;
   }
   if (entityType === 'CMS_VERSION') {
-    const cv = (db.cms_landing_versions || db.cms_versions || []).find((x) => x.version_id === entityId);
-    return cv ? { label: cv.version_label || cv.version_id, snapshot: cv } : null;
+    const cv = (cp.cmsLandingVersions || db.cms_landing_versions || db.cms_versions || []).find((x) => x.version_id === entityId);
+    return cv ? { label: cv.version_label || `CMS v${cv.version_number}` || cv.version_id, snapshot: cv } : null;
   }
   if (entityType === 'WORKFLOW_RULE') {
-    const wf = (db.dynamic_workflow_modules || []).find((x) => x.workflow_module_id === entityId);
+    const wf = (cp.dynamicWorkflowModules || db.dynamic_workflow_modules || []).find((x) => x.workflow_module_id === entityId);
     return wf ? { label: wf.nombre_ejecutivo || wf.workflow_module_id, snapshot: wf } : null;
   }
   return null;
@@ -764,6 +1144,173 @@ export function compareEntityRevisionsByCode(db, tenant, entityType, entityId, f
     success: true,
     diff: computeRevisionDiff(fromRec, toRec, integrity.valid),
   };
+}
+
+export function ensureOlaC45SeedAndRolesState(db) {
+  let dirty = false;
+  const nowIso = new Date().toISOString();
+
+  // 1. Sembrar las 5 personas de roles de configuración por módulo si aún no existen en db.personas
+  if (!Array.isArray(db.personas)) db.personas = [];
+  const existingEmails = new Set(db.personas.map((p) => String(p.email || '').toLowerCase()));
+  const moduleAdminPersonas = [
+    {
+      email: 'roberto.ti@plexus-esd.com',
+      nombre: 'Roberto Díaz (Admin TI & SSO)',
+      rol: 'ADMIN_SSO_TI',
+      tenant_id: 'TNT-PLEXUS-01',
+      org_id: 'ORG-PLEXUS-GLOBAL',
+      id_planta: 'GLOBAL',
+      idp: 'MICROSOFT_ENTRA_OIDC',
+      activo: true,
+      ultimo_acceso: nowIso,
+    },
+    {
+      email: 'elena.reportes@plexus-esd.com',
+      nombre: 'Elena Vargas (Admin Plantillas & Reportes)',
+      rol: 'ADMIN_REPORTES',
+      tenant_id: 'TNT-PLEXUS-01',
+      org_id: 'ORG-PLEXUS-GLOBAL',
+      id_planta: 'GLOBAL',
+      idp: 'GOOGLE_WORKSPACE_OIDC',
+      activo: true,
+      ultimo_acceso: nowIso,
+    },
+    {
+      email: 'javier.calidad@plexus-esd.com',
+      nombre: 'Javier Morales (Admin Calidad S20.20)',
+      rol: 'ADMIN_CALIDAD',
+      tenant_id: 'TNT-PLEXUS-01',
+      org_id: 'ORG-PLEXUS-GLOBAL',
+      id_planta: 'GLOBAL',
+      idp: 'MICROSOFT_ENTRA_OIDC',
+      activo: true,
+      ultimo_acceso: nowIso,
+    },
+    {
+      email: 'fernando.planta@plexus-esd.com',
+      nombre: 'Fernando Cruz (Admin Planta & Topología)',
+      rol: 'ADMIN_PLANTA',
+      tenant_id: 'TNT-PLEXUS-01',
+      org_id: 'ORG-PLEXUS-GLOBAL',
+      id_planta: 'PLT-AZT-01',
+      idp: 'MICROSOFT_ENTRA_OIDC',
+      activo: true,
+      ultimo_acceso: nowIso,
+    },
+    {
+      email: 'claudia.iso@tuv-auditor.com',
+      nombre: 'Claudia Herrera (Auditor Externo ISO/ANSI)',
+      rol: 'AUDITOR_EXTERNO',
+      tenant_id: 'TNT-PLEXUS-01',
+      org_id: 'ORG-PLEXUS-GLOBAL',
+      id_planta: 'GLOBAL',
+      idp: 'GOOGLE_WORKSPACE_OIDC',
+      activo: true,
+      ultimo_acceso: nowIso,
+    },
+  ];
+
+  for (const p of moduleAdminPersonas) {
+    if (!existingEmails.has(p.email.toLowerCase())) {
+      db.personas.push(p);
+      dirty = true;
+    }
+  }
+
+  // 2. Añadir plantillas N-Up A4 3x7 y Avery 3x7 + report_template_config en cada tenant
+  const extraNupTemplates = [
+    {
+      id_plantilla: 'TPL-A4-3X7',
+      nombre: 'Hoja A4 N-Up (3 × 7 = 21/hoja)',
+      descripcion: 'Imposición multi-etiqueta A4 de alta densidad para inventario masivo en planta.',
+      tipo_papel: 'A4_GRID',
+      simbologia: 'HYBRID',
+      ancho_mm: 63,
+      alto_mm: 38,
+      columnas_hoja: 3,
+      filas_hoja: 7,
+      es_default: false,
+      es_sistema: true,
+      layout: {
+        showLogo: false,
+        showIcon: true,
+        showBorder: true,
+        accentColor: '#0F4C81',
+        headerTemplate: '{{nombre_empresa}}',
+        titleTemplate: '{{id_activo}}',
+        subtitleTemplate: '{{descripcion}}',
+        footerTemplate: '{{area_epa}} · {{protocolo}}',
+        qrSizeMm: 16,
+        barcodeHeightMm: 8,
+        showBarcodeText: true,
+      },
+    },
+    {
+      id_plantilla: 'TPL-AVERY-3X7',
+      nombre: 'Hoja Carta Avery N-Up (3 × 7 = 21/hoja)',
+      descripcion: 'Formato estándar Avery Carta 3×7 con QR Kiosco + código de barras 128.',
+      tipo_papel: 'AVERY_3X7',
+      simbologia: 'QR',
+      ancho_mm: 65,
+      alto_mm: 36,
+      columnas_hoja: 3,
+      filas_hoja: 7,
+      es_default: false,
+      es_sistema: true,
+      layout: {
+        showLogo: false,
+        showIcon: true,
+        showBorder: true,
+        accentColor: '#1e40af',
+        headerTemplate: '{{nombre_empresa}} · {{planta}}',
+        titleTemplate: '{{id_activo}}',
+        subtitleTemplate: '{{descripcion}}',
+        footerTemplate: '{{area_epa}} · {{tipo_activo}}',
+        qrSizeMm: 18,
+        barcodeHeightMm: 8,
+        showBarcodeText: true,
+      },
+    },
+  ];
+
+  for (const tenant of Object.values(db.tenants || {})) {
+    if (Array.isArray(tenant.labelTemplates)) {
+      const tplIds = new Set(tenant.labelTemplates.map((t) => t.id_plantilla));
+      for (const tpl of extraNupTemplates) {
+        if (!tplIds.has(tpl.id_plantilla)) {
+          tenant.labelTemplates.push(tpl);
+          dirty = true;
+        }
+      }
+    }
+    if (tenant.brandingTheme?.ui && !tenant.brandingTheme.ui.report_template_config) {
+      tenant.brandingTheme.ui.report_template_config = {
+        companyName: tenant.brandingTheme.nombre_empresa || tenant.razon_social || 'ESD Control Corporativo',
+        documentControlCode: 'FOR-ESD-014 Rev. 04',
+        headerColorHex: '#0F4C81',
+        footerText: 'Documento controlado · Trazabilidad oficial ANSI/ESD S20.20 & ISO 9001',
+        pdfOrientation: 'landscape',
+        includeKpiSummary: true,
+        includeFilterCriteria: true,
+        includeTimestamp: true,
+        googleWorkspaceAuthMode: 'PLATFORM_DEFAULT',
+        googleDriveApiVersion: 'v3',
+        googleAutoCreateFolder: true,
+      };
+      dirty = true;
+    }
+  }
+
+  // 3. Sembrar UniversalRevisionLedger multi-dominio si está vacío
+  const beforeLen = Array.isArray(db.revision_ledger) ? db.revision_ledger.length : 0;
+  const primaryTenant = db.tenants?.['TNT-PLEXUS-01'] || Object.values(db.tenants || {})[0] || null;
+  ensureRevisionLedgerStore(db, primaryTenant);
+  if ((db.revision_ledger?.length || 0) !== beforeLen) {
+    dirty = true;
+  }
+
+  return dirty;
 }
 
 /**
