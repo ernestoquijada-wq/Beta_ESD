@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { DrawerDialog } from '../../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../../shared/ui/EnterpriseSelect';
+import { resolveVaultUrl } from '../../../core/config/viteEnv';
 import type {
   CapaCorrectiveActionType,
   CapaRcaSuggestion,
@@ -111,6 +112,7 @@ export const CapaResolutionDrawer: React.FC<CapaResolutionDrawerProps> = ({
   const gateResult = useMemo(
     () =>
       evaluateCapaClosureQuality({
+        tipo_activo: ticket?.tipo_activo,
         causa_raiz_categoria: causaCategoria,
         componente_afectado: componenteAfectado,
         accion_correctiva_tipo: accionTipo,
@@ -119,7 +121,7 @@ export const CapaResolutionDrawer: React.FC<CapaResolutionDrawerProps> = ({
         lectura_post_mantisa: parsedMantissa,
         lectura_post_exponente: parsedExponent,
       }),
-    [causaCategoria, componenteAfectado, accionTipo, causaRaiz, acciones, parsedMantissa, parsedExponent]
+    [ticket?.tipo_activo, causaCategoria, componenteAfectado, accionTipo, causaRaiz, acciones, parsedMantissa, parsedExponent]
   );
 
   const handleGenerateAiDraft = () => {
@@ -593,8 +595,13 @@ export const CapaResolutionDrawer: React.FC<CapaResolutionDrawerProps> = ({
                   </span>
                   <div className="flex flex-wrap gap-2">
                     {ticket.evidencias.map((ev, i) =>
-                      ev.startsWith('data:image') ? (
-                        <img key={i} src={ev} alt={`Evidencia ${i + 1}`} className="w-20 h-20 rounded-lg object-cover border border-slate-200" />
+                      ev.startsWith('data:image') || ev.startsWith('/v1/vault/') ? (
+                        <img
+                          key={i}
+                          src={resolveVaultUrl(ev)}
+                          alt={`Evidencia ${i + 1}`}
+                          className="w-20 h-20 rounded-lg object-cover border border-slate-200"
+                        />
                       ) : (
                         <span key={i} className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-mono text-slate-700">
                           Evidencia #{i + 1}: {ev.split('/').pop()}

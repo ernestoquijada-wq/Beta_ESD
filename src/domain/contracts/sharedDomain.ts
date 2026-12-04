@@ -778,6 +778,8 @@ export interface StepUpMfaEvidence {
   verified: boolean;
   verified_at_utc?: string | null;
   method?: StrongMfaMethod | string | null;
+  challenge_id?: string | null;
+  challenge_code?: string | null;
 }
 
 export interface TrustedServerTimestamp {
@@ -1449,6 +1451,8 @@ export interface AuditTrailEntryDto {
   modulo: string;
   accion: string;
   detalle: string;
+  prev_record_hash?: string;
+  record_hash?: string;
 }
 
 export interface AiLogEntryDto {

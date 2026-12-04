@@ -360,44 +360,48 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
                 </>
               )}
 
-              <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--token-text-muted)]">
-                Tenant Plane (Plantas)
-              </div>
-              {resolvedSites.length === 0 ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    switchWorkspaceContext('TENANT', session?.id_planta || 'PLANTA_PRINCIPAL');
-                    setIsSwitcherOpen(false);
-                  }}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-[var(--token-radius-sm)] text-xs text-left bg-[var(--token-surface-active)] font-semibold text-[var(--token-brand-primary)]"
-                >
-                  <span>{session?.id_planta || 'Planta Principal'}</span>
-                </button>
-              ) : (
-                resolvedSites.map((site) => {
-                  const selected = activePlaneView === 'TENANT' && activeSite?.id === site.id;
-                  return (
+              {(planeScope === 'TENANT' || String(session?.rol || '').toUpperCase() === 'SAAS_OWNER') && (
+                <>
+                  <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--token-text-muted)]">
+                    Tenant Plane (Plantas)
+                  </div>
+                  {resolvedSites.length === 0 ? (
                     <button
-                      key={site.id}
                       type="button"
                       onClick={() => {
-                        switchWorkspaceContext('TENANT', site.id);
+                        switchWorkspaceContext('TENANT', session?.id_planta || 'PLANTA_PRINCIPAL');
                         setIsSwitcherOpen(false);
                       }}
-                      className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-[var(--token-radius-sm)] text-xs text-left hover:bg-[var(--token-surface-subtle)] ${
-                        selected
-                          ? 'bg-[var(--token-surface-active)] font-semibold text-[var(--token-brand-primary)]'
-                          : 'text-[var(--token-text-primary)]'
-                      }`}
+                      className="w-full flex items-center gap-2 px-2 py-1.5 rounded-[var(--token-radius-sm)] text-xs text-left bg-[var(--token-surface-active)] font-semibold text-[var(--token-brand-primary)]"
                     >
-                      <span className="w-5 h-5 rounded-[var(--token-radius-sm)] bg-[var(--token-brand-tint)] text-[var(--token-brand-primary)] grid place-items-center text-[9px] font-bold">
-                        {site.shortCode}
-                      </span>
-                      <span className="truncate flex-1">{site.label}</span>
+                      <span>{session?.id_planta || 'Planta Principal'}</span>
                     </button>
-                  );
-                })
+                  ) : (
+                    resolvedSites.map((site) => {
+                      const selected = activePlaneView === 'TENANT' && activeSite?.id === site.id;
+                      return (
+                        <button
+                          key={site.id}
+                          type="button"
+                          onClick={() => {
+                            switchWorkspaceContext('TENANT', site.id);
+                            setIsSwitcherOpen(false);
+                          }}
+                          className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-[var(--token-radius-sm)] text-xs text-left hover:bg-[var(--token-surface-subtle)] ${
+                            selected
+                              ? 'bg-[var(--token-surface-active)] font-semibold text-[var(--token-brand-primary)]'
+                              : 'text-[var(--token-text-primary)]'
+                          }`}
+                        >
+                          <span className="w-5 h-5 rounded-[var(--token-radius-sm)] bg-[var(--token-brand-tint)] text-[var(--token-brand-primary)] grid place-items-center text-[9px] font-bold">
+                            {site.shortCode}
+                          </span>
+                          <span className="truncate flex-1">{site.label}</span>
+                        </button>
+                      );
+                    })
+                  )}
+                </>
               )}
             </div>
           )}

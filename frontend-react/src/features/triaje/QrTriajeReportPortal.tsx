@@ -31,16 +31,19 @@ interface PublicTriajeContext {
 }
 
 function resolveApiBase(): string {
-  const fromEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL;
+  const envObj = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+  const fromEnv = envObj?.VITE_AWS_API_BASE_URL || envObj?.VITE_API_BASE_URL;
   return (fromEnv || 'http://localhost:4000/v1').replace(/\/+$/, '');
 }
 
 function readStoredJwtToken(): string | null {
   try {
-    const raw = window.sessionStorage.getItem('ESD_SAAS_ENTERPRISE_SESSION_JWT');
+    const raw =
+      window.sessionStorage.getItem('ESD_CORPORATE_JWT_SESSION') ||
+      window.sessionStorage.getItem('ESD_SAAS_ENTERPRISE_SESSION_JWT');
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { token?: string };
-    return parsed?.token || null;
+    const parsed = JSON.parse(raw) as { jwtToken?: string; token?: string };
+    return parsed?.jwtToken || parsed?.token || null;
   } catch {
     return null;
   }

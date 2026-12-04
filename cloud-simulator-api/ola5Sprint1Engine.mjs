@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { encryptByomSecret } from './vaultStorageEngine.mjs';
 
 /**
  * ============================================================================
@@ -642,7 +643,7 @@ export function saveTenantAiGovernanceRecord(tenant, session, payload) {
   let maskedKey = prev.byom_api_key_masked || null;
   const incomingRawKey = String(payload?.byom_api_key_raw || '').trim();
   if (incomingRawKey && !incomingRawKey.includes('••••')) {
-    encryptedKey = `kms-v1:${crypto.createHash('sha256').update(incomingRawKey).digest('hex').slice(0, 24)}`;
+    encryptedKey = encryptByomSecret(incomingRawKey);
     maskedKey = maskSecretKey(incomingRawKey);
   }
 

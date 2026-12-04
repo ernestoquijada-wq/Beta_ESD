@@ -139,7 +139,7 @@ function normalizeAssetStatus(raw?: string): InventoryAssetItem['estado'] {
   return 'ACTIVO';
 }
 
-type AdminSubTabKey = 'flags' | 'jerarquia' | 'turnos' | 'usuarios' | 'audit' | 'branding' | 'ia' | 'sso' | 'billing';
+type AdminSubTabKey = 'flags' | 'jerarquia' | 'turnos' | 'usuarios' | 'audit' | 'branding' | 'ia' | 'sso';
 
 const WorkspaceScreen: React.FC<{
   navigateToCommercialRoute: (route: CommercialRoute) => void;
@@ -225,6 +225,12 @@ const WorkspaceScreen: React.FC<{
   }, [repositories]);
 
   const loadDomainData = useCallback(async () => {
+    const roleUpper = String(session?.rol || '').toUpperCase();
+    const isRestrictedControlStaff = isControlPlaneRole(roleUpper) && normalizeControlPlaneRole(roleUpper) !== 'SAAS_OWNER';
+    if (isRestrictedControlStaff) {
+      await loadNoCodeRuntime();
+      return;
+    }
     try {
       const [dashRes, topoRes, qualRes, tktRes, driftRes, recRes, shiftsRes, triajeRes, orgRes] = await Promise.all([
         repositories.dashboard.getSnapshot(false),
@@ -279,7 +285,7 @@ const WorkspaceScreen: React.FC<{
     } catch {
       // Interceptors already surface errors
     }
-  }, [repositories, loadNoCodeRuntime]);
+  }, [repositories, loadNoCodeRuntime, session?.rol]);
 
   useEffect(() => {
     if (!isLoadingAuth && session?.success !== false) {
@@ -926,6 +932,16 @@ const WorkspaceScreen: React.FC<{
             actorEmail={session?.email}
             onBack={() => setCertifyingTicket(null)}
             onOpenAssetLifecycle={(assetId) => setLifecycleAssetId(assetId)}
+            onRequestMfaChallenge={
+              repositories.capa.requestStepUpMfaChallenge
+                ? (action) => repositories.capa.requestStepUpMfaChallenge!(action)
+                : undefined
+            }
+            onLoadAuditTrail={
+              repositories.admin.getAuditTrail
+                ? () => repositories.admin.getAuditTrail!()
+                : undefined
+            }
             onAddComment={
               repositories.capa.addComment
                 ? async (payload) => {
@@ -1040,7 +1056,6 @@ const WorkspaceScreen: React.FC<{
         { id: 'branding', label: 'Identidad & Tema' },
         { id: 'ia', label: 'IA Corporativa & BYOM' },
         { id: 'sso', label: 'SSO Entra ID & BYOS' },
-        { id: 'billing', label: 'Suscripción y Facturación', show: canManageBilling },
       ];
 
       return (
@@ -1170,10 +1185,6 @@ const WorkspaceScreen: React.FC<{
               }}
             />
           )}
-
-          {adminSubTab === 'billing' && (
-            <TenantBillingPanel onNavigateToCheckout={() => navigateToCommercialRoute('/checkout')} />
-          )}
         </div>
       );
     }
@@ -1260,7 +1271,7 @@ const WorkspaceScreen: React.FC<{
               downloadCertifiedStationPdf({
                 idActivo: res.asset.id_activo || req.id_activo,
                 descripcion: res.asset.descripcion,
-                plantName: res.asset.plantName,
+                plantName: (res as { plant_name?: string }).plant_name || res.asset.plantName,
                 estadoKpi: res.asset.estado_kpi,
                 sha256: res.sha256,
                 generatedAt: res.generated_at || new Date().toISOString(),
@@ -1371,7 +1382,6 @@ const WorkspaceScreen: React.FC<{
         branding: 'Identidad y Tema',
         ia: 'IA Corporativa y BYOM',
         sso: 'SSO Entra ID y Storage',
-        billing: 'Suscripción y Facturación',
       };
       trail.push({ label: labels[adminSubTab] });
     }
@@ -1405,8 +1415,7 @@ const WorkspaceScreen: React.FC<{
         commandPaletteItems={commandPaletteItems}
         onNavigateToCheckout={() => navigateToCommercialRoute('/checkout')}
         onOpenBillingAdmin={() => {
-          setActiveNavId('admin');
-          setAdminSubTab('billing');
+          setActiveNavId('billing');
         }}
         topBarActions={
           <LocalCloudToolbar

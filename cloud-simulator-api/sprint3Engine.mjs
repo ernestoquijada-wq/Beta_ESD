@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { persistEvidenceToLocalVault } from './vaultStorageEngine.mjs';
+import { resolveActiveShift } from './scheduleHelpers.mjs';
 
 const TRIAJE_HMAC_SECRET = process.env.ESD_TRIAJE_QR_SECRET || 'esd-control-triaje-qr-hmac-v1';
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -172,6 +174,17 @@ export function submitTriajeFindingRecord(db, tenant, payload, options = {}) {
   const area = (tenant.areas || []).find((a) => a.id_area === asset.id_area);
   const idHallazgo = `TRJ-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
+  let persistedPhotoUrl = payload?.evidencia_foto_url || null;
+  if (typeof persistedPhotoUrl === 'string' && persistedPhotoUrl.trim().startsWith('data:')) {
+    const storedVault = persistEvidenceToLocalVault(
+      db,
+      tenant,
+      { email: actorEmail || reportadoPor || 'triaje-qr@local' },
+      { base64Data: persistedPhotoUrl.trim(), fileName: `${idHallazgo}_${asset.id_activo}.jpg` }
+    );
+    persistedPhotoUrl = storedVault.storage_url;
+  }
+
   const finding = {
     id_hallazgo: idHallazgo,
     tenant_id: tenant.tenant_id,
@@ -186,7 +199,7 @@ export function submitTriajeFindingRecord(db, tenant, payload, options = {}) {
     reportado_por_nombre: reportadoPor.slice(0, 120),
     reportado_por_area: String(payload?.reportado_por_area || 'Área Externa').trim().slice(0, 100),
     notas: String(payload?.notas || '').trim().slice(0, 600),
-    evidencia_foto_url: payload?.evidencia_foto_url || null,
+    evidencia_foto_url: persistedPhotoUrl,
     origen_acceso: originAccess,
     id_ticket_capa: null,
     resuelto_por: null,
@@ -265,19 +278,30 @@ export function resolveTriajeFindingAction(tenant, session, payload) {
     if (finding.id_ticket_capa) {
       return { success: true, finding, id_ticket_capa: finding.id_ticket_capa };
     }
+    const nowDate = new Date(nowIso);
+    const plant = (tenant.plantas || []).find((p) => p.id_planta === finding.id_planta);
+    const shifts = (tenant.turnos?.length ? tenant.turnos : tenant.turnosPlanta || []).filter(
+      (sh) => sh.activo !== false && (!sh.id_planta || sh.id_planta === finding.id_planta)
+    );
+    const activeShift = resolveActiveShift(nowDate, shifts, plant?.timezone_iana || 'America/Mexico_City');
+    const turnoLabel = activeShift ? `${activeShift.nombre_turno} (${activeShift.codigo_turno})` : 'Matutino (T1)';
+
     const idTicket = `TKT-TRJ-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
     const ticket = {
       id_ticket: idTicket,
       id_activo: finding.id_activo,
       id_planta: finding.id_planta,
       id_area: asset?.id_area || 'AREA-GENERAL',
+      id_turno: activeShift?.id_turno || null,
+      turno: turnoLabel,
       estado: 'ABIERTO',
       origen: 'TRIAJE_QR',
       prioridad: finding.motivo === 'DANO_FISICO' || finding.motivo === 'FALLA_OPERATIVA' ? 'ALTA' : 'MEDIA',
       sintoma_notas: `[Triaje QR ${finding.id_hallazgo} · ${finding.motivo}] Hallado en ${finding.ubicacion_encontrada} por ${finding.reportado_por_nombre}. ${finding.notas || ''}`.trim(),
       fecha_creacion: nowIso,
       evidencias: finding.evidencia_foto_url ? [finding.evidencia_foto_url] : [],
-      evidencia_url: finding.evidencia_foto_url || undefined
+      evidencia_url: finding.evidencia_foto_url || undefined,
+      discussion_comments: []
     };
     tenant.tickets = Array.isArray(tenant.tickets) ? tenant.tickets : [];
     tenant.tickets.unshift(ticket);
@@ -290,6 +314,7 @@ export function resolveTriajeFindingAction(tenant, session, payload) {
       asset.estado = 'MANTENIMIENTO';
       asset.estado_kpi = 'FALLA';
     }
+    recomputeTenantPredictiveRisks(tenant);
     return { success: true, finding, id_ticket_capa: idTicket };
   }
 
@@ -319,6 +344,13 @@ function extractLog10(raw) {
   return null;
 }
 
+function mapLifecycleRiskToPredictiveTier(riesgoVidaUtil) {
+  if (riesgoVidaUtil === 'REEMPLAZO_INMINENTE') return 'CRITICO_INMINENTE';
+  if (riesgoVidaUtil === 'PREVENTIVO_PROXIMO') return 'ALTO';
+  if (riesgoVidaUtil === 'VIGILANCIA') return 'MEDIO';
+  return 'SALUDABLE';
+}
+
 export function recomputeTenantPredictiveRisks(tenant) {
   const activeAssets = (tenant.activos || []).filter((a) => a.estado !== 'BAJA');
   const computed = [];
@@ -326,23 +358,24 @@ export function recomputeTenantPredictiveRisks(tenant) {
     const res = computeAssetLifecycleProfile(tenant, asset.id_activo);
     if (!res?.success || !res.profile) continue;
     const p = res.profile;
+    const derivedTier = mapLifecycleRiskToPredictiveTier(p.riesgo_vida_util);
     const hasOpenCapa = (tenant.tickets || []).some(
       (t) => t.id_activo === asset.id_activo && t.estado !== 'CERRADO'
     );
     const isRisky =
       hasOpenCapa ||
       asset.estado_kpi === 'FALLA' ||
-      p.nivel_riesgo === 'CRITICO_INMINENTE' ||
-      p.nivel_riesgo === 'ALTO' ||
-      p.nivel_riesgo === 'MEDIO';
+      derivedTier === 'CRITICO_INMINENTE' ||
+      derivedTier === 'ALTO' ||
+      derivedTier === 'MEDIO';
     if (!isRisky) continue;
 
     const prob =
       hasOpenCapa || asset.estado_kpi === 'FALLA'
         ? 0.92
-        : p.nivel_riesgo === 'CRITICO_INMINENTE'
+        : derivedTier === 'CRITICO_INMINENTE'
           ? 0.88
-          : p.nivel_riesgo === 'ALTO'
+          : derivedTier === 'ALTO'
             ? 0.68
             : 0.42;
 
@@ -352,10 +385,11 @@ export function recomputeTenantPredictiveRisks(tenant) {
       tipo_activo: asset.tipo_activo,
       id_planta: asset.id_planta,
       ultima_lectura_log10: p.ultima_lectura_log10 ?? 7.0,
-      pendiente_log10_dia: p.pendiente_log10_dia ?? 0,
+      pendiente_log10_dia: p.tasa_deriva_log10_dia ?? 0,
+      mtbf_dias_global: p.mtbf_dias_global ?? null,
       dias_estimados_ttf: hasOpenCapa || asset.estado_kpi === 'FALLA' ? 0 : (p.rul_dias_estimados ?? 30),
       probabilidad_falla_30d: prob,
-      nivel_riesgo: hasOpenCapa || asset.estado_kpi === 'FALLA' ? 'CRITICO_INMINENTE' : p.nivel_riesgo
+      nivel_riesgo: hasOpenCapa || asset.estado_kpi === 'FALLA' ? 'CRITICO_INMINENTE' : derivedTier
     });
   }
   computed.sort((a, b) => a.dias_estimados_ttf - b.dias_estimados_ttf || b.probabilidad_falla_30d - a.probabilidad_falla_30d);

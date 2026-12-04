@@ -100,12 +100,11 @@ function evaluateStepAnswer(
     const min = step.minOverride ?? parseLimitNumber(q.valor_min);
     const max = step.maxOverride ?? parseLimitNumber(q.valor_max);
     const cumple = (min === null || val >= min) && (max === null || val <= max);
-    const log10 = Number(Math.log10(Math.max(1, Math.abs(val))).toFixed(2));
     return {
       valid: true,
       cumple,
       display: `${val} ${q.unidad_medida || ''}`.trim(),
-      log10,
+      log10: null,
       badgeText: cumple ? 'CUMPLE RANGO NORMATIVO' : 'FUERA DE TOLERANCIA NORMATIVA',
     };
   }
@@ -298,6 +297,8 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
     setStepIdx(0);
     setNotes('');
     setFloorEvidences([]);
+    setInstrumentId('');
+    setInstrumentCalUntil('');
     setLastResult(null);
   };
 
@@ -370,6 +371,17 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
     if (!currentStep) return;
     if (!liveEval?.valid && currentStep.question.obligatoria !== false) {
       toast.warning('Captura requerida', { description: 'Ingresa una lectura o selección válida antes de continuar.' });
+      return;
+    }
+    const strictRule = currentStep.question.config?.validacion?.activa
+      ? currentStep.question.config.validacion.reglas?.find((r) => r.modo_incumplimiento === 'STRICT_BLOCK')
+      : undefined;
+    if (strictRule && liveEval && !liveEval.cumple && !notes.trim()) {
+      toast.error('Candado Estricto (STRICT_BLOCK)', {
+        description:
+          strictRule.mensaje_incumplimiento ||
+          'Lectura fuera de especificación con bloqueo estricto: documenta obligatoriamente las notas de hallazgo antes de continuar.',
+      });
       return;
     }
     if (isLastStep) {
@@ -710,9 +722,11 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
                       {currentStep.question.tipo_dato}
                     </span>
                   </div>
-                  {currentStep.question.valor_min != null && currentStep.question.valor_max != null ? (
+                  {(currentStep.minOverride ?? currentStep.question.valor_min) != null &&
+                  (currentStep.maxOverride ?? currentStep.question.valor_max) != null ? (
                     <div className="font-mono font-extrabold text-white text-sm">
-                      Rango permitido: {currentStep.question.valor_min} .. {currentStep.question.valor_max}{' '}
+                      Rango permitido: {currentStep.minOverride ?? currentStep.question.valor_min} ..{' '}
+                      {currentStep.maxOverride ?? currentStep.question.valor_max}{' '}
                       {currentStep.question.unidad_medida || ''}
                     </div>
                   ) : (

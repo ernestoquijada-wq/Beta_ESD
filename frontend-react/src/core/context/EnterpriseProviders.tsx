@@ -278,7 +278,14 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
     (nextPlane: PlaneScope, nextSiteId?: string) => {
       if (nextPlane === 'CONTROL' && planeScope !== 'CONTROL') {
         toast.warning('Acceso exclusivo Control Plane', {
-          description: 'Solo un perfil SAAS_OWNER puede cambiar a la vista Global B2B.'
+          description: 'Solo el equipo interno autorizado de Control Plane puede acceder a la vista Corporativa.'
+        });
+        return;
+      }
+      const roleUpper = String(session?.rol || '').toUpperCase();
+      if (nextPlane === 'TENANT' && planeScope === 'CONTROL' && roleUpper !== 'SAAS_OWNER') {
+        toast.warning('Aislamiento Zero Standing Access', {
+          description: 'Solo SAAS_OWNER puede cambiar libremente a Tenant Plane. Soporte L1/L2 debe operar vía Token JIT 24h.'
         });
         return;
       }
@@ -289,7 +296,7 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
         setActiveSiteId('GLOBAL');
       }
     },
-    [planeScope]
+    [planeScope, session?.rol]
   );
 
   const { subscriptionStatus, isReadOnlyBillingLock, canManageBilling } = useMemo(

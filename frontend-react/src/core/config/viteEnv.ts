@@ -32,3 +32,14 @@ export function getViteEnv<K extends keyof EnterpriseViteEnv>(
   const nodeVal = nodeEnv?.[key];
   return typeof nodeVal === 'string' && nodeVal.trim().length > 0 ? nodeVal : fallback;
 }
+
+export function resolveVaultUrl(rawUrl?: string | null): string {
+  if (!rawUrl) return '';
+  if (rawUrl.startsWith('/v1/vault/')) {
+    const origin = getViteEnv('VITE_AWS_API_BASE_URL', 'http://localhost:4000')
+      .replace(/\/+$/, '')
+      .replace(/\/v1$/i, '');
+    return `${origin}${rawUrl}`;
+  }
+  return rawUrl;
+}

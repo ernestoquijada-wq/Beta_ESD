@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { matchProductDocs, recordAnonymizedUxFrictionSignal } from './ola5Sprint3Engine.mjs';
+import { decryptByomSecret } from './vaultStorageEngine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -317,8 +318,16 @@ function buildLiveOperationalContext(tenant, session, query, meta = {}) {
   const requestedAssetType = String(meta?.tipo_activo || '').trim().toUpperCase();
   const explicitDocCodeInQuery = /\b(?:SOP|WI|PRO|DOC)-[A-Z0-9-]+\b/i.test(query);
 
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const sopDocById = new Map((tenant.sopDocuments || []).map((d) => [d.id_sop_doc, d]));
+
   for (const chunk of tenant.sopChunks || []) {
     if (siteScope && chunk.id_planta && chunk.id_planta !== siteScope) continue;
+    const parentDoc = chunk.id_sop_doc ? sopDocById.get(chunk.id_sop_doc) : null;
+    if (parentDoc) {
+      if (String(parentDoc.estado_documento || 'APROBADO').toUpperCase() !== 'APROBADO') continue;
+      if (parentDoc.vigente_hasta && String(parentDoc.vigente_hasta).slice(0, 10) < todayIso) continue;
+    }
     const chunkTargetType = String(chunk.tipo_activo_aplicable || '').trim().toUpperCase();
     const targetText = explicitDocCodeInQuery
       ? `${chunk.source_doc_id || ''} ${chunk.doc_title} ${chunk.section_ref} ${chunkTargetType} ${chunk.chunk_text}`
@@ -874,8 +883,9 @@ async function callByomCustomEndpoint(gov, systemInstruction, userPrompt) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 9000);
     const headers = { 'Content-Type': 'application/json' };
-    if (gov.byom_api_key_encrypted) {
-      headers.Authorization = `Bearer ${gov.byom_api_key_encrypted}`;
+    const decryptedKey = decryptByomSecret(gov.byom_api_key_encrypted);
+    if (decryptedKey) {
+      headers.Authorization = `Bearer ${decryptedKey}`;
     }
     const resp = await fetch(endpoint, {
       method: 'POST',

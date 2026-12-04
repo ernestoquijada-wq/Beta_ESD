@@ -5,6 +5,7 @@ import { EnterpriseSelect } from '../../../shared/ui/EnterpriseSelect';
 import { getViteEnv } from '../../../core/config/viteEnv';
 import { downloadCertifiedCapa8dPdf } from '../../../shared/utils/certifiedPdfExporter';
 import type {
+  AuditTrailEntryDto,
   CapaCorrectiveActionType,
   CapaDiscussionCommentDto,
   CapaRcaSuggestion,
@@ -34,6 +35,15 @@ export interface CapaWorkItemViewProps {
   actorEmail?: string;
   onBack: () => void;
   onOpenAssetLifecycle?: (assetId: string) => void;
+  onRequestMfaChallenge?: (action?: string) => Promise<{
+    success: boolean;
+    challenge_id?: string;
+    method?: string;
+    expires_at?: string;
+    totp_preview_code?: string;
+    error?: string;
+  }>;
+  onLoadAuditTrail?: () => Promise<{ success: boolean; logs: AuditTrailEntryDto[] }>;
   onAddComment?: (payload: { id_ticket: string; body: string }) => Promise<{
     success: boolean;
     comment?: DiscussionEntry;
@@ -105,6 +115,8 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
   actorEmail = 'ingenieria.esd@empresa.com',
   onBack,
   onOpenAssetLifecycle,
+  onRequestMfaChallenge,
+  onLoadAuditTrail,
   onAddComment,
   onUploadPhoto,
   onResolve,
@@ -122,7 +134,12 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
   const [val1, setVal1] = useState('1.4');
   const [val2, setVal2] = useState('7');
   const [voltageOffset, setVoltageOffset] = useState('8');
+  const [mfaChallengeId, setMfaChallengeId] = useState<string | null>(null);
+  const [mfaPreviewCode, setMfaPreviewCode] = useState<string | null>(null);
+  const [mfaInputCode, setMfaInputCode] = useState('');
+  const [mfaLoading, setMfaLoading] = useState(false);
   const [mfaSigned, setMfaSigned] = useState(false);
+  const [realAuditEntries, setRealAuditEntries] = useState<AuditTrailEntryDto[]>([]);
   const [causaRaiz, setCausaRaiz] = useState(ticket.causa_raiz || '');
   const [acciones, setAcciones] = useState(ticket.notas_reparacion || '');
   const [aiAssistedDraft, setAiAssistedDraft] = useState(false);
@@ -175,11 +192,60 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
     setVal1('1.4');
     setVal2('7');
     setVoltageOffset('8');
+    setMfaChallengeId(null);
+    setMfaPreviewCode(null);
+    setMfaInputCode('');
     setMfaSigned(false);
     setPhotos([]);
     setActiveTab('evidencia');
     setDiscussion(buildInitialDiscussion());
   }, [ticket.id_ticket]);
+
+  useEffect(() => {
+    if (activeTab !== 'historial' || !onLoadAuditTrail) return;
+    let cancelled = false;
+    onLoadAuditTrail()
+      .then((res) => {
+        if (!cancelled && res?.success && Array.isArray(res.logs)) {
+          const relevant = res.logs.filter(
+            (l) =>
+              l.detalle.includes(ticket.id_ticket) ||
+              l.detalle.includes(ticket.id_activo)
+          );
+          setRealAuditEntries(relevant.slice(0, 25));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, onLoadAuditTrail, ticket.id_ticket, ticket.id_activo]);
+
+  const handleRequestStepUpMfa = async () => {
+    if (!onRequestMfaChallenge) {
+      setMfaSigned(true);
+      return;
+    }
+    setMfaLoading(true);
+    try {
+      const res = await onRequestMfaChallenge('CAPA_CLOSURE');
+      if (res?.success && res.challenge_id) {
+        setMfaChallengeId(res.challenge_id);
+        setMfaPreviewCode(res.totp_preview_code || null);
+        setMfaInputCode(res.totp_preview_code || '');
+        setMfaSigned(true);
+        toast.success('Desafío Step-Up MFA emitido', {
+          description: res.totp_preview_code
+            ? `Código TOTP vigente (300s): ${res.totp_preview_code}`
+            : 'Ingresa tu código TOTP de 6 dígitos para sellar el cierre.',
+        });
+      } else {
+        toast.error(res?.error || 'No se pudo emitir desafío Step-Up MFA.');
+      }
+    } finally {
+      setMfaLoading(false);
+    }
+  };
 
   const parsedMantissa = val1.trim() !== '' && Number.isFinite(Number(val1)) ? Number(val1) : null;
   const parsedExponent = val2.trim() !== '' && Number.isFinite(Number(val2)) ? Number(val2) : null;
@@ -285,7 +351,9 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
         step_up_mfa: mfaSigned
           ? {
               verified: true,
-              method: 'FIDO2_WEBAUTHN',
+              method: mfaChallengeId ? 'TOTP' : 'WEBAUTHN',
+              challenge_id: mfaChallengeId,
+              challenge_code: mfaInputCode.trim() || undefined,
               verified_at_utc: new Date().toISOString(),
             }
           : undefined,
@@ -669,14 +737,43 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
                         <input type="file" accept="image/*" multiple onChange={handlePhotoUpload} className="hidden" />
                       </label>
 
-                      <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50/50 text-xs font-bold text-indigo-950 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={mfaSigned}
-                          onChange={(e) => setMfaSigned(e.target.checked)}
-                        />
-                        <span>Firmar cierre con Step-Up MFA (21 CFR Part 11 / ISO 13485)</span>
-                      </label>
+                      <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50/60 text-xs">
+                        {!mfaChallengeId ? (
+                          <button
+                            type="button"
+                            disabled={mfaLoading}
+                            onClick={handleRequestStepUpMfa}
+                            className="inline-flex items-center gap-1.5 font-bold text-indigo-950 hover:text-indigo-700 cursor-pointer disabled:opacity-50"
+                          >
+                            <BrandIcon name="shield" size={13} />
+                            <span>
+                              {mfaLoading
+                                ? 'Emitiendo desafío MFA...'
+                                : 'Solicitar Firma Step-Up MFA (21 CFR Part 11 / ISO 13485)'}
+                            </span>
+                          </button>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-emerald-800">
+                              ✓ MFA TOTP activo ({mfaChallengeId})
+                            </span>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={6}
+                              value={mfaInputCode}
+                              onChange={(e) => setMfaInputCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                              placeholder="Código 6 dígitos"
+                              className="w-28 px-2 py-0.5 rounded border border-indigo-300 bg-white font-mono text-xs text-slate-900"
+                            />
+                            {mfaPreviewCode && (
+                              <span className="text-[10px] font-mono text-indigo-700">
+                                TOTP: {mfaPreviewCode}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     {photos.length > 0 && (
@@ -742,19 +839,40 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
 
           {activeTab === 'historial' && (
             <div className="p-5 divide-y divide-slate-100 text-xs">
-              <div className="py-2.5 flex items-center justify-between">
-                <span className="font-mono font-bold text-slate-700">{ticket.fecha_creacion} · CREACIÓN</span>
-                <span className="text-slate-600">Ticket originado por {ticket.origen} en {ticket.id_activo}</span>
-              </div>
-              <div className="py-2.5 flex items-center justify-between">
-                <span className="font-mono font-bold text-slate-700">AI GATEKEEPER</span>
-                <span className="text-slate-600">Puntaje actual de calidad técnica: {gateResult.score}/100</span>
-              </div>
-              {!isOpen && ticket.fecha_cierre && (
-                <div className="py-2.5 flex items-center justify-between">
-                  <span className="font-mono font-bold text-emerald-700">{ticket.fecha_cierre} · CERTIFICACIÓN</span>
-                  <span className="text-emerald-800 font-semibold">Estación liberada y sellada bajo ANSI/ESD S20.20</span>
-                </div>
+              {realAuditEntries.length > 0 ? (
+                realAuditEntries.map((ev) => (
+                  <div key={ev.id_evento} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <span className="font-mono font-bold text-slate-800">
+                        {String(ev.fecha || '').slice(0, 19).replace('T', ' ')} · {ev.modulo} / {ev.accion}
+                      </span>
+                      <p className="text-slate-600">{ev.detalle}</p>
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-[11px] font-semibold text-slate-700">{ev.usuario}</span>
+                      {ev.record_hash && (
+                        <span className="font-mono text-[10px] text-emerald-700">
+                          SHA-256: {ev.record_hash.slice(0, 16)}…
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <>
+                  <div className="py-2.5 flex items-center justify-between">
+                    <span className="font-mono font-bold text-slate-700">{ticket.fecha_creacion} · CREACIÓN</span>
+                    <span className="text-slate-600">Ticket originado por {ticket.origen} en {ticket.id_activo}</span>
+                  </div>
+                  {!isOpen && ticket.fecha_cierre && (
+                    <div className="py-2.5 flex items-center justify-between">
+                      <span className="font-mono font-bold text-emerald-700">{ticket.fecha_cierre} · CERTIFICACIÓN</span>
+                      <span className="text-emerald-800 font-semibold">
+                        Estación liberada · Puntaje Gatekeeper: {ticket.ai_quality_score ?? 'N/D'}/100
+                      </span>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}

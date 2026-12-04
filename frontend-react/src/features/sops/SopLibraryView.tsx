@@ -16,6 +16,7 @@ import type {
   WorkspacePlantCatalogItem,
 } from '../../core/types/domain';
 import { chunkSopDocumentText } from '../../../../src/domain/services/SopIngestionService';
+import { resolveVaultUrl } from '../../core/config/viteEnv';
 
 export interface SopLibraryViewProps {
   plants: WorkspacePlantCatalogItem[];
@@ -303,7 +304,15 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
         vigente_hasta: doc.vigente_hasta || undefined,
       });
       if (res?.success) {
-        toast.success(`SOP ${doc.codigo_documento} actualizado a ${nextStatus}`);
+        const idxCount = (res as { chunks_indexed?: number }).chunks_indexed;
+        toast.success(`SOP ${doc.codigo_documento} actualizado a ${nextStatus}`, {
+          description:
+            nextStatus === 'APROBADO'
+              ? `Indexado automáticamente en Copiloto IA (${idxCount ?? doc.total_chunks} fragmentos RAG Nivel 1).`
+              : nextStatus === 'OBSOLETO'
+                ? 'Retirado del índice activo del Copiloto IA.'
+                : 'En revisión documental (aún no visible en Copiloto IA).',
+        });
         await loadSops();
       } else {
         throw new Error(res?.error || 'No se pudo actualizar el estado del SOP.');
@@ -554,6 +563,17 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
                     <BrandIcon name="sparkles" size={11} />
                     <span>{doc.total_chunks} fragmentos RAG</span>
                   </span>
+                  {doc.storage_uri && doc.storage_uri.startsWith('/v1/vault/') && (
+                    <a
+                      href={resolveVaultUrl(doc.storage_uri)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold hover:bg-emerald-100"
+                    >
+                      <BrandIcon name="download" size={11} />
+                      <span>Archivo WORM ↗</span>
+                    </a>
+                  )}
                 </div>
 
                 {canManage && repositories.ai.updateTenantSopStatus && (

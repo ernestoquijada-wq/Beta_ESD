@@ -7,8 +7,14 @@ const RETENTION_DAYS_BY_PROFILE = {
   AEROSPACE_AS9100: 5475,
 };
 
-const STRONG_MFA_METHODS = new Set(['TOTP', 'WEBAUTHN', 'ENTRA_MFA', 'GOOGLE_2SV']);
+const STRONG_MFA_METHODS = new Set(['TOTP', 'WEBAUTHN', 'FIDO2_WEBAUTHN', 'ENTRA_MFA', 'GOOGLE_2SV']);
 const SHA256_RE = /^[0-9a-f]{64}$/;
+
+function normalizeMfaMethod(raw) {
+  const upper = String(raw || '').trim().toUpperCase();
+  if (upper === 'FIDO2_WEBAUTHN') return 'WEBAUTHN';
+  return upper;
+}
 
 export function resolveLocalRegulatoryProfile(storageConfig) {
   const raw = storageConfig?.regulatory_profile;
@@ -59,6 +65,18 @@ export function validateLocalStepUpMfa(storageConfig, mfa, action = 'CAPA_CLOSUR
     profile === 'AEROSPACE_AS9100';
 
   if (!required) {
+    if (mfa && mfa.verified === true && mfa.verified_at_utc) {
+      const optionalMethod = normalizeMfaMethod(mfa.method);
+      const optionalDate = new Date(mfa.verified_at_utc);
+      if (STRONG_MFA_METHODS.has(optionalMethod) && !Number.isNaN(optionalDate.getTime())) {
+        return {
+          ok: true,
+          enforced: false,
+          mfa_verified_at_utc: optionalDate.toISOString(),
+          mfa_method: optionalMethod,
+        };
+      }
+    }
     return { ok: true, enforced: false, mfa_verified_at_utc: null, mfa_method: null };
   }
   if (!mfa || mfa.verified !== true || !mfa.verified_at_utc) {
@@ -68,7 +86,7 @@ export function validateLocalStepUpMfa(storageConfig, mfa, action = 'CAPA_CLOSUR
       error: `STEP_UP_MFA_REQUIRED: Se requiere verificación Step-Up MFA reciente para ejecutar ${action}.`,
     };
   }
-  const method = String(mfa.method || '').trim().toUpperCase();
+  const method = normalizeMfaMethod(mfa.method);
   if (!STRONG_MFA_METHODS.has(method)) {
     return {
       ok: false,
@@ -91,7 +109,7 @@ export function validateLocalStepUpMfa(storageConfig, mfa, action = 'CAPA_CLOSUR
 const GENERIC_CAPA_RE =
   /^(ok|listo|reparado|arreglado|resuelto|fixed|done|ya\s+qued[oó]|sin\s+novedad|equipo\s+reparado|todo\s+bien)[\s.!]*$/i;
 
-export function validateLocalCapaQualityGate(payload) {
+export function validateLocalCapaQualityGate(payload, asset = null) {
   const causa = String(payload?.causa_raiz || '').trim();
   const accion = String(payload?.acciones_correctivas || '').trim();
   if (causa.length < 15 || GENERIC_CAPA_RE.test(causa)) {
@@ -108,7 +126,43 @@ export function validateLocalCapaQualityGate(payload) {
       error: 'AI Quality Gatekeeper: La Acción Correctiva es demasiado vaga o genérica. Detalla la intervención y verificación.',
     };
   }
-  return { ok: true };
+  if (causa.toLowerCase() === accion.toLowerCase()) {
+    return {
+      ok: false,
+      code: 'CAPA_QUALITY_GATE_FAILED',
+      error: 'AI Quality Gatekeeper: La Causa Raíz y la Acción Correctiva no pueden ser idénticas.',
+    };
+  }
+
+  const isBaja = String(payload?.accion_correctiva_tipo || '').toUpperCase() === 'BAJA_ACTIVO';
+  const assetTypeUpper = String(payload?.tipo_activo || asset?.tipo_activo || '').toUpperCase();
+  const isIonizer = assetTypeUpper.includes('IONIZ');
+
+  if (!isBaja && isIonizer && typeof payload?.lectura_post_voltios === 'number') {
+    if (Math.abs(payload.lectura_post_voltios) > 35) {
+      return {
+        ok: false,
+        code: 'CAPA_POST_MEASUREMENT_OUT_OF_SPEC',
+        error: `AI Quality Gatekeeper: Voltaje post-reparación (${payload.lectura_post_voltios} V) excede límite ANSI/ESD STM3.1 (±35 V).`,
+      };
+    }
+  } else if (!isBaja && typeof payload?.medicion_cierre_log10 === 'number') {
+    if (payload.medicion_cierre_log10 < 5.0 || payload.medicion_cierre_log10 > 9.0) {
+      return {
+        ok: false,
+        code: 'CAPA_POST_MEASUREMENT_OUT_OF_SPEC',
+        error: `AI Quality Gatekeeper: Lectura post-reparación (10^${payload.medicion_cierre_log10} Ω) fuera de rango permitido ANSI/ESD S20.20.`,
+      };
+    }
+  }
+
+  let serverScore = 80;
+  if (payload?.causa_raiz_categoria) serverScore += 5;
+  if (payload?.componente_afectado) serverScore += 5;
+  if (payload?.accion_correctiva_tipo) serverScore += 5;
+  if (causa.length >= 35 && accion.length >= 35) serverScore += 5;
+  const computedScore = Math.min(100, serverScore);
+  return { ok: true, score: computedScore };
 }
 
 export function buildLocalPresignedWormGrant(storageConfig, tenantId, req, serverNow = new Date()) {

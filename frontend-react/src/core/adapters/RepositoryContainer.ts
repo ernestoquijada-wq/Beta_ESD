@@ -65,6 +65,8 @@ export function createEnterpriseRepositoryContainer(): {
     capa: {
       getTickets: () => adapter.invoke('getTicketsData'),
       resolveTicket: (payload) => adapter.invoke('resolveTicket', [payload]),
+      requestStepUpMfaChallenge: (action) =>
+        adapter.invoke('requestStepUpMfaChallenge', [{ action: action || 'CAPA_CLOSURE' }]),
       addComment: (payload) => adapter.invoke('addCapaComment', [payload]),
       getTriajeFindings: () => adapter.invoke('getTriajeFindings', [], { silent: true }),
       submitTriajeReport: (payload) => adapter.invoke('submitTriajeReport', [payload]),

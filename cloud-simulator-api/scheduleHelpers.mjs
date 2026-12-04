@@ -229,7 +229,11 @@ export function evaluateTenantScheduledNotifications(tenant, now = new Date()) {
     if (existingKeys.has(key)) continue;
     existingKeys.add(key);
 
-    const plantShifts = (tenant.turnosPlanta || []).filter(
+    const configuredShifts = [
+      ...(Array.isArray(tenant.turnosPlanta) ? tenant.turnosPlanta : []),
+      ...(Array.isArray(tenant.turnos) ? tenant.turnos : []),
+    ];
+    const plantShifts = configuredShifts.filter(
       (sh) => sh.activo !== false && (!sh.id_planta || sh.id_planta === asset.id_planta)
     );
     const areaScopedShifts = plantShifts.filter(

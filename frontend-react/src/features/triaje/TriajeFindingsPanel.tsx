@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import type { TriajeFindingDto } from '../../core/types/domain';
+import { resolveVaultUrl } from '../../core/config/viteEnv';
 
 export interface TriajeFindingsPanelProps {
   findings: TriajeFindingDto[];
@@ -116,21 +117,34 @@ export const TriajeFindingsPanel: React.FC<TriajeFindingsPanelProps> = ({
                   )}
                   {f.evidencia_foto_url && (
                     <div className="pt-1">
-                      <a
-                        href={f.evidencia_foto_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-2 rounded-lg border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] p-1.5 hover:border-[var(--token-brand-primary)] transition"
-                      >
-                        <img
-                          src={f.evidencia_foto_url}
-                          alt={`Evidencia hallazgo ${f.id_hallazgo}`}
-                          className="w-12 h-12 rounded object-cover border border-slate-200 bg-white"
-                        />
-                        <span className="text-[11px] font-semibold text-[#0f4c81] pr-1">
-                          Ver evidencia fotográfica ↗
-                        </span>
-                      </a>
+                      {f.evidencia_foto_url.startsWith('data:') ? (
+                        <div className="inline-flex items-center gap-2 rounded-lg border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] p-1.5">
+                          <img
+                            src={f.evidencia_foto_url}
+                            alt={`Evidencia hallazgo ${f.id_hallazgo}`}
+                            className="w-12 h-12 rounded object-cover border border-slate-200 bg-white"
+                          />
+                          <span className="text-[11px] font-semibold text-slate-700 pr-1">
+                            Evidencia adjunta (local)
+                          </span>
+                        </div>
+                      ) : (
+                        <a
+                          href={resolveVaultUrl(f.evidencia_foto_url)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-2 rounded-lg border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] p-1.5 hover:border-[var(--token-brand-primary)] transition"
+                        >
+                          <img
+                            src={resolveVaultUrl(f.evidencia_foto_url)}
+                            alt={`Evidencia hallazgo ${f.id_hallazgo}`}
+                            className="w-12 h-12 rounded object-cover border border-slate-200 bg-white"
+                          />
+                          <span className="text-[11px] font-semibold text-[#0f4c81] pr-1">
+                            Ver evidencia en Vault WORM ↗
+                          </span>
+                        </a>
+                      )}
                     </div>
                   )}
                 </div>
@@ -164,6 +178,14 @@ export const TriajeFindingsPanel: React.FC<TriajeFindingsPanelProps> = ({
                       >
                         <BrandIcon name="wrench" size={12} />
                         <span>Convertir a CAPA (1 Clic)</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => triggerAction(f.id_hallazgo, 'DISMISS')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-600 cursor-pointer disabled:opacity-50"
+                      >
+                        <span>Descartar</span>
                       </button>
                     </>
                   )}

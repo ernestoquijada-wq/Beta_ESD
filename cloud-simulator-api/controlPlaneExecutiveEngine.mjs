@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { normalizeControlPlaneRole } from './ola5Sprint1Engine.mjs';
 import { getPublicPricingCatalogRecord } from './ola5Sprint4Engine.mjs';
+import { createCleanIsolatedTenant } from './securityIsolationEngine.mjs';
 
 /**
  * ============================================================================
@@ -325,14 +326,14 @@ export function createExecutiveTenantAccountRecord(db, payload) {
   const trialEnd = new Date(Date.now() + trialDays * 86400000).toISOString();
 
   const templateTenant = Object.values(db.tenants || {})[0];
-  const baseClone = templateTenant ? JSON.parse(JSON.stringify(templateTenant)) : {};
-
-  const newTenant = {
-    ...baseClone,
-    tenant_id: tenantId,
-    org_id: orgId,
-    razon_social: razon,
-    pod_code: podCode,
+  const newTenant = createCleanIsolatedTenant(templateTenant, {
+    tenantId,
+    orgId,
+    razonSocial: razon,
+    plantId: `PLT-${slug}-01`,
+    areaId: `AREA-${slug}-01`,
+    podCode,
+    ubicacion: podCode,
     entitlements: {
       tenant_id: tenantId,
       org_id: orgId,
@@ -358,18 +359,8 @@ export function createExecutiveTenantAccountRecord(db, payload) {
       sops_cargados: false,
       primera_auditoria: false,
       turnos_definidos: true
-    },
-    plantas: [
-      { id_planta: `PLT-${slug}-01`, nombre_planta: `${razon} · Planta Principal`, ubicacion: podCode, activo: 'ACTIVO' }
-    ],
-    areas: [
-      { id_area: `AREA-${slug}-01`, id_planta: `PLT-${slug}-01`, nombre_area: 'Línea EPA Inicial', color_etiqueta: '#1e40af' }
-    ],
-    activos: [],
-    auditorias: [],
-    tickets: [],
-    auditLogs: []
-  };
+    }
+  });
 
   db.tenants[tenantId] = newTenant;
   db.personas.push({

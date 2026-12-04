@@ -210,6 +210,14 @@ export interface IQualityRepository {
 export interface ICapaRepository {
   getTickets(): Promise<CapaTicketsResponse>;
   resolveTicket(payload: ResolveCapaTicketPayload): Promise<ApiOperationResult>;
+  requestStepUpMfaChallenge?(action?: string): Promise<{
+    success: boolean;
+    challenge_id?: string;
+    method?: string;
+    expires_at?: string;
+    totp_preview_code?: string;
+    error?: string;
+  }>;
   addComment?(payload: { id_ticket: string; body: string }): Promise<{
     success: boolean;
     comment?: { id: string; author: string; role: string; body: string; timestamp: string };

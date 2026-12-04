@@ -48,9 +48,24 @@ import {
   submitTriajeFindingRecord
 } from './sprint3Engine.mjs';
 import {
+  extensionForMime,
   persistEvidenceToLocalVault,
-  resolveLocalVaultFile
+  resolveLocalVaultFile,
+  verifyVaultTenantSignature
 } from './vaultStorageEngine.mjs';
+import {
+  HttpAuthError,
+  assertPlanQuotaAllowed,
+  assertTenantPlaneAccess,
+  chunkSopMarkdownText,
+  createCleanIsolatedTenant,
+  isTrialExpired,
+  issueStepUpMfaChallenge,
+  resolveAuthenticatedRequestContext,
+  resolveAuthorizedVaultAccess,
+  revalidateKioskAnswers,
+  verifyStepUpMfaChallenge
+} from './securityIsolationEngine.mjs';
 import {
   acknowledgeRtlsTagAlert,
   authenticateRtlsGateway,
@@ -302,34 +317,24 @@ function verifyJwtToken(rawToken) {
   return { valid: true, claims };
 }
 
-function resolveRequestContext(db, req, body) {
-  const authHeader = String(req.headers.authorization || '');
-  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  const verified = bearer ? verifyJwtToken(bearer) : { valid: false, claims: null };
-
-  const claimedEmail = verified.valid ? verified.claims.email : db.activePersonaEmail;
-  const persona =
-    db.personas.find((p) => p.email.toLowerCase() === String(claimedEmail || '').toLowerCase()) ||
-    db.personas[0];
-
-  const requestedTenant =
-    (verified.valid && verified.claims['custom:tenant_id']) ||
-    String(req.headers['x-tenant-id'] || body?.tenantId || persona?.tenant_id || 'TNT-PLEXUS-01').trim();
-
-  const tenant = db.tenants[requestedTenant] || db.tenants[persona?.tenant_id] || Object.values(db.tenants)[0];
-  return {
-    persona,
-    tenant,
-    claims: verified.valid ? verified.claims : null,
-    session: issueJwtForPersona(persona, tenant)
-  };
+function resolveRequestContext(db, req, body, operation = 'getUserSession') {
+  return resolveAuthenticatedRequestContext(db, req, body, operation, verifyJwtToken, issueJwtForPersona);
 }
 
 function assertTenantWritable(tenant) {
   const status = String(tenant?.entitlements?.estado_suscripcion || 'ACTIVO').toUpperCase();
   if (status === 'PAST_DUE' || status === 'SUSPENDIDO' || status === 'CANCELADO' || tenant?.entitlements?.read_only_mode) {
-    throw new Error(
+    throw new HttpAuthError(
+      403,
+      'TENANT_READ_ONLY',
       `Cuenta en modo SOLO LECTURA (${status}). Regulariza tu suscripción en Administración -> Suscripción y Facturación o Checkout.`
+    );
+  }
+  if (isTrialExpired(tenant)) {
+    throw new HttpAuthError(
+      403,
+      'TRIAL_EXPIRED_READ_ONLY',
+      'Tu período de prueba gratuita (Trial) ha expirado. Activa un plan en Suscripción y Facturación para continuar operando.'
     );
   }
 }
@@ -344,7 +349,11 @@ function assertRole(session, allowedRoles) {
   if (!controlPlaneOnly && (r === 'CLIENT_ADMIN' || r === 'ADMIN')) {
     return;
   }
-  throw new Error(`Acceso Restringido (RBAC): el rol '${r}' no tiene permiso para ejecutar esta operación.`);
+  throw new HttpAuthError(
+    403,
+    'RBAC_FORBIDDEN',
+    `Acceso Restringido (RBAC): el rol '${r}' no tiene permiso para ejecutar esta operación.`
+  );
 }
 
 function computeKpiSnapshot(tenant, siteScope) {
@@ -429,31 +438,62 @@ function enrichAssetForUi(asset, tenant) {
 const RPC_MODULE_GUARD_MAP = {
   saveKioskAudit: 'kiosco',
   resolveTicket: 'capa',
-  getCapaRcaSuggestions: 'capa',
+  addCapaComment: 'capa',
+  suggestCapaRootCause: 'capa',
   listTenantSops: 'sops',
   uploadTenantSop: 'sops',
+  updateTenantSopStatus: 'sops',
   deleteTenantSop: 'sops',
   upsertTenantSopChunk: 'sops',
+  getMatchingSopsForAsset: 'sops',
   getEtlPreviewData: 'datahub',
   exportFlatReport: 'datahub',
   getBiCanvasWorkspace: 'datahub',
   executeBiCanvasQuery: 'datahub',
-  saveBiCanvasDashboard: 'datahub',
+  saveBiCustomDashboard: 'datahub',
   createBiReadOnlyToken: 'datahub',
-  getRtlsOperationalSnapshot: 'rtls',
+  getRtlsLiveSnapshot: 'rtls',
   saveRtlsGateway: 'rtls',
   deleteRtlsGateway: 'rtls',
-  saveRtlsTag: 'rtls',
-  deleteRtlsTag: 'rtls',
-  simulateRtlsEvent: 'rtls',
-  testRtlsGatewayLivePayload: 'rtls',
+  saveRtlsAssetTag: 'rtls',
+  deleteRtlsAssetTag: 'rtls',
+  simulateRtlsTelemetry: 'rtls',
+  testRtlsGatewayVendorConnection: 'rtls',
   queryAgenticCopilot: 'copilot_ia'
 };
+
+const TENANT_PLANE_DATA_OPS = new Set([
+  'getDashboardData',
+  'getEstructuraData',
+  'saveEstructuraItem',
+  'deleteEstructuraItem',
+  'getCalidadData',
+  'saveKioskAudit',
+  'getTicketsData',
+  'resolveTicket',
+  'addCapaComment',
+  'requestStepUpMfaChallenge',
+  'getTriajeFindings',
+  'resolveTriajeFinding',
+  'listTenantSops',
+  'uploadTenantSop',
+  'updateTenantSopStatus',
+  'deleteTenantSop',
+  'getEtlPreviewData',
+  'exportFlatReport',
+  'getAuditTrail',
+  'uploadEvidenceBlob',
+  'getPredictiveDriftAlerts'
+]);
 
 async function handleRpcOperation(db, operation, args, ctx) {
   const { tenant, session } = ctx;
   const tenantId = tenant?.tenant_id || session?.tenant_id || 'TNT-PLEXUS-01';
   const siteScope = args[0]?.id_planta || session.id_planta;
+
+  if (TENANT_PLANE_DATA_OPS.has(operation)) {
+    assertTenantPlaneAccess(session, tenant, db);
+  }
 
   const guardedModuleKey = RPC_MODULE_GUARD_MAP[operation];
   if (guardedModuleKey) {
@@ -577,6 +617,10 @@ async function handleRpcOperation(db, operation, args, ctx) {
         }
       }
       const idx = list.findIndex((row) => row[idField] === idVal);
+      if (idx < 0) {
+        if (key === 'plantas') assertPlanQuotaAllowed(db, tenant, 'sites');
+        if (key === 'activos') assertPlanQuotaAllowed(db, tenant, 'assets');
+      }
       const areaObj = tenant.areas.find((ar) => ar.id_area === item.id_area);
       const orgNodeObj = item.org_node_id
         ? (tenant.orgHierarchyNodes || []).find((n) => n.node_id === item.org_node_id)
@@ -763,13 +807,17 @@ async function handleRpcOperation(db, operation, args, ctx) {
       const payload = args[0] || {};
       const activo = tenant.activos.find((a) => a.id_activo === payload.id_activo);
       if (!activo) return { success: false, error: 'Activo no encontrado.' };
+      if (String(activo.estado || '').toUpperCase() === 'BAJA') {
+        return { success: false, code: 'ASSET_DECOMMISSIONED', error: `Estación ${activo.id_activo} está en BAJA operativa y no puede auditarse.` };
+      }
       const nowDate = new Date();
       const nowIso = nowDate.toISOString(); // Sellado UTC autoritativo del servidor (ignora reloj del cliente)
       const calCheck = validateLocalCalibrationInterlock(payload, tenant.storageConfig, nowDate);
       if (!calCheck.ok) {
         return { success: false, code: calCheck.code, error: calCheck.error };
       }
-      const answers = Array.isArray(payload.respuestas) ? payload.respuestas : [];
+      const form = (tenant.formularios || []).find((f) => f.id_formulario === (payload.id_formulario || activo.id_formulario_default));
+      const answers = revalidateKioskAnswers(tenant, form, payload.respuestas);
       const hasFailure = answers.some((r) => r.cumple === false);
       const auditId = `AUD-${Math.floor(600 + Math.random() * 9000)}`;
       const modo = payload.modo_ejecucion === 'VERIFICACION' ? 'VERIFICACION' : 'AUDITORIA';
@@ -788,7 +836,6 @@ async function handleRpcOperation(db, operation, args, ctx) {
             ? 'Vespertino (T2)'
             : 'Nocturno (T3)';
 
-      const form = (tenant.formularios || []).find((f) => f.id_formulario === (payload.id_formulario || activo.id_formulario_default));
       const firstQ = Array.isArray(form?.preguntas_ids) && form.preguntas_ids.length > 0
         ? (tenant.preguntas || []).find((p) => p.id_pregunta === form.preguntas_ids[0])
         : null;
@@ -806,6 +853,9 @@ async function handleRpcOperation(db, operation, args, ctx) {
         activo.proxima_auditoria = nextCalc.nextScheduledAtIso;
       }
       activo.estado_kpi = hasFailure ? 'FALLA' : 'CUMPLE';
+      if (hasFailure) {
+        activo.estado = 'MANTENIMIENTO';
+      }
 
       const rawEvidences = [];
       if (Array.isArray(payload.evidencias)) rawEvidences.push(...payload.evidencias);
@@ -814,12 +864,14 @@ async function handleRpcOperation(db, operation, args, ctx) {
       for (const rawEv of Array.from(new Set(rawEvidences.filter(Boolean)))) {
         const s = String(rawEv).trim();
         if (s.startsWith('data:')) {
+          const mimeMatch = s.match(/^data:([^;]+);base64,/i);
+          const ext = extensionForMime(mimeMatch?.[1] || 'image/png');
           const v = persistEvidenceToLocalVault(db, tenant, session, {
             base64Data: s,
-            fileName: `${auditId}_${activo.id_activo}.png`
+            fileName: `${auditId}_${activo.id_activo}.${ext}`
           });
           persistedEvidenceUrls.push(v.storage_url);
-        } else {
+        } else if (!s.startsWith('blob:')) {
           persistedEvidenceUrls.push(s);
         }
       }
@@ -890,20 +942,20 @@ async function handleRpcOperation(db, operation, args, ctx) {
         lectura_resumen: lecturaResumen,
         turno,
         auditor: session.email
-      }, { dryRun: true });
+      }).catch(() => {});
       if (hasFailure) {
         await dispatchTenantWebhookEvent(tenant, 'audit.failed', {
           id_auditoria: auditId,
           id_activo: activo.id_activo,
           lectura_resumen: lecturaResumen,
           id_ticket: ticketId
-        }, { dryRun: true });
+        }).catch(() => {});
         await dispatchTenantWebhookEvent(tenant, 'capa.created', {
           id_ticket: ticketId,
           id_activo: activo.id_activo,
           prioridad: 'ALTA',
           origen: modo
-        }, { dryRun: true });
+        }).catch(() => {});
       }
       db.syncVersion = Date.now();
       saveDatabase(db);
@@ -919,21 +971,46 @@ async function handleRpcOperation(db, operation, args, ctx) {
     case 'getTicketsData':
       return { success: true, tickets: tenant.tickets };
 
+    case 'requestStepUpMfaChallenge': {
+      assertRole(session, ['TECNICO_CAPA', 'SUPERVISOR', 'CLIENT_ADMIN', 'ADMIN']);
+      assertTenantWritable(tenant);
+      const p = args[0] || {};
+      const challenge = issueStepUpMfaChallenge(db, tenant, session, String(p.action || 'CAPA_CLOSURE'));
+      saveDatabase(db);
+      return {
+        success: true,
+        challenge_id: challenge.challenge_id,
+        method: challenge.method,
+        expires_at: challenge.expires_at,
+        totp_preview_code: challenge.code
+      };
+    }
+
     case 'resolveTicket': {
       assertRole(session, ['TECNICO_CAPA', 'SUPERVISOR']);
       assertTenantWritable(tenant);
       const payload = args[0] || {};
       const ticket = tenant.tickets.find((t) => t.id_ticket === payload.id_ticket);
       if (!ticket) return { success: false, error: 'Ticket CAPA no encontrado.' };
+      const asset = tenant.activos.find((a) => a.id_activo === ticket.id_activo) || null;
       const targetState = payload.estado || 'CERRADO';
       const serverNow = new Date();
       let mfaCheck = { ok: true, enforced: false, mfa_verified_at_utc: null, mfa_method: null };
+      let serverGateScore = null;
       if (targetState === 'CERRADO') {
-        const qualityCheck = validateLocalCapaQualityGate(payload);
+        const qualityCheck = validateLocalCapaQualityGate(payload, asset);
         if (!qualityCheck.ok) {
           return { success: false, code: qualityCheck.code, error: qualityCheck.error };
         }
-        mfaCheck = validateLocalStepUpMfa(tenant.storageConfig, payload.step_up_mfa, 'CAPA_CLOSURE', serverNow);
+        serverGateScore = qualityCheck.score;
+        const challengeCheck = verifyStepUpMfaChallenge(db, tenant, session, payload.step_up_mfa, serverNow);
+        if (challengeCheck.checked && !challengeCheck.ok) {
+          return { success: false, code: challengeCheck.code, error: challengeCheck.error };
+        }
+        const effectiveMfa = challengeCheck.checked
+          ? { verified: true, method: challengeCheck.method, verified_at_utc: challengeCheck.verified_at_utc }
+          : payload.step_up_mfa;
+        mfaCheck = validateLocalStepUpMfa(tenant.storageConfig, effectiveMfa, 'CAPA_CLOSURE', serverNow);
         if (!mfaCheck.ok) {
           return { success: false, code: mfaCheck.code, error: mfaCheck.error };
         }
@@ -943,20 +1020,37 @@ async function handleRpcOperation(db, operation, args, ctx) {
       if (payload.causa_raiz_categoria) ticket.causa_raiz_categoria = payload.causa_raiz_categoria;
       if (payload.componente_afectado) ticket.componente_afectado = payload.componente_afectado;
       if (payload.accion_correctiva_tipo) ticket.accion_correctiva_tipo = payload.accion_correctiva_tipo;
-      if (typeof payload.ai_quality_score === 'number') ticket.ai_quality_score = payload.ai_quality_score;
+      if (typeof payload.ai_quality_score === 'number') {
+        ticket.ai_quality_score = serverGateScore !== null ? Math.min(payload.ai_quality_score, serverGateScore) : payload.ai_quality_score;
+      } else if (serverGateScore !== null) {
+        ticket.ai_quality_score = serverGateScore;
+      }
       if (typeof payload.ai_assisted_draft === 'boolean') ticket.ai_assisted_draft = payload.ai_assisted_draft;
       if (payload.medicion_cierre) ticket.medicion_cierre = payload.medicion_cierre;
       if (typeof payload.medicion_cierre_log10 === 'number') {
         ticket.medicion_cierre_log10 = payload.medicion_cierre_log10;
       }
       if (payload.sop_referencia) ticket.sop_referencia = String(payload.sop_referencia).trim();
-      if (Array.isArray(payload.evidencias)) {
-        const merged = Array.from(new Set([...(ticket.evidencias || []), ...payload.evidencias.filter(Boolean)]));
+      const rawCapaEvs = [
+        ...(Array.isArray(payload.evidencias) ? payload.evidencias : []),
+        ...(payload.evidencia_url ? [payload.evidencia_url] : [])
+      ].filter(Boolean);
+      if (rawCapaEvs.length > 0) {
+        const normalizedEvs = rawCapaEvs.map((ev) => {
+          const s = String(ev).trim();
+          if (s.startsWith('data:')) {
+            const mimeMatch = s.match(/^data:([^;]+);base64,/i);
+            const ext = extensionForMime(mimeMatch?.[1] || 'image/jpeg');
+            return persistEvidenceToLocalVault(db, tenant, session, {
+              base64Data: s,
+              fileName: `${ticket.id_ticket}_${ticket.id_activo}.${ext}`
+            }).storage_url;
+          }
+          return s;
+        });
+        const merged = Array.from(new Set([...(ticket.evidencias || []), ...normalizedEvs]));
         ticket.evidencias = merged;
         ticket.evidencia_url = merged[0] || ticket.evidencia_url;
-      } else if (payload.evidencia_url) {
-        ticket.evidencia_url = payload.evidencia_url;
-        ticket.evidencias = Array.from(new Set([...(ticket.evidencias || []), payload.evidencia_url]));
       }
       ticket.estado = targetState;
       if (ticket.estado === 'CERRADO') {
@@ -964,7 +1058,6 @@ async function handleRpcOperation(db, operation, args, ctx) {
         ticket.mfa_verified_at_utc = mfaCheck.mfa_verified_at_utc;
         ticket.mfa_method = mfaCheck.mfa_method;
         ticket.reparado_por = session.email;
-        const asset = tenant.activos.find((a) => a.id_activo === ticket.id_activo);
         if (asset) {
           if (ticket.accion_correctiva_tipo === 'BAJA_ACTIVO') {
             asset.estado = 'BAJA';
@@ -973,12 +1066,15 @@ async function handleRpcOperation(db, operation, args, ctx) {
           } else {
             asset.estado = 'ACTIVO';
             asset.estado_kpi = 'CUMPLE';
+            asset.ultima_auditoria = serverNow.toISOString();
+            const freqDays = Number(asset.frecuencia_dias || 7);
+            asset.proxima_auditoria = new Date(serverNow.getTime() + freqDays * 86400000).toISOString();
             if (ticket.medicion_cierre) asset.ultima_lectura = ticket.medicion_cierre;
           }
         }
         recomputeTenantPredictiveRisks(tenant);
       }
-      recordAuditEvent(tenant, session, 'CAPA', 'RESOLVER_TICKET', `${ticket.id_ticket} (${ticket.id_activo}) -> ${ticket.estado}${ticket.sop_referencia ? ` [${ticket.sop_referencia}]` : ''}`);
+      recordAuditEvent(tenant, session, 'CAPA', 'RESOLVER_TICKET', `${ticket.id_ticket} (${ticket.id_activo}) -> ${ticket.estado}${ticket.mfa_method ? ` [MFA:${ticket.mfa_method}]` : ''}${ticket.sop_referencia ? ` [${ticket.sop_referencia}]` : ''}`);
       if (ticket.estado === 'CERRADO') {
         await dispatchTenantWebhookEvent(tenant, 'capa.closed', {
           id_ticket: ticket.id_ticket,
@@ -986,7 +1082,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
           causa_raiz: ticket.causa_raiz,
           medicion_cierre: ticket.medicion_cierre || null,
           reparado_por: session.email
-        }, { dryRun: true });
+        }).catch(() => {});
       }
       db.syncVersion = Date.now();
       saveDatabase(db);
@@ -994,6 +1090,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
     }
 
     case 'addCapaComment': {
+      assertRole(session, ['AUDITOR', 'SUPERVISOR', 'TECNICO_CAPA', 'CLIENT_ADMIN', 'ADMIN']);
       assertTenantWritable(tenant);
       const p = args[0] || {};
       const ticket = (tenant.tickets || []).find((t) => t.id_ticket === p.id_ticket);
@@ -1163,6 +1260,9 @@ async function handleRpcOperation(db, operation, args, ctx) {
       assertTenantUserMutationAllowed(session, requestedRole, existing);
       if (existing && existing.tenant_id !== tenant.tenant_id && !isControlPlaneRole(session.rol)) {
         return { success: false, error: 'TENANT_ISOLATION_VIOLATION: Usuario pertenece a otro tenant.' };
+      }
+      if (idx < 0) {
+        assertPlanQuotaAllowed(db, tenant, 'users');
       }
       const record = {
         email,
@@ -1696,15 +1796,14 @@ async function handleRpcOperation(db, operation, args, ctx) {
       const digest = crypto.createHash('sha256').update(`${newTenantId}|${email}|v2026.11|${nowIso}`).digest('hex');
 
       const baseClone = createInitialDatabase().tenants['TNT-PLEXUS-01'];
-      const newTenant = {
-        ...baseClone,
-        tenant_id: newTenantId,
-        org_id: newOrgId,
-        razon_social: company,
-        brandingTheme: {
-          ...baseClone.brandingTheme,
-          nombre_empresa: company
-        },
+      const newTenant = createCleanIsolatedTenant(baseClone, {
+        tenantId: newTenantId,
+        orgId: newOrgId,
+        razonSocial: company,
+        plantId: `PLT-${newTenantId}-01`,
+        areaId: 'AREA-EPA-01',
+        podCode: String(p.pod_code || 'MX-BAJIO').trim().toUpperCase(),
+        ubicacion: 'Cloud Trial Site',
         entitlements: {
           tenant_id: newTenantId,
           org_id: newOrgId,
@@ -1740,16 +1839,8 @@ async function handleRpcOperation(db, operation, args, ctx) {
           accepted_dpa: true,
           consent_digest_sha256: digest,
           accepted_at: nowIso
-        },
-        invoices: [],
-        plantas: [
-          { id_planta: `PLT-${newTenantId}-01`, nombre_planta: `${company} · Planta Principal`, ubicacion: 'Cloud Trial Site', activo: 'ACTIVO' }
-        ],
-        areas: [
-          { id_area: 'AREA-EPA-01', id_planta: `PLT-${newTenantId}-01`, nombre_area: 'Línea EPA Inicial', color_etiqueta: '#1e40af' }
-        ],
-        activos: baseClone.activos.slice(0, 3).map((a) => ({ ...a, id_planta: `PLT-${newTenantId}-01`, id_area: 'AREA-EPA-01' }))
-      };
+        }
+      });
 
       const newAdminPersona = {
         email,
@@ -1783,8 +1874,17 @@ async function handleRpcOperation(db, operation, args, ctx) {
     }
 
     case 'completeCommercialCheckout': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SAAS_OWNER', 'SAAS_SALES_B2B']);
       const p = args[0] || {};
-      const targetTenant = (p.tenant_id && db.tenants[p.tenant_id]) || tenant;
+      const requestedTid = p.tenant_id ? String(p.tenant_id).trim() : null;
+      if (requestedTid && requestedTid !== session.tenant_id && !isControlPlaneRole(session.rol)) {
+        throw new HttpAuthError(
+          403,
+          'CHECKOUT_TENANT_FORBIDDEN',
+          `Aislamiento multi-tenant: no puedes modificar la suscripción de otra empresa (${requestedTid}).`
+        );
+      }
+      const targetTenant = (requestedTid && db.tenants[requestedTid]) || tenant;
       const catalogSnapshot = getPublicPricingCatalogRecord(db);
       const dynamicPlans = catalogSnapshot.plans;
       const dynamicAddons = catalogSnapshot.addons || [];
@@ -1987,6 +2087,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
     }
 
     case 'queryAgenticCopilot': {
+      assertPlanQuotaAllowed(db, tenant, 'ai');
       const result = await runAgenticCopilot(db, tenant, session, args[0] || {});
       saveDatabase(db);
       return result;
@@ -2038,44 +2139,32 @@ async function handleRpcOperation(db, operation, args, ctx) {
       const contentSha = crypto.createHash('sha256').update(`${tenantId}|${codigo}|${version}|${rawText}`).digest('hex');
       const idSopDoc = `SOP-${codigo.replace(/[^A-Z0-9-]/g, '')}-${contentSha.slice(0, 6).toUpperCase()}`;
 
-      // Chunking semántico por secciones / párrafos
-      const paragraphs = rawText
-        .replace(/\r\n/g, '\n')
-        .split(/\n{2,}/)
-        .map((s) => s.trim())
-        .filter((s) => s.length > 0);
-      const chunks = [];
-      let secIdx = 1;
-      for (const para of paragraphs) {
-        const lines = para.split('\n');
-        const firstLine = lines[0].trim();
-        const isHeading = /^(#{1,4}\s+|§|\d+\.\d*\s+)/.test(firstLine);
-        const sectionRef = isHeading ? firstLine.replace(/^#+\s*/, '§').slice(0, 80) : `§${secIdx}.1 Procedimiento`;
-        const body = isHeading && lines.length > 1 ? lines.slice(1).join(' ').trim() : para;
-        if (!body) continue;
-        chunks.push({
-          id_chunk: `${idSopDoc}-CHK-${String(secIdx).padStart(3, '0')}`,
-          tenant_id: tenantId,
-          id_sop_doc: idSopDoc,
-          id_planta: p.id_planta || null,
-          source_doc_id: codigo,
-          doc_title: `${codigo} ${titulo}`,
-          section_ref: sectionRef,
-          norma_referencia: 'SOP Interno Corporativo',
-          tipo_activo_aplicable: p.tipo_activo_target || null,
-          chunk_text: body.slice(0, 900)
-        });
-        secIdx++;
-      }
+      const sopStandardPack = normalizeStandardPack(p.standard_pack_code);
+      const chunks = chunkSopMarkdownText(rawText, {
+        idSopDoc,
+        tenantId,
+        idPlanta: p.id_planta || null,
+        standardPackCode: sopStandardPack,
+        codigo,
+        titulo,
+        tipoActivoTarget: p.tipo_activo_target || null
+      });
 
       tenant.sopDocuments = Array.isArray(tenant.sopDocuments) ? tenant.sopDocuments : [];
       tenant.sopChunks = Array.isArray(tenant.sopChunks) ? tenant.sopChunks : [];
-      // Versionado documental: marca versiones previas del mismo código como OBSOLETO y solo reemplaza chunks del mismo idSopDoc o versiones obsoletas
+      const estadoDoc = ['BORRADOR', 'EN_REVISION', 'APROBADO', 'OBSOLETO'].includes(String(p.estado_documento || '').toUpperCase())
+        ? String(p.estado_documento).toUpperCase()
+        : 'APROBADO';
+
+      // Versionado documental: solo obsolesce versiones anteriores cuando la nueva entra APROBADA
       const obsoletedIds = new Set();
-      for (const prevDoc of tenant.sopDocuments) {
-        if (prevDoc.codigo_documento === codigo && prevDoc.version_doc !== version) {
-          prevDoc.estado_documento = 'OBSOLETO';
-          obsoletedIds.add(prevDoc.id_sop_doc);
+      if (estadoDoc === 'APROBADO') {
+        for (const prevDoc of tenant.sopDocuments) {
+          if (prevDoc.codigo_documento === codigo && prevDoc.version_doc !== version) {
+            prevDoc.estado_documento = 'OBSOLETO';
+            prevDoc.estado_indexacion = 'PENDING_APPROVAL';
+            obsoletedIds.add(prevDoc.id_sop_doc);
+          }
         }
       }
       tenant.sopDocuments = tenant.sopDocuments.filter(
@@ -2086,19 +2175,13 @@ async function handleRpcOperation(db, operation, args, ctx) {
       );
 
       const nowIso = new Date().toISOString();
-      const sopStandardPack = normalizeStandardPack(p.standard_pack_code);
-      const estadoDoc = ['BORRADOR', 'EN_REVISION', 'APROBADO', 'OBSOLETO'].includes(String(p.estado_documento || '').toUpperCase())
-        ? String(p.estado_documento).toUpperCase()
-        : 'APROBADO';
       const vigenteHasta = String(p.vigente_hasta || '').trim() || new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
       const vaultSop = persistEvidenceToLocalVault(db, tenant, session, {
-        content: rawText,
+        base64Data: p.file_base64 || undefined,
+        content: p.file_base64 ? undefined : rawText,
         fileName: `${idSopDoc}.${formato.toLowerCase()}`,
-        mimeType: 'text/plain'
+        mimeType: p.file_mime_type || (formato === 'PDF' ? 'application/pdf' : 'text/plain')
       });
-      for (const ch of chunks) {
-        ch.standard_pack_code = sopStandardPack;
-      }
       const docRecord = {
         id_sop_doc: idSopDoc,
         tenant_id: tenantId,
@@ -2111,6 +2194,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
         tipo_activo_target: p.tipo_activo_target || null,
         storage_uri: vaultSop.storage_url,
         content_sha256: contentSha,
+        raw_text: rawText,
         estado_documento: estadoDoc,
         estado_indexacion: estadoDoc === 'APROBADO' ? 'READY' : 'PENDING_APPROVAL',
         total_chunks: chunks.length,
@@ -2146,12 +2230,47 @@ async function handleRpcOperation(db, operation, args, ctx) {
       if (nextStatus === 'APROBADO') doc.aprobado_por = session.email;
       if (p.vigente_hasta) doc.vigente_hasta = String(p.vigente_hasta).slice(0, 10);
       doc.updated_at = new Date().toISOString();
-      if (nextStatus === 'OBSOLETO') {
-        tenant.sopChunks = (tenant.sopChunks || []).filter((c) => c.id_sop_doc !== doc.id_sop_doc);
+
+      tenant.sopChunks = Array.isArray(tenant.sopChunks) ? tenant.sopChunks : [];
+      let chunksIndexed = 0;
+
+      if (nextStatus === 'APROBADO') {
+        // Obsolescer revisiones previas del mismo código y purgar sus chunks
+        const obsoletedIds = new Set();
+        for (const other of tenant.sopDocuments || []) {
+          if (other.id_sop_doc !== doc.id_sop_doc && other.codigo_documento === doc.codigo_documento) {
+            other.estado_documento = 'OBSOLETO';
+            other.estado_indexacion = 'PENDING_APPROVAL';
+            obsoletedIds.add(other.id_sop_doc);
+          }
+        }
+        tenant.sopChunks = tenant.sopChunks.filter(
+          (c) => c.id_sop_doc !== doc.id_sop_doc && !obsoletedIds.has(c.id_sop_doc)
+        );
+        const sourceText =
+          String(doc.raw_text || '').trim() ||
+          (Array.isArray(doc.chunks_preview)
+            ? doc.chunks_preview.map((cp) => `${cp.section_ref}\n${cp.chunk_text}`).join('\n\n')
+            : '');
+        const newChunks = chunkSopMarkdownText(sourceText, {
+          idSopDoc: doc.id_sop_doc,
+          tenantId,
+          idPlanta: doc.id_planta || null,
+          standardPackCode: normalizeStandardPack(doc.standard_pack_code),
+          codigo: doc.codigo_documento,
+          titulo: doc.titulo,
+          tipoActivoTarget: doc.tipo_activo_target || null
+        });
+        doc.total_chunks = newChunks.length;
+        tenant.sopChunks.push(...newChunks);
+        chunksIndexed = newChunks.length;
+      } else {
+        tenant.sopChunks = tenant.sopChunks.filter((c) => c.id_sop_doc !== doc.id_sop_doc);
       }
-      recordAuditEvent(tenant, session, 'SOPS', 'ACTUALIZAR_ESTADO_SOP', `${doc.codigo_documento} v${doc.version_doc} -> ${nextStatus}`);
+
+      recordAuditEvent(tenant, session, 'SOPS', 'ACTUALIZAR_ESTADO_SOP', `${doc.codigo_documento} v${doc.version_doc} -> ${nextStatus} (${chunksIndexed} chunks RAG)`);
       saveDatabase(db);
-      return { success: true, document: doc };
+      return { success: true, document: doc, chunks_indexed: chunksIndexed };
     }
 
     case 'deleteTenantSop': {
@@ -2172,8 +2291,17 @@ async function handleRpcOperation(db, operation, args, ctx) {
       const p = args[0] || {};
       const queryText = `${p.tipo_activo || ''} ${p.descripcion || ''} ${p.query || ''}`.trim();
       const requestedPack = p.standard_pack_code ? normalizeStandardPack(p.standard_pack_code) : null;
+      const userSiteScope = session?.id_planta && session.id_planta !== 'GLOBAL' ? session.id_planta : null;
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const sopDocById = new Map((tenant.sopDocuments || []).map((d) => [d.id_sop_doc, d]));
       const matches = [];
       for (const ch of tenant.sopChunks || []) {
+        if (userSiteScope && ch.id_planta && ch.id_planta !== userSiteScope) continue;
+        const parentDoc = ch.id_sop_doc ? sopDocById.get(ch.id_sop_doc) : null;
+        if (parentDoc) {
+          if (String(parentDoc.estado_documento || 'APROBADO').toUpperCase() !== 'APROBADO') continue;
+          if (parentDoc.vigente_hasta && String(parentDoc.vigente_hasta).slice(0, 10) < todayIso) continue;
+        }
         const chPack = normalizeStandardPack(ch.standard_pack_code);
         if (requestedPack && chPack !== requestedPack) continue;
         const score = computeLexicalScore(
@@ -2207,6 +2335,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
 
     case 'getPredictiveDriftAlerts': {
       const liveRisks = recomputeTenantPredictiveRisks(tenant);
+      saveDatabase(db);
       return {
         success: true,
         predictions: liveRisks,
@@ -2860,7 +2989,14 @@ async function handleRpcOperation(db, operation, args, ctx) {
     case 'saveRtlsGateway': {
       assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR', 'SAAS_OWNER']);
       assertTenantWritable(tenant);
-      const res = saveRtlsGatewayRecord(tenant, args[0] || {});
+      const gwPayload = args[0] || {};
+      const isExistingGw = Boolean(
+        gwPayload.id_gateway && (tenant.rtlsGateways || []).some((g) => g.id_gateway === gwPayload.id_gateway)
+      );
+      if (!isExistingGw) {
+        assertPlanQuotaAllowed(db, tenant, 'rtls_gateways');
+      }
+      const res = saveRtlsGatewayRecord(tenant, gwPayload);
       if (res.success && res.gateway) {
         recordAuditEvent(tenant, session, 'RTLS', 'GUARDAR_GATEWAY', `${res.gateway.id_gateway} (${res.gateway.tecnologia})`);
         db.syncVersion = Date.now();
@@ -3211,17 +3347,27 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/v1/triaje/context') {
       const assetParam = url.searchParams.get('asset') || '';
       const hmacParam = url.searchParams.get('t') || '';
-      const hasAuthHeader = Boolean(req.headers.authorization && req.headers.authorization.startsWith('Bearer '));
-      const preferredTenant = String(req.headers['x-tenant-id'] || '').trim() || undefined;
-      const result = resolvePublicTriajeContext(db, assetParam, hmacParam, hasAuthHeader, preferredTenant);
+      const authHeader = String(req.headers.authorization || '');
+      const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const verified = bearer ? verifyJwtToken(bearer) : { valid: false, claims: null };
+      const preferredTenant =
+        (verified.valid && verified.claims?.['custom:tenant_id']) ||
+        String(req.headers['x-tenant-id'] || '').trim() ||
+        undefined;
+      const result = resolvePublicTriajeContext(db, assetParam, hmacParam, verified.valid, preferredTenant);
       sendJson(res, result.success ? 200 : 404, result);
       return;
     }
 
     if (req.method === 'POST' && url.pathname === '/v1/triaje/report') {
       const body = await readJsonBody(req);
-      const hasAuthHeader = Boolean(req.headers.authorization && req.headers.authorization.startsWith('Bearer '));
-      const preferredTenant = String(req.headers['x-tenant-id'] || '').trim() || undefined;
+      const authHeader = String(req.headers.authorization || '');
+      const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const verified = bearer ? verifyJwtToken(bearer) : { valid: false, claims: null };
+      const preferredTenant =
+        (verified.valid && verified.claims?.['custom:tenant_id']) ||
+        String(req.headers['x-tenant-id'] || '').trim() ||
+        undefined;
       const located = locateAssetAcrossTenants(db, body.id_activo, preferredTenant);
       if (!located) {
         sendJson(res, 404, { success: false, code: 'ASSET_NOT_FOUND', error: `Activo '${body.id_activo}' no encontrado.` });
@@ -3229,9 +3375,9 @@ const server = http.createServer(async (req, res) => {
       }
       const clientIp = String(req.socket?.remoteAddress || 'local-client');
       const result = submitTriajeFindingRecord(db, located.tenant, body, {
-        hasValidSsoSession: hasAuthHeader,
+        hasValidSsoSession: verified.valid,
         clientIp,
-        actorEmail: hasAuthHeader ? resolveRequestContext(db, req, body).session?.email : null
+        actorEmail: verified.valid ? verified.claims?.email : null
       });
       if (result.success) {
         dispatchTenantWebhookEvent(located.tenant, 'asset.found_external', {
@@ -3286,16 +3432,23 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && url.pathname.startsWith('/v1/vault/')) {
-      const vaultId = url.pathname.slice('/v1/vault/'.length).trim();
-      const found = resolveLocalVaultFile(db, vaultId);
-      if (!found) {
-        sendJson(res, 404, { success: false, error: 'Archivo de bóveda WORM no encontrado.' });
+      const vaultAccess = resolveAuthorizedVaultAccess(
+        db,
+        req,
+        url,
+        verifyJwtToken,
+        resolveLocalVaultFile,
+        verifyVaultTenantSignature
+      );
+      if (vaultAccess.statusCode !== 200 || !vaultAccess.found) {
+        sendJson(res, vaultAccess.statusCode, { success: false, error: vaultAccess.error });
         return;
       }
+      const found = vaultAccess.found;
       res.writeHead(200, {
         'Content-Type': found.meta.mime_type || 'application/octet-stream',
         'Content-Length': found.buffer.length,
-        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Cache-Control': 'private, max-age=3600',
         'X-Content-SHA256': found.meta.sha256,
         'Access-Control-Allow-Origin': '*'
       });
@@ -3339,7 +3492,7 @@ const server = http.createServer(async (req, res) => {
       const operation = url.pathname.slice('/v1/rpc/'.length).trim();
       const body = await readJsonBody(req);
       const args = Array.isArray(body.arguments) ? body.arguments : [];
-      const ctx = resolveRequestContext(db, req, body);
+      const ctx = resolveRequestContext(db, req, body, operation);
       const result = await handleRpcOperation(db, operation, args, ctx);
       sendJson(res, 200, result);
       return;
@@ -3347,7 +3500,12 @@ const server = http.createServer(async (req, res) => {
 
     sendJson(res, 404, { success: false, error: `Ruta no encontrada: ${url.pathname}` });
   } catch (err) {
-    sendJson(res, 200, { success: false, error: err.message || 'Error interno en Cloud Simulator API.' });
+    const statusCode = err instanceof HttpAuthError && err.statusCode ? err.statusCode : 200;
+    sendJson(res, statusCode, {
+      success: false,
+      ...(err?.code ? { code: err.code } : {}),
+      error: err.message || 'Error interno en Cloud Simulator API.'
+    });
   }
 });
 
