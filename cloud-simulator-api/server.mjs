@@ -79,6 +79,13 @@ import {
   testRtlsGatewayVendorConnection
 } from './rtlsEngine.mjs';
 import {
+  appendEntityRevision,
+  compareEntityRevisionsByCode,
+  ensureRevisionLedgerStore,
+  getEntityRevisionHistory,
+  recordAutoRevisionForOperation
+} from './revisionLedgerEngine.mjs';
+import {
   assertTenantUserMutationAllowed,
   deleteAiModelRegistryEntryRecord,
   ensureOla5ControlPlaneState,
@@ -3473,6 +3480,47 @@ async function handleRpcOperation(db, operation, args, ctx) {
       return res;
     }
 
+    /* ── Universal Revision Ledger (Ola C4.5) ── */
+    case 'getEntityRevisions': {
+      const [entityType, entityId, opts] = args;
+      const res = getEntityRevisionHistory(db, tenant, entityType, String(entityId || ''), opts || {});
+      saveDatabase(db);
+      return res;
+    }
+
+    case 'compareEntityRevisions': {
+      const [entityType, entityId, fromRev, toRev] = args;
+      return compareEntityRevisionsByCode(db, tenant, entityType, String(entityId || ''), String(fromRev || ''), String(toRev || ''));
+    }
+
+    case 'recordEntityRevision': {
+      const payload = args[0] || {};
+      const rec = appendEntityRevision(db, {
+        tenant_id: tenant?.tenant_id || 'TNT-PLEXUS-01',
+        entity_type: payload.entity_type,
+        entity_id: payload.entity_id,
+        entity_label: payload.entity_label,
+        actor_email: session?.email || 'system@esdcontrol.io',
+        actor_role: session?.rol || 'ADMIN',
+        change_reason: payload.change_reason || 'Registro manual de revisión controlada',
+        change_kind: payload.change_kind || 'UPDATE',
+        snapshot_json: payload.snapshot_json || {},
+        forceRecord: true,
+      });
+      saveDatabase(db);
+      return rec ? { success: true, revision: rec } : { success: false, error: 'Parámetros insuficientes para revisión.' };
+    }
+
+    case 'listRecentRevisions': {
+      const filters = args[0] || {};
+      ensureRevisionLedgerStore(db, tenant);
+      const filtered = (db.revision_ledger || [])
+        .filter((r) => !filters.entity_type || r.entity_type === filters.entity_type)
+        .sort((a, b) => String(b.changed_at || '').localeCompare(String(a.changed_at || '')))
+        .slice(0, Math.min(100, Number(filters.limit || 40)));
+      return { success: true, revisions: filtered };
+    }
+
     default:
       return { success: false, error: `Operación RPC Cloud no implementada: '${operation}'.` };
   }
@@ -3721,6 +3769,9 @@ const server = http.createServer(async (req, res) => {
       const args = Array.isArray(body.arguments) ? body.arguments : [];
       const ctx = resolveRequestContext(db, req, body, operation);
       const result = await handleRpcOperation(db, operation, args, ctx);
+      if (recordAutoRevisionForOperation(db, ctx.tenant, ctx.session, operation, args, result)) {
+        saveDatabase(db);
+      }
       sendJson(res, 200, result);
       return;
     }

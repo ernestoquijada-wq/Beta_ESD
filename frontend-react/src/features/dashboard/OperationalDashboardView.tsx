@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
 import { AnchoredPopover, BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
+import { ReportExportMenuContent } from '../../shared/ui/ReportExportMenuContent';
 import {
   EsdAssetIcon,
   getEsdAssetCategoryMeta,
@@ -124,6 +125,7 @@ const STATUS_BADGE: Record<DashboardStationSummary['estado_auditoria'], string> 
 };
 
 const DASHBOARD_PREDICATES: Record<DashboardKpiKey, (item: DashboardStationSummary) => boolean> = {
+  ALL: () => true,
   CUMPLE: (s) => s.estado_auditoria === 'CUMPLE',
   POR_VENCER: (s) => s.estado_auditoria === 'POR_VENCER',
   VENCIDO: (s) => s.estado_auditoria === 'VENCIDO',
@@ -187,10 +189,11 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
   const [drillDown, setDrillDown] = useState<DrillDownFilter | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Filtros Inteligentes multi-concepto en Monitoreo de Estaciones
+  // Filtros Inteligentes adaptables y dinámicos (Jerarquía 1..5 niveles + atributos personalizados)
   const [opPlantFilter, setOpPlantFilter] = useState<string>('TODAS');
   const [opAreaFilter, setOpAreaFilter] = useState<string>('TODAS');
-  const [opOrgNodeFilter, setOpOrgNodeFilter] = useState<string>('TODOS');
+  const [orgLevelSelections, setOrgLevelSelections] = useState<Record<number, string>>({});
+  const [customAttrFilters, setCustomAttrFilters] = useState<Record<string, string>>({});
   const [opCategoryFilter, setOpCategoryFilter] = useState<string>('TODAS');
   const [opStatusFilter, setOpStatusFilter] = useState<string>('TODOS');
   const [opProtocolFilter, setOpProtocolFilter] = useState<string>('TODOS');
@@ -223,7 +226,8 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
   const resetSmartFilters = useCallback(() => {
     setOpPlantFilter('TODAS');
     setOpAreaFilter('TODAS');
-    setOpOrgNodeFilter('TODOS');
+    setOrgLevelSelections({});
+    setCustomAttrFilters({});
     setOpCategoryFilter('TODAS');
     setOpStatusFilter('TODOS');
     setOpProtocolFilter('TODOS');
@@ -275,22 +279,113 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
     return areas.filter((ar) => ar.id_planta === opPlantFilter);
   }, [areas, opPlantFilter]);
 
+  // Selectores dinámicos y adaptables para TODOS los niveles de la jerarquía organizacional (1..5)
+  const dynamicOrgLevelSelectors = useMemo(() => {
+    const plantScopedNodes = orgNodes.filter(
+      (n) => opPlantFilter === 'TODAS' || !n.id_planta_ref || n.id_planta_ref === opPlantFilter
+    );
+    const depths = Array.from(new Set(plantScopedNodes.map((n) => Number(n.level_depth || 1))))
+      .filter((d) => d >= 1 && d <= 5)
+      .sort((a, b) => a - b);
+
+    const levelLabelMap: Record<number, string> = {
+      1: orgLevelLabels?.level_1 || 'Planta / Sede (N1)',
+      2: orgLevelLabels?.level_2 || 'Nave / Edificio (N2)',
+      3: orgLevelLabels?.level_3 || 'Línea / Proyecto (N3)',
+      4: orgLevelLabels?.level_4 || 'Celda / Zona EPA (N4)',
+      5: orgLevelLabels?.level_5 || 'Estación / Nodo (N5)',
+    };
+
+    return depths.map((depth) => {
+      // Buscar el ancestro más profundo seleccionado en niveles superiores (< depth)
+      let parentSelectedId: string | null = null;
+      for (let prevD = depth - 1; prevD >= 1; prevD--) {
+        const val = orgLevelSelections[prevD];
+        if (val && val !== 'TODOS') {
+          parentSelectedId = val;
+          break;
+        }
+      }
+      const allowedSubtree = parentSelectedId
+        ? collectOrgSubtreeNodeIds(plantScopedNodes, parentSelectedId)
+        : null;
+
+      const nodesAtDepth = plantScopedNodes.filter(
+        (n) =>
+          Number(n.level_depth || 1) === depth &&
+          (!allowedSubtree || allowedSubtree.has(n.node_id))
+      );
+
+      return {
+        depth,
+        label: levelLabelMap[depth] || `Nivel ${depth}`,
+        selectedValue: orgLevelSelections[depth] || 'TODOS',
+        nodes: nodesAtDepth,
+      };
+    });
+  }, [orgNodes, opPlantFilter, orgLevelLabels, orgLevelSelections]);
+
+  const deepestSelectedOrgNodeId = useMemo(() => {
+    for (let d = 5; d >= 1; d--) {
+      const val = orgLevelSelections[d];
+      if (val && val !== 'TODOS') return val;
+    }
+    return 'TODOS';
+  }, [orgLevelSelections]);
+
   const opOrgSubtree = useMemo(
-    () => collectOrgSubtreeNodeIds(orgNodes, opOrgNodeFilter),
-    [orgNodes, opOrgNodeFilter]
+    () => collectOrgSubtreeNodeIds(orgNodes, deepestSelectedOrgNodeId),
+    [orgNodes, deepestSelectedOrgNodeId]
   );
+
+  // Facetas dinámicas autodetectadas de atributos personalizados (custom_attributes) del tenant
+  const dynamicCustomAttributeFacets = useMemo(() => {
+    const byKey = new Map<string, Set<string>>();
+    for (const s of stations) {
+      const attrs = s.custom_attributes;
+      if (!attrs || typeof attrs !== 'object') continue;
+      for (const [k, rawVal] of Object.entries(attrs)) {
+        if (rawVal === null || rawVal === undefined || String(rawVal).trim() === '') continue;
+        const set = byKey.get(k) || new Set<string>();
+        set.add(String(rawVal));
+        byKey.set(k, set);
+      }
+    }
+    return Array.from(byKey.entries())
+      .filter(([, vals]) => vals.size > 0)
+      .map(([key, vals]) => ({
+        key,
+        label: key.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+        values: Array.from(vals).sort(),
+      }));
+  }, [stations]);
 
   const activeSmartFilterCount = useMemo(() => {
     let count = 0;
     if (opPlantFilter !== 'TODAS') count += 1;
     if (opAreaFilter !== 'TODAS') count += 1;
-    if (opOrgNodeFilter !== 'TODOS') count += 1;
+    for (const val of Object.values(orgLevelSelections)) {
+      if (val && val !== 'TODOS') count += 1;
+    }
+    for (const val of Object.values(customAttrFilters)) {
+      if (val && val !== 'TODOS') count += 1;
+    }
     if (opCategoryFilter !== 'TODAS') count += 1;
     if (opStatusFilter !== 'TODOS') count += 1;
     if (opProtocolFilter !== 'TODOS') count += 1;
     if (opDateFrom || opDateTo) count += 1;
     return count;
-  }, [opPlantFilter, opAreaFilter, opOrgNodeFilter, opCategoryFilter, opStatusFilter, opProtocolFilter, opDateFrom, opDateTo]);
+  }, [
+    opPlantFilter,
+    opAreaFilter,
+    orgLevelSelections,
+    customAttrFilters,
+    opCategoryFilter,
+    opStatusFilter,
+    opProtocolFilter,
+    opDateFrom,
+    opDateTo,
+  ]);
 
   const smartFilterSummary = useMemo(() => {
     const parts: string[] = [];
@@ -302,9 +397,14 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
       const ar = areas.find((a) => a.id_area === opAreaFilter);
       parts.push(`Área: ${ar?.nombre_area || opAreaFilter}`);
     }
-    if (opOrgNodeFilter !== 'TODOS') {
-      const nd = orgNodes.find((n) => n.node_id === opOrgNodeFilter);
-      parts.push(`Cuadrante: ${nd?.nombre || opOrgNodeFilter}`);
+    for (const sel of dynamicOrgLevelSelectors) {
+      if (sel.selectedValue && sel.selectedValue !== 'TODOS') {
+        const nd = orgNodes.find((n) => n.node_id === sel.selectedValue);
+        parts.push(`${sel.label}: ${nd?.nombre || sel.selectedValue}`);
+      }
+    }
+    for (const [k, v] of Object.entries(customAttrFilters)) {
+      if (v && v !== 'TODOS') parts.push(`${k}: ${v}`);
     }
     if (opCategoryFilter !== 'TODAS') parts.push(`Categoría: ${opCategoryFilter}`);
     if (opStatusFilter !== 'TODOS') parts.push(`Estado: ${opStatusFilter}`);
@@ -315,7 +415,8 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
   }, [
     opPlantFilter,
     opAreaFilter,
-    opOrgNodeFilter,
+    dynamicOrgLevelSelectors,
+    customAttrFilters,
     opCategoryFilter,
     opStatusFilter,
     opProtocolFilter,
@@ -332,6 +433,10 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
       if (opPlantFilter !== 'TODAS' && s.id_planta !== opPlantFilter) return false;
       if (opAreaFilter !== 'TODAS' && s.id_area !== opAreaFilter) return false;
       if (opOrgSubtree && (!s.org_node_id || !opOrgSubtree.has(s.org_node_id))) return false;
+      for (const [attrKey, attrVal] of Object.entries(customAttrFilters)) {
+        if (!attrVal || attrVal === 'TODOS') continue;
+        if (String(s.custom_attributes?.[attrKey] ?? '') !== attrVal) return false;
+      }
       if (opCategoryFilter !== 'TODAS') {
         const cat = normalizeEsdAssetCategory(s.tipo_activo, s.descripcion);
         if (cat !== opCategoryFilter) return false;
@@ -358,6 +463,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
     opPlantFilter,
     opAreaFilter,
     opOrgSubtree,
+    customAttrFilters,
     opCategoryFilter,
     opStatusFilter,
     opProtocolFilter,
@@ -425,7 +531,9 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
             cumplimiento_pct: pct,
           },
         });
-        toast.success(`Reporte ${res.fileName} generado`, { description: res.hint });
+        if (!res.requiresGoogleSetup) {
+          toast.success(`Reporte ${res.fileName} generado`, { description: res.hint });
+        }
       } catch (err: unknown) {
         toast.error('No se pudo generar el reporte', {
           description: err instanceof Error ? err.message : String(err),
@@ -435,12 +543,13 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
     [smartFilterSummary]
   );
 
-  // Tarjetas KPI ordenadas en flujo natural de semáforo (En Norma → Por Vencer → Vencidas → Falla ESD → CAPA → Sin Auditar)
+  // Tarjetas KPI: Todos los Activos primero + flujo natural de semáforo (En Norma → Por Vencer → Vencidas → Falla ESD → CAPA → Sin Auditar)
   const dashboardKpiCards = useMemo<ReadonlyArray<KpiCardDescriptor<DashboardKpiKey>>>(() => {
     const total = Math.max(1, opFilteredStations.length);
     const pct = (fn: (s: DashboardStationSummary) => boolean) =>
       Math.round((opFilteredStations.filter(fn).length / total) * 100);
     return [
+      { key: 'ALL', label: 'Todos los Activos', subtitle: `${opFilteredStations.length} estaciones en alcance`, icon: 'layers', statusColor: 'indigo' },
       { key: 'CUMPLE', label: 'En Norma', subtitle: `${pct(DASHBOARD_PREDICATES.CUMPLE)}% dentro de S20.20`, icon: 'check', statusColor: 'emerald' },
       { key: 'POR_VENCER', label: 'Por Vencer', subtitle: `${pct(DASHBOARD_PREDICATES.POR_VENCER)}% recalibración ≤ 7d`, icon: 'clock', statusColor: 'amber' },
       { key: 'VENCIDO', label: 'Vencidas', subtitle: `${pct(DASHBOARD_PREDICATES.VENCIDO)}% vigencia expirada`, icon: 'alert', statusColor: 'orange' },
@@ -633,75 +742,14 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
                 )}
               >
                 {(close) => (
-                  <div className="p-2.5 space-y-2.5 text-xs">
-                    <div className="px-2 py-1 border-b border-slate-100">
-                      <div className="font-extrabold text-slate-800">
-                        Exportar ({exportTargets.length} activos)
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate">
-                        {activeCard ? KPI_LABELS[activeCard] : smartFilterSummary}
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="px-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                        Formatos Office y Web
-                      </div>
-                      {([
-                        ['XLSX', 'Excel (.xlsx)', 'Libro multi-hoja (Estaciones + KPI)', 'bg-emerald-50 text-emerald-700'],
-                        ['PDF', 'PDF Ejecutivo (.pdf)', 'Documento ANSI/ESD S20.20 apaisado', 'bg-rose-50 text-rose-700'],
-                        ['PPTX', 'PowerPoint (.pptx)', 'Presentación ejecutiva con diapositivas', 'bg-orange-50 text-orange-700'],
-                        ['HTML', 'HTML Interactivo (.html)', 'Reporte web autocontenido e imprimible', 'bg-sky-50 text-[#0f4c81]'],
-                      ] as const).map(([fmt, title, desc, pill]) => (
-                        <button
-                          key={fmt}
-                          type="button"
-                          onClick={() => {
-                            close();
-                            void handleExportMultiFormat(fmt, exportTargets, activeCard);
-                          }}
-                          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 text-left cursor-pointer transition-colors"
-                        >
-                          <span className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-extrabold ${pill}`}>
-                            {fmt}
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block font-bold text-slate-800">{title}</span>
-                            <span className="block text-[10px] text-slate-500 truncate">{desc}</span>
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="space-y-1 pt-1.5 border-t border-slate-100">
-                      <div className="px-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                        Extensiones Google Workspace
-                      </div>
-                      {([
-                        ['GOOGLE_SHEETS', 'Google Sheets', 'Copia tabla + .xlsx + abre sheets.new', 'bg-emerald-100 text-emerald-800', 'GS'],
-                        ['GOOGLE_SLIDES', 'Google Slides', 'Descarga .pptx + abre slides.new', 'bg-amber-100 text-amber-800', 'SL'],
-                        ['GOOGLE_DOCS', 'Google Docs', 'Descarga .doc + abre docs.new', 'bg-blue-100 text-blue-800', 'GD'],
-                      ] as const).map(([fmt, title, desc, pill, code]) => (
-                        <button
-                          key={fmt}
-                          type="button"
-                          onClick={() => {
-                            close();
-                            void handleExportMultiFormat(fmt, exportTargets, activeCard);
-                          }}
-                          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 text-left cursor-pointer transition-colors"
-                        >
-                          <span className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-extrabold ${pill}`}>
-                            {code}
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block font-bold text-slate-800">{title}</span>
-                            <span className="block text-[10px] text-slate-500 truncate">{desc}</span>
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                  <ReportExportMenuContent
+                    countLabel={`Exportar (${exportTargets.length} activos)`}
+                    subtitle={activeCard ? KPI_LABELS[activeCard] : smartFilterSummary}
+                    onSelectFormat={(fmt) => {
+                      close();
+                      void handleExportMultiFormat(fmt, exportTargets, activeCard);
+                    }}
+                  />
                 )}
               </AnchoredPopover>
             )}
@@ -767,7 +815,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
                     onChange={(v) => {
                       setOpPlantFilter(v);
                       setOpAreaFilter('TODAS');
-                      setOpOrgNodeFilter('TODOS');
+                      setOrgLevelSelections({});
                     }}
                     options={[
                       { value: 'TODAS', label: `Todas las Plantas (${plants.length})` },
@@ -787,26 +835,39 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
                     ]}
                   />
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                    {orgLevelLabels?.level_3 || 'Cuadrante / Nodo EPA'}
-                  </label>
-                  <EnterpriseSelect
-                    searchable
-                    value={opOrgNodeFilter}
-                    onChange={(v) => setOpOrgNodeFilter(v)}
-                    options={[
-                      { value: 'TODOS', label: `Todos los Cuadrantes (${orgNodes.length})` },
-                      ...orgNodes
-                        .filter((n) => opPlantFilter === 'TODAS' || !n.id_planta_ref || n.id_planta_ref === opPlantFilter)
-                        .map((n) => ({
+                {dynamicOrgLevelSelectors.map((lvl) => (
+                  <div key={`org-lvl-${lvl.depth}`}>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                      {lvl.label}
+                    </label>
+                    <EnterpriseSelect
+                      searchable
+                      value={lvl.selectedValue}
+                      onChange={(nextNodeId) => {
+                        setOrgLevelSelections((prev) => {
+                          const updated: Record<number, string> = {};
+                          for (const [k, v] of Object.entries(prev)) {
+                            const d = Number(k);
+                            if (d < lvl.depth) updated[d] = v;
+                          }
+                          if (nextNodeId && nextNodeId !== 'TODOS') {
+                            updated[lvl.depth] = nextNodeId;
+                          }
+                          return updated;
+                        });
+                      }}
+                      options={[
+                        { value: 'TODOS', label: `Todos · ${lvl.label} (${lvl.nodes.length})` },
+                        ...lvl.nodes.map((n) => ({
                           value: n.node_id,
-                          label: `N${n.level_depth} · ${n.nombre}`,
+                          label: n.nombre,
+                          badge: n.codigo_unico,
                           meta: n.path_materialized,
                         })),
-                    ]}
-                  />
-                </div>
+                      ]}
+                    />
+                  </div>
+                ))}
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Categoría de Activo ESD</label>
                   <EnterpriseSelect
@@ -819,6 +880,27 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
                     ]}
                   />
                 </div>
+                {dynamicCustomAttributeFacets.map((facet) => (
+                  <div key={`attr-${facet.key}`}>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                      {facet.label}
+                    </label>
+                    <EnterpriseSelect
+                      searchable
+                      value={customAttrFilters[facet.key] || 'TODOS'}
+                      onChange={(val) =>
+                        setCustomAttrFilters((prev) => ({
+                          ...prev,
+                          [facet.key]: val,
+                        }))
+                      }
+                      options={[
+                        { value: 'TODOS', label: `Todos (${facet.values.length})` },
+                        ...facet.values.map((v) => ({ value: v, label: v })),
+                      ]}
+                    />
+                  </div>
+                ))}
 
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Estado Normativo</label>

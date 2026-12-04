@@ -3,6 +3,8 @@ import { toast } from 'sonner';
 import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
 import type {
   CalibratedInstrumentDto,
+  CapaTicketDto,
+  DashboardAuditRecordDto,
   DashboardStationDto,
   InspectionExecutionMode,
   KioskAuditAnswerPayload,
@@ -23,12 +25,16 @@ import {
 
 export interface KioskAuditViewProps {
   stations: DashboardStationDto[];
+  recentAudits?: DashboardAuditRecordDto[];
+  capaTickets?: CapaTicketDto[];
   calibratedInstruments?: CalibratedInstrumentDto[];
   orgLevelLabels?: OrgHierarchyLevelLabelsConfig;
   preselectedAssetId?: string;
   preselectedMode?: InspectionExecutionMode;
   onAuditCompleted: () => Promise<void> | void;
   onOpenCopilot?: (assetId?: string) => void;
+  onOpenCapaTicket?: (ticketId: string) => void;
+  onNavigateToCapa?: () => void;
 }
 
 interface WizardStep {
@@ -179,17 +185,21 @@ function evaluateStepAnswer(
 
 export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
   stations,
+  recentAudits = [],
+  capaTickets = [],
   calibratedInstruments = [],
   orgLevelLabels,
   preselectedAssetId,
   preselectedMode,
   onAuditCompleted,
   onOpenCopilot,
+  onOpenCapaTicket,
+  onNavigateToCapa,
 }) => {
   const { repositories, isReadOnlyBillingLock } = useEnterpriseContext();
   const [screen, setScreen] = useState<KioskScreenState>('SCAN');
   const [scanInput, setScanInput] = useState(preselectedAssetId || '');
-  const [quickFilter, setQuickFilter] = useState<'ALL' | 'DUE'>('ALL');
+  const [quickFilter, setQuickFilter] = useState<'ALL' | 'DUE' | 'FAIL_CAPA' | 'EXPIRING' | 'COMPLIANT'>('ALL');
   const [loadingStation, setLoadingStation] = useState(false);
   const [stationData, setStationData] = useState<{
     activo?: DashboardStationDto;
@@ -404,14 +414,160 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
     }
   };
 
+  const stationById = useMemo(
+    () => new Map(stations.map((s) => [s.id_activo, s])),
+    [stations]
+  );
+
+  const openCapaByAssetId = useMemo(() => {
+    const map = new Map<string, CapaTicketDto[]>();
+    for (const t of capaTickets) {
+      if (t.estado === 'CERRADO') continue;
+      const list = map.get(t.id_activo) || [];
+      list.push(t);
+      map.set(t.id_activo, list);
+    }
+    return map;
+  }, [capaTickets]);
+
+  const latestRetroFeedback = useMemo(() => {
+    const sortedAudits = [...recentAudits]
+      .filter((a) => stationById.has(a.id_activo) || Boolean(a.id_activo))
+      .sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
+
+    if (sortedAudits.length > 0) {
+      const latest = sortedAudits[0];
+      const st = stationById.get(latest.id_activo);
+      return {
+        kind: 'AUDIT' as const,
+        assetId: latest.id_activo,
+        title: st?.descripcion || latest.id_activo,
+        area: st?.nombre_area || st?.id_area || 'Zona EPA',
+        tipoActivo: st?.tipo_activo || 'Tapete',
+        status: String(latest.dictamen || st?.estado_kpi || 'CUMPLE').toUpperCase(),
+        reading: latest.lectura_resumen || st?.ultima_lectura || 'Sin lectura',
+        timestamp: latest.fecha,
+        actor: latest.auditor || 'Inspector ESD',
+        mode: latest.modo_ejecucion || 'AUDITORIA',
+      };
+    }
+
+    if (stations.length > 0) {
+      const sortedStations = [...stations].sort((a, b) =>
+        String(b.ultima_auditoria || b.id_activo).localeCompare(String(a.ultima_auditoria || a.id_activo))
+      );
+      const st = sortedStations[0];
+      return {
+        kind: 'ASSET' as const,
+        assetId: st.id_activo,
+        title: st.descripcion,
+        area: st.nombre_area || st.id_area || 'Zona EPA',
+        tipoActivo: st.tipo_activo,
+        status: String(st.estado_kpi || 'PENDIENTE').toUpperCase(),
+        reading: st.ultima_lectura || 'Sin lectura registrada',
+        timestamp: st.ultima_auditoria || 'Registro reciente',
+        actor: 'Alta en inventario',
+        mode: 'ACTIVO',
+      };
+    }
+    return null;
+  }, [recentAudits, stations, stationById]);
+
+  const capaFailureAlerts = useMemo(() => {
+    const items: Array<{
+      key: string;
+      ticketId?: string;
+      assetId: string;
+      stationName: string;
+      area: string;
+      badge: string;
+      readingOrNote: string;
+      createdAt?: string;
+      severity: 'CRITICAL' | 'WARNING';
+    }> = [];
+    const seenAssets = new Set<string>();
+
+    const openTickets = [...capaTickets]
+      .filter((t) => t.estado !== 'CERRADO')
+      .sort((a, b) => String(b.fecha_creacion || '').localeCompare(String(a.fecha_creacion || '')));
+
+    for (const t of openTickets) {
+      const st = stationById.get(t.id_activo);
+      seenAssets.add(t.id_activo);
+      items.push({
+        key: `capa-${t.id_ticket}`,
+        ticketId: t.id_ticket,
+        assetId: t.id_activo,
+        stationName: st?.descripcion || t.id_activo,
+        area: st?.nombre_area || st?.id_area || t.id_area || 'Zona EPA',
+        badge: t.estado === 'EN_VERIFICACION' ? 'EN VERIFICACIÓN CAPA' : 'CAPA ABIERTO',
+        readingOrNote: t.lectura_resumen || t.sintoma_notas || st?.ultima_lectura || 'Desviación ESD pendiente de cierre',
+        createdAt: t.fecha_creacion,
+        severity: 'CRITICAL',
+      });
+    }
+
+    for (const st of stations) {
+      if (seenAssets.has(st.id_activo)) continue;
+      if (st.estado_kpi === 'FALLA' || st.estado_kpi === 'VENCIDO') {
+        items.push({
+          key: `st-${st.id_activo}`,
+          assetId: st.id_activo,
+          stationName: st.descripcion,
+          area: st.nombre_area || st.id_area || 'Zona EPA',
+          badge: st.estado_kpi === 'FALLA' ? 'FALLA ESD ACTIVA' : 'VIGENCIA VENCIDA',
+          readingOrNote: st.ultima_lectura || 'Requiere auditoría de verificación inmediata',
+          createdAt: st.ultima_auditoria || undefined,
+          severity: st.estado_kpi === 'FALLA' ? 'CRITICAL' : 'WARNING',
+        });
+      }
+    }
+
+    return items;
+  }, [capaTickets, stations, stationById]);
+
+  const filterCounts = useMemo(
+    () => ({
+      all: stations.length,
+      due: stations.filter(
+        (s) =>
+          s.estado_kpi === 'FALLA' ||
+          s.estado_kpi === 'VENCIDO' ||
+          s.estado_kpi === 'POR_VENCER' ||
+          openCapaByAssetId.has(s.id_activo)
+      ).length,
+      failCapa: stations.filter(
+        (s) => s.estado_kpi === 'FALLA' || s.estado_kpi === 'VENCIDO' || openCapaByAssetId.has(s.id_activo)
+      ).length,
+      expiring: stations.filter((s) => s.estado_kpi === 'POR_VENCER').length,
+      compliant: stations.filter((s) => s.estado_kpi === 'CUMPLE').length,
+    }),
+    [stations, openCapaByAssetId]
+  );
+
   const visibleQuickStations = useMemo(() => {
     if (quickFilter === 'DUE') {
       return stations.filter(
-        (s) => s.estado_kpi === 'FALLA' || s.estado_kpi === 'VENCIDO' || s.estado_kpi === 'POR_VENCER'
+        (s) =>
+          s.estado_kpi === 'FALLA' ||
+          s.estado_kpi === 'VENCIDO' ||
+          s.estado_kpi === 'POR_VENCER' ||
+          openCapaByAssetId.has(s.id_activo)
       );
     }
+    if (quickFilter === 'FAIL_CAPA') {
+      return stations.filter(
+        (s) => s.estado_kpi === 'FALLA' || s.estado_kpi === 'VENCIDO' || openCapaByAssetId.has(s.id_activo)
+      );
+    }
+    if (quickFilter === 'EXPIRING') {
+      return stations.filter((s) => s.estado_kpi === 'POR_VENCER');
+    }
+    if (quickFilter === 'COMPLIANT') {
+      return stations.filter((s) => s.estado_kpi === 'CUMPLE');
+    }
     return stations;
-  }, [stations, quickFilter]);
+  }, [stations, quickFilter, openCapaByAssetId]);
 
   const statusPillClass = (kpi?: string) => {
     const k = String(kpi || '').toUpperCase();
@@ -422,154 +578,329 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
   };
 
   return (
-    <div className="w-full space-y-5">
-      {/* PANTALLA 1: ESCÁNER DE ESTACIÓN / SELECCIÓN RÁPIDA (FULL-WIDTH 40% / 60%) */}
+    <div className="w-full space-y-4">
+      {/* PANTALLA 1: DISPOSICIÓN VERTICAL — TERMINAL SUPERIOR + RETROALIMENTACIÓN / CIERRE CAPA + ACCESO RÁPIDO INFERIOR */}
       {screen === 'SCAN' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start w-full">
-          {/* Columna Izquierda (~40%): Terminal de escaneo QR / Code 128 */}
-          <div className="lg:col-span-5 space-y-4">
-            <div className="rounded-2xl p-6 sm:p-7 bg-slate-900 text-white border border-slate-800 shadow-lg space-y-5">
-              <div className="flex items-center gap-3.5">
-                <div className="w-14 h-14 rounded-2xl bg-[var(--token-brand-primary)] flex items-center justify-center shadow-lg shrink-0">
-                  <BrandIcon name="qr" size={26} className="text-white" />
+        <div className="space-y-4 w-full">
+          {/* 1. TERMINAL DE AUDITORÍA Y VERIFICACIÓN (ANCHO COMPLETO SUPERIOR) */}
+          <div className="rounded-2xl p-5 sm:p-6 bg-slate-900 text-white border border-slate-800 shadow-lg">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-center">
+              <div className="xl:col-span-7 space-y-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-12 h-12 rounded-2xl bg-[var(--token-brand-primary)] flex items-center justify-center shadow-lg shrink-0">
+                    <BrandIcon name="qr" size={24} className="text-white" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+                      Auditorías y Verificaciones ESD
+                    </h2>
+                    <p className="text-xs text-slate-300 mt-0.5">
+                      Escanea código QR / Code 128 o ingresa el folio del activo para iniciar inspección ANSI/ESD S20.20.
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="text-xl font-extrabold tracking-tight text-white">
-                    Terminal de Auditoría ESD
-                  </h2>
-                  <p className="text-xs text-slate-300 mt-0.5">
-                    Escanea código QR / Code 128 o ingresa el folio para iniciar inspección ANSI/ESD S20.20.
-                  </p>
-                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    loadStationByCode(scanInput);
+                  }}
+                  className="flex flex-col sm:flex-row gap-2"
+                >
+                  <input
+                    type="text"
+                    value={scanInput}
+                    onChange={(e) => setScanInput(e.target.value.toUpperCase())}
+                    placeholder="ESCANEA O INGRESA FOLIO (EJ. ESD-0001)"
+                    className="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-4 py-3 font-mono text-sm sm:text-base font-bold uppercase text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400"
+                  />
+                  <button
+                    type="submit"
+                    disabled={loadingStation || !scanInput.trim()}
+                    className="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs disabled:opacity-40 cursor-pointer shrink-0 transition"
+                  >
+                    {loadingStation ? 'Buscando...' : 'Iniciar Inspección'}
+                  </button>
+                </form>
               </div>
 
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  loadStationByCode(scanInput);
-                }}
-                className="flex gap-2"
-              >
-                <input
-                  type="text"
-                  value={scanInput}
-                  onChange={(e) => setScanInput(e.target.value.toUpperCase())}
-                  placeholder="EJ. ESD-0001"
-                  className="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-4 py-3 font-mono text-base font-bold uppercase text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400"
-                />
-                <button
-                  type="submit"
-                  disabled={loadingStation || !scanInput.trim()}
-                  className="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs disabled:opacity-40 cursor-pointer shrink-0"
-                >
-                  {loadingStation ? '...' : 'Iniciar'}
-                </button>
-              </form>
+              <div className="xl:col-span-5 space-y-3 xl:border-l xl:border-slate-800 xl:pl-5">
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5">
+                    <div className="text-lg font-extrabold font-mono text-emerald-400">
+                      {filterCounts.compliant}
+                    </div>
+                    <div className="text-[10px] font-bold text-slate-300 uppercase">En Norma</div>
+                  </div>
+                  <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5">
+                    <div className="text-lg font-extrabold font-mono text-amber-400">
+                      {filterCounts.expiring}
+                    </div>
+                    <div className="text-[10px] font-bold text-slate-300 uppercase">Por Vencer</div>
+                  </div>
+                  <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5">
+                    <div className="text-lg font-extrabold font-mono text-rose-400">
+                      {filterCounts.failCapa}
+                    </div>
+                    <div className="text-[10px] font-bold text-slate-300 uppercase">Críticas / CAPA</div>
+                  </div>
+                </div>
 
-              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800 text-center">
-                <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5">
-                  <div className="text-lg font-extrabold font-mono text-emerald-400">
-                    {stations.filter((s) => s.estado_kpi === 'CUMPLE').length}
-                  </div>
-                  <div className="text-[10px] font-bold text-slate-300 uppercase">En Norma</div>
-                </div>
-                <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5">
-                  <div className="text-lg font-extrabold font-mono text-amber-400">
-                    {stations.filter((s) => s.estado_kpi === 'POR_VENCER').length}
-                  </div>
-                  <div className="text-[10px] font-bold text-slate-300 uppercase">Por Vencer</div>
-                </div>
-                <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-2.5">
-                  <div className="text-lg font-extrabold font-mono text-rose-400">
-                    {stations.filter((s) => s.estado_kpi === 'FALLA' || s.estado_kpi === 'VENCIDO').length}
-                  </div>
-                  <div className="text-[10px] font-bold text-slate-300 uppercase">Críticas</div>
-                </div>
+                {onOpenCopilot && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenCopilot()}
+                    className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition"
+                  >
+                    <BrandIcon name="sparkles" size={14} />
+                    <span>Consultar Guía Normativa en Copiloto IA</span>
+                  </button>
+                )}
               </div>
-
-              {onOpenCopilot && (
-                <button
-                  type="button"
-                  onClick={() => onOpenCopilot()}
-                  className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition"
-                >
-                  <BrandIcon name="sparkles" size={14} />
-                  <span>Consultar Guía Normativa en Copiloto IA</span>
-                </button>
-              )}
             </div>
           </div>
 
-          {/* Columna Derecha (~60%): Cuadrícula amplia de estaciones en piso */}
-          <Card className="lg:col-span-7 p-4 sm:p-5 space-y-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* 2. CINTA PERMANENTE DE RETROALIMENTACIÓN OPERATIVA (ÚLTIMO ACTIVO + FALLAS PARA CIERRE CAPA) */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+            {/* Retroalimentación A: Último activo registrado / auditado */}
+            <Card className="p-4 border-l-4 border-l-[#0F4C81] bg-gradient-to-r from-sky-50/60 via-white to-white flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-[#0078D4]" />
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#0F4C81]">
+                    {latestRetroFeedback?.kind === 'AUDIT'
+                      ? 'Retroalimentación · Última Verificación Registrada'
+                      : 'Retroalimentación · Último Activo Registrado'}
+                  </span>
+                </div>
+                {latestRetroFeedback?.timestamp && (
+                  <span className="text-[10px] font-mono text-slate-500">
+                    {latestRetroFeedback.timestamp.slice(0, 16).replace('T', ' ')}
+                  </span>
+                )}
+              </div>
+
+              {latestRetroFeedback ? (
+                <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-10 h-10 rounded-xl bg-sky-100/80 border border-sky-200 text-[#0F4C81] flex items-center justify-center shrink-0">
+                      <EsdAssetIcon
+                        tipoActivo={latestRetroFeedback.tipoActivo}
+                        descripcion={latestRetroFeedback.title}
+                        size={20}
+                      />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-xs font-extrabold text-[#0F4C81]">
+                          {latestRetroFeedback.assetId}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${statusPillClass(
+                            latestRetroFeedback.status
+                          )}`}
+                        >
+                          {latestRetroFeedback.status}
+                        </span>
+                        <span className="font-mono text-[11px] font-bold text-slate-700">
+                          {latestRetroFeedback.reading}
+                        </span>
+                      </div>
+                      <div className="text-xs font-bold text-slate-900 truncate mt-0.5">
+                        {latestRetroFeedback.title}
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate">
+                        {latestRetroFeedback.area} · {latestRetroFeedback.actor}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => loadStationByCode(latestRetroFeedback.assetId)}
+                    className="px-3 py-1.5 rounded-lg bg-[#0F4C81] hover:bg-[#0B3B64] text-white text-[11px] font-bold cursor-pointer shrink-0 transition"
+                  >
+                    Verificar →
+                  </button>
+                </div>
+              ) : (
+                <div className="text-xs text-slate-500">
+                  Aún no hay activos ni auditorías registradas en este alcance.
+                </div>
+              )}
+            </Card>
+
+            {/* Retroalimentación B: Alertas de fallas y cierre CAPA */}
+            <Card
+              className={`p-4 border-l-4 flex flex-col justify-between gap-2.5 ${
+                capaFailureAlerts.length > 0
+                  ? 'border-l-rose-500 bg-gradient-to-r from-rose-50/70 via-white to-white'
+                  : 'border-l-emerald-500 bg-gradient-to-r from-emerald-50/60 via-white to-white'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-2">
+                  <BrandIcon
+                    name={capaFailureAlerts.length > 0 ? 'alert' : 'checkCircle'}
+                    size={14}
+                    className={capaFailureAlerts.length > 0 ? 'text-rose-600' : 'text-emerald-600'}
+                  />
+                  <span
+                    className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                      capaFailureAlerts.length > 0 ? 'text-rose-800' : 'text-emerald-800'
+                    }`}
+                  >
+                    Alertas de Fallas y Cierre CAPA ({capaFailureAlerts.length})
+                  </span>
+                </div>
+                {onNavigateToCapa && capaFailureAlerts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onNavigateToCapa}
+                    className="text-[11px] font-bold text-rose-700 hover:underline cursor-pointer"
+                  >
+                    Ir a Gestión CAPA →
+                  </button>
+                )}
+              </div>
+
+              {capaFailureAlerts.length === 0 ? (
+                <div className="text-xs font-semibold text-emerald-800">
+                  Sin fallas ESD activas ni tickets CAPA pendientes de cierre en piso.
+                </div>
+              ) : (
+                <div className="space-y-1.5 max-h-[124px] overflow-y-auto pr-1">
+                  {capaFailureAlerts.slice(0, 4).map((al) => (
+                    <div
+                      key={al.key}
+                      className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 rounded-lg border border-rose-200/80 bg-white/90 px-2.5 py-1.5 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-[11px] font-extrabold text-rose-700">
+                            {al.ticketId || al.assetId}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[9px] font-extrabold">
+                            {al.badge}
+                          </span>
+                          <span className="text-[11px] font-bold text-slate-800 truncate">
+                            {al.stationName}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-500 truncate">
+                          {al.area} · {al.readingOrNote}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => loadStationByCode(al.assetId, 'VERIFICACION')}
+                          className="px-2 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[10px] font-bold cursor-pointer"
+                        >
+                          Re-auditar
+                        </button>
+                        {al.ticketId && onOpenCapaTicket && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenCapaTicket(al.ticketId!)}
+                            className="px-2 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold cursor-pointer"
+                          >
+                            Cerrar CAPA
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          </div>
+
+          {/* 3. ACCESO RÁPIDO A ESTACIONES EN PISO (ANCHO COMPLETO INFERIOR + FILTROS RÁPIDOS CON ETIQUETAS) */}
+          <Card className="p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900">
                   Acceso rápido a estaciones en piso ({visibleQuickStations.length})
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Selecciona cualquier estación para iniciar su auditoría o verificación rápida.
+                  Filtra por etiqueta operativa y selecciona cualquier estación para iniciar su auditoría o verificación rápida.
                 </p>
               </div>
-              <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs font-bold">
-                <button
-                  type="button"
-                  onClick={() => setQuickFilter('ALL')}
-                  className={`px-2.5 py-1 rounded-md cursor-pointer ${
-                    quickFilter === 'ALL' ? 'bg-[var(--token-brand-primary)] text-white' : 'text-slate-700'
-                  }`}
-                >
-                  Todas ({stations.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setQuickFilter('DUE')}
-                  className={`px-2.5 py-1 rounded-md cursor-pointer ${
-                    quickFilter === 'DUE' ? 'bg-rose-600 text-white' : 'text-slate-700'
-                  }`}
-                >
-                  Prioritarias
-                </button>
+              <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                {(
+                  [
+                    ['ALL', `Todas (${filterCounts.all})`, 'bg-[#0F4C81] text-white border-[#0F4C81]', 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'],
+                    ['DUE', `Prioritarias (${filterCounts.due})`, 'bg-rose-600 text-white border-rose-600', 'bg-rose-50/70 text-rose-800 border-rose-200 hover:bg-rose-100'],
+                    ['FAIL_CAPA', `Falla / CAPA (${filterCounts.failCapa})`, 'bg-red-700 text-white border-red-700', 'bg-red-50/70 text-red-800 border-red-200 hover:bg-red-100'],
+                    ['EXPIRING', `Por Vencer (${filterCounts.expiring})`, 'bg-amber-600 text-white border-amber-600', 'bg-amber-50/70 text-amber-900 border-amber-200 hover:bg-amber-100'],
+                    ['COMPLIANT', `En Norma (${filterCounts.compliant})`, 'bg-emerald-600 text-white border-emerald-600', 'bg-emerald-50/70 text-emerald-800 border-emerald-200 hover:bg-emerald-100'],
+                  ] as const
+                ).map(([key, label, activeCls, idleCls]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setQuickFilter(key)}
+                    className={`px-3 py-1.5 rounded-full border text-[11px] font-bold cursor-pointer transition ${
+                      quickFilter === key ? activeCls : idleCls
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-              {visibleQuickStations.map((st) => {
-                const catMeta = getEsdAssetCategoryMeta(st.tipo_activo, st.descripcion);
-                return (
-                  <button
-                    key={st.id_activo}
-                    type="button"
-                    onClick={() => loadStationByCode(st.id_activo)}
-                    className="text-left p-3.5 rounded-xl border border-slate-200 hover:border-[var(--token-brand-primary)] hover:bg-blue-50/30 transition space-y-2.5 cursor-pointer group"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${catMeta.accentBg} ${catMeta.accentText}`}>
-                        <EsdAssetIcon tipoActivo={st.tipo_activo} descripcion={st.descripcion} size={18} />
-                      </span>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border shrink-0 ${statusPillClass(st.estado_kpi)}`}>
-                        {st.estado_kpi}
-                      </span>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-mono text-xs font-extrabold text-[var(--token-brand-primary)]">
-                        {st.id_activo}
+            {visibleQuickStations.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 py-8 text-center text-xs text-slate-500">
+                No hay estaciones que coincidan con la etiqueta seleccionada.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                {visibleQuickStations.map((st) => {
+                  const catMeta = getEsdAssetCategoryMeta(st.tipo_activo, st.descripcion);
+                  const openCapas = openCapaByAssetId.get(st.id_activo) || [];
+                  return (
+                    <button
+                      key={st.id_activo}
+                      type="button"
+                      onClick={() => loadStationByCode(st.id_activo)}
+                      className="text-left p-3.5 rounded-xl border border-slate-200 hover:border-[var(--token-brand-primary)] hover:bg-blue-50/30 transition space-y-2.5 cursor-pointer group"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${catMeta.accentBg} ${catMeta.accentText}`}>
+                          <EsdAssetIcon tipoActivo={st.tipo_activo} descripcion={st.descripcion} size={18} />
+                        </span>
+                        <div className="flex flex-wrap justify-end gap-1">
+                          {openCapas.length > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-rose-600 text-white shrink-0">
+                              CAPA ({openCapas.length})
+                            </span>
+                          )}
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border shrink-0 ${statusPillClass(st.estado_kpi)}`}>
+                            {st.estado_kpi}
+                          </span>
+                        </div>
                       </div>
-                      <div className="text-xs font-bold text-slate-900 group-hover:text-[var(--token-brand-primary)] truncate">
-                        {st.descripcion}
+                      <div className="min-w-0">
+                        <div className="font-mono text-xs font-extrabold text-[var(--token-brand-primary)]">
+                          {st.id_activo}
+                        </div>
+                        <div className="text-xs font-bold text-slate-900 group-hover:text-[var(--token-brand-primary)] truncate">
+                          {st.descripcion}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                          {st.nombre_area || st.id_area}
+                        </div>
                       </div>
-                      <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                        {st.nombre_area || st.id_area}
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] font-mono text-slate-500">
+                        <span>{catMeta.shortLabel}</span>
+                        <span className="font-bold text-slate-700">{st.ultima_lectura || 'Sin lectura'}</span>
                       </div>
-                    </div>
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] font-mono text-slate-500">
-                      <span>{catMeta.shortLabel}</span>
-                      <span className="font-bold text-slate-700">{st.ultima_lectura || 'Sin lectura'}</span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </Card>
         </div>
       )}

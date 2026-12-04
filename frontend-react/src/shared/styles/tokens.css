@@ -283,6 +283,9 @@ h4 {
   .mwg-kpi-grid[data-cols='6'] {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
+  .mwg-kpi-grid[data-cols='7'] {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
 }
 
 .mwg-kpi-card {
@@ -303,6 +306,11 @@ h4 {
     border-color var(--token-motion-fast) ease,
     background var(--token-motion-fast) ease,
     opacity var(--token-motion-fast) ease;
+}
+
+.mwg-kpi-card[data-tone='indigo'] {
+  background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 42%, #ffffff 100%);
+  border-color: #c7d2fe;
 }
 
 .mwg-kpi-card[data-tone='rose'] {
@@ -334,6 +342,11 @@ h4 {
 .mwg-kpi-card[data-tone='slate'] {
   background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 45%, #ffffff 100%);
   border-color: #cbd5e1;
+}
+
+[data-theme='dark'] .mwg-kpi-card[data-tone='indigo'] {
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.25) 0%, rgba(15, 23, 42, 0.92) 75%);
+  border-color: rgba(129, 140, 248, 0.45);
 }
 
 [data-theme='dark'] .mwg-kpi-card[data-tone='rose'] {
@@ -644,6 +657,9 @@ dialog.mwg-dialog-drawer[open]::backdrop {
   color: var(--token-text-primary);
   box-shadow: var(--token-shadow-popover);
   width: min(92vw, 20rem);
+  max-height: min(72vh, 460px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   opacity: 0;
   transform: translate3d(0, -6px, 0) scale(0.98);
   transition:
@@ -669,6 +685,12 @@ dialog.mwg-dialog-drawer[open]::backdrop {
   [popover].mwg-popover[data-anchored='true'] {
     inset: auto;
     top: calc(anchor(bottom) + 0.5rem);
+    right: anchor(right);
+    position-try-fallbacks: flip-block, flip-inline;
+  }
+  [popover].mwg-popover[data-anchored='true'][data-placement='top'] {
+    top: auto;
+    bottom: calc(anchor(top) + 0.5rem);
     right: anchor(right);
     position-try-fallbacks: flip-block, flip-inline;
   }

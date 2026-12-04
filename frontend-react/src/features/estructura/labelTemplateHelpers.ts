@@ -155,6 +155,40 @@ export function interpolateLabelTemplate(templateStr: string, data: LabelAssetDa
   return out.trim();
 }
 
+export type LabelSheetFormat = 'THERMAL_ROLL' | 'LETTER' | 'A4';
+
+export interface LabelImpositionOptions {
+  sheetFormat?: LabelSheetFormat;
+  autoFit?: boolean;
+  marginXmm?: number;
+  marginYmm?: number;
+  gapXmm?: number;
+  gapYmm?: number;
+}
+
+export interface LabelImpositionPlan {
+  mode: 'ROLL' | 'SHEET';
+  sheetFormat: LabelSheetFormat;
+  pageWidthMm: number;
+  pageHeightMm: number;
+  marginXmm: number;
+  marginYmm: number;
+  gapXmm: number;
+  gapYmm: number;
+  labelWidthMm: number;
+  labelHeightMm: number;
+  cols: number;
+  rows: number;
+  labelsPerPage: number;
+  totalPages: number;
+  pageSizeCss: string;
+}
+
+const SHEET_DIMENSIONS_MM: Record<'LETTER' | 'A4', { w: number; h: number; css: string }> = {
+  LETTER: { w: 215.9, h: 279.4, css: 'letter portrait' },
+  A4: { w: 210, h: 297, css: 'A4 portrait' },
+};
+
 export function getPaperPresetDimensions(paper: LabelPaperType): {
   ancho_mm: number;
   alto_mm: number;
@@ -164,7 +198,209 @@ export function getPaperPresetDimensions(paper: LabelPaperType): {
   if (paper === 'TERMICA_50x25') return { ancho_mm: 50, alto_mm: 25, columnas_hoja: 1, filas_hoja: 1 };
   if (paper === 'TERMICA_100x50') return { ancho_mm: 100, alto_mm: 50, columnas_hoja: 1, filas_hoja: 1 };
   if (paper === 'CARTA_GRID') return { ancho_mm: 95, alto_mm: 48, columnas_hoja: 2, filas_hoja: 5 };
+  if (paper === 'A4_GRID') return { ancho_mm: 63, alto_mm: 38, columnas_hoja: 3, filas_hoja: 7 };
+  if (paper === 'AVERY_3X7') return { ancho_mm: 65, alto_mm: 36, columnas_hoja: 3, filas_hoja: 7 };
   return { ancho_mm: 70, alto_mm: 35, columnas_hoja: 1, filas_hoja: 1 };
+}
+
+/**
+ * Calcula el plan exacto de imposición física (1-Up Rollo Térmico o N-Up Hoja Carta/A4/Avery)
+ * compartido 1:1 entre la vista previa WYSIWYG, `@media print` y exportación PDF `jsPDF`.
+ */
+export function computeLabelImpositionPlan(
+  template: LabelTemplateDto,
+  totalLabels: number,
+  options?: LabelImpositionOptions
+): LabelImpositionPlan {
+  const safeCount = Math.max(1, totalLabels);
+  const labelW = Math.max(20, Number(template.ancho_mm) || 50);
+  const labelH = Math.max(12, Number(template.alto_mm) || 25);
+
+  const inferredSheet: LabelSheetFormat =
+    options?.sheetFormat ||
+    (template.tipo_papel === 'A4_GRID'
+      ? 'A4'
+      : template.tipo_papel === 'CARTA_GRID' ||
+          template.tipo_papel === 'AVERY_3X7' ||
+          template.columnas_hoja > 1 ||
+          template.filas_hoja > 1 ||
+          Boolean(options?.autoFit)
+        ? 'LETTER'
+        : 'THERMAL_ROLL');
+
+  if (inferredSheet === 'THERMAL_ROLL') {
+    return {
+      mode: 'ROLL',
+      sheetFormat: 'THERMAL_ROLL',
+      pageWidthMm: labelW,
+      pageHeightMm: labelH,
+      marginXmm: 0,
+      marginYmm: 0,
+      gapXmm: 0,
+      gapYmm: 0,
+      labelWidthMm: labelW,
+      labelHeightMm: labelH,
+      cols: 1,
+      rows: 1,
+      labelsPerPage: 1,
+      totalPages: safeCount,
+      pageSizeCss: `${labelW}mm ${labelH}mm`,
+    };
+  }
+
+  const sheetSpec = SHEET_DIMENSIONS_MM[inferredSheet];
+  const marginXmm = options?.marginXmm ?? 8;
+  const marginYmm = options?.marginYmm ?? 8;
+  const gapXmm = options?.gapXmm ?? 3;
+  const gapYmm = options?.gapYmm ?? 3;
+  const usableW = Math.max(20, sheetSpec.w - marginXmm * 2);
+  const usableH = Math.max(20, sheetSpec.h - marginYmm * 2);
+
+  const maxColsFit = Math.max(1, Math.floor((usableW + gapXmm) / (labelW + gapXmm)));
+  const maxRowsFit = Math.max(1, Math.floor((usableH + gapYmm) / (labelH + gapYmm)));
+
+  const cols = options?.autoFit
+    ? maxColsFit
+    : Math.max(1, Math.min(maxColsFit, Number(template.columnas_hoja) || maxColsFit));
+  const rows = options?.autoFit
+    ? maxRowsFit
+    : Math.max(1, Math.min(maxRowsFit, Number(template.filas_hoja) || maxRowsFit));
+
+  const fittedLabelW = Math.min(labelW, Number(((usableW - (cols - 1) * gapXmm) / cols).toFixed(2)));
+  const fittedLabelH = Math.min(labelH, Number(((usableH - (rows - 1) * gapYmm) / rows).toFixed(2)));
+  const labelsPerPage = Math.max(1, cols * rows);
+  const totalPages = Math.ceil(safeCount / labelsPerPage);
+
+  return {
+    mode: 'SHEET',
+    sheetFormat: inferredSheet,
+    pageWidthMm: sheetSpec.w,
+    pageHeightMm: sheetSpec.h,
+    marginXmm,
+    marginYmm,
+    gapXmm,
+    gapYmm,
+    labelWidthMm: fittedLabelW,
+    labelHeightMm: fittedLabelH,
+    cols,
+    rows,
+    labelsPerPage,
+    totalPages,
+    pageSizeCss: sheetSpec.css,
+  };
+}
+
+export function paginateLabelsForImposition<T>(items: T[], plan: LabelImpositionPlan): T[][] {
+  if (items.length === 0) return [];
+  const pages: T[][] = [];
+  for (let i = 0; i < items.length; i += plan.labelsPerPage) {
+    pages.push(items.slice(i, i + plan.labelsPerPage));
+  }
+  return pages;
+}
+
+/**
+ * Construye el documento HTML de impresión `@media print` + `@page` con imposición N-Up real:
+ * - En modo Rollo Térmico (1-Up): 1 etiqueta exacta por página térmica sin márgenes.
+ * - En modo Hoja (Carta / A4 / Avery): agrupa en `.nup-sheet` explícitas (cols × rows) SIN saltos forzados
+ *   entre etiquetas individuales, evitando el bug de Chrome/Edge de 1 etiqueta por hoja.
+ */
+export function buildLabelsPrintDocumentHtml(
+  renderedCards: string[],
+  template: LabelTemplateDto,
+  options?: LabelImpositionOptions
+): { html: string; plan: LabelImpositionPlan } {
+  const plan = computeLabelImpositionPlan(template, renderedCards.length, options);
+  const pages = paginateLabelsForImposition(renderedCards, plan);
+
+  const bodyHtml =
+    plan.mode === 'SHEET'
+      ? pages
+          .map(
+            (pageCards, idx) =>
+              `<section class="nup-sheet" data-sheet-index="${idx + 1}">${pageCards
+                .map((card) => `<div class="nup-cell">${card}</div>`)
+                .join('')}</section>`
+          )
+          .join('')
+      : pages
+          .map(
+            (pageCards, idx) =>
+              `<section class="roll-page" data-roll-index="${idx + 1}">${pageCards[0] || ''}</section>`
+          )
+          .join('');
+
+  const html = `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Etiquetas ESD · ${escapeLabelHtml(template.nombre)}</title>
+  <style>
+    @page {
+      size: ${plan.pageSizeCss};
+      margin: ${plan.mode === 'SHEET' ? `${plan.marginYmm}mm ${plan.marginXmm}mm` : '0'};
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+    }
+    .nup-sheet {
+      display: grid;
+      grid-template-columns: repeat(${plan.cols}, ${plan.labelWidthMm}mm);
+      grid-auto-rows: ${plan.labelHeightMm}mm;
+      column-gap: ${plan.gapXmm}mm;
+      row-gap: ${plan.gapYmm}mm;
+      justify-content: center;
+      align-content: start;
+      width: 100%;
+      break-inside: avoid;
+      page-break-inside: avoid;
+      break-after: page;
+      page-break-after: always;
+    }
+    .nup-sheet:last-child {
+      break-after: auto;
+      page-break-after: auto;
+    }
+    .nup-cell {
+      width: ${plan.labelWidthMm}mm;
+      height: ${plan.labelHeightMm}mm;
+      overflow: hidden;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .nup-cell > .esd-label {
+      width: 100% !important;
+      height: 100% !important;
+      page-break-after: auto !important;
+      break-after: auto !important;
+    }
+    .roll-page {
+      width: ${plan.labelWidthMm}mm;
+      height: ${plan.labelHeightMm}mm;
+      overflow: hidden;
+      break-after: page;
+      page-break-after: always;
+    }
+    .roll-page:last-child {
+      break-after: auto;
+      page-break-after: auto;
+    }
+    @media print {
+      html, body { width: 100%; height: auto; }
+    }
+  </style>
+</head>
+<body>${bodyHtml}</body>
+</html>`;
+
+  return { html, plan };
 }
 
 export function escapeLabelHtml(text: string): string {

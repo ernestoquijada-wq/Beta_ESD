@@ -1042,7 +1042,7 @@ export interface EsdNotificationDto {
 }
 
 export type LabelSymbologyMode = 'QR' | 'CODE128' | 'HYBRID';
-export type LabelPaperType = 'TERMICA_50x25' | 'TERMICA_100x50' | 'CARTA_GRID' | 'CUSTOM';
+export type LabelPaperType = 'TERMICA_50x25' | 'TERMICA_100x50' | 'CARTA_GRID' | 'A4_GRID' | 'AVERY_3X7' | 'CUSTOM';
 
 export interface LabelTemplateLayout {
   showLogo: boolean;
@@ -3123,4 +3123,120 @@ export interface SupportJitDiagnosticSnapshotDto {
     before: Record<string, string | number | boolean | null>;
     after: Record<string, string | number | boolean | null>;
   } | null;
+}
+
+// ============================================================================
+// 🏛️ OLA C4.5 — UNIVERSAL REVISION LEDGER (IMMUTABLE Rev A/B/C + GIT DIFF + STORYTELLING)
+// ============================================================================
+export type RevisionEntityType =
+  | 'ASSET'
+  | 'CAPA_TICKET'
+  | 'QUALITY_METRIC'
+  | 'QUALITY_PROTOCOL'
+  | 'COMMERCIAL_ORDER'
+  | 'TENANT_ACCOUNT'
+  | 'SUPPORT_TICKET'
+  | 'SUPPORT_JIT_ACTION'
+  | 'CATALOG_ITEM'
+  | 'SUPPLIER'
+  | 'CMS_VERSION'
+  | 'WORKFLOW_RULE';
+
+export type RevisionChangeKind =
+  | 'CREATE'
+  | 'UPDATE'
+  | 'STATUS_CHANGE'
+  | 'WORKFLOW'
+  | 'AUDIT_EVENT';
+
+export interface RevisionLineDiffChunk {
+  op: 'equal' | 'add' | 'remove';
+  text: string;
+}
+
+export interface RevisionFieldDiffDto {
+  field: string;
+  label: string;
+  kind: 'ADDED' | 'REMOVED' | 'MODIFIED' | 'UNCHANGED';
+  beforeValue: string | null;
+  afterValue: string | null;
+  lineDiff?: RevisionLineDiffChunk[];
+}
+
+export interface RevisionRecordDto {
+  revision_id: string;
+  tenant_id: string;
+  entity_type: RevisionEntityType;
+  entity_id: string;
+  entity_label: string;
+  revision_number: number;
+  revision_code: string; // 'Rev A', 'Rev B', 'Rev C', ...
+  changed_at: string;
+  actor_email: string;
+  actor_role: string;
+  change_reason: string;
+  change_kind: RevisionChangeKind;
+  snapshot_json: Record<string, unknown>;
+  prev_hash: string;
+  sha256_hash: string;
+  diff_summary: string;
+}
+
+export interface RevisionDiffResultDto {
+  entity_type: RevisionEntityType;
+  entity_id: string;
+  from_revision: string;
+  to_revision: string;
+  total_changes: number;
+  added_count: number;
+  removed_count: number;
+  modified_count: number;
+  unchanged_count: number;
+  fields: RevisionFieldDiffDto[];
+  chain_verified: boolean;
+}
+
+export interface RevisionIntegratedEventDto {
+  event_id: string;
+  kind: 'AUDIT' | 'CALIBRATION' | 'CAPA';
+  date: string;
+  title: string;
+  detail: string;
+  status: string;
+  actor?: string;
+}
+
+export interface RevisionStoryChapterDto {
+  revision_code: string;
+  changed_at: string;
+  actor_email: string;
+  actor_role: string;
+  change_reason: string;
+  summary: string;
+  highlights: string[];
+}
+
+export interface RevisionStorytellingDto {
+  entity_type: RevisionEntityType;
+  entity_id: string;
+  entity_label: string;
+  current_revision: string;
+  total_revisions: number;
+  headline: string;
+  executive_narrative: string;
+  chronological_chapters: RevisionStoryChapterDto[];
+  integrated_events: RevisionIntegratedEventDto[];
+}
+
+export interface EntityRevisionHistoryResponse {
+  success: boolean;
+  entity_type: RevisionEntityType;
+  entity_id: string;
+  entity_label: string;
+  chain_verified: boolean;
+  broken_at_revision?: string | null;
+  revisions: RevisionRecordDto[];
+  latest_diff?: RevisionDiffResultDto | null;
+  storytelling?: RevisionStorytellingDto | null;
+  error?: string;
 }

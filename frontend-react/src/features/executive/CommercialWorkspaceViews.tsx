@@ -14,6 +14,7 @@ import {
   SmartFilterExportBar,
   buildDynamicFacetOptions,
 } from '../../shared/ui/SmartFilterExportBar';
+import { openRevisionLedgerDrawer } from '../../shared/ui/revision/RevisionHistoryPanel';
 import {
   exportTabularDatasetReport,
   type OperationalExportFormat,
@@ -184,7 +185,9 @@ export const OnboardingAccountsView: React.FC = () => {
         { label: 'MRR Total', value: formatUsd(kpis.mrr), accent: 'amber' },
       ],
     });
-    toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+    if (!res.requiresGoogleSetup) {
+      toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+    }
   };
 
   const handleCreateAccount = async (e: React.FormEvent) => {
@@ -446,6 +449,20 @@ export const OnboardingAccountsView: React.FC = () => {
                       <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-semibold">
                         Región: {acc.pod_code}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openRevisionLedgerDrawer({
+                            entityType: 'TENANT_ACCOUNT',
+                            entityId: acc.tenant_id,
+                            entityLabel: acc.razon_social,
+                            fallbackSnapshot: acc as unknown as Record<string, unknown>,
+                          })
+                        }
+                        className="px-2 py-0.5 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-mono text-[10px] font-extrabold cursor-pointer"
+                      >
+                        Rev/Diff
+                      </button>
                     </div>
                     <p className="text-xs text-slate-500 mt-0.5">
                       Admin: <span className="font-semibold text-slate-700">{acc.admin_email}</span> ·{' '}
@@ -718,7 +735,9 @@ export const CustomerOrdersPipelineView: React.FC = () => {
         ...(canViewMargins ? [{ label: 'Margen Bruto', value: formatUsd(summary.totalMargin), accent: 'amber' as const }] : []),
       ],
     });
-    toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+    if (!res.requiresGoogleSetup) {
+      toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+    }
   };
 
   const handleCreateOrder = async (e: React.FormEvent) => {
@@ -902,7 +921,23 @@ export const CustomerOrdersPipelineView: React.FC = () => {
             <tbody className="divide-y divide-slate-100">
               {filteredOrders.map((ord) => (
                 <tr key={ord.order_id} className="hover:bg-slate-50/70">
-                  <td className="py-2.5 pr-3 font-mono font-bold text-slate-800">{ord.order_id}</td>
+                  <td className="py-2.5 pr-3 font-mono font-bold text-slate-800">
+                    <div>{ord.order_id}</div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openRevisionLedgerDrawer({
+                          entityType: 'COMMERCIAL_ORDER',
+                          entityId: ord.order_id,
+                          entityLabel: `${ord.order_id} · ${ord.razon_social}`,
+                          fallbackSnapshot: ord as unknown as Record<string, unknown>,
+                        })
+                      }
+                      className="mt-1 px-1.5 py-0.5 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-mono text-[9px] font-extrabold cursor-pointer"
+                    >
+                      Rev/Diff
+                    </button>
+                  </td>
                   <td className="py-2.5 pr-3">
                     <div className="font-bold text-slate-900">{ord.razon_social}</div>
                     <div className="text-[11px] text-slate-500">{ord.pod_code}</div>

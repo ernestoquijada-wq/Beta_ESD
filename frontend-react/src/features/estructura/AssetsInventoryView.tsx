@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
 import {
   BrandIcon,
@@ -13,6 +14,17 @@ import {
 } from '../../shared/ui/EsdAssetIcon';
 import { EsdIconGlossary } from '../../shared/ui/EsdIconGlossary';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
+import { UnifiedOperationalFilterBar } from '../../shared/ui/UnifiedOperationalFilterBar';
+import { RevisionHistoryDrawer } from '../../shared/ui/revision/RevisionHistoryPanel';
+import {
+  applyUnifiedOperationalFilters,
+  INITIAL_UNIFIED_OPERATIONAL_FILTERS,
+  type UnifiedOperationalFilters,
+} from '../../shared/utils/hierarchicalFilterHelpers';
+import {
+  exportTabularDatasetReport,
+  type OperationalExportFormat,
+} from '../../shared/utils/multiFormatReportExporter';
 import { RtlsHardwareConfigPanel } from '../rtls/RtlsHardwareConfigPanel';
 import { VisualIconPickerGrid } from '../../shared/ui/VisualIconPickerGrid';
 import {
@@ -152,6 +164,8 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
   const [filterOrgNode, setFilterOrgNode] = useState<string>('TODOS');
   const [filterProtocolo, setFilterProtocolo] = useState<string>('TODOS');
   const [filterCategory, setFilterCategory] = useState<EsdAssetCategory | null>(null);
+  const [unifiedFilters, setUnifiedFilters] = useState<UnifiedOperationalFilters>(INITIAL_UNIFIED_OPERATIONAL_FILTERS);
+  const [revisionAsset, setRevisionAsset] = useState<InventoryAssetItem | null>(null);
   const [page, setPage] = useState(1);
   const [previewSeqId, setPreviewSeqId] = useState<string | null>(null);
   const pageSize = 10;
@@ -183,7 +197,7 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
   );
 
   const cascadedAssets = useMemo(() => {
-    return assets.filter((a) => {
+    const byLegacy = assets.filter((a) => {
       if (filterPlanta !== 'TODAS' && a.id_planta !== filterPlanta) return false;
       if (filterArea !== 'TODAS' && a.id_area !== filterArea) return false;
       if (orgSubtreeIds && (!a.org_node_id || !orgSubtreeIds.has(a.org_node_id))) return false;
@@ -193,7 +207,44 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
       }
       return true;
     });
-  }, [assets, filterPlanta, filterArea, orgSubtreeIds, filterProtocolo, filterCategory]);
+    return applyUnifiedOperationalFilters(byLegacy, unifiedFilters, orgNodes, (a) => ({
+      id_planta: a.id_planta,
+      org_node_id: a.org_node_id,
+      id_area: a.id_area,
+      area_nombre: a.area_nombre,
+      estado: a.estado,
+      disciplina: a.standard_pack_code || 'ANSI_S2020',
+      extraValue: a.id_formulario_default,
+      searchTokens: getAssetSearchFields(a),
+    }));
+  }, [assets, filterPlanta, filterArea, orgSubtreeIds, filterProtocolo, filterCategory, unifiedFilters, orgNodes]);
+
+  const handleExportInventory = async (format: OperationalExportFormat) => {
+    const res = await exportTabularDatasetReport(format, {
+      filePrefix: 'ESD_Inventario_Activos',
+      title: 'Inventario Maestro de Activos y Estaciones ESD',
+      filterSummary: `${cascadedAssets.length} de ${assets.length} estaciones en alcance`,
+      generatedAt: new Date().toLocaleString('es-MX'),
+      columns: ['ID Activo', 'Descripción', 'Categoría', 'Planta', 'Área / Cuadrante', 'Protocolo', 'Estado'],
+      rows: cascadedAssets.map((a) => [
+        a.id_activo,
+        a.descripcion,
+        getEsdAssetCategoryMeta(a.tipo_activo, a.descripcion).shortLabel,
+        a.planta_nombre,
+        a.org_node_path || a.area_nombre,
+        a.protocolo_nombre,
+        a.estado,
+      ]),
+      kpis: [
+        { label: 'Total Activos', value: cascadedAssets.length, accent: 'indigo' },
+        { label: 'Operativos', value: cascadedAssets.filter((a) => a.estado === 'ACTIVO').length, accent: 'emerald' },
+        { label: 'Con Protocolo', value: cascadedAssets.filter((a) => a.tiene_protocolo).length, accent: 'blue' },
+      ],
+    });
+    if (!res.requiresGoogleSetup) {
+      toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+    }
+  };
 
   // Previsualización en vivo de la secuencia configurada por sede / nodo al dar de alta activo
   useEffect(() => {
@@ -469,6 +520,34 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
             title="Glosario Visual de Iconografía ESD (clic para filtrar inventario)"
           />
 
+          <UnifiedOperationalFilterBar
+            moduleLabel="Inventario de Activos ESD"
+            filters={unifiedFilters}
+            onChange={(next) => {
+              setUnifiedFilters(next);
+              setPage(1);
+            }}
+            totalCount={assets.length}
+            filteredCount={cascadedAssets.length}
+            plants={plants}
+            areas={areas}
+            orgNodes={orgNodes}
+            orgLevelLabels={orgLevelLabels}
+            showTurno={false}
+            showDisciplina={false}
+            estadoOptions={[
+              { value: 'ACTIVO', label: 'Operativas (ACTIVO)' },
+              { value: 'MANTENIMIENTO', label: 'Mantenimiento' },
+              { value: 'BAJA', label: 'En Baja' },
+            ]}
+            extraFacetLabel="Protocolo Asignado"
+            extraFacetOptions={protocols.map((pr) => ({
+              value: pr.id_formulario || '',
+              label: pr.nombre_formulario,
+            }))}
+            onExport={handleExportInventory}
+          />
+
           <ModuleCollectionScaffold
           items={cascadedAssets}
           predicates={INV_PREDICATES}
@@ -687,6 +766,14 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
                               <span>{isActive ? 'Operativa' : 'En baja'}</span>
                             </label>
                             <div className="flex items-center gap-2 mwg-interactive-sibling">
+                              <button
+                                type="button"
+                                title={`Revisiones inmutables Rev A/B/C, Git Diff y verificaciones de ${asset.id_activo}`}
+                                onClick={() => setRevisionAsset(asset)}
+                                className="px-1.5 py-0.5 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-mono text-[10px] font-extrabold cursor-pointer"
+                              >
+                                Rev/Diff
+                              </button>
                               {onOpenAssetLifecycle && (
                                 <button
                                   type="button"
@@ -785,6 +872,14 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
                                 RUL/MTBF
                               </button>
                             )}
+                            <button
+                              type="button"
+                              title={`Revisiones inmutables Rev A/B/C, Git Diff y verificaciones de ${asset.id_activo}`}
+                              onClick={() => setRevisionAsset(asset)}
+                              className="px-2 py-1 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] text-[10px] font-mono font-extrabold cursor-pointer"
+                            >
+                              Rev/Diff
+                            </button>
                             <button
                               type="button"
                               title={`Imprimir etiqueta QR / Code 128 de ${asset.id_activo}`}
@@ -1253,6 +1348,19 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
         onClose={() => setLabelStudioOpen(false)}
         assets={labelStudioAssets}
         initialSymbology={labelStudioSymbology}
+      />
+      <RevisionHistoryDrawer
+        target={
+          revisionAsset
+            ? {
+                entityType: 'ASSET',
+                entityId: revisionAsset.id_activo,
+                entityLabel: revisionAsset.descripcion,
+                fallbackSnapshot: revisionAsset as unknown as Record<string, unknown>,
+              }
+            : null
+        }
+        onClose={() => setRevisionAsset(null)}
       />
     </div>
   );

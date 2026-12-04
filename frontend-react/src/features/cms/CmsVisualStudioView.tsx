@@ -11,6 +11,7 @@ import type {
 } from '../../core/types/domain';
 import { Card, Switch } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
+import { openRevisionLedgerDrawer } from '../../shared/ui/revision/RevisionHistoryPanel';
 import { CmsLandingRenderer } from '../../../../src/shared/cms/CmsLandingRenderer';
 import {
   CMS_BLOCK_CATALOG,
@@ -272,6 +273,22 @@ export const CmsVisualStudioView: React.FC<{
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
+          {activeVersion && (
+            <button
+              type="button"
+              onClick={() =>
+                openRevisionLedgerDrawer({
+                  entityType: 'CMS_VERSION',
+                  entityId: activeVersion.version_id,
+                  entityLabel: `CMS v${activeVersion.version_number} · ${activeVersion.status}`,
+                  fallbackSnapshot: activeVersion as unknown as Record<string, unknown>,
+                })
+              }
+              className="px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-mono text-[11px] font-extrabold cursor-pointer"
+            >
+              Rev/Diff CMS
+            </button>
+          )}
           <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 font-bold">
             {(
               [

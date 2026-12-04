@@ -19,6 +19,11 @@ import {
 export type { KpiCardDescriptor };
 
 const COMPACT_PILL_TONE: Record<string, { idle: string; active: string; dot: string }> = {
+  indigo: {
+    idle: 'bg-gradient-to-r from-indigo-50 to-indigo-100/80 border-indigo-200 text-indigo-800 hover:from-indigo-100 hover:to-indigo-100',
+    active: 'bg-gradient-to-r from-indigo-600 to-indigo-700 border-indigo-700 text-white shadow-xs',
+    dot: 'bg-indigo-600',
+  },
   rose: {
     idle: 'bg-gradient-to-r from-rose-50 to-rose-100/80 border-rose-200 text-rose-800 hover:from-rose-100 hover:to-rose-100',
     active: 'bg-gradient-to-r from-rose-600 to-rose-700 border-rose-700 text-white shadow-xs',
@@ -180,8 +185,14 @@ export function ModuleCollectionScaffold<T, K extends string>({
     onClearExternalFilters?.();
   };
 
-  const kpiGridCount: 4 | 5 | 6 =
-    kpiCards.length <= 4 ? 4 : kpiCards.length === 5 ? 5 : 6;
+  const kpiGridCount: 4 | 5 | 6 | 7 =
+    kpiCards.length <= 4
+      ? 4
+      : kpiCards.length === 5
+        ? 5
+        : kpiCards.length === 6
+          ? 6
+          : 7;
 
   return (
     <section className={containerClassName}>

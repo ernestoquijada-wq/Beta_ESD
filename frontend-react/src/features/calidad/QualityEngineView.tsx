@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import {
   BrandIcon,
   Card,
@@ -10,6 +11,17 @@ import {
   ModuleCollectionScaffold,
   type KpiCardDescriptor,
 } from '../../shared/ui/ModuleCollectionScaffold';
+import { UnifiedOperationalFilterBar } from '../../shared/ui/UnifiedOperationalFilterBar';
+import { RevisionHistoryDrawer } from '../../shared/ui/revision/RevisionHistoryPanel';
+import {
+  applyUnifiedOperationalFilters,
+  INITIAL_UNIFIED_OPERATIONAL_FILTERS,
+  type UnifiedOperationalFilters,
+} from '../../shared/utils/hierarchicalFilterHelpers';
+import {
+  exportTabularDatasetReport,
+  type OperationalExportFormat,
+} from '../../shared/utils/multiFormatReportExporter';
 import type {
   PlantShiftDto,
   QualityMetricPayload,
@@ -18,6 +30,7 @@ import type {
   QualityQuestionOption,
   QualityValidationRule,
   RecurrenceRuleConfig,
+  RevisionEntityType,
 } from '../../core/types/domain';
 import { describeRecurrenceRule } from '../../../../src/domain/services/RecurrenceScheduler';
 import {
@@ -219,11 +232,92 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
   const [metricDraft, setMetricDraft] = useState<QualityMetricPayload | null>(null);
   const [protocolDraft, setProtocolDraft] = useState<QualityProtocolPayload | null>(null);
   const [saving, setSaving] = useState(false);
+  const [questionFilters, setQuestionFilters] = useState<UnifiedOperationalFilters>(INITIAL_UNIFIED_OPERATIONAL_FILTERS);
+  const [protocolFilters, setProtocolFilters] = useState<UnifiedOperationalFilters>(INITIAL_UNIFIED_OPERATIONAL_FILTERS);
+  const [revisionTarget, setRevisionTarget] = useState<{
+    entityType: RevisionEntityType;
+    entityId: string;
+    entityLabel: string;
+    fallbackSnapshot: Record<string, unknown>;
+  } | null>(null);
 
   const metricById = useMemo(
     () => new Map(rawMetrics.map((m) => [m.id_pregunta || '', m])),
     [rawMetrics]
   );
+
+  const filteredQuestions = useMemo(
+    () =>
+      applyUnifiedOperationalFilters(parameters, questionFilters, [], (p) => ({
+        estado: p.bloqueo_estricto ? 'STRICT_BLOCK' : p.tiene_candado ? 'CON_CANDADO' : 'ESTANDAR',
+        extraValue: p.tipo_respuesta,
+        searchTokens: [p.id_pregunta, p.enunciado, p.tipo_respuesta, p.unidad, p.rango_resumen],
+      })),
+    [parameters, questionFilters]
+  );
+
+  const filteredProtocols = useMemo(
+    () =>
+      applyUnifiedOperationalFilters(protocols, protocolFilters, [], (pr) => ({
+        estado: pr.activo === false ? 'INACTIVO' : 'ACTIVO',
+        disciplina: String(pr.standard_pack_code || 'ANSI_S2020'),
+        extraValue: String(pr.frecuencia_dias || 7),
+        searchTokens: [pr.id_formulario, pr.nombre_formulario, pr.descripcion, String(pr.standard_pack_code || '')],
+      })),
+    [protocols, protocolFilters]
+  );
+
+  const handleExportQuestions = async (format: OperationalExportFormat) => {
+    const res = await exportTabularDatasetReport(format, {
+      filePrefix: 'ESD_Banco_Preguntas_S2020',
+      title: 'Banco de Preguntas y Parámetros Normativos S20.20',
+      filterSummary: `${filteredQuestions.length} de ${parameters.length} parámetros`,
+      generatedAt: new Date().toLocaleString('es-MX'),
+      columns: ['ID Pregunta', 'Enunciado', 'Tipo Respuesta', 'Unidad', 'Rango', 'Candado CAPA', 'Bloqueo Estricto'],
+      rows: filteredQuestions.map((p) => [
+        p.id_pregunta,
+        p.enunciado,
+        p.tipo_respuesta,
+        p.unidad || '—',
+        p.rango_resumen || '—',
+        p.tiene_candado ? 'SÍ' : 'NO',
+        p.bloqueo_estricto ? 'STRICT_BLOCK' : 'Normal',
+      ]),
+      kpis: [
+        { label: 'Parámetros', value: filteredQuestions.length, accent: 'indigo' },
+        { label: 'Con Candado', value: filteredQuestions.filter((p) => p.tiene_candado).length, accent: 'amber' },
+        { label: 'Bloqueo Estricto', value: filteredQuestions.filter((p) => p.bloqueo_estricto).length, accent: 'rose' },
+      ],
+    });
+    if (!res.requiresGoogleSetup) {
+      toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+    }
+  };
+
+  const handleExportProtocols = async (format: OperationalExportFormat) => {
+    const res = await exportTabularDatasetReport(format, {
+      filePrefix: 'ESD_Protocolos_Calidad',
+      title: 'Catálogo de Protocolos y Checklists de Calidad',
+      filterSummary: `${filteredProtocols.length} de ${protocols.length} protocolos`,
+      generatedAt: new Date().toLocaleString('es-MX'),
+      columns: ['ID Protocolo', 'Nombre', 'Estándar', 'Frecuencia (días)', 'Parámetros', 'Estado'],
+      rows: filteredProtocols.map((pr) => [
+        pr.id_formulario || '—',
+        pr.nombre_formulario,
+        String(pr.standard_pack_code || 'ANSI_S2020'),
+        pr.frecuencia_dias || 7,
+        pr.relaciones?.length || pr.preguntas_ids?.length || 0,
+        pr.activo === false ? 'INACTIVO' : 'ACTIVO',
+      ]),
+      kpis: [
+        { label: 'Protocolos', value: filteredProtocols.length, accent: 'indigo' },
+        { label: 'Activos', value: filteredProtocols.filter((p) => p.activo !== false).length, accent: 'emerald' },
+      ],
+    });
+    if (!res.requiresGoogleSetup) {
+      toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+    }
+  };
 
   const openMetricEditor = (param?: QualityParameterItem) => {
     if (!onSaveMetric && param) {
@@ -441,8 +535,30 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
       </div>
 
       {activeTab === 'preguntas' ? (
-        <ModuleCollectionScaffold
-          items={parameters}
+        <div className="space-y-3">
+          <UnifiedOperationalFilterBar
+            moduleLabel="Banco de Preguntas S20.20"
+            filters={questionFilters}
+            onChange={setQuestionFilters}
+            totalCount={parameters.length}
+            filteredCount={filteredQuestions.length}
+            showPlanta={false}
+            showOrgNode={false}
+            showArea={false}
+            showTurno={false}
+            showDisciplina={false}
+            estadoLabel="Nivel de Candado"
+            estadoOptions={[
+              { value: 'STRICT_BLOCK', label: 'Bloqueo Estricto (STRICT_BLOCK)' },
+              { value: 'CON_CANDADO', label: 'Con Candado CAPA' },
+              { value: 'ESTANDAR', label: 'Parámetro Estándar' },
+            ]}
+            extraFacetLabel="Tipo de Respuesta"
+            extraFacetOptions={RESPONSE_TYPE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+            onExport={handleExportQuestions}
+          />
+          <ModuleCollectionScaffold
+          items={filteredQuestions}
           predicates={QUALITY_PREDICATES}
           kpiCards={QUALITY_KPI_CARDS}
           kpiLabels={QUALITY_KPI_LABELS}
@@ -536,6 +652,36 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
                           Candado CAPA
                         </span>
                       )}
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        title="Ver revisiones Rev A/B/C, Git Diff y narrativa de esta pregunta"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const rawM = metricById.get(param.id_pregunta);
+                          setRevisionTarget({
+                            entityType: 'QUALITY_METRIC',
+                            entityId: param.id_pregunta,
+                            entityLabel: param.enunciado,
+                            fallbackSnapshot: (rawM || param) as unknown as Record<string, unknown>,
+                          });
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.stopPropagation();
+                            const rawM = metricById.get(param.id_pregunta);
+                            setRevisionTarget({
+                              entityType: 'QUALITY_METRIC',
+                              entityId: param.id_pregunta,
+                              entityLabel: param.enunciado,
+                              fallbackSnapshot: (rawM || param) as unknown as Record<string, unknown>,
+                            });
+                          }
+                        }}
+                        className="px-2 py-0.5 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-mono text-[10px] font-extrabold cursor-pointer"
+                      >
+                        Rev/Diff
+                      </span>
                       <BrandIcon
                         name="chevronRight"
                         size={13}
@@ -547,21 +693,45 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
               </Card>
             )
           }
-        />
+          />
+        </div>
       ) : (
         <div className="space-y-3">
-          {protocols.length === 0 ? (
+          <UnifiedOperationalFilterBar
+            moduleLabel="Calidad y Protocolos"
+            filters={protocolFilters}
+            onChange={setProtocolFilters}
+            totalCount={protocols.length}
+            filteredCount={filteredProtocols.length}
+            showPlanta={false}
+            showOrgNode={false}
+            showArea={false}
+            showTurno={false}
+            disciplinaLabel="Estándar / Pack"
+            disciplinaOptions={[
+              { value: 'ANSI_S2020', label: 'ANSI/ESD S20.20' },
+              { value: 'IEC_61340', label: 'IEC 61340-5-1' },
+              { value: 'IATF_16949', label: 'IATF 16949' },
+              { value: 'ISO_13485', label: 'ISO 13485' },
+            ]}
+            estadoOptions={[
+              { value: 'ACTIVO', label: 'Activos en Kiosco' },
+              { value: 'INACTIVO', label: 'Inactivos' },
+            ]}
+            onExport={handleExportProtocols}
+          />
+          {filteredProtocols.length === 0 ? (
             <Card className="p-8 text-center space-y-2">
               <p className="text-sm font-semibold text-[var(--token-text-primary)]">
-                Sin checklists configurados
+                Sin checklists configurados para este filtro
               </p>
               <p className="text-xs text-[var(--token-text-muted)]">
-                Crea tu primer protocolo combinando parámetros del Banco de Preguntas.
+                Crea tu primer protocolo combinando parámetros del Banco de Preguntas o limpia los filtros.
               </p>
             </Card>
           ) : (
             <Card className="divide-y divide-[var(--token-border-subtle)] overflow-hidden">
-              {protocols.map((prot) => (
+              {filteredProtocols.map((prot) => (
                 <button
                   key={prot.id_formulario || prot.nombre_formulario}
                   type="button"
@@ -588,6 +758,34 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      title="Ver revisiones Rev A/B/C, Git Diff y narrativa de este protocolo"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRevisionTarget({
+                          entityType: 'QUALITY_PROTOCOL',
+                          entityId: prot.id_formulario || prot.nombre_formulario,
+                          entityLabel: prot.nombre_formulario,
+                          fallbackSnapshot: prot as unknown as Record<string, unknown>,
+                        });
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.stopPropagation();
+                          setRevisionTarget({
+                            entityType: 'QUALITY_PROTOCOL',
+                            entityId: prot.id_formulario || prot.nombre_formulario,
+                            entityLabel: prot.nombre_formulario,
+                            fallbackSnapshot: prot as unknown as Record<string, unknown>,
+                          });
+                        }
+                      }}
+                      className="px-2 py-0.5 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-mono text-[10px] font-extrabold cursor-pointer"
+                    >
+                      Rev/Diff
+                    </span>
                     <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-semibold">
                       Listo en Kiosco
                     </span>
@@ -1399,6 +1597,11 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
           </form>
         )}
       </DrawerDialog>
+
+      <RevisionHistoryDrawer
+        target={revisionTarget}
+        onClose={() => setRevisionTarget(null)}
+      />
     </div>
   );
 };

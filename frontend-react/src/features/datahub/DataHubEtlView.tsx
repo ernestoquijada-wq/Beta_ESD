@@ -9,6 +9,11 @@ import type {
 } from '../../core/types/domain';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
+import { UnifiedOperationalFilterBar } from '../../shared/ui/UnifiedOperationalFilterBar';
+import {
+  INITIAL_UNIFIED_OPERATIONAL_FILTERS,
+  type UnifiedOperationalFilters,
+} from '../../shared/utils/hierarchicalFilterHelpers';
 import { ConsolidatedAuditPackPanel } from './components/ConsolidatedAuditPackPanel';
 import { DataHubBiReportBuilderPanel } from './components/DataHubBiReportBuilderPanel';
 import { DataHubReportPolicyPanel } from './components/DataHubReportPolicyPanel';
@@ -36,6 +41,7 @@ export const DataHubEtlView: React.FC<{
   const [activeDataset, setActiveDataset] = useState<string>('MASTER_EAV_PIVOT');
   const [filterPlanta, setFilterPlanta] = useState<string>('TODAS');
   const [filterDictamen, setFilterDictamen] = useState<'TODOS' | 'SOLO_CUMPLE' | 'SOLO_FALLAS'>('TODOS');
+  const [unifiedFilters, setUnifiedFilters] = useState<UnifiedOperationalFilters>(INITIAL_UNIFIED_OPERATIONAL_FILTERS);
   const [destination, setDestination] = useState<'CSV_DOWNLOAD' | 'JSON_DOWNLOAD'>('CSV_DOWNLOAD');
   const [delimiter, setDelimiter] = useState<',' | ';' | '\t'>(',');
   const [profileName, setProfileName] = useState('Sábana Normativa S20.20');
@@ -194,6 +200,30 @@ export const DataHubEtlView: React.FC<{
           )}
         </div>
       </Card>
+
+      {/* Barra Homologada de Filtros Jerárquicos para DataHub / BI 360° */}
+      <UnifiedOperationalFilterBar
+        moduleLabel="DataHub ETL y BI 360°"
+        filters={unifiedFilters}
+        onChange={(next) => {
+          setUnifiedFilters(next);
+          setFilterPlanta(next.plantaId === 'ALL' ? 'TODAS' : next.plantaId);
+          setFilterDictamen(
+            next.estado === 'SOLO_CUMPLE' || next.estado === 'SOLO_FALLAS' ? next.estado : 'TODOS'
+          );
+        }}
+        totalCount={preview?.totalRows || 0}
+        filteredCount={preview?.rows?.length || 0}
+        plants={workspaceCatalogs.plantas || []}
+        areas={workspaceCatalogs.areas || []}
+        orgNodes={orgNodes}
+        orgLevelLabels={orgLevelLabels}
+        estadoLabel="Dictamen / Estado"
+        estadoOptions={[
+          { value: 'SOLO_CUMPLE', label: 'Solo Conformes (CUMPLE)' },
+          { value: 'SOLO_FALLAS', label: 'Solo Hallazgos / Fallas' },
+        ]}
+      />
 
       {sectionTab === 'audit_pack' && (
         <ConsolidatedAuditPackPanel

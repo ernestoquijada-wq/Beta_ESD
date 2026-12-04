@@ -14,6 +14,7 @@ import {
   SmartFilterExportBar,
   buildDynamicFacetOptions,
 } from '../../shared/ui/SmartFilterExportBar';
+import { openRevisionLedgerDrawer } from '../../shared/ui/revision/RevisionHistoryPanel';
 import {
   exportTabularDatasetReport,
   type OperationalExportFormat,
@@ -251,7 +252,9 @@ export const MasterCatalogSuppliersView: React.FC<{
           { label: 'Planes SaaS', value: plans.length, accent: 'emerald' },
         ],
       });
-      toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+      if (!res.requiresGoogleSetup) {
+        toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+      }
       return;
     }
 
@@ -298,7 +301,9 @@ export const MasterCatalogSuppliersView: React.FC<{
         { label: 'Planes SaaS', value: plans.length, accent: 'emerald' },
       ],
     });
-    toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+    if (!res.requiresGoogleSetup) {
+      toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+    }
   };
 
   const selectedPlan = useMemo(
@@ -1007,8 +1012,24 @@ export const MasterCatalogSuppliersView: React.FC<{
                 ) : selectedCatalogItem ? (
                   <div className="space-y-3 text-xs">
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                      <div className="font-mono text-[10px] text-slate-500">
-                        {selectedCatalogItem.sku}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] text-slate-500">
+                          {selectedCatalogItem.sku}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openRevisionLedgerDrawer({
+                              entityType: 'CATALOG_ITEM',
+                              entityId: selectedCatalogItem.item_id || selectedCatalogItem.sku,
+                              entityLabel: `${selectedCatalogItem.sku} · ${selectedCatalogItem.nombre}`,
+                              fallbackSnapshot: selectedCatalogItem as unknown as Record<string, unknown>,
+                            })
+                          }
+                          className="px-2 py-0.5 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-mono text-[10px] font-extrabold cursor-pointer"
+                        >
+                          Rev/Diff
+                        </button>
                       </div>
                       <div className="font-extrabold text-slate-900">
                         {selectedCatalogItem.nombre}

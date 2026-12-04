@@ -1,6 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 import { createEnterpriseRepositoryContainer } from '../adapters/RepositoryContainer';
+import {
+  setActiveReportTemplateConfig,
+  type ReportTemplateConfig,
+} from '../../shared/utils/multiFormatReportExporter';
 import { IEnterpriseRepositories } from '../contracts/IRepositories';
 import {
   BrandingThemeConfig,
@@ -145,6 +149,10 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
 
       if (payload.brandingTheme) {
         setBrandingTheme(payload.brandingTheme);
+        const tplCfg = (payload.brandingTheme.ui as Record<string, unknown> | undefined)?.report_template_config as
+          | Partial<ReportTemplateConfig>
+          | undefined;
+        if (tplCfg) setActiveReportTemplateConfig(tplCfg);
       }
       const brandingUpdates = extractBrandingUpdates(payload.brandingTheme);
       if (brandingUpdates.featureFlags) setFeatureFlags(brandingUpdates.featureFlags);

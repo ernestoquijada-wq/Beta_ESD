@@ -356,6 +356,16 @@ export function createEnterpriseRepositoryContainer(): {
         adapter.invoke('createDynamicWorkflowRecord', [payload]),
       transitionDynamicWorkflowRecord: (payload) =>
         adapter.invoke('transitionDynamicWorkflowRecord', [payload])
+    },
+    revisions: {
+      getEntityHistory: (entityType, entityId, options) =>
+        adapter.invoke('getEntityRevisions', [entityType, entityId, options || {}], { silent: true }),
+      compareRevisions: (entityType, entityId, fromRevision, toRevision) =>
+        adapter.invoke('compareEntityRevisions', [entityType, entityId, fromRevision, toRevision], { silent: true }),
+      recordRevision: (payload) =>
+        adapter.invoke('recordEntityRevision', [payload]),
+      listRecentRevisions: (filters) =>
+        adapter.invoke('listRecentRevisions', [filters || {}], { silent: true })
     }
   };
 

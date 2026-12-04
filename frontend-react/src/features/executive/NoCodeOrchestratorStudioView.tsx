@@ -14,6 +14,7 @@ import type {
 } from '../../core/types/domain';
 import { BrandIcon, Card, Switch } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect, type EnterpriseSelectOption } from '../../shared/ui/EnterpriseSelect';
+import { openRevisionLedgerDrawer } from '../../shared/ui/revision/RevisionHistoryPanel';
 import {
   DYNAMIC_FIELD_TYPE_CATALOG,
   normalizeWorkflowSlug,
@@ -622,13 +623,31 @@ export const NoCodeOrchestratorStudioView: React.FC<{
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
                   Flujos No-Code ({filteredDynamicModules.length})
                 </span>
-                <button
-                  type="button"
-                  onClick={handleStartNewModule}
-                  className="text-[10px] font-bold text-[#0F4C81] hover:underline cursor-pointer"
-                >
-                  + Crear
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {editingId && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openRevisionLedgerDrawer({
+                          entityType: 'WORKFLOW_RULE',
+                          entityId: editingId,
+                          entityLabel: draft.nombre_ejecutivo || editingId,
+                          fallbackSnapshot: draft as unknown as Record<string, unknown>,
+                        })
+                      }
+                      className="px-1.5 py-0.5 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-mono text-[9px] font-extrabold cursor-pointer"
+                    >
+                      Rev/Diff
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleStartNewModule}
+                    className="text-[10px] font-bold text-[#0F4C81] hover:underline cursor-pointer"
+                  >
+                    + Crear
+                  </button>
+                </div>
               </div>
               <div className="space-y-1 max-h-[260px] overflow-y-auto pr-0.5">
                 {filteredDynamicModules.length === 0 ? (

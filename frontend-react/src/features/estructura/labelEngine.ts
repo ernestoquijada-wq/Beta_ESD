@@ -3,25 +3,37 @@ import JsBarcode from 'jsbarcode';
 import type { LabelTemplateDto } from '../../core/types/domain';
 import {
   buildKioskDeepLink,
+  buildLabelsPrintDocumentHtml,
   composeLabelCardHtml,
+  computeLabelImpositionPlan,
   DEFAULT_LABEL_TEMPLATES,
   escapeLabelHtml,
   getPaperPresetDimensions,
   interpolateLabelTemplate,
   LABEL_TEMPLATE_VARIABLES,
+  paginateLabelsForImposition,
   SYMBOLOGY_META,
   type LabelAssetData,
+  type LabelImpositionOptions,
+  type LabelImpositionPlan,
+  type LabelSheetFormat,
 } from './labelTemplateHelpers';
 
 export {
   buildKioskDeepLink,
+  buildLabelsPrintDocumentHtml,
   composeLabelCardHtml,
+  computeLabelImpositionPlan,
   DEFAULT_LABEL_TEMPLATES,
   getPaperPresetDimensions,
   interpolateLabelTemplate,
   LABEL_TEMPLATE_VARIABLES,
+  paginateLabelsForImposition,
   SYMBOLOGY_META,
   type LabelAssetData,
+  type LabelImpositionOptions,
+  type LabelImpositionPlan,
+  type LabelSheetFormat,
 };
 
 export async function generateQrSvgString(payload: string): Promise<string> {
@@ -110,56 +122,28 @@ export async function buildSingleLabelHtml(
 
 export async function printLabelsBatch(
   assets: LabelAssetData[],
-  template: LabelTemplateDto
-): Promise<void> {
-  if (assets.length === 0 || typeof document === 'undefined') return;
+  template: LabelTemplateDto,
+  options?: LabelImpositionOptions
+): Promise<LabelImpositionPlan | null> {
+  if (assets.length === 0 || typeof document === 'undefined') return null;
   const renderedCards = await Promise.all(assets.map((a) => buildSingleLabelHtml(a, template)));
-  const isSheet = template.tipo_papel === 'CARTA_GRID' || template.columnas_hoja > 1 || template.filas_hoja > 1;
-  const pageSizeCss = isSheet
-    ? 'letter portrait'
-    : `${template.ancho_mm}mm ${template.alto_mm}mm`;
-
-  const html = `<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>Etiquetas ESD · ${escapeLabelHtml(template.nombre)}</title>
-  <style>
-    @page { size: ${pageSizeCss}; margin: ${isSheet ? '8mm' : '0'}; }
-    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-    body { margin: 0; padding: 0; background: #fff; }
-    .sheet-grid {
-      display: grid;
-      grid-template-columns: repeat(${template.columnas_hoja}, ${template.ancho_mm}mm);
-      gap: ${isSheet ? '3mm' : '0'};
-      justify-content: center;
-    }
-    .roll-item { page-break-after: always; }
-    .roll-item:last-child { page-break-after: auto; }
-  </style>
-</head>
-<body>
-  ${
-    isSheet
-      ? `<div class="sheet-grid">${renderedCards.join('')}</div>`
-      : renderedCards.map((c) => `<div class="roll-item">${c}</div>`).join('')
-  }
-</body>
-</html>`;
+  const { html, plan } = buildLabelsPrintDocumentHtml(renderedCards, template, options);
 
   const iframe = document.createElement('iframe');
   iframe.style.position = 'fixed';
   iframe.style.right = '0';
   iframe.style.bottom = '0';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
+  iframe.style.width = '1px';
+  iframe.style.height = '1px';
+  iframe.style.opacity = '0';
+  iframe.style.pointerEvents = 'none';
   iframe.style.border = '0';
   document.body.appendChild(iframe);
 
   const doc = iframe.contentWindow?.document;
   if (!doc) {
     document.body.removeChild(iframe);
-    return;
+    return plan;
   }
   doc.open();
   doc.write(html);
@@ -172,31 +156,43 @@ export async function printLabelsBatch(
       window.setTimeout(() => {
         if (document.body.contains(iframe)) document.body.removeChild(iframe);
         resolve();
-      }, 600);
-    }, 250);
+      }, 900);
+    }, 300);
   });
+  return plan;
 }
 
 export async function exportLabelsPdfBatch(
   assets: LabelAssetData[],
-  template: LabelTemplateDto
+  template: LabelTemplateDto,
+  options?: LabelImpositionOptions
 ): Promise<string> {
   if (assets.length === 0) return '';
   const { jsPDF } = await import('jspdf');
-  const isSheet = template.tipo_papel === 'CARTA_GRID' || template.columnas_hoja > 1 || template.filas_hoja > 1;
+  const plan = computeLabelImpositionPlan(template, assets.length, options);
+  const isSheet = plan.mode === 'SHEET';
   const doc = new jsPDF({
-    orientation: isSheet ? 'portrait' : template.ancho_mm >= template.alto_mm ? 'landscape' : 'portrait',
+    orientation: isSheet
+      ? 'portrait'
+      : plan.labelWidthMm >= plan.labelHeightMm
+        ? 'landscape'
+        : 'portrait',
     unit: 'mm',
-    format: isSheet ? 'letter' : [template.ancho_mm, template.alto_mm],
+    format:
+      plan.sheetFormat === 'A4'
+        ? 'a4'
+        : plan.sheetFormat === 'LETTER'
+          ? 'letter'
+          : [plan.labelWidthMm, plan.labelHeightMm],
   });
 
-  const cols = Math.max(1, template.columnas_hoja);
-  const rows = Math.max(1, template.filas_hoja);
-  const perPage = isSheet ? cols * rows : 1;
-  const marginX = isSheet ? 10 : 0;
-  const marginY = isSheet ? 12 : 0;
-  const gapX = isSheet ? 4 : 0;
-  const gapY = isSheet ? 4 : 0;
+  const cols = plan.cols;
+  const perPage = plan.labelsPerPage;
+  const totalGridW = cols * plan.labelWidthMm + (cols - 1) * plan.gapXmm;
+  const marginX = isSheet ? Math.max(plan.marginXmm, (plan.pageWidthMm - totalGridW) / 2) : 0;
+  const marginY = isSheet ? plan.marginYmm : 0;
+  const gapX = plan.gapXmm;
+  const gapY = plan.gapYmm;
 
   for (let i = 0; i < assets.length; i++) {
     const asset = assets[i];
@@ -204,10 +200,10 @@ export async function exportLabelsPdfBatch(
     const slot = i % perPage;
     const col = slot % cols;
     const row = Math.floor(slot / cols);
-    const ox = marginX + col * (template.ancho_mm + gapX);
-    const oy = marginY + row * (template.alto_mm + gapY);
-    const w = template.ancho_mm;
-    const h = template.alto_mm;
+    const ox = marginX + col * (plan.labelWidthMm + gapX);
+    const oy = marginY + row * (plan.labelHeightMm + gapY);
+    const w = plan.labelWidthMm;
+    const h = plan.labelHeightMm;
     const compact = h <= 30;
     const { layout, simbologia } = template;
 

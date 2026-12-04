@@ -43,6 +43,7 @@ export interface DashboardStationSummary {
 }
 
 export type DashboardKpiKey =
+  | 'ALL'
   | 'CUMPLE'
   | 'POR_VENCER'
   | 'VENCIDO'
@@ -81,6 +82,7 @@ export interface DrillDownFilter {
 }
 
 export const KPI_LABELS: Record<DashboardKpiKey, string> = {
+  ALL: 'Todos los Activos',
   CUMPLE: 'En Norma',
   POR_VENCER: 'Por Vencer',
   VENCIDO: 'Vencidas',

@@ -9,13 +9,17 @@ import type {
 } from '../../../core/types/domain';
 import {
   buildSingleLabelHtml,
+  computeLabelImpositionPlan,
   DEFAULT_LABEL_TEMPLATES,
   exportLabelsPdfBatch,
   getPaperPresetDimensions,
   LABEL_TEMPLATE_VARIABLES,
+  paginateLabelsForImposition,
   printLabelsBatch,
   SYMBOLOGY_META,
   type LabelAssetData,
+  type LabelImpositionOptions,
+  type LabelSheetFormat,
 } from '../labelEngine';
 
 export interface LabelTemplateStudioModalProps {
@@ -39,7 +43,12 @@ export const LabelTemplateStudioModal: React.FC<LabelTemplateStudioModalProps> =
   const [draft, setDraft] = useState<LabelTemplateDto>(DEFAULT_LABEL_TEMPLATES[0]);
   const [activeField, setActiveField] = useState<EditableTemplateField>('titleTemplate');
   const [previewIdx, setPreviewIdx] = useState<number>(0);
+  const [previewMode, setPreviewMode] = useState<'SINGLE' | 'SHEET'>('SHEET');
+  const [sheetPageIdx, setSheetPageIdx] = useState<number>(0);
+  const [sheetFormatOverride, setSheetFormatOverride] = useState<'AUTO' | LabelSheetFormat>('AUTO');
+  const [autoFitGrid, setAutoFitGrid] = useState<boolean>(false);
   const [previewHtml, setPreviewHtml] = useState<string>('');
+  const [sheetCardsHtml, setSheetCardsHtml] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
 
@@ -85,6 +94,31 @@ export const LabelTemplateStudioModal: React.FC<LabelTemplateStudioModalProps> =
     };
   }, [assets, previewIdx]);
 
+  const batchAssets = useMemo<LabelAssetData[]>(
+    () => (assets.length > 0 ? assets : [sampleAsset]),
+    [assets, sampleAsset]
+  );
+
+  const impositionOptions = useMemo<LabelImpositionOptions>(
+    () => ({
+      ...(sheetFormatOverride !== 'AUTO' ? { sheetFormat: sheetFormatOverride } : {}),
+      autoFit: autoFitGrid,
+    }),
+    [sheetFormatOverride, autoFitGrid]
+  );
+
+  const impositionPlan = useMemo(
+    () => computeLabelImpositionPlan(draft, batchAssets.length, impositionOptions),
+    [draft, batchAssets.length, impositionOptions]
+  );
+
+  const paginatedAssets = useMemo(
+    () => paginateLabelsForImposition(batchAssets, impositionPlan),
+    [batchAssets, impositionPlan]
+  );
+
+  const safeSheetPageIdx = Math.min(sheetPageIdx, Math.max(0, paginatedAssets.length - 1));
+
   useEffect(() => {
     if (!open) return;
     let alive = true;
@@ -97,6 +131,20 @@ export const LabelTemplateStudioModal: React.FC<LabelTemplateStudioModalProps> =
       alive = false;
     };
   }, [open, sampleAsset, draft]);
+
+  useEffect(() => {
+    if (!open || previewMode !== 'SHEET') return;
+    let alive = true;
+    const pageSlice = paginatedAssets[safeSheetPageIdx] || [];
+    Promise.all(pageSlice.map((a) => buildSingleLabelHtml(a, draft)))
+      .then((cards) => {
+        if (alive) setSheetCardsHtml(cards);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [open, previewMode, paginatedAssets, safeSheetPageIdx, draft]);
 
   if (!open) return null;
 
@@ -178,22 +226,26 @@ export const LabelTemplateStudioModal: React.FC<LabelTemplateStudioModalProps> =
   };
 
   const handlePrintNow = async () => {
-    const batch = assets.length > 0 ? assets : [sampleAsset];
     setExporting(true);
     try {
-      await printLabelsBatch(batch, draft);
-      toast.success(`Diálogo de impresión abierto (${batch.length} etiqueta(s))`);
+      const plan = await printLabelsBatch(batchAssets, draft, impositionOptions);
+      toast.success(
+        plan?.mode === 'SHEET'
+          ? `Impresión N-Up lista (${batchAssets.length} etiq. en ${plan.totalPages} hoja(s) · ${plan.cols}×${plan.rows})`
+          : `Impresión térmica 1-Up abierta (${batchAssets.length} etiqueta(s))`
+      );
     } finally {
       setExporting(false);
     }
   };
 
   const handleExportPdf = async () => {
-    const batch = assets.length > 0 ? assets : [sampleAsset];
     setExporting(true);
     try {
-      const fileName = await exportLabelsPdfBatch(batch, draft);
-      toast.success(`PDF generado: ${fileName} (${batch.length} etiqueta(s))`);
+      const fileName = await exportLabelsPdfBatch(batchAssets, draft, impositionOptions);
+      toast.success(
+        `PDF generado: ${fileName} (${batchAssets.length} etiq. · ${impositionPlan.totalPages} pág. ${impositionPlan.mode === 'SHEET' ? `${impositionPlan.cols}×${impositionPlan.rows}` : '1-Up'})`
+      );
     } catch (err) {
       toast.error('Error al generar PDF', { description: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -321,12 +373,55 @@ export const LabelTemplateStudioModal: React.FC<LabelTemplateStudioModalProps> =
                     setDraft({ ...draft, tipo_papel: nextPaper, ...dims });
                   }}
                   options={[
-                    { value: 'TERMICA_50x25', label: 'Térmica Compacta (50 × 25 mm)' },
-                    { value: 'TERMICA_100x50', label: 'Térmica Industrial (100 × 50 mm)' },
-                    { value: 'CARTA_GRID', label: 'Hoja Carta Cuadrícula (2 × 5)' },
+                    { value: 'TERMICA_50x25', label: 'Térmica Compacta (50 × 25 mm · Rollo 1-Up)' },
+                    { value: 'TERMICA_100x50', label: 'Térmica Industrial (100 × 50 mm · Rollo 1-Up)' },
+                    { value: 'CARTA_GRID', label: 'Hoja Carta N-Up (2 × 5 = 10/hoja)' },
+                    { value: 'A4_GRID', label: 'Hoja A4 N-Up (3 × 7 = 21/hoja)' },
+                    { value: 'AVERY_3X7', label: 'Hoja Carta Avery (3 × 7 = 21/hoja)' },
                     { value: 'CUSTOM', label: 'Medidas Personalizadas (mm)' },
                   ]}
                 />
+              </div>
+            </div>
+
+            {/* Motor de Imposición N-Up (Hoja Carta / A4 / Rollo Térmico / Auto-Ajuste) */}
+            <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-extrabold text-[#0F4C81]">
+                  Imposición de Salida (N-Up / Rollo Térmico)
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-white border border-sky-200 font-mono text-[10px] font-bold text-[#0F4C81]">
+                  {impositionPlan.mode === 'SHEET'
+                    ? `${impositionPlan.sheetFormat} · ${impositionPlan.cols}×${impositionPlan.rows} = ${impositionPlan.labelsPerPage}/hoja (${impositionPlan.totalPages} hoja(s))`
+                    : `Rollo 1-Up · ${impositionPlan.labelWidthMm}×${impositionPlan.labelHeightMm}mm`}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+                <EnterpriseSelect
+                  searchable={false}
+                  value={sheetFormatOverride}
+                  onChange={(v) => {
+                    setSheetFormatOverride(v as 'AUTO' | LabelSheetFormat);
+                    setSheetPageIdx(0);
+                  }}
+                  options={[
+                    { value: 'AUTO', label: 'Según plantilla seleccionada' },
+                    { value: 'LETTER', label: 'Forzar Hoja Carta (N-Up multi-etiqueta)' },
+                    { value: 'A4', label: 'Forzar Hoja A4 (N-Up multi-etiqueta)' },
+                    { value: 'THERMAL_ROLL', label: 'Forzar Rollo Térmico (1-Up individual)' },
+                  ]}
+                />
+                <label className="inline-flex items-center gap-2 font-bold text-slate-700 cursor-pointer px-2 py-1 rounded-lg bg-white border border-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={autoFitGrid}
+                    onChange={(e) => {
+                      setAutoFitGrid(e.target.checked);
+                      setSheetPageIdx(0);
+                    }}
+                  />
+                  <span className="text-[11px]">Auto-ajuste N-Up por dimensiones</span>
+                </label>
               </div>
             </div>
 
@@ -534,48 +629,140 @@ export const LabelTemplateStudioModal: React.FC<LabelTemplateStudioModalProps> =
             </div>
           </div>
 
-          {/* Derecha: Vista Previa en Vivo a Escala */}
+          {/* Derecha: Vista Previa en Vivo (Individual o Hoja Completa N-Up Exacta) */}
           <div className="lg:col-span-6 p-5 bg-slate-100/90 flex flex-col justify-between gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div>
-                <span className="font-extrabold text-slate-900 block">Vista Previa en Tiempo Real</span>
+                <span className="font-extrabold text-slate-900 block">
+                  {previewMode === 'SHEET'
+                    ? `Vista Previa Exacta · ${impositionPlan.mode === 'SHEET' ? `Hoja ${impositionPlan.sheetFormat} (${impositionPlan.cols}×${impositionPlan.rows})` : 'Rollo Térmico 1-Up'}`
+                    : 'Vista Previa Etiqueta Individual'}
+                </span>
                 <span className="text-[11px] text-slate-600 font-mono">
-                  {draft.ancho_mm} × {draft.alto_mm} mm · {draft.simbologia} ·{' '}
-                  {draft.columnas_hoja * draft.filas_hoja} etiq./hoja
+                  {impositionPlan.labelWidthMm} × {impositionPlan.labelHeightMm} mm · {draft.simbologia} ·{' '}
+                  {impositionPlan.labelsPerPage} etiq./hoja · {impositionPlan.totalPages} pág.
                 </span>
               </div>
-              {assets.length > 1 && (
-                <div className="flex items-center gap-1.5">
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div className="inline-flex rounded-lg bg-white border border-slate-300 p-0.5 text-[11px] font-bold">
                   <button
                     type="button"
-                    onClick={() => setPreviewIdx((i) => (i - 1 + assets.length) % assets.length)}
-                    className="px-2 py-1 rounded border border-slate-300 bg-white font-bold cursor-pointer"
+                    onClick={() => setPreviewMode('SHEET')}
+                    className={`px-2 py-1 rounded cursor-pointer ${
+                      previewMode === 'SHEET' ? 'bg-slate-900 text-white' : 'text-slate-700'
+                    }`}
                   >
-                    ◀
+                    Hoja N-Up
                   </button>
-                  <span className="font-mono text-[11px] font-bold text-slate-700">
-                    {(previewIdx % assets.length) + 1} / {assets.length} ({sampleAsset.id_activo})
-                  </span>
                   <button
                     type="button"
-                    onClick={() => setPreviewIdx((i) => (i + 1) % assets.length)}
-                    className="px-2 py-1 rounded border border-slate-300 bg-white font-bold cursor-pointer"
+                    onClick={() => setPreviewMode('SINGLE')}
+                    className={`px-2 py-1 rounded cursor-pointer ${
+                      previewMode === 'SINGLE' ? 'bg-slate-900 text-white' : 'text-slate-700'
+                    }`}
                   >
-                    ▶
+                    Zoom 1×
                   </button>
                 </div>
-              )}
+
+                {previewMode === 'SHEET' && paginatedAssets.length > 1 && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setSheetPageIdx((i) => Math.max(0, i - 1))}
+                      disabled={safeSheetPageIdx === 0}
+                      className="px-2 py-1 rounded border border-slate-300 bg-white font-bold cursor-pointer disabled:opacity-40"
+                    >
+                      ◀
+                    </button>
+                    <span className="font-mono text-[11px] font-bold text-slate-700">
+                      Hoja {safeSheetPageIdx + 1}/{paginatedAssets.length}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSheetPageIdx((i) => Math.min(paginatedAssets.length - 1, i + 1))}
+                      disabled={safeSheetPageIdx >= paginatedAssets.length - 1}
+                      className="px-2 py-1 rounded border border-slate-300 bg-white font-bold cursor-pointer disabled:opacity-40"
+                    >
+                      ▶
+                    </button>
+                  </div>
+                )}
+
+                {previewMode === 'SINGLE' && assets.length > 1 && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewIdx((i) => (i - 1 + assets.length) % assets.length)}
+                      className="px-2 py-1 rounded border border-slate-300 bg-white font-bold cursor-pointer"
+                    >
+                      ◀
+                    </button>
+                    <span className="font-mono text-[11px] font-bold text-slate-700">
+                      {(previewIdx % assets.length) + 1}/{assets.length}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewIdx((i) => (i + 1) % assets.length)}
+                      className="px-2 py-1 rounded border border-slate-300 bg-white font-bold cursor-pointer"
+                    >
+                      ▶
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="flex-1 min-h-[280px] rounded-xl border border-dashed border-slate-300 bg-slate-200/60 flex items-center justify-center overflow-auto p-6">
-              <div
-                style={{
-                  transform: `scale(${previewScale})`,
-                  transformOrigin: 'center center',
-                }}
-                className="shadow-xl rounded"
-                dangerouslySetInnerHTML={{ __html: previewHtml }}
-              />
+            <div className="flex-1 min-h-[300px] rounded-xl border border-dashed border-slate-300 bg-slate-200/60 flex items-center justify-center overflow-auto p-4">
+              {previewMode === 'SHEET' && impositionPlan.mode === 'SHEET' ? (
+                <div
+                  className="bg-white shadow-xl border border-slate-300 rounded-xs overflow-hidden shrink-0"
+                  style={{
+                    width: '320px',
+                    aspectRatio: `${impositionPlan.pageWidthMm} / ${impositionPlan.pageHeightMm}`,
+                    padding: `${(impositionPlan.marginYmm / impositionPlan.pageHeightMm) * 100}% ${(impositionPlan.marginXmm / impositionPlan.pageWidthMm) * 100}%`,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: `repeat(${impositionPlan.cols}, minmax(0, 1fr))`,
+                      gap: '4px',
+                      alignContent: 'start',
+                    }}
+                  >
+                    {sheetCardsHtml.map((cardHtml, idx) => (
+                      <div
+                        key={idx}
+                        className="overflow-hidden border border-slate-200/70 rounded-[2px] bg-white"
+                        style={{
+                          aspectRatio: `${impositionPlan.labelWidthMm} / ${impositionPlan.labelHeightMm}`,
+                        }}
+                      >
+                        <div
+                          style={{
+                            transform: `scale(${Math.min(0.45, 280 / (impositionPlan.cols * impositionPlan.labelWidthMm * 3.78))})`,
+                            transformOrigin: 'top left',
+                            width: `${impositionPlan.labelWidthMm}mm`,
+                            height: `${impositionPlan.labelHeightMm}mm`,
+                          }}
+                          dangerouslySetInnerHTML={{ __html: cardHtml }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    transform: `scale(${previewScale})`,
+                    transformOrigin: 'center center',
+                  }}
+                  className="shadow-xl rounded"
+                  dangerouslySetInnerHTML={{ __html: previewHtml }}
+                />
+              )}
             </div>
 
             <div className="rounded-xl bg-white border border-slate-200 p-3 text-[11px] text-slate-600 space-y-1">

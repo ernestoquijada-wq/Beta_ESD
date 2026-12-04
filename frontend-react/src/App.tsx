@@ -73,6 +73,9 @@ import { CapaWorkItemView } from './features/capa/components/CapaWorkItemView';
 import { DataHubEtlView } from './features/datahub/DataHubEtlView';
 import { SopLibraryView } from './features/sops/SopLibraryView';
 import { AssetLifecycleDrawer } from './features/activos/AssetLifecycleDrawer';
+import { GoogleWorkspaceSsoConfigCard } from './features/admin/GoogleWorkspaceSsoConfigCard';
+import { GlobalRevisionLedgerHost } from './shared/ui/revision/RevisionHistoryPanel';
+import { GOOGLE_WORKSPACE_OAUTH_SETUP_EVENT } from './shared/utils/multiFormatReportExporter';
 import {
   FeatureFlagsManager,
   type TenantModuleFlagConfig,
@@ -156,6 +159,7 @@ const WorkspaceScreen: React.FC<{
     session,
     activePlaneView,
     activeSiteId,
+    switchWorkspaceContext,
     featureFlags,
     workspaceCatalogs,
     kpiSnapshot,
@@ -221,6 +225,36 @@ const WorkspaceScreen: React.FC<{
   const [certifyingTicket, setCertifyingTicket] = useState<CapaTicketRecord | null>(null);
   const [matchedSopByTicket, setMatchedSopByTicket] = useState<Record<string, CapaMatchedSopCitation | null>>({});
   const [lifecycleAssetId, setLifecycleAssetId] = useState<string | null>(null);
+
+  // Aviso por rol cuando el usuario intenta exportar a Google Workspace y TI aún no lo activa en SSO
+  useEffect(() => {
+    const handleGoogleNotConfigured = () => {
+      if (canManageBilling) {
+        toast.warning('Google Workspace pendiente de activación', {
+          description:
+            'Configura la integración OAuth 2.0 en Configuración y SSO para habilitar creación directa en Google Sheets, Docs y Slides.',
+          action: {
+            label: 'Ir a SSO →',
+            onClick: () => {
+              if (activePlaneView !== 'TENANT') {
+                switchWorkspaceContext('TENANT', activeSiteId);
+              }
+              setActiveNavId('admin');
+              setAdminSubTab('sso');
+            },
+          },
+        });
+      } else {
+        toast.info('Google Workspace aún no disponible', {
+          description:
+            'La conexión con Google Workspace aún no ha sido habilitada por el administrador de tu organización. Puedes descargar tu reporte en Excel, PDF, PowerPoint, Word o HTML.',
+        });
+      }
+    };
+    window.addEventListener(GOOGLE_WORKSPACE_OAUTH_SETUP_EVENT, handleGoogleNotConfigured);
+    return () =>
+      window.removeEventListener(GOOGLE_WORKSPACE_OAUTH_SETUP_EVENT, handleGoogleNotConfigured);
+  }, [canManageBilling, activePlaneView, activeSiteId, switchWorkspaceContext]);
 
   const loadNoCodeRuntime = useCallback(async () => {
     try {
@@ -614,7 +648,7 @@ const WorkspaceScreen: React.FC<{
         label: 'Operación',
         items: filterTenant([
           { id: 'dashboard', moduleId: 'dashboard', label: 'Centro de Control', icon: <BrandIcon name="gauge" size={16} duotone /> },
-          { id: 'kiosco', moduleId: 'kiosco', label: 'Auditorías y Kiosco', icon: <BrandIcon name="qr" size={16} duotone /> },
+          { id: 'kiosco', moduleId: 'kiosco', label: 'Auditorías y Verificaciones', icon: <BrandIcon name="qr" size={16} duotone /> },
           { id: 'capa', moduleId: 'capa', label: 'Gestión CAPA', icon: <BrandIcon name="wrench" size={16} duotone />, badgeCount: openTicketsCount },
           { id: 'estructura', moduleId: 'estructura', label: 'Inventario de Activos', icon: <BrandIcon name="cpu" size={16} duotone /> },
         ]),
@@ -886,6 +920,8 @@ const WorkspaceScreen: React.FC<{
       return (
         <KioskAuditView
           stations={scopedStations}
+          recentAudits={rawAudits}
+          capaTickets={rawTickets}
           calibratedInstruments={calibratedInstruments}
           orgLevelLabels={orgLevelLabels}
           preselectedAssetId={selectedKioskAssetId}
@@ -896,6 +932,15 @@ const WorkspaceScreen: React.FC<{
             await revalidateWorkspace({ forceRefresh: true });
           }}
           onOpenCopilot={() => setCopilotOpen(true)}
+          onOpenCapaTicket={(ticketId) => {
+            const found = capaTickets.find((t) => t.id_ticket === ticketId);
+            if (found) {
+              handleOpenCapaCertification(found);
+            } else {
+              setActiveNavId('capa');
+            }
+          }}
+          onNavigateToCapa={() => setActiveNavId('capa')}
         />
       );
     }
@@ -1067,6 +1112,9 @@ const WorkspaceScreen: React.FC<{
       return (
         <CapaTicketsView
           tickets={capaTickets}
+          plants={effectivePlants}
+          areas={effectiveAreas}
+          shifts={effectiveShifts}
           orgNodes={orgNodes}
           orgLevelLabels={orgLevelLabels}
           triajeFindings={triajeFindings}
@@ -1257,36 +1305,43 @@ const WorkspaceScreen: React.FC<{
           {adminSubTab === 'usuarios' && <UsersRbacPanel plants={effectivePlants} />}
           {adminSubTab === 'audit' && <AuditTrailPanel />}
           {adminSubTab === 'branding' && <BrandingIdentityPanel />}
-          {adminSubTab === 'reportes' && <ReportTemplatesConfigPanel />}
+          {adminSubTab === 'reportes' && (
+            <ReportTemplatesConfigPanel
+              onOpenSsoSettings={canManageBilling ? () => setAdminSubTab('sso') : undefined}
+            />
+          )}
           {adminSubTab === 'ia' && <AiSecurityVaultPanel />}
 
           {adminSubTab === 'sso' && (
-            <SsoFederationGovernancePanel
-              mappings={ssoMappings}
-              storageConfig={storageConfig}
-              triajePolicy={triajePolicy}
-              availableSites={effectivePlants}
-              onSaveMapping={async (mapping) => {
-                const res = await repositories.admin.saveSsoGroupMapping(mapping);
-                if (res?.success) {
-                  toast.success('Regla SSO guardada');
-                  const refreshed = await repositories.admin.getSsoGroupMappings();
-                  if (refreshed?.success) setSsoMappings(refreshed.mappings || []);
-                }
-              }}
-              onSaveTriajePolicy={async (nextPolicy) => {
-                if (!repositories.admin.saveTriajePolicy) return;
-                const res = await repositories.admin.saveTriajePolicy(nextPolicy);
-                if (res?.success && res.policy) {
-                  setTriajePolicy(res.policy);
-                  toast.success(
-                    res.policy.require_sso_for_qr_report
-                      ? 'Política InfoSec actualizada: /report ahora exige sesión SSO corporativa'
-                      : 'Política actualizada: /report permite QR firmado HMAC sin login (con rate-limiting)'
-                  );
-                }
-              }}
-            />
+            <div className="space-y-4">
+              <SsoFederationGovernancePanel
+                mappings={ssoMappings}
+                storageConfig={storageConfig}
+                triajePolicy={triajePolicy}
+                availableSites={effectivePlants}
+                onSaveMapping={async (mapping) => {
+                  const res = await repositories.admin.saveSsoGroupMapping(mapping);
+                  if (res?.success) {
+                    toast.success('Regla SSO guardada');
+                    const refreshed = await repositories.admin.getSsoGroupMappings();
+                    if (refreshed?.success) setSsoMappings(refreshed.mappings || []);
+                  }
+                }}
+                onSaveTriajePolicy={async (nextPolicy) => {
+                  if (!repositories.admin.saveTriajePolicy) return;
+                  const res = await repositories.admin.saveTriajePolicy(nextPolicy);
+                  if (res?.success && res.policy) {
+                    setTriajePolicy(res.policy);
+                    toast.success(
+                      res.policy.require_sso_for_qr_report
+                        ? 'Política InfoSec actualizada: /report ahora exige sesión SSO corporativa'
+                        : 'Política actualizada: /report permite QR firmado HMAC sin login (con rate-limiting)'
+                    );
+                  }
+                }}
+              />
+              <GoogleWorkspaceSsoConfigCard />
+            </div>
           )}
         </div>
       );
@@ -1433,11 +1488,11 @@ const WorkspaceScreen: React.FC<{
       });
       items.push({
         id: 'act-new-audit',
-        label: 'Iniciar Nueva Auditoría en Kiosco',
+        label: 'Iniciar Nueva Auditoría / Verificación',
         subtitle: 'Inspección de campo con lectura científica 10^n',
         category: 'ACCION',
         iconName: 'qr',
-        badge: 'Kiosco',
+        badge: 'Auditorías',
         onSelect: () => {
           setSelectedKioskAssetId(undefined);
           setSelectedKioskMode('AUDITORIA');
@@ -1591,6 +1646,7 @@ const WorkspaceScreen: React.FC<{
         onClose={() => setLifecycleAssetId(null)}
         onOpenReportUrl={navigateToReportRoute}
       />
+      <GlobalRevisionLedgerHost />
     </>
   );
 };

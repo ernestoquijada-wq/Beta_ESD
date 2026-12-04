@@ -1,10 +1,21 @@
 import React, { useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
-import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import {
   ModuleCollectionScaffold,
   type KpiCardDescriptor,
 } from '../../shared/ui/ModuleCollectionScaffold';
+import { UnifiedOperationalFilterBar } from '../../shared/ui/UnifiedOperationalFilterBar';
+import { RevisionHistoryDrawer } from '../../shared/ui/revision/RevisionHistoryPanel';
+import {
+  applyUnifiedOperationalFilters,
+  INITIAL_UNIFIED_OPERATIONAL_FILTERS,
+  type UnifiedOperationalFilters,
+} from '../../shared/utils/hierarchicalFilterHelpers';
+import {
+  exportTabularDatasetReport,
+  type OperationalExportFormat,
+} from '../../shared/utils/multiFormatReportExporter';
 import type {
   CapaCorrectiveActionType,
   CapaDiscussionCommentDto,
@@ -14,10 +25,12 @@ import type {
   MultidisciplinaryDiscipline,
   OrgHierarchyLevelLabelsConfig,
   OrgHierarchyNodeDto,
+  PlantShiftDto,
   PrescriptiveRecommendation,
   TriajeFindingDto,
+  WorkspaceAreaCatalogItem,
+  WorkspacePlantCatalogItem,
 } from '../../core/types/domain';
-import { collectOrgSubtreeNodeIds } from '../../../../src/domain/services/OrgBiOrchestrationService';
 import { PrescriptiveRecommendationBanner } from '../dashboard/components/PrescriptiveRecommendationBanner';
 import { CapaRcaSuggestionsPanel } from './components/CapaRcaSuggestionsPanel';
 import { TriajeFindingsPanel } from '../triaje/TriajeFindingsPanel';
@@ -85,6 +98,9 @@ const CAPA_KPI_LABELS: Record<CapaKpiKey, string> = {
 
 export interface CapaTicketsViewProps {
   tickets: CapaTicketRecord[];
+  plants?: WorkspacePlantCatalogItem[];
+  areas?: WorkspaceAreaCatalogItem[];
+  shifts?: PlantShiftDto[];
   orgNodes?: OrgHierarchyNodeDto[];
   orgLevelLabels?: OrgHierarchyLevelLabelsConfig;
   onCertifyTicket: (ticket: CapaTicketRecord) => void;
@@ -127,6 +143,9 @@ const getCapaSearchFields = (t: CapaTicketRecord) => [
 
 export const CapaTicketsView: React.FC<CapaTicketsViewProps> = ({
   tickets,
+  plants = [],
+  areas = [],
+  shifts = [],
   orgNodes = [],
   orgLevelLabels,
   onCertifyTicket,
@@ -139,71 +158,90 @@ export const CapaTicketsView: React.FC<CapaTicketsViewProps> = ({
   onActionRecommendation,
   onDismissRecommendation,
 }) => {
-  const [filterNodeId, setFilterNodeId] = useState<string>('TODOS');
-  const [filterDiscipline, setFilterDiscipline] = useState<string>('TODAS');
+  const [filters, setFilters] = useState<UnifiedOperationalFilters>(INITIAL_UNIFIED_OPERATIONAL_FILTERS);
+  const [revisionTarget, setRevisionTarget] = useState<CapaTicketRecord | null>(null);
 
-  const subtreeIds = useMemo(
-    () => collectOrgSubtreeNodeIds(orgNodes, filterNodeId),
-    [orgNodes, filterNodeId]
+  const scopedTickets = useMemo(
+    () =>
+      applyUnifiedOperationalFilters(tickets, filters, orgNodes, (t) => ({
+        id_planta: t.id_planta,
+        org_node_id: t.org_node_id,
+        area_nombre: t.org_node_path,
+        estado: t.estado,
+        turno: t.turno,
+        disciplina: t.disciplina_responsable || 'MANTENIMIENTO',
+        searchTokens: [
+          t.id_ticket,
+          t.id_activo,
+          t.descripcion_activo,
+          t.notas,
+          t.org_node_path,
+          t.disciplina_responsable,
+          t.asignado_a_nombre,
+        ],
+      })),
+    [tickets, filters, orgNodes]
   );
 
-  const scopedTickets = useMemo(() => {
-    return tickets.filter((t) => {
-      if (subtreeIds && (!t.org_node_id || !subtreeIds.has(t.org_node_id))) return false;
-      if (filterDiscipline !== 'TODAS' && (t.disciplina_responsable || 'MANTENIMIENTO') !== filterDiscipline) {
-        return false;
-      }
-      return true;
+  const handleExportCapa = async (format: OperationalExportFormat) => {
+    const res = await exportTabularDatasetReport(format, {
+      filePrefix: 'ESD_Gestion_CAPA',
+      title: 'Reporte Multidisciplinario de Tickets CAPA',
+      filterSummary: `Tickets filtrados: ${scopedTickets.length} de ${tickets.length}`,
+      generatedAt: new Date().toLocaleString('es-MX'),
+      columns: ['Ticket', 'ID Activo', 'Estación', 'Estado', 'Disciplina', 'Turno', 'Cuadrante', 'Fecha', 'Notas'],
+      rows: scopedTickets.map((t) => [
+        t.id_ticket,
+        t.id_activo,
+        t.descripcion_activo,
+        t.estado,
+        t.disciplina_responsable || 'MANTENIMIENTO',
+        t.turno || 'General',
+        t.org_node_path || '—',
+        t.fecha_creacion.slice(0, 10),
+        t.notas,
+      ]),
+      kpis: [
+        { label: 'Total CAPA', value: scopedTickets.length, accent: 'indigo' },
+        { label: 'Abiertos', value: scopedTickets.filter((t) => t.estado === 'ABIERTO').length, accent: 'rose' },
+        { label: 'Resueltos', value: scopedTickets.filter((t) => t.estado === 'CERRADO').length, accent: 'emerald' },
+      ],
     });
-  }, [tickets, subtreeIds, filterDiscipline]);
+    if (!res.requiresGoogleSetup) {
+      toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+    }
+  };
 
   return (
-    <ModuleCollectionScaffold
-      items={scopedTickets}
-      predicates={CAPA_PREDICATES}
-      kpiCards={CAPA_KPI_CARDS}
-      kpiLabels={CAPA_KPI_LABELS}
-      defaultTitle="Bandeja Multidisciplinaria de Tickets CAPA"
-      defaultStatusDotColor="bg-rose-500"
-      searchPlaceholder="Buscar ticket, estación, cuadrante, disciplina o nota..."
-      getSearchableFields={getCapaSearchFields}
-      renderContent={({ visibleItems: visibleTickets, layout }) => (
-        <>
-          <Card className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                {orgLevelLabels?.level_3 || 'Cuadrante / Nodo Organizacional'}
-              </label>
-              <EnterpriseSelect
-                value={filterNodeId}
-                onChange={setFilterNodeId}
-                options={[
-                  { value: 'TODOS', label: 'Todos los Cuadrantes / Nodos' },
-                  ...orgNodes.map((n) => ({
-                    value: n.node_id,
-                    label: `N${n.level_depth} · ${n.nombre}`,
-                    meta: n.path_materialized,
-                  })),
-                ]}
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                Disciplina Responsable
-              </label>
-              <EnterpriseSelect
-                value={filterDiscipline}
-                onChange={setFilterDiscipline}
-                options={[
-                  { value: 'TODAS', label: 'Todas las Disciplinas' },
-                  { value: 'CALIDAD', label: 'Calidad y Metrología' },
-                  { value: 'MANTENIMIENTO', label: 'Mantenimiento Eléctrico / Tierras' },
-                  { value: 'INGENIERIA', label: 'Ingeniería de Procesos' },
-                  { value: 'PRODUCCION', label: 'Producción / Piso' },
-                ]}
-              />
-            </div>
-          </Card>
+    <>
+      <ModuleCollectionScaffold
+        items={scopedTickets}
+        predicates={CAPA_PREDICATES}
+        kpiCards={CAPA_KPI_CARDS}
+        kpiLabels={CAPA_KPI_LABELS}
+        defaultTitle="Bandeja Multidisciplinaria de Tickets CAPA"
+        defaultStatusDotColor="bg-rose-500"
+        searchPlaceholder="Buscar ticket, estación, cuadrante, disciplina o nota..."
+        getSearchableFields={getCapaSearchFields}
+        renderContent={({ visibleItems: visibleTickets, layout }) => (
+          <>
+            <UnifiedOperationalFilterBar
+              moduleLabel="Gestión CAPA"
+              filters={filters}
+              onChange={setFilters}
+              totalCount={tickets.length}
+              filteredCount={scopedTickets.length}
+              plants={plants}
+              areas={areas}
+              orgNodes={orgNodes}
+              orgLevelLabels={orgLevelLabels}
+              shifts={shifts}
+              estadoOptions={[
+                { value: 'ABIERTO', label: 'Abierto (Bloqueado)' },
+                { value: 'CERRADO', label: 'Resuelto / Certificado' },
+              ]}
+              onExport={handleExportCapa}
+            />
           {triajeFindings.length > 0 && onResolveTriajeFinding && (
         <TriajeFindingsPanel
           findings={triajeFindings}
@@ -316,6 +354,24 @@ export const CapaTicketsView: React.FC<CapaTicketsViewProps> = ({
 
                   <div className="flex items-center gap-2.5 shrink-0">
                     <span
+                      role="button"
+                      tabIndex={0}
+                      title="Ver Revisiones Inmutables, Git Diff y Narrativa de Auditoría"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRevisionTarget(t);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.stopPropagation();
+                          setRevisionTarget(t);
+                        }
+                      }}
+                      className="px-2 py-0.5 rounded-md border border-slate-300 bg-white hover:border-[#0078D4] hover:bg-sky-50 text-[#0F4C81] font-mono text-[10px] font-extrabold cursor-pointer"
+                    >
+                      Rev / Diff
+                    </span>
+                    <span
                       className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
                         isOpen
                           ? 'bg-rose-50 text-rose-700 border-rose-200'
@@ -347,6 +403,20 @@ export const CapaTicketsView: React.FC<CapaTicketsViewProps> = ({
       )}
         </>
       )}
-    />
+      />
+      <RevisionHistoryDrawer
+        target={
+          revisionTarget
+            ? {
+                entityType: 'CAPA_TICKET',
+                entityId: revisionTarget.id_ticket,
+                entityLabel: `${revisionTarget.id_ticket} · ${revisionTarget.descripcion_activo}`,
+                fallbackSnapshot: revisionTarget as unknown as Record<string, unknown>,
+              }
+            : null
+        }
+        onClose={() => setRevisionTarget(null)}
+      />
+    </>
   );
 };

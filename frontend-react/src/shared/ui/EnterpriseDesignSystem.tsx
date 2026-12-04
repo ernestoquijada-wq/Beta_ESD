@@ -106,7 +106,7 @@ export const Card: React.FC<CardProps> = ({
 };
 
 export interface KpiGridProps {
-  count?: 4 | 5 | 6;
+  count?: 4 | 5 | 6 | 7;
   children: React.ReactNode;
   className?: string;
 }
@@ -133,13 +133,14 @@ export interface MetricCardProps {
   value: React.ReactNode;
   subtitle?: string;
   icon?: string;
-  statusColor?: 'emerald' | 'rose' | 'orange' | 'amber' | 'blue' | 'gray' | 'slate';
+  statusColor?: 'indigo' | 'emerald' | 'rose' | 'orange' | 'amber' | 'blue' | 'gray' | 'slate';
   active?: boolean;
   dimmed?: boolean;
   onClick?: () => void;
 }
 
 const TOP_ACCENT_MAP: Record<NonNullable<MetricCardProps['statusColor']>, string> = {
+  indigo: 'border-t-[3px] border-t-indigo-600',
   emerald: 'border-t-[3px] border-t-emerald-600',
   rose: 'border-t-[3px] border-t-rose-600',
   orange: 'border-t-[3px] border-t-orange-600',
@@ -150,6 +151,7 @@ const TOP_ACCENT_MAP: Record<NonNullable<MetricCardProps['statusColor']>, string
 };
 
 const VALUE_TONE_MAP: Record<NonNullable<MetricCardProps['statusColor']>, string> = {
+  indigo: 'text-indigo-800',
   emerald: 'text-emerald-800',
   rose: 'text-rose-700',
   orange: 'text-orange-700',
@@ -160,6 +162,7 @@ const VALUE_TONE_MAP: Record<NonNullable<MetricCardProps['statusColor']>, string
 };
 
 const ICON_TONE_MAP: Record<NonNullable<MetricCardProps['statusColor']>, string> = {
+  indigo: 'bg-indigo-100/90 text-indigo-700 border border-indigo-200/80',
   emerald: 'bg-emerald-100/90 text-emerald-700 border border-emerald-200/80',
   rose: 'bg-rose-100/90 text-rose-700 border border-rose-200/80',
   orange: 'bg-orange-100/90 text-orange-700 border border-orange-200/80',
@@ -170,6 +173,7 @@ const ICON_TONE_MAP: Record<NonNullable<MetricCardProps['statusColor']>, string>
 };
 
 const DEFAULT_ICON_MAP: Record<NonNullable<MetricCardProps['statusColor']>, string> = {
+  indigo: 'layers',
   emerald: 'check',
   rose: 'alert',
   orange: 'alert',

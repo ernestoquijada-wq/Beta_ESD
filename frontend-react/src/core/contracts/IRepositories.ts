@@ -133,6 +133,11 @@ import {
   TriajeReportSubmissionPayload,
   UxFrictionDashboardResponse,
   WebhookDeliveryLogDto,
+  EntityRevisionHistoryResponse,
+  RevisionChangeKind,
+  RevisionDiffResultDto,
+  RevisionEntityType,
+  RevisionRecordDto,
 } from '../types/domain';
 
 /**
@@ -907,6 +912,32 @@ export interface INoCodeOrchestratorRepository {
   }>;
 }
 
+export interface IRevisionLedgerRepository {
+  getEntityHistory(
+    entityType: RevisionEntityType,
+    entityId: string,
+    options?: { entityLabel?: string; fallbackSnapshot?: Record<string, unknown> }
+  ): Promise<EntityRevisionHistoryResponse>;
+  compareRevisions(
+    entityType: RevisionEntityType,
+    entityId: string,
+    fromRevision: string,
+    toRevision: string
+  ): Promise<{ success: boolean; diff?: RevisionDiffResultDto; error?: string }>;
+  recordRevision(payload: {
+    entity_type: RevisionEntityType;
+    entity_id: string;
+    entity_label?: string;
+    change_reason: string;
+    change_kind?: RevisionChangeKind;
+    snapshot_json: Record<string, unknown>;
+  }): Promise<{ success: boolean; revision?: RevisionRecordDto; error?: string }>;
+  listRecentRevisions(filters?: {
+    entity_type?: RevisionEntityType;
+    limit?: number;
+  }): Promise<{ success: boolean; revisions: RevisionRecordDto[]; error?: string }>;
+}
+
 export interface IEnterpriseRepositories {
   auth: IAuthRepository;
   dashboard: IDashboardRepository;
@@ -926,4 +957,5 @@ export interface IEnterpriseRepositories {
   cms: ICmsRepository;
   executive: IExecutiveControlRepository;
   nocode: INoCodeOrchestratorRepository;
+  revisions: IRevisionLedgerRepository;
 }

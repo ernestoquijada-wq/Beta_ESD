@@ -1,7 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
 import type { ExecutiveDirectionOverviewResponse } from '../../core/types/domain';
 import { Card } from '../../shared/ui/EnterpriseDesignSystem';
+import {
+  SmartFilterExportBar,
+  buildDynamicFacetOptions,
+} from '../../shared/ui/SmartFilterExportBar';
+import {
+  exportTabularDatasetReport,
+  type OperationalExportFormat,
+} from '../../shared/utils/multiFormatReportExporter';
 import { UxFrictionDashboardPanel } from '../support/UxFrictionDashboardPanel';
 import { SelfServiceBiCanvasPanel } from '../bi/SelfServiceBiCanvasPanel';
 
@@ -18,6 +27,11 @@ export const RevenueSubscriptionsView: React.FC = () => {
   const { repositories } = useEnterpriseContext();
   const [overview, setOverview] = useState<ExecutiveDirectionOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [revSearch, setRevSearch] = useState('');
+  const [revFacets, setRevFacets] = useState<Record<string, string>>({
+    pod: 'ALL',
+    actividad: 'ALL',
+  });
 
   useEffect(() => {
     setLoading(true);
@@ -29,11 +43,59 @@ export const RevenueSubscriptionsView: React.FC = () => {
       .finally(() => setLoading(false));
   }, [repositories]);
 
+  const regionalAll = overview?.regional_growth || [];
+  const filteredRegional = useMemo(() => {
+    const q = revSearch.trim().toLowerCase();
+    return regionalAll.filter((r) => {
+      if (revFacets.pod !== 'ALL' && r.pod_code !== revFacets.pod) return false;
+      if (revFacets.actividad === 'CON_INGRESO' && r.mrr_usd <= 0 && r.pedidos_cerrados_usd <= 0) return false;
+      if (revFacets.actividad === 'CON_TRIAL' && r.cuentas_trial <= 0) return false;
+      if (!q) return true;
+      return `${r.pod_nombre} ${r.pod_code}`.toLowerCase().includes(q);
+    });
+  }, [regionalAll, revSearch, revFacets]);
+
   if (loading || !overview) {
     return <Card className="p-6 text-xs text-slate-500">Cargando tablero ejecutivo de ingresos...</Card>;
   }
 
-  const { kpis, regional_growth: regional, can_view_margins: canMargins } = overview;
+  const { kpis, can_view_margins: canMargins } = overview;
+  const scopedMrr = filteredRegional.reduce((acc, r) => acc + Number(r.mrr_usd || 0), 0);
+  const scopedActive = filteredRegional.reduce((acc, r) => acc + Number(r.cuentas_activas || 0), 0);
+  const scopedTrial = filteredRegional.reduce((acc, r) => acc + Number(r.cuentas_trial || 0), 0);
+  const scopedClosedOrders = filteredRegional.reduce((acc, r) => acc + Number(r.pedidos_cerrados_usd || 0), 0);
+
+  const handleExportRevenue = async (format: OperationalExportFormat) => {
+    const res = await exportTabularDatasetReport(format, {
+      filePrefix: 'ESD_Direccion_Ingresos_Regiones',
+      title: 'Dirección Corporativa — Ingresos y Crecimiento Regional',
+      filterSummary:
+        Object.entries(revFacets)
+          .filter(([, v]) => v !== 'ALL')
+          .map(([k, v]) => `${k.toUpperCase()}: ${v}`)
+          .join(' · ') || 'Todas las regiones comerciales',
+      generatedAt: new Date().toLocaleString('es-MX'),
+      columns: ['Región / Pod', 'Código Pod', 'Cuentas Activas', 'En Prueba (Trial)', 'MRR USD', 'ARR Estimado USD', 'Pedidos Cerrados USD'],
+      rows: filteredRegional.map((r) => [
+        r.pod_nombre,
+        r.pod_code,
+        r.cuentas_activas,
+        r.cuentas_trial,
+        r.mrr_usd,
+        r.mrr_usd * 12,
+        r.pedidos_cerrados_usd,
+      ]),
+      kpis: [
+        { label: 'MRR Mensual', value: fmtUsd(scopedMrr), accent: 'indigo' },
+        { label: 'ARR Estimado', value: fmtUsd(scopedMrr * 12), accent: 'blue' },
+        { label: 'Cuentas Activas', value: scopedActive, accent: 'emerald' },
+        { label: 'Pedidos Cerrados', value: fmtUsd(scopedClosedOrders), accent: 'amber' },
+      ],
+    });
+    if (!res.requiresGoogleSetup) {
+      toast.success(`Reporte ejecutivo ${res.fileName} generado`, { description: res.hint });
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -44,16 +106,44 @@ export const RevenueSubscriptionsView: React.FC = () => {
         </p>
       </Card>
 
+      <SmartFilterExportBar
+        title="Filtro Ejecutivo"
+        subtitle="Segmenta indicadores de MRR, ARR y cuentas por Pod regional y nivel de actividad, con exportación directa para junta directiva."
+        searchValue={revSearch}
+        onSearchChange={setRevSearch}
+        searchPlaceholder="Buscar región comercial o código Pod..."
+        facets={[
+          { key: 'pod', label: 'Región / Pod', value: revFacets.pod, options: buildDynamicFacetOptions(regionalAll.map((r) => r.pod_code)) },
+          {
+            key: 'actividad',
+            label: 'Foco de Crecimiento',
+            value: revFacets.actividad,
+            options: [
+              { value: 'CON_INGRESO', label: 'Con ingresos activos (MRR / Pedidos)' },
+              { value: 'CON_TRIAL', label: 'Con pruebas activas (Trial)' },
+            ],
+          },
+        ]}
+        onFacetChange={(k, v) => setRevFacets((prev) => ({ ...prev, [k]: v }))}
+        totalCount={regionalAll.length}
+        filteredCount={filteredRegional.length}
+        onClearAll={() => {
+          setRevSearch('');
+          setRevFacets({ pod: 'ALL', actividad: 'ALL' });
+        }}
+        onExport={handleExportRevenue}
+      />
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Card className="p-4">
           <div className="text-[11px] font-semibold text-slate-500">Ingreso Mensual Recurrente (MRR)</div>
-          <div className="text-2xl font-extrabold text-slate-900 mt-1">{fmtUsd(kpis.mrr_usd)}</div>
-          <div className="text-[11px] text-emerald-700 font-semibold mt-0.5">ARR Estimado: {fmtUsd(kpis.arr_usd)}</div>
+          <div className="text-2xl font-extrabold text-slate-900 mt-1">{fmtUsd(scopedMrr)}</div>
+          <div className="text-[11px] text-emerald-700 font-semibold mt-0.5">ARR Estimado: {fmtUsd(scopedMrr * 12)}</div>
         </Card>
         <Card className="p-4">
           <div className="text-[11px] font-semibold text-slate-500">Cuentas Activas / En Prueba</div>
           <div className="text-2xl font-extrabold text-slate-900 mt-1">
-            {kpis.cuentas_activas} <span className="text-sm font-bold text-sky-700">/ {kpis.cuentas_trial} trial</span>
+            {scopedActive} <span className="text-sm font-bold text-sky-700">/ {scopedTrial} trial</span>
           </div>
           <div className="text-[11px] text-amber-700 font-semibold mt-0.5">
             En riesgo de cobro: {kpis.cuentas_riesgo_pago}
@@ -61,7 +151,7 @@ export const RevenueSubscriptionsView: React.FC = () => {
         </Card>
         <Card className="p-4">
           <div className="text-[11px] font-semibold text-slate-500">Pedidos Cerrados / Entregados</div>
-          <div className="text-2xl font-extrabold text-emerald-700 mt-1">{fmtUsd(kpis.pedidos_cerrados_usd)}</div>
+          <div className="text-2xl font-extrabold text-emerald-700 mt-1">{fmtUsd(scopedClosedOrders)}</div>
           <div className="text-[11px] text-slate-500 mt-0.5">
             Pipeline abierto: {fmtUsd(kpis.pipeline_cotizaciones_usd)}
           </div>
@@ -85,7 +175,7 @@ export const RevenueSubscriptionsView: React.FC = () => {
 
       <Card className="p-4 overflow-x-auto">
         <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-700 mb-3">
-          Crecimiento por Región Operativa
+          Crecimiento por Región Operativa ({filteredRegional.length})
         </h3>
         <table className="w-full text-left border-collapse text-xs">
           <thead>
@@ -98,7 +188,7 @@ export const RevenueSubscriptionsView: React.FC = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {regional.map((r) => (
+            {filteredRegional.map((r) => (
               <tr key={r.pod_code} className="hover:bg-slate-50/70">
                 <td className="py-2.5 pr-3">
                   <div className="font-bold text-slate-900">{r.pod_nombre}</div>
@@ -126,6 +216,11 @@ export const ProductDemandSuppliersView: React.FC = () => {
   const { repositories } = useEnterpriseContext();
   const [overview, setOverview] = useState<ExecutiveDirectionOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [demandSearch, setDemandSearch] = useState('');
+  const [demandFacets, setDemandFacets] = useState<Record<string, string>>({
+    proveedor: 'ALL',
+    categoria: 'ALL',
+  });
 
   useEffect(() => {
     setLoading(true);
@@ -137,11 +232,82 @@ export const ProductDemandSuppliersView: React.FC = () => {
       .finally(() => setLoading(false));
   }, [repositories]);
 
+  const rankingAll = overview?.product_demand_ranking || [];
+  const suppliersAll = overview?.suppliers_summary || [];
+
+  const filteredRanking = useMemo(() => {
+    const q = demandSearch.trim().toLowerCase();
+    return rankingAll.filter((r) => {
+      if (demandFacets.proveedor !== 'ALL' && r.supplier_nombre !== demandFacets.proveedor) return false;
+      if (!q) return true;
+      return `${r.nombre} ${r.sku} ${r.supplier_nombre}`.toLowerCase().includes(q);
+    });
+  }, [rankingAll, demandSearch, demandFacets.proveedor]);
+
+  const filteredSuppliers = useMemo(() => {
+    const q = demandSearch.trim().toLowerCase();
+    return suppliersAll.filter((s) => {
+      if (demandFacets.proveedor !== 'ALL' && s.nombre_comercial !== demandFacets.proveedor) return false;
+      if (demandFacets.categoria !== 'ALL' && s.categoria_principal !== demandFacets.categoria) return false;
+      if (!q) return true;
+      return `${s.nombre_comercial} ${s.categoria_principal}`.toLowerCase().includes(q);
+    });
+  }, [suppliersAll, demandSearch, demandFacets]);
+
   if (loading || !overview) {
     return <Card className="p-6 text-xs text-slate-500">Cargando ranking de productos y proveedores...</Card>;
   }
 
-  const { product_demand_ranking: ranking, suppliers_summary: suppliers, can_view_margins: canMargins } = overview;
+  const { can_view_margins: canMargins } = overview;
+
+  const handleExportDemand = async (format: OperationalExportFormat) => {
+    const cols = [
+      'SKU',
+      'Artículo / Servicio',
+      'Proveedor',
+      'Unidades',
+      'Pedidos',
+      'Ingresos USD',
+      ...(canMargins ? ['Margen Bruto USD', 'Margen %'] : []),
+    ];
+    const rows = filteredRanking.map((row) => [
+      row.sku,
+      row.nombre,
+      row.supplier_nombre,
+      row.unidades_solicitadas,
+      row.total_pedidos,
+      row.ingresos_usd,
+      ...(canMargins
+        ? [
+            typeof row.margen_bruto_usd === 'number' ? row.margen_bruto_usd : 0,
+            typeof row.margen_pct === 'number' ? `${row.margen_pct}%` : '—',
+          ]
+        : []),
+    ]);
+    const totalRev = filteredRanking.reduce((acc, r) => acc + Number(r.ingresos_usd || 0), 0);
+    const totalUnits = filteredRanking.reduce((acc, r) => acc + Number(r.unidades_solicitadas || 0), 0);
+    const res = await exportTabularDatasetReport(format, {
+      filePrefix: 'ESD_Demanda_Productos_Proveedores',
+      title: 'Ranking de Demanda de Productos y Proveedores',
+      filterSummary:
+        Object.entries(demandFacets)
+          .filter(([, v]) => v !== 'ALL')
+          .map(([k, v]) => `${k.toUpperCase()}: ${v}`)
+          .join(' · ') || 'Todos los productos y proveedores',
+      generatedAt: new Date().toLocaleString('es-MX'),
+      columns: cols,
+      rows,
+      kpis: [
+        { label: 'Productos Ranking', value: filteredRanking.length, accent: 'indigo' },
+        { label: 'Unidades Solicitadas', value: totalUnits, accent: 'blue' },
+        { label: 'Ingresos Totales', value: fmtUsd(totalRev), accent: 'emerald' },
+        { label: 'Proveedores Activos', value: filteredSuppliers.length, accent: 'amber' },
+      ],
+    });
+    if (!res.requiresGoogleSetup) {
+      toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -152,9 +318,39 @@ export const ProductDemandSuppliersView: React.FC = () => {
         </p>
       </Card>
 
+      <SmartFilterExportBar
+        title="Filtro de Demanda y Proveedores"
+        subtitle="Filtra dinámicamente por proveedor aliado y categoría de catálogo, y exporta el ranking ejecutivo."
+        searchValue={demandSearch}
+        onSearchChange={setDemandSearch}
+        searchPlaceholder="Buscar SKU, producto o proveedor..."
+        facets={[
+          {
+            key: 'proveedor',
+            label: 'Proveedor Aliado',
+            value: demandFacets.proveedor,
+            options: buildDynamicFacetOptions([...rankingAll.map((r) => r.supplier_nombre), ...suppliersAll.map((s) => s.nombre_comercial)]),
+          },
+          {
+            key: 'categoria',
+            label: 'Categoría Proveedor',
+            value: demandFacets.categoria,
+            options: buildDynamicFacetOptions(suppliersAll.map((s) => s.categoria_principal)),
+          },
+        ]}
+        onFacetChange={(k, v) => setDemandFacets((prev) => ({ ...prev, [k]: v }))}
+        totalCount={rankingAll.length}
+        filteredCount={filteredRanking.length}
+        onClearAll={() => {
+          setDemandSearch('');
+          setDemandFacets({ proveedor: 'ALL', categoria: 'ALL' });
+        }}
+        onExport={handleExportDemand}
+      />
+
       <Card className="p-4 overflow-x-auto">
         <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-700 mb-3">
-          Ranking de Productos y Servicios más Solicitados
+          Ranking de Productos y Servicios más Solicitados ({filteredRanking.length})
         </h3>
         <table className="w-full text-left border-collapse text-xs">
           <thead>
@@ -174,7 +370,7 @@ export const ProductDemandSuppliersView: React.FC = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {ranking.map((row, idx) => (
+            {filteredRanking.map((row, idx) => (
               <tr key={row.item_id} className="hover:bg-slate-50/70">
                 <td className="py-2.5 pr-3 font-extrabold text-slate-400">{idx + 1}</td>
                 <td className="py-2.5 pr-3">
@@ -206,7 +402,7 @@ export const ProductDemandSuppliersView: React.FC = () => {
           Desempeño de Proveedores Aliados
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {suppliers.map((sup) => (
+          {filteredSuppliers.map((sup) => (
             <div
               key={sup.supplier_id}
               className="p-3 rounded-xl border border-slate-200 bg-slate-50/60 flex items-center justify-between gap-3"

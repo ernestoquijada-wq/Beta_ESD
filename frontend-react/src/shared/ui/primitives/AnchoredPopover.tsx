@@ -2,7 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 
 export interface AnchoredPopoverProps {
   renderTrigger: (props: {
-    onClick: () => void;
+    onClick: (ev?: React.MouseEvent) => void;
     'aria-expanded': boolean;
     'aria-controls': string;
     style: React.CSSProperties;
@@ -26,6 +26,7 @@ export const AnchoredPopover: React.FC<AnchoredPopoverProps> = ({
   const anchorName = `--anchor-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [placement, setPlacement] = useState<'bottom' | 'top'>('bottom');
 
   useEffect(() => {
     const el = popoverRef.current;
@@ -46,11 +47,18 @@ export const AnchoredPopover: React.FC<AnchoredPopoverProps> = ({
     return () => el.removeEventListener('toggle', handleToggle);
   }, []);
 
-  const toggle = () => {
+  const toggle = (ev?: React.MouseEvent) => {
     const el = popoverRef.current as (HTMLDivElement & {
       togglePopover?: () => void;
     }) | null;
     if (!el) return;
+
+    if (typeof window !== 'undefined' && ev?.currentTarget instanceof HTMLElement) {
+      const rect = ev.currentTarget.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      setPlacement(spaceBelow < 360 && spaceAbove > spaceBelow ? 'top' : 'bottom');
+    }
 
     if (typeof el.togglePopover === 'function') {
       el.togglePopover();
@@ -89,6 +97,7 @@ export const AnchoredPopover: React.FC<AnchoredPopoverProps> = ({
         ref={popoverRef}
         id={safeId}
         data-anchored="true"
+        data-placement={placement}
         style={{ positionAnchor: anchorName } as React.CSSProperties}
         className={`mwg-popover ${className}`.trim()}
       >

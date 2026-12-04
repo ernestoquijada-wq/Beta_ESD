@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { BrandIcon, Card, DrawerDialog } from '../../shared/ui/EnterpriseDesignSystem';
+import { RevisionHistoryPanel } from '../../shared/ui/revision/RevisionHistoryPanel';
 import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
 import type {
   AssetLifecycleProfileDto,
@@ -329,6 +330,20 @@ export const AssetLifecycleDrawer: React.FC<AssetLifecycleDrawerProps> = ({
               </div>
             </Card>
           )}
+
+          {/* Universal Revision Ledger de Oro (Rev A/B/C + Git Diff + Verificaciones Kiosco/NIST/CAPA) */}
+          <Card className="p-3.5 space-y-2.5 border-t-[3px] border-t-[#0F4C81]">
+            <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#0F4C81] inline-flex items-center gap-1.5">
+              <BrandIcon name="history" size={14} />
+              <span>Expediente Inmutable de Revisiones (Rev A/B/C) · Git Diff y Auditoría</span>
+            </h4>
+            <RevisionHistoryPanel
+              entityType="ASSET"
+              entityId={profile.id_activo}
+              entityLabel={profile.descripcion}
+              compact
+            />
+          </Card>
 
           {/* Línea de Tiempo Unificada */}
           <Card className="p-3.5 space-y-2.5">

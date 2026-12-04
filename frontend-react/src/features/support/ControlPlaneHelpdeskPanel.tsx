@@ -22,6 +22,7 @@ import {
   SmartFilterExportBar,
   buildDynamicFacetOptions,
 } from '../../shared/ui/SmartFilterExportBar';
+import { openRevisionLedgerDrawer } from '../../shared/ui/revision/RevisionHistoryPanel';
 import {
   exportTabularDatasetReport,
   type OperationalExportFormat,
@@ -271,7 +272,9 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
         { label: 'Auto-Escalados L2', value: filteredTickets.filter((t) => t.auto_escalated_l2).length, accent: 'blue' },
       ],
     });
-    toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+    if (!res.requiresGoogleSetup) {
+      toast.success(`Reporte ${res.fileName} exportado`, { description: res.hint });
+    }
   };
 
   const selectedTicket = useMemo(
@@ -657,6 +660,20 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
                       </h3>
                     </div>
                     <div className="flex flex-wrap gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openRevisionLedgerDrawer({
+                            entityType: 'SUPPORT_TICKET',
+                            entityId: selectedTicket.id_ticket_soporte,
+                            entityLabel: `${selectedTicket.id_ticket_soporte} · ${selectedTicket.asunto}`,
+                            fallbackSnapshot: selectedTicket as unknown as Record<string, unknown>,
+                          })
+                        }
+                        className="px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-mono font-extrabold cursor-pointer"
+                      >
+                        Rev/Diff
+                      </button>
                       <button
                         type="button"
                         onClick={() =>
