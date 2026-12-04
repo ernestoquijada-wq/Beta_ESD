@@ -215,14 +215,35 @@ export function evaluateCapaClosureQuality(
     score -= 20;
   }
 
-  // Campo 4: Validación científica M × 10^n dentro de norma ANSI/ESD S20.20
+  // Campo 4: Validación científica consciente del tipo de activo (Ohms 10^n o Voltaje STM3.1 para Ionizadores)
   let validacionPostOk = false;
   let medicionFormatted = '';
   let medicionLog10: number | null = null;
+  const isIonizer =
+    String(input.tipo_activo || '').toUpperCase().includes('IONIZ') ||
+    typeof input.lectura_post_voltios === 'number';
 
   if (action === 'BAJA_ACTIVO') {
     validacionPostOk = true;
     medicionFormatted = 'N/A (Baja definitiva de activo)';
+  } else if (isIonizer && typeof input.lectura_post_voltios === 'number') {
+    const v = input.lectura_post_voltios;
+    const maxV = input.max_volts ?? 35;
+    if (!Number.isFinite(v)) {
+      issues.push('Captura un voltaje residual (Offset Balance en V) válido según ANSI/ESD STM3.1.');
+      score -= 25;
+    } else {
+      medicionFormatted = `${v > 0 ? '+' : ''}${v} V (STM3.1)`;
+      medicionLog10 = Number(Math.log10(Math.max(1, Math.abs(v))).toFixed(2));
+      if (Math.abs(v) <= maxV) {
+        validacionPostOk = true;
+      } else {
+        issues.push(
+          `El voltaje residual (${medicionFormatted}) excede el límite normativo ANSI/ESD STM3.1 (±${maxV} V).`
+        );
+        score -= 30;
+      }
+    }
   } else {
     const m = input.lectura_post_mantisa;
     const exp = input.lectura_post_exponente;

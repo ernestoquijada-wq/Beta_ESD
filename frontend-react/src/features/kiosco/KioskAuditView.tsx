@@ -195,6 +195,8 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
   const [stepIdx, setStepIdx] = useState(0);
   const [inputsByStep, setInputsByStep] = useState<Record<string, StepInputState>>({});
   const [notes, setNotes] = useState('');
+  const [instrumentId, setInstrumentId] = useState('');
+  const [instrumentCalUntil, setInstrumentCalUntil] = useState('');
   const [floorEvidences, setFloorEvidences] = useState<CapturedEvidenceItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [lastResult, setLastResult] = useState<{ ok: boolean; message: string; hasFailure: boolean } | null>(null);
@@ -328,6 +330,13 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
       const elapsedMin = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 60000));
       const primaryEvidenceUrl =
         getPrimaryEvidenceUrl(floorEvidences) || getPrimaryEvidenceUrl(stepEvidencesAll);
+      const allEvidenceUrls = Array.from(
+        new Set(
+          [...floorEvidences, ...stepEvidencesAll]
+            .map((ev) => ev.url || '')
+            .filter(Boolean)
+        )
+      );
 
       const res = await repositories.kiosk.submitAudit({
         id_activo: stationData.activo.id_activo,
@@ -336,7 +345,12 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
         respuestas,
         notas_generales: notes.trim() || undefined,
         evidencia_url: primaryEvidenceUrl,
-        ...( { minutos_ciclo: elapsedMin } as Record<string, unknown> ),
+        ...( {
+          minutos_ciclo: elapsedMin,
+          evidencias: allEvidenceUrls,
+          instrument_id: instrumentId.trim() || undefined,
+          instrument_cal_valid_until: instrumentCalUntil.trim() || undefined,
+        } as Record<string, unknown> ),
       });
 
       if (res?.success) {
@@ -1059,6 +1073,32 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
                 label="Evidencia Multimedia en Piso (Opcional)"
                 helperText="Foto o video en vivo, archivo local o enlace HTTPS con vista previa inmediata."
               />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    ID Instrumento Calibrado (ISO 13485 / AS9100)
+                  </label>
+                  <input
+                    type="text"
+                    value={instrumentId}
+                    onChange={(e) => setInstrumentId(e.target.value)}
+                    placeholder="Ej. MET-MEGGER-04 (opcional en perfil estándar)"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Vigencia Calibración Instrumento
+                  </label>
+                  <input
+                    type="date"
+                    value={instrumentCalUntil}
+                    onChange={(e) => setInstrumentCalUntil(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
+                  />
+                </div>
+              </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">

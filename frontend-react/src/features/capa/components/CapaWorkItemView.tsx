@@ -2,10 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { BrandIcon, Card } from '../../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../../shared/ui/EnterpriseSelect';
+import { getViteEnv } from '../../../core/config/viteEnv';
+import { downloadCertifiedCapa8dPdf } from '../../../shared/utils/certifiedPdfExporter';
 import type {
   CapaCorrectiveActionType,
+  CapaDiscussionCommentDto,
   CapaRcaSuggestion,
   CapaRootCauseCategory,
+  StepUpMfaEvidence,
 } from '../../../core/types/domain';
 import {
   CAPA_ACTION_TYPE_CATALOG,
@@ -19,12 +23,23 @@ import type { CapaMatchedSopCitation } from './CapaResolutionDrawer';
 import { CapaRcaSuggestionsPanel } from './CapaRcaSuggestionsPanel';
 
 export interface CapaWorkItemViewProps {
-  ticket: CapaTicketRecord;
+  ticket: CapaTicketRecord & {
+    evidencias?: string[];
+    sop_referencia?: string;
+    mfa_verified_at_utc?: string | null;
+    discussion_comments?: CapaDiscussionCommentDto[];
+  };
   rcaSuggestions?: CapaRcaSuggestion[];
   matchedSop?: CapaMatchedSopCitation | null;
   actorEmail?: string;
   onBack: () => void;
   onOpenAssetLifecycle?: (assetId: string) => void;
+  onAddComment?: (payload: { id_ticket: string; body: string }) => Promise<{
+    success: boolean;
+    comment?: DiscussionEntry;
+    discussion_comments?: DiscussionEntry[];
+    error?: string;
+  }>;
   onUploadPhoto?: (payload: {
     id_ticket: string;
     fileName: string;
@@ -40,8 +55,11 @@ export interface CapaWorkItemViewProps {
     accion_correctiva_tipo: CapaCorrectiveActionType;
     lectura_post_mantisa: number | null;
     lectura_post_exponente: number | null;
+    lectura_post_voltios?: number | null;
     ai_quality_score: number;
     ai_assisted_draft: boolean;
+    sop_referencia?: string;
+    step_up_mfa?: StepUpMfaEvidence;
     medicion_cierre: string;
     medicion_cierre_log10: number | null;
     evidencias: string[];
@@ -87,35 +105,60 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
   actorEmail = 'ingenieria.esd@empresa.com',
   onBack,
   onOpenAssetLifecycle,
+  onAddComment,
   onUploadPhoto,
   onResolve,
 }) => {
   const isOpen = ticket.estado === 'ABIERTO';
+  const isIonizer = String(ticket.tipo_activo || ticket.descripcion_activo || '')
+    .toUpperCase()
+    .includes('IONIZ');
   const [activeTab, setActiveTab] = useState<WorkItemTab>('evidencia');
 
-  // Formulario estructurado CAPA (idéntico al AI Gatekeeper de producción)
+  // Formulario estructurado CAPA (consciente de tipo de activo: Ohms o Voltaje STM3.1)
   const [causaCategoria, setCausaCategoria] = useState<CapaRootCauseCategory>('CONEXION_TIERRA');
   const [componenteAfectado, setComponenteAfectado] = useState('');
   const [accionTipo, setAccionTipo] = useState<CapaCorrectiveActionType>('REEMPLAZO_PIEZA');
   const [val1, setVal1] = useState('1.4');
   const [val2, setVal2] = useState('7');
+  const [voltageOffset, setVoltageOffset] = useState('8');
+  const [mfaSigned, setMfaSigned] = useState(false);
   const [causaRaiz, setCausaRaiz] = useState(ticket.causa_raiz || '');
   const [acciones, setAcciones] = useState(ticket.notas_reparacion || '');
   const [aiAssistedDraft, setAiAssistedDraft] = useState(false);
   const [photos, setPhotos] = useState<LocalPhoto[]>([]);
   const [saving, setSaving] = useState(false);
+  const [postingNote, setPostingNote] = useState(false);
 
-  // Discusión en vivo del equipo
+  const apiOrigin = getViteEnv('VITE_AWS_API_BASE_URL', 'http://localhost:4000')
+    .replace(/\/+$/, '')
+    .replace(/\/v1$/i, '');
+
+  const resolveEvidenceSrc = (rawUrl: string): string => {
+    if (!rawUrl) return '';
+    if (rawUrl.startsWith('data:') || rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
+      return rawUrl;
+    }
+    if (rawUrl.startsWith('/v1/vault/')) return `${apiOrigin}${rawUrl}`;
+    return rawUrl;
+  };
+
+  // Discusión persistente del equipo
   const [noteInput, setNoteInput] = useState('');
-  const [discussion, setDiscussion] = useState<DiscussionEntry[]>([
-    {
-      id: 'd-init',
-      author: 'Sistema de Auditoría ESD',
-      role: 'Interlock Automático',
-      body: ticket.notas || 'Desviación detectada en estación EPA; bloqueada hasta certificación post-reparación.',
-      timestamp: ticket.fecha_creacion,
-    },
-  ]);
+  const buildInitialDiscussion = (): DiscussionEntry[] => {
+    const persisted = Array.isArray(ticket.discussion_comments) ? ticket.discussion_comments : [];
+    return [
+      ...persisted,
+      {
+        id: `d-${ticket.id_ticket}`,
+        author: 'Sistema de Auditoría ESD',
+        role: ticket.origen || 'Interlock Automático',
+        body: ticket.notas || 'Desviación detectada en estación EPA; bloqueada hasta certificación post-reparación.',
+        timestamp: ticket.fecha_creacion,
+      },
+    ];
+  };
+  const [discussion, setDiscussion] = useState<DiscussionEntry[]>(buildInitialDiscussion);
 
   const componentOptions = useMemo(
     () => getComponentsForAssetCategory(ticket.tipo_activo, ticket.descripcion_activo),
@@ -131,21 +174,17 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
     setAiAssistedDraft(false);
     setVal1('1.4');
     setVal2('7');
+    setVoltageOffset('8');
+    setMfaSigned(false);
     setPhotos([]);
     setActiveTab('evidencia');
-    setDiscussion([
-      {
-        id: `d-${ticket.id_ticket}`,
-        author: 'Sistema de Auditoría ESD',
-        role: ticket.origen || 'AUDITORIA',
-        body: ticket.notas || 'Incidente registrado para acción correctiva certificada.',
-        timestamp: ticket.fecha_creacion,
-      },
-    ]);
+    setDiscussion(buildInitialDiscussion());
   }, [ticket.id_ticket]);
 
   const parsedMantissa = val1.trim() !== '' && Number.isFinite(Number(val1)) ? Number(val1) : null;
   const parsedExponent = val2.trim() !== '' && Number.isFinite(Number(val2)) ? Number(val2) : null;
+  const parsedVoltage =
+    voltageOffset.trim() !== '' && Number.isFinite(Number(voltageOffset)) ? Number(voltageOffset) : null;
 
   const gateResult = useMemo(
     () =>
@@ -155,10 +194,12 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
         accion_correctiva_tipo: accionTipo,
         causa_raiz: causaRaiz,
         acciones_correctivas: acciones,
-        lectura_post_mantisa: parsedMantissa,
-        lectura_post_exponente: parsedExponent,
+        tipo_activo: isIonizer ? 'IONIZADOR' : ticket.tipo_activo,
+        lectura_post_mantisa: isIonizer ? null : parsedMantissa,
+        lectura_post_exponente: isIonizer ? null : parsedExponent,
+        lectura_post_voltios: isIonizer ? parsedVoltage : null,
       }),
-    [causaCategoria, componenteAfectado, accionTipo, causaRaiz, acciones, parsedMantissa, parsedExponent]
+    [causaCategoria, componenteAfectado, accionTipo, causaRaiz, acciones, isIonizer, ticket.tipo_activo, parsedMantissa, parsedExponent, parsedVoltage]
   );
 
   const handleGenerateAiDraft = () => {
@@ -235,10 +276,19 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
         causa_raiz_categoria: causaCategoria,
         componente_afectado: componenteAfectado,
         accion_correctiva_tipo: accionTipo,
-        lectura_post_mantisa: accionTipo === 'BAJA_ACTIVO' ? null : parsedMantissa,
-        lectura_post_exponente: accionTipo === 'BAJA_ACTIVO' ? null : parsedExponent,
+        lectura_post_mantisa: accionTipo === 'BAJA_ACTIVO' || isIonizer ? null : parsedMantissa,
+        lectura_post_exponente: accionTipo === 'BAJA_ACTIVO' || isIonizer ? null : parsedExponent,
+        lectura_post_voltios: accionTipo === 'BAJA_ACTIVO' || !isIonizer ? null : parsedVoltage,
         ai_quality_score: gateResult.score,
         ai_assisted_draft: aiAssistedDraft,
+        sop_referencia: matchedSop ? `${matchedSop.codigo_documento} ${matchedSop.section_ref}` : undefined,
+        step_up_mfa: mfaSigned
+          ? {
+              verified: true,
+              method: 'FIDO2_WEBAUTHN',
+              verified_at_utc: new Date().toISOString(),
+            }
+          : undefined,
         medicion_cierre: gateResult.medicion_cierre_formatted,
         medicion_cierre_log10: gateResult.medicion_cierre_log10,
         evidencias: uploadedUrls,
@@ -248,15 +298,45 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
     }
   };
 
-  const handlePostNote = (e: React.FormEvent) => {
+  const handlePostNote = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!noteInput.trim()) return;
+    const clean = noteInput.trim();
+    if (!clean) return;
+    if (onAddComment) {
+      setPostingNote(true);
+      try {
+        const res = await onAddComment({ id_ticket: ticket.id_ticket, body: clean });
+        if (res?.success) {
+          if (Array.isArray(res.discussion_comments)) {
+            setDiscussion([
+              ...res.discussion_comments,
+              {
+                id: `d-${ticket.id_ticket}`,
+                author: 'Sistema de Auditoría ESD',
+                role: ticket.origen || 'Interlock Automático',
+                body: ticket.notas || 'Desviación detectada en estación EPA; bloqueada hasta certificación post-reparación.',
+                timestamp: ticket.fecha_creacion,
+              },
+            ]);
+          } else if (res.comment) {
+            setDiscussion((prev) => [res.comment!, ...prev]);
+          }
+          setNoteInput('');
+          toast.success('Nota persistida en la discusión del Work Item');
+        } else {
+          toast.error(res?.error || 'No se pudo guardar la nota.');
+        }
+      } finally {
+        setPostingNote(false);
+      }
+      return;
+    }
     setDiscussion((prev) => [
       {
         id: `n-${Date.now()}`,
         author: actorEmail,
         role: 'Ingeniería / Calidad',
-        body: noteInput.trim(),
+        body: clean,
         timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
       },
       ...prev,
@@ -313,6 +393,34 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              downloadCertifiedCapa8dPdf({
+                idTicket: ticket.id_ticket,
+                idActivo: ticket.id_activo,
+                descripcionActivo: ticket.descripcion_activo,
+                origen: ticket.origen,
+                estado: ticket.estado,
+                fechaCreacion: ticket.fecha_creacion,
+                fechaCierre: ticket.estado === 'CERRADO' ? ticket.fecha_cierre : null,
+                sintoma: ticket.notas,
+                causaRaiz: ticket.causa_raiz || causaRaiz,
+                accionesCorrectivas: ticket.notas_reparacion || acciones,
+                medicionCierre: ticket.medicion_cierre || gateResult.medicion_cierre_formatted,
+                sopReferencia:
+                  ticket.sop_referencia ||
+                  (matchedSop ? `${matchedSop.codigo_documento} ${matchedSop.section_ref}` : undefined),
+                mfaVerifiedAt: ticket.mfa_verified_at_utc,
+                actorEmail,
+              });
+              toast.success(`Reporte PDF 8D de ${ticket.id_ticket} descargado`);
+            }}
+            className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer inline-flex items-center gap-1.5"
+          >
+            <BrandIcon name="filePdf" size={13} duotone />
+            <span>PDF 8D</span>
+          </button>
           {onOpenAssetLifecycle && (
             <button
               type="button"
@@ -398,6 +506,30 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
                       {ticket.notas_reparacion || 'Acción correctiva verificada conforme a ANSI/ESD S20.20.'}
                     </p>
                   </div>
+                  {(ticket.evidencias || []).length > 0 && (
+                    <div className="space-y-2 pt-2 border-t border-slate-100">
+                      <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
+                        Evidencia Fotográfica en Bóveda WORM ({(ticket.evidencias || []).length})
+                      </h3>
+                      <div className="flex flex-wrap gap-3">
+                        {(ticket.evidencias || []).map((evUrl, idx) => (
+                          <a
+                            key={`${evUrl}-${idx}`}
+                            href={resolveEvidenceSrc(evUrl)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="block rounded-lg border border-slate-200 overflow-hidden bg-slate-50 hover:border-[#0078D4]"
+                          >
+                            <img
+                              src={resolveEvidenceSrc(evUrl)}
+                              alt={`Evidencia ${idx + 1}`}
+                              className="w-28 h-20 object-cover"
+                            />
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -445,30 +577,49 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
 
                   {accionTipo !== 'BAJA_ACTIVO' && (
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 items-end">
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Mantisa (M)</label>
-                        <input
-                          type="number"
-                          step="0.1"
-                          value={val1}
-                          onChange={(e) => setVal1(e.target.value)}
-                          className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Exponente (10^n)</label>
-                        <input
-                          type="number"
-                          value={val2}
-                          onChange={(e) => setVal2(e.target.value)}
-                          className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs"
-                        />
-                      </div>
+                      {isIonizer ? (
+                        <div className="col-span-2">
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Voltaje Residual Offset Balance (±35 V · STM3.1)
+                          </label>
+                          <input
+                            type="number"
+                            step="1"
+                            value={voltageOffset}
+                            onChange={(e) => setVoltageOffset(e.target.value)}
+                            className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs"
+                          />
+                        </div>
+                      ) : (
+                        <>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">Mantisa (M)</label>
+                            <input
+                              type="number"
+                              step="0.1"
+                              value={val1}
+                              onChange={(e) => setVal1(e.target.value)}
+                              className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">Exponente (10^n)</label>
+                            <input
+                              type="number"
+                              value={val2}
+                              onChange={(e) => setVal2(e.target.value)}
+                              className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs"
+                            />
+                          </div>
+                        </>
+                      )}
                       <div className="col-span-2 flex items-center justify-between gap-2">
                         <div>
                           <div className="text-[10px] font-bold text-slate-500">Vista Científica Post-Reparación</div>
                           <div className="font-mono text-sm font-extrabold text-[#0f4c81]">
-                            {val1 || '—'} × 10^{val2 || '—'} Ω
+                            {isIonizer
+                              ? `${Number(voltageOffset) > 0 ? '+' : ''}${voltageOffset || '—'} V (STM3.1)`
+                              : `${val1 || '—'} × 10^${val2 || '—'} Ω`}
                           </div>
                         </div>
                         <button
@@ -510,15 +661,43 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-                    <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer">
-                      <BrandIcon name="upload" size={13} />
-                      <span>Adjuntar Evidencia Fotográfica ({photos.length})</span>
-                      <input type="file" accept="image/*" multiple onChange={handlePhotoUpload} className="hidden" />
-                    </label>
+                  <div className="space-y-3 pt-2 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer">
+                        <BrandIcon name="upload" size={13} />
+                        <span>Adjuntar Evidencia Fotográfica ({photos.length})</span>
+                        <input type="file" accept="image/*" multiple onChange={handlePhotoUpload} className="hidden" />
+                      </label>
+
+                      <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50/50 text-xs font-bold text-indigo-950 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={mfaSigned}
+                          onChange={(e) => setMfaSigned(e.target.checked)}
+                        />
+                        <span>Firmar cierre con Step-Up MFA (21 CFR Part 11 / ISO 13485)</span>
+                      </label>
+                    </div>
+
+                    {photos.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {photos.map((ph, idx) => (
+                          <div key={`${ph.name}-${idx}`} className="relative rounded-lg border border-slate-200 overflow-hidden bg-slate-50">
+                            <img src={ph.dataUrl} alt={ph.name} className="w-20 h-16 object-cover" />
+                            <button
+                              type="button"
+                              onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                              className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-900/80 text-white text-[10px] font-bold flex items-center justify-center cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
                     {!gateResult.passed && gateResult.issues.length > 0 && (
-                      <span className="text-xs font-semibold text-amber-800">
+                      <span className="block text-xs font-semibold text-amber-800">
                         Pendiente para certificar: {gateResult.issues[0]}
                       </span>
                     )}
@@ -539,9 +718,10 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
                 />
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg bg-[#0f4c81] hover:bg-[#0078d4] text-white text-xs font-bold cursor-pointer"
+                  disabled={postingNote || !noteInput.trim()}
+                  className="px-4 py-2 rounded-lg bg-[#0f4c81] hover:bg-[#0078d4] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                 >
-                  Publicar Nota
+                  {postingNote ? 'Guardando...' : 'Publicar Nota'}
                 </button>
               </form>
               <div className="space-y-2.5">

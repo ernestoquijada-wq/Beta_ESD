@@ -6,6 +6,7 @@ import {
 } from '../../shared/ui/ModuleCollectionScaffold';
 import type {
   CapaCorrectiveActionType,
+  CapaDiscussionCommentDto,
   CapaRcaSuggestion,
   CapaRootCauseCategory,
   PrescriptiveRecommendation,
@@ -23,6 +24,13 @@ interface CapaTicketBase {
   origen: string;
   notas: string;
   fecha_creacion: string;
+  id_auditoria?: string;
+  turno?: string;
+  lectura_resumen?: string;
+  evidencias?: string[];
+  sop_referencia?: string;
+  mfa_verified_at_utc?: string | null;
+  discussion_comments?: CapaDiscussionCommentDto[];
 }
 
 export interface OpenCapaTicketRecord extends CapaTicketBase {

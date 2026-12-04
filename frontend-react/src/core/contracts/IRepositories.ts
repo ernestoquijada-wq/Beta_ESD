@@ -210,6 +210,12 @@ export interface IQualityRepository {
 export interface ICapaRepository {
   getTickets(): Promise<CapaTicketsResponse>;
   resolveTicket(payload: ResolveCapaTicketPayload): Promise<ApiOperationResult>;
+  addComment?(payload: { id_ticket: string; body: string }): Promise<{
+    success: boolean;
+    comment?: { id: string; author: string; role: string; body: string; timestamp: string };
+    discussion_comments?: Array<{ id: string; author: string; role: string; body: string; timestamp: string }>;
+    error?: string;
+  }>;
   getTriajeFindings(): Promise<{
     success: boolean;
     findings: TriajeFindingDto[];
@@ -402,6 +408,11 @@ export interface IAiIntelligenceRepository {
     chunks_indexed?: number;
     error?: string;
   }>;
+  updateTenantSopStatus?(payload: {
+    id_sop_doc: string;
+    estado_documento: 'BORRADOR' | 'EN_REVISION' | 'APROBADO' | 'OBSOLETO';
+    vigente_hasta?: string;
+  }): Promise<{ success: boolean; document?: SopDocumentDto; error?: string }>;
   deleteTenantSop(idSopDoc: string): Promise<{ success: boolean; error?: string }>;
   getMatchingSopsForAsset(params: {
     tipo_activo?: string;

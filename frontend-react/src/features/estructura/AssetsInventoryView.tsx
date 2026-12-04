@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
 import {
   BrandIcon,
   Card,
@@ -132,12 +133,15 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
   onSaveEntity,
   onDeleteEntity,
 }) => {
+  const { repositories } = useEnterpriseContext();
   const [activeTab, setActiveTab] = useState<'activos' | 'plantas' | 'areas' | 'rtls'>('activos');
   const [filterPlanta, setFilterPlanta] = useState<string>('TODAS');
   const [filterArea, setFilterArea] = useState<string>('TODAS');
+  const [filterOrgNode, setFilterOrgNode] = useState<string>('TODOS');
   const [filterProtocolo, setFilterProtocolo] = useState<string>('TODOS');
   const [filterCategory, setFilterCategory] = useState<EsdAssetCategory | null>(null);
   const [page, setPage] = useState(1);
+  const [previewSeqId, setPreviewSeqId] = useState<string | null>(null);
   const pageSize = 10;
 
   // Selección múltiple para impresión de etiquetas en lote
@@ -165,13 +169,36 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
     return assets.filter((a) => {
       if (filterPlanta !== 'TODAS' && a.id_planta !== filterPlanta) return false;
       if (filterArea !== 'TODAS' && a.id_area !== filterArea) return false;
+      if (filterOrgNode !== 'TODOS' && a.org_node_id !== filterOrgNode) return false;
       if (filterProtocolo !== 'TODOS' && a.id_formulario_default !== filterProtocolo) return false;
       if (filterCategory && normalizeEsdAssetCategory(a.tipo_activo, a.descripcion) !== filterCategory) {
         return false;
       }
       return true;
     });
-  }, [assets, filterPlanta, filterArea, filterProtocolo, filterCategory]);
+  }, [assets, filterPlanta, filterArea, filterOrgNode, filterProtocolo, filterCategory]);
+
+  // Previsualización en vivo de la secuencia configurada por sede / nodo al dar de alta activo
+  useEffect(() => {
+    if (modalKind !== 'ACTIVO' || String(draft.id_activo || '').trim()) {
+      setPreviewSeqId(null);
+      return;
+    }
+    const previewFn = repositories.admin?.previewNextScopedAssetId;
+    if (!previewFn) return;
+    let cancelled = false;
+    const scopeKey = String(draft.org_node_id || draft.id_planta || 'GLOBAL');
+    previewFn(scopeKey)
+      .then((res) => {
+        if (!cancelled && res?.success && res.next_id) {
+          setPreviewSeqId(res.next_id);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [modalKind, draft.id_activo, draft.id_planta, draft.org_node_id, repositories.admin]);
 
   const toLabelAssetData = (a: InventoryAssetItem): LabelAssetData => ({
     id_activo: a.id_activo,
@@ -224,6 +251,8 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
         descripcion: String(item?.descripcion || ''),
         id_planta: defPlant,
         id_area: String(item?.id_area || matchingArea?.id_area || ''),
+        org_node_id: String(item?.org_node_id || ''),
+        standard_pack_code: String(item?.standard_pack_code || 'ANSI_ESD_S2020'),
         id_formulario_default: String(item?.id_formulario_default || protocols[0]?.id_formulario || ''),
         tipo_activo: normalizeEsdAssetCategory(String(item?.tipo_activo || ''), String(item?.descripcion || '')),
         frecuencia_dias: Number(item?.frecuencia_dias || 7),
@@ -415,7 +444,7 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
           searchPlaceholder="Buscar estación, ID, área..."
           getSearchableFields={getAssetSearchFields}
           renderDisclosureContent={() => (
-            <Card className="p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <Card className={`p-3.5 grid grid-cols-1 ${orgNodes.length > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3 text-xs`}>
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Planta Industrial</label>
                 <EnterpriseSelect
@@ -423,6 +452,7 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
                   onChange={(v) => {
                     setFilterPlanta(v);
                     setFilterArea('TODAS');
+                    setFilterOrgNode('TODOS');
                     setPage(1);
                   }}
                   options={[
@@ -445,6 +475,29 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
                   ]}
                 />
               </div>
+              {orgNodes.length > 0 && (
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Nodo Jerárquico (5 Niveles)</label>
+                  <EnterpriseSelect
+                    searchable
+                    value={filterOrgNode}
+                    onChange={(v) => {
+                      setFilterOrgNode(v);
+                      setPage(1);
+                    }}
+                    options={[
+                      { value: 'TODOS', label: `Todos los Nodos (${orgNodes.length})` },
+                      ...orgNodes
+                        .filter((n) => filterPlanta === 'TODAS' || !n.id_planta_ref || n.id_planta_ref === filterPlanta)
+                        .map((n) => ({
+                          value: n.node_id,
+                          label: `N${n.level_depth} · ${n.nombre}`,
+                          badge: n.codigo_unico,
+                        })),
+                    ]}
+                  />
+                </div>
+              )}
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Protocolo Asignado</label>
                 <EnterpriseSelect
@@ -916,10 +969,10 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
                     </label>
                     <div className="flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2">
                       <span className="font-mono text-xs font-extrabold text-slate-900">
-                        {String(draft.id_activo || nextConsecutiveId)}
+                        {String(draft.id_activo || previewSeqId || nextConsecutiveId)}
                       </span>
                       <span className="ml-auto px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-extrabold uppercase">
-                        {draft.id_activo ? 'Asignado' : 'Auto'}
+                        {draft.id_activo ? 'Asignado' : previewSeqId ? 'Secuencia Sede' : 'Auto'}
                       </span>
                     </div>
                   </div>

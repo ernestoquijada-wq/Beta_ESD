@@ -50,16 +50,59 @@ const FORMAT_BADGE_CLASS: Record<SopDocumentFormat, string> = {
   TEXT: 'bg-slate-100 text-slate-700 border-slate-200',
 };
 
-const SAMPLE_SOP_TEMPLATE = `§1.0 Propósito y Alcance
-Establecer los límites de verificación y acciones correctivas para estaciones EPA conforme a ANSI/ESD S20.20.
+type SopLifecycleStatus = 'BORRADOR' | 'EN_REVISION' | 'APROBADO' | 'OBSOLETO';
+
+const LIFECYCLE_BADGE_CLASS: Record<SopLifecycleStatus, string> = {
+  BORRADOR: 'bg-slate-100 text-slate-700 border-slate-200',
+  EN_REVISION: 'bg-amber-50 text-amber-800 border-amber-200',
+  APROBADO: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  OBSOLETO: 'bg-rose-50 text-rose-700 border-rose-200',
+};
+
+const LIFECYCLE_OPTIONS: EnterpriseSelectOption[] = [
+  { value: 'APROBADO', label: 'Aprobado (Vigente N1)', badge: 'OK', badgeTone: 'emerald' },
+  { value: 'BORRADOR', label: 'Borrador interno', badge: 'DRAFT', badgeTone: 'slate' },
+  { value: 'EN_REVISION', label: 'En revisión de Ingeniería', badge: 'REV', badgeTone: 'amber' },
+];
+
+const SOP_TEMPLATES: Record<'EPA' | 'IONIZER' | 'CHANGE', { label: string; content: string }> = {
+  EPA: {
+    label: 'Instrucción EPA S4.1',
+    content: `§1.0 Propósito y Alcance
+Establecer los límites de verificación y acciones correctivas para estaciones EPA conforme a ANSI/ESD S20.20 y STM4.1.
 
 §2.0 Procedimiento de Verificación
-1. Desconectar alimentación auxiliar si aplica y verificar conexión al Punto Común de Tierra (EBP).
-2. Ejecutar medición con instrumento calibrado y registrar en formato científico (M × 10^n Ω).
-3. Si el valor excede el límite de control interno, abrir ticket CAPA y etiquetar equipo fuera de servicio.
+1. Verificar conexión mecánica al Punto Común de Tierra (EBP) y ausencia de contaminantes químicos en tapete.
+2. Ejecutar medición RTG y RTT con megaóhmetro calibrado (10 V / 100 V) y registrar en formato científico (M × 10^n Ω).
+3. Si el valor excede 1.0 × 10^9 Ω, abrir Work Item CAPA y etiquetar estación fuera de servicio.
 
 §3.0 Criterio de Liberación Post-Reparación
-Solo se libera el activo tras confirmar dos lecturas consecutivas dentro de especificación y adjuntar evidencia fotográfica.`;
+Solo se libera el activo tras confirmar lectura RTG ≤ 1.0 × 10^9 Ω con evidencia fotográfica y firma MFA.`,
+  },
+  IONIZER: {
+    label: 'Plan Control Ionizador STM3.1',
+    content: `§1.0 Alcance Ionizadores de Barra / Ventilador
+Aplica a todos los ionizadores instalados en líneas SMT y ensamble sensible HBM Clase 0/1A.
+
+§2.0 Límites de Control Interno (ANSI/ESD STM3.1)
+1. Balance de voltaje (Offset Voltage): límite normativo ±35 V (alerta preventiva interna ±15 V).
+2. Tiempo de decaimiento (1000 V → 100 V): ≤ 3.0 segundos a 30 cm de distancia.
+3. Limpieza de emisores de tungsteno con hisopo libre de pelusa e IPA grado electrónico al detectar deriva.
+
+§3.0 Escalación CAPA
+Si después de limpieza y ajuste el offset excede ±35 V, retirar ionizador y registrar orden de calibración.`,
+  },
+  CHANGE: {
+    label: 'Control de Cambios S20.20',
+    content: `§1.0 Gestión de Cambios en Zona Protegida EPA
+Todo cambio de mobiliario, químico limpiador, empaque o layout SMT requiere validación ESD previa.
+
+§2.0 Criterios de Calificación Pre-Producción
+1. Validar materiales conductores/disipativos bajo ANSI/ESD S541 y S4.1 antes de ingresar a piso.
+2. Actualizar plano CAD 2D y secuencia de ID del activo en el Inventario Maestro.
+3. Registrar evidencia firmada con sello SHA-256 en la bóveda documental de cumplimiento.`,
+  },
+};
 
 function inferFormatFromFileName(fileName: string): SopDocumentFormat {
   const lower = fileName.toLowerCase();
@@ -87,8 +130,11 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
   const [formatoArchivo, setFormatoArchivo] = useState<SopDocumentFormat>('MARKDOWN');
   const [tipoActivoTarget, setTipoActivoTarget] = useState('ALL');
   const [idPlanta, setIdPlanta] = useState('GLOBAL');
+  const [estadoDocumento, setEstadoDocumento] = useState<SopLifecycleStatus>('APROBADO');
+  const [vigenteHasta, setVigenteHasta] = useState('');
   const [rawText, setRawText] = useState('');
   const [attachedFileName, setAttachedFileName] = useState<string | null>(null);
+  const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
 
   const loadSops = useCallback(async () => {
     setLoading(true);
@@ -167,6 +213,9 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
     setFormatoArchivo('MARKDOWN');
     setTipoActivoTarget('ALL');
     setIdPlanta('GLOBAL');
+    setEstadoDocumento('APROBADO');
+    const nextYear = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
+    setVigenteHasta(nextYear);
     setRawText('');
     setAttachedFileName(null);
     setDrawerOpen(true);
@@ -220,6 +269,8 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
         formato_archivo: formatoArchivo,
         tipo_activo_target: tipoActivoTarget === 'ALL' ? null : tipoActivoTarget,
         id_planta: idPlanta === 'GLOBAL' ? null : idPlanta,
+        estado_documento: estadoDocumento,
+        vigente_hasta: vigenteHasta || null,
         raw_text: rawText.trim(),
         file_name: attachedFileName || undefined,
       });
@@ -239,6 +290,30 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleUpdateLifecycleStatus = async (doc: SopDocumentDto, nextStatus: SopLifecycleStatus) => {
+    if (!canManage || !repositories.ai.updateTenantSopStatus) return;
+    setStatusBusyId(doc.id_sop_doc);
+    try {
+      const res = await repositories.ai.updateTenantSopStatus({
+        id_sop_doc: doc.id_sop_doc,
+        estado_documento: nextStatus,
+        vigente_hasta: doc.vigente_hasta || undefined,
+      });
+      if (res?.success) {
+        toast.success(`SOP ${doc.codigo_documento} actualizado a ${nextStatus}`);
+        await loadSops();
+      } else {
+        throw new Error(res?.error || 'No se pudo actualizar el estado del SOP.');
+      }
+    } catch (err: unknown) {
+      toast.error('Error al cambiar estado del SOP', {
+        description: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setStatusBusyId(null);
     }
   };
 
@@ -263,7 +338,7 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
     <div className="mwg-module-scope w-full max-w-full space-y-4">
       <ModuleCollectionHeader
         title="Procesos y SOPs Internos"
-        subtitle="Biblioteca corporativa de Work Instructions indexada en pgvector con prioridad máxima (Nivel 1) en el Copiloto IA y aislamiento estricto FORCE RLS por empresa."
+        subtitle="Biblioteca controlada de Work Instructions con ciclo de vida documental (Borrador → Revisión → Aprobado → Obsoleto), prioridad Nivel 1 en el Copiloto IA y aislamiento estricto FORCE RLS por empresa."
         actions={
           canManage ? (
             <button
@@ -281,16 +356,16 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
       {/* KPI Strip */}
       <KpiGrid count={4}>
         <MetricCard
-          label="SOPs Activos (N1)"
-          value={documents.length}
-          subtitle="Máxima prioridad en RAG"
+          label="SOPs Vigentes (N1)"
+          value={documents.filter((d) => (d.estado_documento || 'APROBADO') === 'APROBADO').length}
+          subtitle={`${documents.length} documentos totales en biblioteca`}
           icon="filePdf"
           statusColor="emerald"
         />
         <MetricCard
-          label="Chunks Vectoriales"
+          label="Fragmentos Semánticos"
           value={totalChunks}
-          subtitle="Indexados en pgvector 768d"
+          subtitle="Índice Semántico RAG (N1–N4)"
           icon="sparkles"
           statusColor="blue"
         />
@@ -406,6 +481,11 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           {filteredDocs.map((doc) => {
             const isExpanded = expandedDocId === doc.id_sop_doc;
+            const docStatus: SopLifecycleStatus = doc.estado_documento || 'APROBADO';
+            const expMs = doc.vigente_hasta ? Date.parse(doc.vigente_hasta) : NaN;
+            const daysToExp = Number.isFinite(expMs) ? Math.ceil((expMs - Date.now()) / 86400000) : null;
+            const isExpired = daysToExp !== null && daysToExp < 0;
+            const isExpiringSoon = daysToExp !== null && daysToExp >= 0 && daysToExp <= 30;
             return (
               <Card key={doc.id_sop_doc} className="p-4 space-y-3">
                 <div className="flex items-start justify-between gap-3">
@@ -413,6 +493,9 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-extrabold text-emerald-800">
                         N1 · SOP Interno
+                      </span>
+                      <span className={`px-2 py-0.5 rounded-md border text-[10px] font-extrabold ${LIFECYCLE_BADGE_CLASS[docStatus]}`}>
+                        {docStatus.replace('_', ' ')}
                       </span>
                       <span className="font-mono text-xs font-extrabold text-[var(--token-brand-primary)]">
                         {doc.codigo_documento}
@@ -427,6 +510,19 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
                       >
                         {doc.formato_archivo}
                       </span>
+                      {doc.vigente_hasta && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold ${
+                            isExpired
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : isExpiringSoon
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-slate-50 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {isExpired ? `Vencido ${doc.vigente_hasta.slice(0, 10)}` : `Vigencia: ${doc.vigente_hasta.slice(0, 10)}`}
+                        </span>
+                      )}
                     </div>
                     <h3 className="text-sm font-bold text-[var(--token-text-primary)] leading-snug">
                       {doc.titulo}
@@ -456,9 +552,44 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
                   </span>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-800 font-semibold">
                     <BrandIcon name="sparkles" size={11} />
-                    <span>{doc.total_chunks} chunks pgvector</span>
+                    <span>{doc.total_chunks} fragmentos RAG</span>
                   </span>
                 </div>
+
+                {canManage && repositories.ai.updateTenantSopStatus && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {docStatus === 'BORRADOR' && (
+                      <button
+                        type="button"
+                        disabled={statusBusyId === doc.id_sop_doc}
+                        onClick={() => handleUpdateLifecycleStatus(doc, 'EN_REVISION')}
+                        className="px-2 py-1 rounded-md border border-amber-200 bg-amber-50 text-amber-800 text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        Enviar a Revisión
+                      </button>
+                    )}
+                    {docStatus !== 'APROBADO' && (
+                      <button
+                        type="button"
+                        disabled={statusBusyId === doc.id_sop_doc}
+                        onClick={() => handleUpdateLifecycleStatus(doc, 'APROBADO')}
+                        className="px-2 py-1 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800 text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        Aprobar Vigencia
+                      </button>
+                    )}
+                    {docStatus !== 'OBSOLETO' && (
+                      <button
+                        type="button"
+                        disabled={statusBusyId === doc.id_sop_doc}
+                        onClick={() => handleUpdateLifecycleStatus(doc, 'OBSOLETO')}
+                        className="px-2 py-1 rounded-md border border-rose-200 bg-rose-50 text-rose-700 text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        Marcar Obsoleto
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 <div className="flex items-center justify-between pt-2 border-t border-[var(--token-border-subtle)] text-[10px] text-[var(--token-text-muted)]">
                   <span className="truncate font-mono" title={doc.content_sha256}>
@@ -608,18 +739,47 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
             />
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-[var(--token-text-secondary)] mb-1">
+                Estado del Documento
+              </label>
+              <EnterpriseSelect
+                value={estadoDocumento}
+                onChange={(v) => setEstadoDocumento(v as SopLifecycleStatus)}
+                options={LIFECYCLE_OPTIONS}
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-[var(--token-text-secondary)] mb-1">
+                Vigencia / Revisión Anual
+              </label>
+              <input
+                type="date"
+                value={vigenteHasta}
+                onChange={(e) => setVigenteHasta(e.target.value)}
+                className="w-full rounded-lg border border-[var(--token-border-strong)] bg-[var(--token-surface-card)] px-3 py-2 text-xs font-mono text-[var(--token-text-primary)]"
+              />
+            </div>
+          </div>
+
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
               <label className="block text-[11px] font-bold text-[var(--token-text-secondary)]">
                 Contenido Estructurado para Indexación Semántica *
               </label>
-              <button
-                type="button"
-                onClick={() => setRawText(SAMPLE_SOP_TEMPLATE)}
-                className="text-[11px] font-bold text-[var(--token-brand-primary)] hover:underline cursor-pointer"
-              >
-                Insertar plantilla §1.0–§3.0
-              </button>
+              <div className="flex flex-wrap gap-1.5">
+                {(['EPA', 'IONIZER', 'CHANGE'] as const).map((tplKey) => (
+                  <button
+                    key={tplKey}
+                    type="button"
+                    onClick={() => setRawText(SOP_TEMPLATES[tplKey].content)}
+                    className="px-2 py-0.5 rounded border border-sky-200 bg-sky-50 text-[10px] font-bold text-[#0f4c81] hover:bg-sky-100 cursor-pointer"
+                  >
+                    + {SOP_TEMPLATES[tplKey].label}
+                  </button>
+                ))}
+              </div>
             </div>
             <textarea
               rows={8}
@@ -632,7 +792,7 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
             <div className="flex items-center justify-between text-[11px] text-[var(--token-text-muted)]">
               <span>{rawText.length} caracteres</span>
               <span className="font-semibold text-emerald-700">
-                {previewChunkCount} {previewChunkCount === 1 ? 'chunk' : 'chunks'} vectoriales listos para pgvector
+                {previewChunkCount} {previewChunkCount === 1 ? 'fragmento' : 'fragmentos'} listos para Índice Semántico RAG
               </span>
             </div>
           </div>

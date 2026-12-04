@@ -65,6 +65,7 @@ export function createEnterpriseRepositoryContainer(): {
     capa: {
       getTickets: () => adapter.invoke('getTicketsData'),
       resolveTicket: (payload) => adapter.invoke('resolveTicket', [payload]),
+      addComment: (payload) => adapter.invoke('addCapaComment', [payload]),
       getTriajeFindings: () => adapter.invoke('getTriajeFindings', [], { silent: true }),
       submitTriajeReport: (payload) => adapter.invoke('submitTriajeReport', [payload]),
       resolveTriajeFinding: (payload) => adapter.invoke('resolveTriajeFinding', [payload])
@@ -184,6 +185,7 @@ export function createEnterpriseRepositoryContainer(): {
       upsertTenantSopChunk: (chunk) => adapter.invoke('upsertTenantSopChunk', [chunk]),
       listTenantSops: () => adapter.invoke('listTenantSops', [], { silent: true }),
       uploadTenantSop: (payload) => adapter.invoke('uploadTenantSop', [payload]),
+      updateTenantSopStatus: (payload) => adapter.invoke('updateTenantSopStatus', [payload]),
       deleteTenantSop: (idSopDoc) => adapter.invoke('deleteTenantSop', [idSopDoc]),
       getMatchingSopsForAsset: (params) =>
         adapter.invoke('getMatchingSopsForAsset', [params || {}], { silent: true }),

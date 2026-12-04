@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActiveFilterChip, BrandIcon, Card } from '../../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../../shared/ui/EnterpriseSelect';
+import { useEnterpriseContext } from '../../../core/context/EnterpriseProviders';
 import type {
   CapaTicketDto,
   DashboardAuditRecordDto,
@@ -122,9 +123,22 @@ export const DashboardBiTab: React.FC<DashboardBiTabProps> = ({
   const [granularity, setGranularity] = useState<'DIA' | 'SEM' | 'MES'>('DIA');
   const [localDrill, setLocalDrill] = useState<DrillDownFilter | null>(drillDown);
 
-  // BI Builder state
-  const [biConfig, setBiConfig] = useState<BiBuilderConfig>(DEFAULT_BI_BUILDER_CONFIG);
+  // BI Builder state hydrated from persisted tenant branding config
+  const { brandingTheme } = useEnterpriseContext();
+  const persistedBiConfig = (brandingTheme?.ui as Record<string, unknown> | undefined)?.bi_builder_config as
+    | Partial<BiBuilderConfig>
+    | undefined;
+  const [biConfig, setBiConfig] = useState<BiBuilderConfig>(() => ({
+    ...DEFAULT_BI_BUILDER_CONFIG,
+    ...(persistedBiConfig || {}),
+  }));
   const [builderOpen, setBuilderOpen] = useState(false);
+
+  useEffect(() => {
+    if (persistedBiConfig) {
+      setBiConfig({ ...DEFAULT_BI_BUILDER_CONFIG, ...persistedBiConfig });
+    }
+  }, [persistedBiConfig]);
 
   const uniqueProtocols = useMemo(
     () => Array.from(new Set(stations.map((s) => s.protocolo || 'ANSI/ESD S20.20'))),

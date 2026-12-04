@@ -114,6 +114,25 @@ export const TriajeFindingsPanel: React.FC<TriajeFindingsPanelProps> = ({
                       → Ticket CAPA generado: {f.id_ticket_capa}
                     </p>
                   )}
+                  {f.evidencia_foto_url && (
+                    <div className="pt-1">
+                      <a
+                        href={f.evidencia_foto_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-2 rounded-lg border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] p-1.5 hover:border-[var(--token-brand-primary)] transition"
+                      >
+                        <img
+                          src={f.evidencia_foto_url}
+                          alt={`Evidencia hallazgo ${f.id_hallazgo}`}
+                          className="w-12 h-12 rounded object-cover border border-slate-200 bg-white"
+                        />
+                        <span className="text-[11px] font-semibold text-[#0f4c81] pr-1">
+                          Ver evidencia fotográfica ↗
+                        </span>
+                      </a>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">

@@ -81,7 +81,7 @@ export const StripeOperationalAnalytics: React.FC<StripeOperationalAnalyticsProp
     return { atRisk, avgDays };
   }, [predictiveRisks]);
 
-  // 1. Serie 14 días para Gráfica de Área Suavizada
+  // 1. Serie histórica real para Gráfica de Área Suavizada (cero datos sintéticos)
   const areaSeries = useMemo(() => {
     const byDate = new Map<string, { ok: number; total: number }>();
     for (const r of analyticalRecords) {
@@ -94,24 +94,28 @@ export const StripeOperationalAnalytics: React.FC<StripeOperationalAnalyticsProp
     }
 
     const sortedDays = Array.from(byDate.entries()).sort((a, b) => a[0].localeCompare(b[0])).slice(-14);
-    if (sortedDays.length >= 6) {
+    if (sortedDays.length >= 2) {
       return sortedDays.map(([day, st], idx) => ({
         label: idx === sortedDays.length - 1 ? 'Hoy' : day.slice(5),
         value: Number(((st.ok / Math.max(1, st.total)) * 100).toFixed(1)),
         count: st.total,
       }));
     }
-
-    const base = Math.max(88, Math.min(98, compliancePct));
-    const offsets = [-3.1, -2.2, -1.5, -2.6, -1.0, -0.4, -1.7, -0.8, -0.1, -0.3, 0.1, -0.5, -0.2, 0];
-    return offsets.map((off, idx) => ({
-      label: idx === 13 ? 'Hoy' : `D-${13 - idx}`,
-      value: Number(Math.max(82, Math.min(100, base + off)).toFixed(1)),
-      count: Math.max(stations.length, 6) + (idx % 5) * 3,
-    }));
+    if (sortedDays.length === 1) {
+      const [day, st] = sortedDays[0];
+      const v = Number(((st.ok / Math.max(1, st.total)) * 100).toFixed(1));
+      return [
+        { label: day.slice(5), value: v, count: st.total },
+        { label: 'Hoy', value: compliancePct, count: stations.length },
+      ];
+    }
+    return [
+      { label: 'Base', value: compliancePct, count: stations.length },
+      { label: 'Hoy', value: compliancePct, count: stations.length },
+    ];
   }, [analyticalRecords, compliancePct, stations.length]);
 
-  // 2. Causas Raíz CAPA para Donut Interactivo
+  // 2. Causas Raíz CAPA para Donut Interactivo (solo datos reales)
   const donutSegments = useMemo(() => {
     const counts = new Map<string, number>();
     const labelMap: Record<string, string> = {
@@ -131,12 +135,7 @@ export const StripeOperationalAnalytics: React.FC<StripeOperationalAnalyticsProp
     const entries = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);
     const total = entries.reduce((acc, [, c]) => acc + c, 0);
     if (total === 0) {
-      return [
-        { label: 'Terminal / Tierra Física', count: 6, pct: 40, color: palette[0] },
-        { label: 'Residuo Químico / Limpieza', count: 4, pct: 27, color: palette[1] },
-        { label: 'Ionizador Descalibrado', count: 3, pct: 20, color: palette[2] },
-        { label: 'Desgaste de Tapete S4.1', count: 2, pct: 13, color: palette[3] },
-      ];
+      return [];
     }
     return entries.map(([label, count], idx) => ({
       label,
@@ -168,7 +167,7 @@ export const StripeOperationalAnalytics: React.FC<StripeOperationalAnalyticsProp
       .slice(0, 6);
   }, [stations]);
 
-  // 4. Mapa de Calor Matricial (Áreas × Turnos)
+  // 4. Mapa de Calor Matricial (Áreas × Turnos — sin clonar porcentajes sintéticos en turnos vacíos)
   const heatmapData = useMemo(() => {
     const shiftCols =
       plantShifts.length > 0
@@ -184,15 +183,12 @@ export const StripeOperationalAnalytics: React.FC<StripeOperationalAnalyticsProp
           const ok = matched.filter((m) => m.dictamen === 'CUMPLE').length;
           return {
             shift,
-            pct: Math.round((ok / matched.length) * 100),
+            pct: Math.round((ok / matched.length) * 100) as number | null,
             fails: matched.length - ok,
             total: matched.length,
           };
         }
-        const areaStations = stations.filter((s) => (s.area || 'General EPA') === area);
-        const areaOk = areaStations.filter((s) => s.estado_auditoria === 'CUMPLE').length;
-        const pct = areaStations.length > 0 ? Math.round((areaOk / areaStations.length) * 100) : 100;
-        return { shift, pct, fails: areaStations.length - areaOk, total: areaStations.length };
+        return { shift, pct: null as number | null, fails: 0, total: 0 };
       });
       return { area, cells };
     });
@@ -230,6 +226,46 @@ export const StripeOperationalAnalytics: React.FC<StripeOperationalAnalyticsProp
   const activeDonut = hoveredDonutIdx !== null ? donutSegments[hoveredDonutIdx] : null;
   const maxStackedTotal = Math.max(1, ...stackedAreas.map((a) => a.total));
 
+  // Generador real de sparklines desde series operativas
+  const buildSparkPath = (values: number[]): string => {
+    const pts = values.length >= 2 ? values : [values[0] ?? 50, values[0] ?? 50];
+    const minVal = Math.min(...pts);
+    const maxVal = Math.max(...pts);
+    const span = Math.max(1, maxVal - minVal);
+    return pts
+      .map((v, i) => {
+        const xPos = Number((2 + (i / (pts.length - 1)) * 88).toFixed(1));
+        const yPos = Number((24 - ((v - minVal) / span) * 18).toFixed(1));
+        return `${i === 0 ? 'M' : 'L'}${xPos} ${yPos}`;
+      })
+      .join(' ');
+  };
+
+  const complianceSpark = useMemo(
+    () => buildSparkPath(areaSeries.slice(-7).map((p) => p.value)),
+    [areaSeries]
+  );
+  const capaSpark = useMemo(() => {
+    const byDate = new Map<string, number>();
+    for (const t of rawTickets) {
+      const d = String(t.fecha_creacion || '').slice(0, 10);
+      if (d) byDate.set(d, (byDate.get(d) || 0) + 1);
+    }
+    const vals = Array.from(byDate.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .slice(-7)
+      .map(([, c]) => c);
+    return buildSparkPath(vals.length >= 2 ? vals : [openCapaCount, openCapaCount]);
+  }, [rawTickets, openCapaCount]);
+  const cycleSpark = useMemo(() => {
+    const vals = analyticalRecords.slice(-7).map((r) => Math.max(0.5, Number(r.minutos_ciclo || 2.4)));
+    return buildSparkPath(vals.length >= 2 ? vals : [avgCycleMin, avgCycleMin]);
+  }, [analyticalRecords, avgCycleMin]);
+  const rulSpark = useMemo(() => {
+    const vals = predictiveRisks.slice(0, 7).map((r) => Number(r.dias_estimados_ttf ?? 90));
+    return buildSparkPath(vals.length >= 2 ? vals : [rulStats.avgDays, rulStats.avgDays]);
+  }, [predictiveRisks, rulStats.avgDays]);
+
   const kpiCards: Array<{
     key: StripeKpiFilterKey;
     label: string;
@@ -259,7 +295,7 @@ export const StripeOperationalAnalytics: React.FC<StripeOperationalAnalyticsProp
       activeRing: 'ring-2 ring-emerald-600 bg-emerald-50/40',
       iconName: 'checkCircle',
       iconBg: 'bg-emerald-50',
-      sparkPath: 'M2 24 L16 20 L30 21 L45 15 L60 13 L75 9 L90 6',
+      sparkPath: complianceSpark,
       sparkStroke: '#059669',
       sparkFill: 'rgba(5,150,105,0.14)',
       valueColor: 'text-emerald-700',
@@ -276,7 +312,7 @@ export const StripeOperationalAnalytics: React.FC<StripeOperationalAnalyticsProp
       activeRing: 'ring-2 ring-rose-600 bg-rose-50/40',
       iconName: 'wrench',
       iconBg: 'bg-rose-50',
-      sparkPath: 'M2 12 L18 16 L34 11 L50 18 L66 14 L80 21 L90 18',
+      sparkPath: capaSpark,
       sparkStroke: '#dc2626',
       sparkFill: 'rgba(220,38,38,0.13)',
       valueColor: openCapaCount > 0 ? 'text-rose-700' : 'text-slate-900',
@@ -293,7 +329,7 @@ export const StripeOperationalAnalytics: React.FC<StripeOperationalAnalyticsProp
       activeRing: 'ring-2 ring-[#0078d4] bg-sky-50/40',
       iconName: 'gauge',
       iconBg: 'bg-sky-50',
-      sparkPath: 'M2 8 L18 11 L34 14 L50 16 L66 19 L80 22 L90 24',
+      sparkPath: cycleSpark,
       sparkStroke: '#0078d4',
       sparkFill: 'rgba(0,120,212,0.14)',
       valueColor: 'text-[#0f4c81]',
@@ -310,7 +346,7 @@ export const StripeOperationalAnalytics: React.FC<StripeOperationalAnalyticsProp
       activeRing: 'ring-2 ring-indigo-600 bg-indigo-50/40',
       iconName: 'activity',
       iconBg: 'bg-indigo-50',
-      sparkPath: 'M2 18 L18 16 L34 19 L50 14 L66 12 L80 14 L90 10',
+      sparkPath: rulSpark,
       sparkStroke: '#4f46e5',
       sparkFill: 'rgba(79,70,229,0.14)',
       valueColor: 'text-indigo-700',
@@ -499,72 +535,81 @@ export const StripeOperationalAnalytics: React.FC<StripeOperationalAnalyticsProp
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-[156px_minmax(0,1fr)] gap-4 items-center">
-            <div className="relative w-[156px] h-[156px] mx-auto">
-              <svg viewBox="0 0 156 156" width="156" height="156">
-                {(() => {
-                  const r = 56;
-                  const C = 2 * Math.PI * r;
-                  let offset = 0;
-                  return donutSegments.map((seg, idx) => {
-                    const dash = (seg.pct / 100) * C;
-                    const curOffset = offset;
-                    offset += dash;
-                    const highlighted = hoveredDonutIdx === idx;
-                    return (
-                      <circle
-                        key={seg.label}
-                        cx="78"
-                        cy="78"
-                        r={r}
-                        fill="none"
-                        stroke={seg.color}
-                        strokeWidth={highlighted ? 23 : 19}
-                        strokeDasharray={`${Math.max(2, dash - 2)} ${C}`}
-                        strokeDashoffset={-curOffset}
-                        transform="rotate(-90 78 78)"
-                        style={{
-                          opacity: hoveredDonutIdx === null || highlighted ? 1 : 0.32,
-                          transition: 'all 140ms ease',
-                        }}
-                        className="cursor-pointer"
-                        onMouseEnter={() => setHoveredDonutIdx(idx)}
-                        onMouseLeave={() => setHoveredDonutIdx(null)}
-                      />
-                    );
-                  });
-                })()}
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-3">
-                <div className="font-mono text-2xl font-extrabold text-slate-900 leading-none">
-                  {activeDonut ? `${activeDonut.pct}%` : donutTotal}
-                </div>
-                <div className="text-[11px] font-semibold text-slate-500 mt-1 truncate max-w-[92px]">
-                  {activeDonut ? `${activeDonut.count} casos` : 'Total CAPA'}
+          {donutTotal === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center space-y-1">
+              <div className="text-xs font-extrabold text-slate-700">Sin tickets CAPA en el alcance actual</div>
+              <p className="text-[11px] text-slate-500">
+                Todas las estaciones filtradas operan sin no conformidades registradas.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-[156px_minmax(0,1fr)] gap-4 items-center">
+              <div className="relative w-[156px] h-[156px] mx-auto">
+                <svg viewBox="0 0 156 156" width="156" height="156">
+                  {(() => {
+                    const r = 56;
+                    const C = 2 * Math.PI * r;
+                    let offset = 0;
+                    return donutSegments.map((seg, idx) => {
+                      const dash = (seg.pct / 100) * C;
+                      const curOffset = offset;
+                      offset += dash;
+                      const highlighted = hoveredDonutIdx === idx;
+                      return (
+                        <circle
+                          key={seg.label}
+                          cx="78"
+                          cy="78"
+                          r={r}
+                          fill="none"
+                          stroke={seg.color}
+                          strokeWidth={highlighted ? 23 : 19}
+                          strokeDasharray={`${Math.max(2, dash - 2)} ${C}`}
+                          strokeDashoffset={-curOffset}
+                          transform="rotate(-90 78 78)"
+                          style={{
+                            opacity: hoveredDonutIdx === null || highlighted ? 1 : 0.32,
+                            transition: 'all 140ms ease',
+                          }}
+                          className="cursor-pointer"
+                          onMouseEnter={() => setHoveredDonutIdx(idx)}
+                          onMouseLeave={() => setHoveredDonutIdx(null)}
+                        />
+                      );
+                    });
+                  })()}
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-3">
+                  <div className="font-mono text-2xl font-extrabold text-slate-900 leading-none">
+                    {activeDonut ? `${activeDonut.pct}%` : donutTotal}
+                  </div>
+                  <div className="text-[11px] font-semibold text-slate-500 mt-1 truncate max-w-[92px]">
+                    {activeDonut ? `${activeDonut.count} casos` : 'Total CAPA'}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="space-y-1">
-              {donutSegments.map((seg, idx) => (
-                <button
-                  key={seg.label}
-                  type="button"
-                  onMouseEnter={() => setHoveredDonutIdx(idx)}
-                  onMouseLeave={() => setHoveredDonutIdx(null)}
-                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition ${
-                    hoveredDonutIdx === idx ? 'bg-slate-100' : 'hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="flex items-center gap-2 min-w-0">
-                    <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: seg.color }} />
-                    <span className="truncate font-medium text-slate-700">{seg.label}</span>
-                  </span>
-                  <span className="font-mono font-bold text-slate-900 shrink-0">{seg.pct}%</span>
-                </button>
-              ))}
+              <div className="space-y-1">
+                {donutSegments.map((seg, idx) => (
+                  <button
+                    key={seg.label}
+                    type="button"
+                    onMouseEnter={() => setHoveredDonutIdx(idx)}
+                    onMouseLeave={() => setHoveredDonutIdx(null)}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition ${
+                      hoveredDonutIdx === idx ? 'bg-slate-100' : 'hover:bg-slate-50'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: seg.color }} />
+                      <span className="truncate font-medium text-slate-700">{seg.label}</span>
+                    </span>
+                    <span className="font-mono font-bold text-slate-900 shrink-0">{seg.pct}%</span>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </Card>
 
         {/* 3. Barras Apiladas Comparativas por Área / Línea */}
@@ -660,11 +705,13 @@ export const StripeOperationalAnalytics: React.FC<StripeOperationalAnalyticsProp
                   <td className="font-semibold text-slate-700 px-1 truncate max-w-[140px]">{row.area}</td>
                   {row.cells.map((cell) => {
                     const tone =
-                      cell.pct >= 95
-                        ? 'bg-emerald-100 text-emerald-900 border-emerald-200'
-                        : cell.pct >= 85
-                          ? 'bg-amber-100 text-amber-900 border-amber-200'
-                          : 'bg-rose-100 text-rose-900 border-rose-200';
+                      cell.pct === null
+                        ? 'bg-slate-50 text-slate-400 border-slate-200'
+                        : cell.pct >= 95
+                          ? 'bg-emerald-100 text-emerald-900 border-emerald-200'
+                          : cell.pct >= 85
+                            ? 'bg-amber-100 text-amber-900 border-amber-200'
+                            : 'bg-rose-100 text-rose-900 border-rose-200';
                     return (
                       <td
                         key={`${row.area}-${cell.shift}`}
@@ -672,13 +719,15 @@ export const StripeOperationalAnalytics: React.FC<StripeOperationalAnalyticsProp
                           handleTipMove(
                             e,
                             `${row.area} · ${cell.shift}`,
-                            `Cumplimiento: ${cell.pct}% (${cell.fails} fallas de ${cell.total})`
+                            cell.pct === null
+                              ? 'Sin inspecciones registradas en este turno'
+                              : `Cumplimiento: ${cell.pct}% (${cell.fails} fallas de ${cell.total})`
                           )
                         }
                         onMouseLeave={() => setTip(null)}
                         className={`rounded-lg border px-2 py-2 text-center font-mono font-bold cursor-pointer transition-transform hover:scale-105 ${tone}`}
                       >
-                        {cell.pct}%
+                        {cell.pct === null ? '—' : `${cell.pct}%`}
                       </td>
                     );
                   })}

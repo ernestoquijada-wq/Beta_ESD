@@ -143,6 +143,11 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
     [plants, selectedPlantId]
   );
 
+  useEffect(() => {
+    const savedImage = activePlant?.config_mapa?.imageUrl;
+    setBlueprintUrl(typeof savedImage === 'string' ? savedImage : '');
+  }, [activePlant?.id_planta, activePlant?.config_mapa?.imageUrl]);
+
   const plantAreas = useMemo(
     () => (activePlant ? areas.filter((a) => a.id_planta === activePlant.id_planta) : areas),
     [areas, activePlant]

@@ -229,6 +229,38 @@ export function evaluateTenantScheduledNotifications(tenant, now = new Date()) {
     if (existingKeys.has(key)) continue;
     existingKeys.add(key);
 
+    const plantShifts = (tenant.turnosPlanta || []).filter(
+      (sh) => sh.activo !== false && (!sh.id_planta || sh.id_planta === asset.id_planta)
+    );
+    const areaScopedShifts = plantShifts.filter(
+      (sh) => sh.id_area_o_nodo && (sh.id_area_o_nodo === asset.id_area || sh.id_area_o_nodo === asset.org_node_id)
+    );
+    const plantObj = (tenant.plantas || []).find((p) => p.id_planta === asset.id_planta);
+    const activeShift = resolveActiveShift(
+      now,
+      areaScopedShifts.length > 0 ? areaScopedShifts : plantShifts,
+      plantObj?.timezone_iana || 'America/Mexico_City'
+    );
+    const hasShiftContact = Boolean(
+      activeShift && (activeShift.responsable_nombre || activeShift.responsable_email || activeShift.responsable_telefono)
+    );
+    const shiftContact = hasShiftContact
+      ? {
+          id_turno: activeShift.id_turno,
+          codigo_turno: activeShift.codigo_turno,
+          nombre_turno: activeShift.nombre_turno,
+          responsable_nombre: activeShift.responsable_nombre || null,
+          responsable_email: activeShift.responsable_email || null,
+          responsable_telefono: activeShift.responsable_telefono || null,
+          responsable_extension: activeShift.responsable_extension || null,
+          id_area_o_nodo: activeShift.id_area_o_nodo || null,
+        }
+      : null;
+
+    const contactSuffix = shiftContact?.responsable_nombre
+      ? ` · Resp. Turno ${shiftContact.codigo_turno}: ${shiftContact.responsable_nombre}${shiftContact.responsable_telefono ? ` (${shiftContact.responsable_telefono})` : ''}${shiftContact.responsable_extension ? ` Ext. ${shiftContact.responsable_extension}` : ''}`
+      : '';
+
     const ntf = {
       id_notificacion: `NTF-${asset.id_activo}-${tipoAlerta.slice(0, 3)}-${Math.abs(dueMs % 100000)}`,
       id_planta: asset.id_planta,
@@ -237,10 +269,15 @@ export function evaluateTenantScheduledNotifications(tenant, now = new Date()) {
       id_referencia: asset.id_formulario_default || '',
       tipo_alerta: tipoAlerta,
       titulo,
-      mensaje,
+      mensaje: `${mensaje}${contactSuffix}`,
       fecha_programada: asset.proxima_auditoria,
-      canal: 'IN_APP',
+      canal: shiftContact?.responsable_telefono
+        ? 'IN_APP_WHATSAPP_EMAIL'
+        : shiftContact?.responsable_email
+          ? 'IN_APP_EMAIL'
+          : 'IN_APP',
       destinatarios: rule?.notificar_roles || ['AUDITOR', 'SUPERVISOR'],
+      responsable_turno: shiftContact,
       estado: 'PENDIENTE',
       clave_idempotencia: key,
       fecha_creacion: now.toISOString()

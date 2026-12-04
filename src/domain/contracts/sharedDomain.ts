@@ -267,8 +267,12 @@ export interface SopDocumentDto {
   storage_uri: string;
   content_sha256: string;
   estado_indexacion: 'PENDING' | 'INDEXING' | 'READY' | 'FAILED' | 'ARCHIVED';
+  estado_documento?: 'BORRADOR' | 'EN_REVISION' | 'APROBADO' | 'OBSOLETO';
   total_chunks: number;
   vigente_desde: string;
+  vigente_hasta?: string | null;
+  aprobado_por?: string | null;
+  aprobado_at?: string | null;
   subido_por: string;
   updated_at: string;
   chunks_preview?: Array<{
@@ -284,6 +288,8 @@ export interface SopDocumentUploadPayload {
   formato_archivo: SopDocumentFormat;
   tipo_activo_target?: string | null;
   id_planta?: string | null;
+  estado_documento?: 'BORRADOR' | 'EN_REVISION' | 'APROBADO' | 'OBSOLETO';
+  vigente_hasta?: string | null;
   raw_text: string;
   file_name?: string;
 }
@@ -1333,10 +1339,13 @@ export interface CapaStructuredClosureInput {
   accion_correctiva_tipo?: CapaCorrectiveActionType | string;
   causa_raiz: string;
   acciones_correctivas: string;
+  tipo_activo?: string;
   lectura_post_mantisa?: number | null;
   lectura_post_exponente?: number | null;
+  lectura_post_voltios?: number | null;
   min_ohm?: number;
   max_ohm?: number;
+  max_volts?: number;
 }
 
 export interface CapaQualityGateResult {
@@ -1367,11 +1376,22 @@ export interface CapaTechnicalDraftResponse {
   ai_assisted_draft: true;
 }
 
+export interface CapaDiscussionCommentDto {
+  id: string;
+  author: string;
+  role: string;
+  body: string;
+  timestamp: string;
+}
+
 export interface CapaTicketDto {
   id_ticket: string;
   id_activo: string;
   id_planta: string;
   id_area?: string;
+  id_auditoria?: string;
+  turno?: string;
+  lectura_resumen?: string;
   origen?: string;
   estado: 'ABIERTO' | 'EN_PROCESO' | 'CERRADO';
   prioridad?: 'BAJA' | 'MEDIA' | 'ALTA' | 'CRITICA';
@@ -1387,9 +1407,12 @@ export interface CapaTicketDto {
   medicion_cierre_log10?: number | null;
   ai_quality_score?: number | null;
   ai_assisted_draft?: boolean;
+  sop_referencia?: string;
+  mfa_verified_at_utc?: string | null;
   reparado_por?: string;
   evidencia_url?: string;
   evidencias?: string[];
+  discussion_comments?: CapaDiscussionCommentDto[];
 }
 
 export interface CapaTicketsResponse {
@@ -1407,8 +1430,11 @@ export interface ResolveCapaTicketPayload {
   accion_correctiva_tipo?: CapaCorrectiveActionType;
   lectura_post_mantisa?: number | null;
   lectura_post_exponente?: number | null;
+  lectura_post_voltios?: number | null;
   ai_quality_score?: number;
   ai_assisted_draft?: boolean;
+  sop_referencia?: string;
+  step_up_mfa?: StepUpMfaEvidence;
   evidencia_url?: string;
   evidencias?: string[];
   medicion_cierre?: string;
@@ -1510,6 +1536,31 @@ export interface CertificateExportResponse {
   url?: string;
   fileName?: string;
   format?: ReportExportFormat;
+  sha256?: string;
+  generated_at?: string;
+  asset?: {
+    id_activo: string;
+    descripcion?: string;
+    plantName?: string;
+    estado_kpi?: string;
+  };
+  linked_sops?: Array<{ codigo: string; version: string; titulo: string }>;
+  audits?: Array<{
+    id_auditoria: string;
+    fecha: string;
+    dictamen: string;
+    lectura_resumen?: string;
+    instrument_id?: string | null;
+    auditor?: string;
+  }>;
+  tickets?: Array<{
+    id_ticket: string;
+    fecha_creacion: string;
+    estado: string;
+    causa_raiz?: string;
+    sop_referencia?: string;
+    mfa_verified_at_utc?: string | null;
+  }>;
   error?: string;
 }
 

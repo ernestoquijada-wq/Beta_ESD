@@ -265,17 +265,19 @@ export function resolveTriajeFindingAction(tenant, session, payload) {
     if (finding.id_ticket_capa) {
       return { success: true, finding, id_ticket_capa: finding.id_ticket_capa };
     }
-    const nextNum = (tenant.tickets || []).length + 101;
-    const idTicket = `TKT-${nextNum}`;
+    const idTicket = `TKT-TRJ-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
     const ticket = {
       id_ticket: idTicket,
       id_activo: finding.id_activo,
       id_planta: finding.id_planta,
+      id_area: asset?.id_area || 'AREA-GENERAL',
       estado: 'ABIERTO',
       origen: 'TRIAJE_QR',
+      prioridad: finding.motivo === 'DANO_FISICO' || finding.motivo === 'FALLA_OPERATIVA' ? 'ALTA' : 'MEDIA',
       sintoma_notas: `[Triaje QR ${finding.id_hallazgo} · ${finding.motivo}] Hallado en ${finding.ubicacion_encontrada} por ${finding.reportado_por_nombre}. ${finding.notas || ''}`.trim(),
       fecha_creacion: nowIso,
-      evidencias: finding.evidencia_foto_url ? [finding.evidencia_foto_url] : []
+      evidencias: finding.evidencia_foto_url ? [finding.evidencia_foto_url] : [],
+      evidencia_url: finding.evidencia_foto_url || undefined
     };
     tenant.tickets = Array.isArray(tenant.tickets) ? tenant.tickets : [];
     tenant.tickets.unshift(ticket);
@@ -317,6 +319,50 @@ function extractLog10(raw) {
   return null;
 }
 
+export function recomputeTenantPredictiveRisks(tenant) {
+  const activeAssets = (tenant.activos || []).filter((a) => a.estado !== 'BAJA');
+  const computed = [];
+  for (const asset of activeAssets) {
+    const res = computeAssetLifecycleProfile(tenant, asset.id_activo);
+    if (!res?.success || !res.profile) continue;
+    const p = res.profile;
+    const hasOpenCapa = (tenant.tickets || []).some(
+      (t) => t.id_activo === asset.id_activo && t.estado !== 'CERRADO'
+    );
+    const isRisky =
+      hasOpenCapa ||
+      asset.estado_kpi === 'FALLA' ||
+      p.nivel_riesgo === 'CRITICO_INMINENTE' ||
+      p.nivel_riesgo === 'ALTO' ||
+      p.nivel_riesgo === 'MEDIO';
+    if (!isRisky) continue;
+
+    const prob =
+      hasOpenCapa || asset.estado_kpi === 'FALLA'
+        ? 0.92
+        : p.nivel_riesgo === 'CRITICO_INMINENTE'
+          ? 0.88
+          : p.nivel_riesgo === 'ALTO'
+            ? 0.68
+            : 0.42;
+
+    computed.push({
+      id_activo: asset.id_activo,
+      descripcion: asset.descripcion,
+      tipo_activo: asset.tipo_activo,
+      id_planta: asset.id_planta,
+      ultima_lectura_log10: p.ultima_lectura_log10 ?? 7.0,
+      pendiente_log10_dia: p.pendiente_log10_dia ?? 0,
+      dias_estimados_ttf: hasOpenCapa || asset.estado_kpi === 'FALLA' ? 0 : (p.rul_dias_estimados ?? 30),
+      probabilidad_falla_30d: prob,
+      nivel_riesgo: hasOpenCapa || asset.estado_kpi === 'FALLA' ? 'CRITICO_INMINENTE' : p.nivel_riesgo
+    });
+  }
+  computed.sort((a, b) => a.dias_estimados_ttf - b.dias_estimados_ttf || b.probabilidad_falla_30d - a.probabilidad_falla_30d);
+  tenant.predictiveRisks = computed;
+  return computed;
+}
+
 export function computeAssetLifecycleProfile(tenant, idActivo) {
   const cleanId = String(idActivo || '').trim().toUpperCase();
   const asset = (tenant.activos || []).find((a) => String(a.id_activo).toUpperCase() === cleanId);
@@ -331,7 +377,12 @@ export function computeAssetLifecycleProfile(tenant, idActivo) {
   const findings = (tenant.triajeFindings || []).filter((f) => f.id_activo === asset.id_activo);
   const preventiveOrders = (tenant.preventiveOrders || []).filter((o) => o.id_activo === asset.id_activo);
 
-  const thresholdLog10 = 9.0;
+  const tipoUpper = String(asset.tipo_activo || '').toUpperCase();
+  const thresholdLog10 = tipoUpper.includes('IONIZ')
+    ? Number(Math.log10(35).toFixed(2))
+    : tipoUpper.includes('PULSERA') || tipoUpper.includes('CORREA')
+      ? Number(Math.log10(3.5e7).toFixed(2))
+      : 9.0;
   const nowMs = Date.now();
 
   // Muestras log10 de auditorías + tickets + riesgo predictivo

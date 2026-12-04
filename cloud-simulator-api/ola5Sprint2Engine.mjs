@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { isControlPlaneRole, normalizeControlPlaneRole } from './ola5Sprint1Engine.mjs';
+import { computeAssetLifecycleProfile } from './sprint3Engine.mjs';
 
 /**
  * ============================================================================
@@ -632,21 +633,35 @@ function buildFlatRecordsForDataset(db, tenant, dataset, planeScope = 'TENANT') 
   }
 
   if (dataset === 'CAPA') {
+    const lifecycleCache = new Map();
+    const getLifecycle = (assetId) => {
+      if (!assetId) return null;
+      if (!lifecycleCache.has(assetId)) {
+        const res = computeAssetLifecycleProfile(tenant, assetId);
+        lifecycleCache.set(assetId, res?.profile || null);
+      }
+      return lifecycleCache.get(assetId);
+    };
+    const nowMs = Date.now();
     return (tenant.tickets || []).map((t) => {
       const a = assetById.get(t.id_activo);
       const closed = String(t.estado || '').toUpperCase() === 'CERRADO';
+      const createdMs = Date.parse(t.fecha_creacion || '') || nowMs;
+      const endMs = closed && t.fecha_cierre ? Date.parse(t.fecha_cierre) || nowMs : nowMs;
+      const elapsedMinutes = Math.max(1, Math.round((endMs - createdMs) / 60000));
+      const lc = getLifecycle(t.id_activo);
       return {
         org_node: resolveAssetNodeName(a),
-        shift: t.turno || 'T1 (Matutino)',
+        shift: t.turno || 'Sin turno',
         asset_category: a?.tipo_activo || 'GENERAL',
         severity: t.prioridad || (closed ? 'MEDIA' : 'CRITICA'),
-        component: t.componente_afectado || 'SUPERFICIE_TAPETE',
+        component: t.componente_afectado || a?.tipo_activo || 'ACTIVO_EPA',
         plant: plantNameById.get(t.id_planta || a?.id_planta) || t.id_planta || 'Planta Principal',
         standard_pack: normalizeStandardPack(t.standard_pack_code || a?.standard_pack_code),
         passed: closed,
         failed: !closed,
-        cycle_minutes: closed ? 45 : 120,
-        mtbf_days: closed ? 65 : 22,
+        cycle_minutes: elapsedMinutes,
+        mtbf_days: Number(lc?.mtbf_dias ?? (closed ? 90 : 30)),
         weight: 1
       };
     });
@@ -654,20 +669,28 @@ function buildFlatRecordsForDataset(db, tenant, dataset, planeScope = 'TENANT') 
 
   if (dataset === 'RUL_MTBF') {
     return (tenant.activos || []).map((a) => {
-      const ticketCount = (tenant.tickets || []).filter((t) => t.id_activo === a.id_activo).length;
-      const mtbfDays = ticketCount > 0 ? Math.max(15, Math.round(180 / ticketCount)) : 180;
-      const isRisk = a.estado_kpi === 'FALLA' || a.estado_kpi === 'VENCIDO' || ticketCount >= 2;
+      const lc = computeAssetLifecycleProfile(tenant, a.id_activo)?.profile || null;
+      const mtbfDays = Number(lc?.mtbf_dias ?? 180);
+      const rulDays = lc?.rul_dias_estimados ?? null;
+      const riskLevel = lc?.riesgo_vida_util || 'OPTIMO';
+      const isRisk =
+        a.estado_kpi === 'FALLA' ||
+        a.estado_kpi === 'VENCIDO' ||
+        riskLevel === 'REEMPLAZO_INMINENTE' ||
+        riskLevel === 'PREVENTIVO_PROXIMO' ||
+        riskLevel === 'VIGILANCIA' ||
+        (rulDays !== null && rulDays <= 45);
       return {
         org_node: resolveAssetNodeName(a),
         shift: 'Ciclo Continuo',
         asset_category: a.tipo_activo || 'GENERAL',
-        severity: isRisk ? 'CRITICA' : 'NOMINAL',
-        component: a.tipo_activo === 'IONIZADOR' ? 'EMISOR_IONIZADOR' : 'SUPERFICIE_TAPETE',
+        severity: riskLevel === 'REEMPLAZO_INMINENTE' ? 'CRITICA' : isRisk ? 'ALTA' : 'NOMINAL',
+        component: a.tipo_activo === 'IONIZADOR' ? 'EMISOR_IONIZADOR' : a.tipo_activo || 'SUPERFICIE_TAPETE',
         plant: plantNameById.get(a.id_planta) || a.id_planta || 'Planta Principal',
         standard_pack: normalizeStandardPack(a.standard_pack_code),
         passed: !isRisk,
         failed: isRisk,
-        cycle_minutes: Number(a.frecuencia_dias || 7),
+        cycle_minutes: Number(rulDays ?? a.frecuencia_dias ?? 30),
         mtbf_days: mtbfDays,
         weight: 1
       };
@@ -713,6 +736,35 @@ function buildFlatRecordsForDataset(db, tenant, dataset, planeScope = 'TENANT') 
   }
 
   if (dataset === 'UX_FRICTION') {
+    const liveEvents = db.controlPlane?.uxFrictionEvents || [];
+    if (liveEvents.length > 0) {
+      const grouped = new Map();
+      for (const ev of liveEvents) {
+        const mod = ev.module_name || 'kiosco';
+        const comp = ev.event_type || ev.element_selector || 'UI';
+        const key = `${mod}::${comp}`;
+        const prev = grouped.get(key) || {
+          org_node: mod,
+          shift: 'Telemetría Real',
+          asset_category: mod,
+          severity: ev.event_type === 'VALIDATION_ERROR' || ev.event_type === 'RAGE_CLICK' ? 'ALTA' : 'MEDIA',
+          component: comp,
+          plant: ev.tenant_id || 'Pod Global',
+          standard_pack: 'ANSI_ESD_S2020',
+          passed: false,
+          failed: true,
+          cycle_minutes: 0,
+          mtbf_days: 60,
+          weight: 0,
+          _durSum: 0,
+        };
+        prev.weight += 1;
+        prev._durSum += Number(ev.duration_ms || 1500) / 1000;
+        prev.cycle_minutes = Number((prev._durSum / prev.weight).toFixed(2));
+        grouped.set(key, prev);
+      }
+      return Array.from(grouped.values()).map(({ _durSum, ...row }) => row);
+    }
     return (db.controlPlane?.uxFrictionTelemetry || []).map((u) => ({
       org_node: u.module_name || 'kiosco',
       shift: 'Sesión Web',

@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import { EsdAssetIcon, getEsdAssetCategoryMeta } from '../../shared/ui/EsdAssetIcon';
@@ -160,6 +161,10 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
   onDismissRecommendation,
   onOpenAssetLifecycle,
 }) => {
+  const { brandingTheme } = useEnterpriseContext();
+  const savedHotspotBgUrl = String(
+    (brandingTheme?.ui as Record<string, unknown> | undefined)?.hotspot_bg_url || ''
+  );
   const [activeTab, setActiveTab] = useState<DashboardTabKey>(resolveInitialTab);
   const [drawerStation, setDrawerStation] = useState<DashboardStationSummary | null>(null);
   const [paretoSlice, setParetoSlice] = useState<ParetoSliceKey>('ESTACION');
@@ -356,14 +361,19 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
       </div>
 
       {/* PESTAÑA 1: VISIÓN OPERATIVA (STRIPE ANALYTICS + TABLA FILTRADA EN VIVO) */}
-      {activeTab === 'operativa' && (
+      {activeTab === 'operativa' && (() => {
+        const scopedIds = new Set(baseScopedStationsOp.map((s) => s.id_activo));
+        const scopedAnalytics = analyticalRecords.filter((r) => scopedIds.has(r.id_activo));
+        const scopedTickets = rawTickets.filter((t) => scopedIds.has(t.id_activo));
+        const scopedRisks = predictiveRisks.filter((r) => scopedIds.has(r.id_activo));
+        return (
         <div className="space-y-4 w-full">
           <StripeOperationalAnalytics
             stations={baseScopedStationsOp}
-            analyticalRecords={analyticalRecords}
-            rawTickets={rawTickets}
+            analyticalRecords={scopedAnalytics}
+            rawTickets={scopedTickets}
             plantShifts={plantShifts}
-            predictiveRisks={predictiveRisks}
+            predictiveRisks={scopedRisks}
             activeKpiFilter={stripeKpiFilter}
             onToggleKpiFilter={(k) => setStripeKpiFilter((prev) => (prev === k ? null : k))}
           />
@@ -590,7 +600,8 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
           }
           />
         </div>
-      )}
+        );
+      })()}
 
       {/* PESTAÑA 2: PISO EN VIVO (HOTSPOTS) */}
       {activeTab === 'hotspots' && (
@@ -598,6 +609,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
           stations={stations}
           plantShifts={plantShifts}
           plantBadge={(plants[0]?.nombre_planta || 'AZTECA').split('·')[0].replace(/planta/i, '').trim().toUpperCase() || 'AZTECA'}
+          initialBackgroundUrl={savedHotspotBgUrl || undefined}
           onOpenStation={openStationDrawer}
           onSaveCoordinates={onSaveCoordinates}
           onSaveHotspotTheme={onSaveHotspotTheme}

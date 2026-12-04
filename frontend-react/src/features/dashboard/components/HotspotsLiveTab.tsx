@@ -76,6 +76,12 @@ export const HotspotsLiveTab: React.FC<HotspotsLiveTabProps> = ({
     Record<string, { badge_title?: string; headline?: string; x_pct?: number; y_pct?: number }>
   >({});
 
+  useEffect(() => {
+    if (initialBackgroundUrl) {
+      setBgUrl(initialBackgroundUrl);
+    }
+  }, [initialBackgroundUrl]);
+
   const hotspotNodes = useMemo<HotspotStationNode[]>(() => {
     return stations.map((st, idx) => {
       const ov = customOverrides[st.id_activo] || {};
@@ -194,8 +200,16 @@ export const HotspotsLiveTab: React.FC<HotspotsLiveTabProps> = ({
             ))}
           </div>
           {currentShiftObj && (
-            <span className="hidden xl:inline px-2 py-0.5 rounded bg-slate-950/35 border border-white/15 font-mono text-[10px] text-cyan-200">
+            <span
+              className="hidden xl:inline px-2 py-0.5 rounded bg-slate-950/35 border border-white/15 font-mono text-[10px] text-cyan-200"
+              title={
+                currentShiftObj.responsable_nombre
+                  ? `Responsable: ${currentShiftObj.responsable_nombre}${currentShiftObj.responsable_telefono ? ` · ${currentShiftObj.responsable_telefono}` : ''}${currentShiftObj.responsable_email ? ` · ${currentShiftObj.responsable_email}` : ''}`
+                  : undefined
+              }
+            >
               {currentShiftObj.nombre_turno} · {currentShiftObj.hora_inicio}–{currentShiftObj.hora_fin}
+              {currentShiftObj.responsable_nombre ? ` · 👤 ${currentShiftObj.responsable_nombre}` : ''}
             </span>
           )}
 

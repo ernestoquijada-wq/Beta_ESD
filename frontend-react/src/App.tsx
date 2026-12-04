@@ -64,6 +64,7 @@ import {
   CapaResolutionDrawer,
   type CapaMatchedSopCitation,
 } from './features/capa/components/CapaResolutionDrawer';
+import { downloadCertifiedStationPdf } from './shared/utils/certifiedPdfExporter';
 import { CapaWorkItemView } from './features/capa/components/CapaWorkItemView';
 import { DataHubEtlView } from './features/datahub/DataHubEtlView';
 import { SopLibraryView } from './features/sops/SopLibraryView';
@@ -474,6 +475,13 @@ const WorkspaceScreen: React.FC<{
         origen: t.origen || 'AUDITORIA',
         notas: t.sintoma_notas || '',
         fecha_creacion: String(t.fecha_creacion || '').slice(0, 10),
+        id_auditoria: t.id_auditoria,
+        turno: t.turno,
+        lectura_resumen: t.lectura_resumen,
+        evidencias: t.evidencias,
+        sop_referencia: t.sop_referencia,
+        mfa_verified_at_utc: t.mfa_verified_at_utc,
+        discussion_comments: t.discussion_comments,
       };
       if (t.estado === 'CERRADO') {
         return {
@@ -918,6 +926,15 @@ const WorkspaceScreen: React.FC<{
             actorEmail={session?.email}
             onBack={() => setCertifyingTicket(null)}
             onOpenAssetLifecycle={(assetId) => setLifecycleAssetId(assetId)}
+            onAddComment={
+              repositories.capa.addComment
+                ? async (payload) => {
+                    const res = await repositories.capa.addComment!(payload);
+                    if (res?.success) await loadDomainData();
+                    return res;
+                  }
+                : undefined
+            }
             onUploadPhoto={(payload) => repositories.storage.uploadEvidenceBlob(payload)}
             onResolve={async (payload) => {
               const res = await repositories.capa.resolveTicket({
@@ -929,8 +946,11 @@ const WorkspaceScreen: React.FC<{
                 accion_correctiva_tipo: payload.accion_correctiva_tipo,
                 lectura_post_mantisa: payload.lectura_post_mantisa,
                 lectura_post_exponente: payload.lectura_post_exponente,
+                lectura_post_voltios: payload.lectura_post_voltios,
                 ai_quality_score: payload.ai_quality_score,
                 ai_assisted_draft: payload.ai_assisted_draft,
+                sop_referencia: payload.sop_referencia,
+                step_up_mfa: payload.step_up_mfa,
                 medicion_cierre: payload.medicion_cierre,
                 medicion_cierre_log10: payload.medicion_cierre_log10,
                 evidencias: payload.evidencias,
@@ -1197,11 +1217,13 @@ const WorkspaceScreen: React.FC<{
           await repositories.admin.saveBranding({
             ui: { hotspot_bg_url: bgUrl },
           });
+          await revalidateWorkspace({ forceRefresh: true });
         }}
         onPersistBiConfig={async (cfg) => {
           await repositories.admin.saveBranding({
             ui: { bi_builder_config: cfg },
           });
+          await revalidateWorkspace({ forceRefresh: true });
         }}
         onQuickExportDataset={async (dataset, destination = 'CSV_DOWNLOAD') => {
           const res = await repositories.datahub.exportReport({
@@ -1234,6 +1256,23 @@ const WorkspaceScreen: React.FC<{
             override: req.override,
           });
           if (res?.success) {
+            if (req.format === 'PDF' && res.sha256 && res.asset) {
+              downloadCertifiedStationPdf({
+                idActivo: res.asset.id_activo || req.id_activo,
+                descripcion: res.asset.descripcion,
+                plantName: res.asset.plantName,
+                estadoKpi: res.asset.estado_kpi,
+                sha256: res.sha256,
+                generatedAt: res.generated_at || new Date().toISOString(),
+                linkedSops: res.linked_sops,
+                audits: res.audits,
+                tickets: res.tickets,
+              });
+              toast.success(`Certificado PDF ${req.id_activo} descargado`, {
+                description: `Sello SHA-256: ${res.sha256.slice(0, 16)}…`,
+              });
+              return;
+            }
             if (res.url) {
               const a = document.createElement('a');
               a.href = res.url;

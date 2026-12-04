@@ -3,6 +3,7 @@ import { Toaster, toast } from 'sonner';
 import { createEnterpriseRepositoryContainer } from '../adapters/RepositoryContainer';
 import { IEnterpriseRepositories } from '../contracts/IRepositories';
 import {
+  BrandingThemeConfig,
   CorporateJwtClaims,
   CorporateUserSession,
   DashboardKpiSnapshot,
@@ -58,6 +59,7 @@ interface EnterpriseContextValue {
   isRevalidating: boolean;
   lastSyncedAt: string | null;
   revalidateWorkspace: (options?: { forceRefresh?: boolean; id_planta?: string }) => Promise<void>;
+  brandingTheme: BrandingThemeConfig | null;
   featureFlags: TenantFeatureFlagsConfig | null;
   etlProfiles: SavedEtlProfile[];
   themeMode: ThemeMode;
@@ -98,6 +100,7 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
   const [entitlements, setEntitlements] = useState<TenantEntitlements | null>(null);
   const [workspaceCatalogs, setWorkspaceCatalogs] = useState<WorkspaceCatalogs>(EMPTY_CATALOGS);
   const [kpiSnapshot, setKpiSnapshot] = useState<DashboardKpiSnapshot | null>(null);
+  const [brandingTheme, setBrandingTheme] = useState<BrandingThemeConfig | null>(null);
   const [featureFlags, setFeatureFlags] = useState<TenantFeatureFlagsConfig | null>(null);
   const [etlProfiles, setEtlProfiles] = useState<SavedEtlProfile[]>([]);
   const [isLoadingAuth, setIsLoadingAuth] = useState<boolean>(true);
@@ -140,6 +143,9 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
         setKpiSnapshot(payload.kpiSnapshot);
       }
 
+      if (payload.brandingTheme) {
+        setBrandingTheme(payload.brandingTheme);
+      }
       const brandingUpdates = extractBrandingUpdates(payload.brandingTheme);
       if (brandingUpdates.featureFlags) setFeatureFlags(brandingUpdates.featureFlags);
       if (brandingUpdates.etlProfiles) setEtlProfiles(brandingUpdates.etlProfiles);
@@ -404,6 +410,7 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
       isRevalidating,
       lastSyncedAt,
       revalidateWorkspace,
+      brandingTheme,
       featureFlags,
       etlProfiles,
       themeMode,
@@ -440,6 +447,7 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
       isRevalidating,
       lastSyncedAt,
       revalidateWorkspace,
+      brandingTheme,
       featureFlags,
       etlProfiles,
       themeMode,

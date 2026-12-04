@@ -41,11 +41,16 @@ import {
   computeQrTriajeHmacSync,
   getTenantTriajePolicy,
   locateAssetAcrossTenants,
+  recomputeTenantPredictiveRisks,
   resolvePublicTriajeContext,
   resolveTriajeFindingAction,
   schedulePreventiveOrderRecord,
   submitTriajeFindingRecord
 } from './sprint3Engine.mjs';
+import {
+  persistEvidenceToLocalVault,
+  resolveLocalVaultFile
+} from './vaultStorageEngine.mjs';
 import {
   acknowledgeRtlsTagAlert,
   authenticateRtlsGateway,
@@ -382,15 +387,27 @@ function computeKpiSnapshot(tenant, siteScope) {
 
 function recordAuditEvent(tenant, session, modulo, accion, detalle) {
   tenant.auditLogs = Array.isArray(tenant.auditLogs) ? tenant.auditLogs : [];
+  const prevHash = tenant.auditLogs[0]?.record_hash || 'GENESIS_WORM_SHA256';
+  const idEvento = `EVT-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const fecha = new Date().toISOString();
+  const usuario = session?.email || 'sistema@local';
+  const cleanDetail = String(detalle || '');
+  const recordHash = crypto
+    .createHash('sha256')
+    .update(`${prevHash}|${idEvento}|${fecha}|${usuario}|${modulo}|${accion}|${cleanDetail}`)
+    .digest('hex');
+
   tenant.auditLogs.unshift({
-    id_evento: `EVT-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
-    fecha: new Date().toISOString(),
-    usuario: session?.email || 'sistema@local',
+    id_evento: idEvento,
+    fecha,
+    usuario,
     modulo,
     accion,
-    detalle: String(detalle || '')
+    detalle: cleanDetail,
+    prev_record_hash: prevHash,
+    record_hash: recordHash
   });
-  if (tenant.auditLogs.length > 300) tenant.auditLogs = tenant.auditLogs.slice(0, 300);
+  if (tenant.auditLogs.length > 5000) tenant.auditLogs = tenant.auditLogs.slice(0, 5000);
 }
 
 function enrichAssetForUi(asset, tenant) {
@@ -629,7 +646,11 @@ async function handleRpcOperation(db, operation, args, ctx) {
       if (asset) {
         asset.coord_x = Number(x);
         asset.coord_y = Number(y);
-        if (areaId) asset.id_area = areaId;
+        if (areaId) {
+          asset.id_area = areaId;
+          const areaObj = (tenant.areas || []).find((a) => a.id_area === areaId);
+          if (areaObj?.nombre_area) asset.nombre_area = areaObj.nombre_area;
+        }
       }
       db.syncVersion = Date.now();
       saveDatabase(db);
@@ -786,6 +807,23 @@ async function handleRpcOperation(db, operation, args, ctx) {
       }
       activo.estado_kpi = hasFailure ? 'FALLA' : 'CUMPLE';
 
+      const rawEvidences = [];
+      if (Array.isArray(payload.evidencias)) rawEvidences.push(...payload.evidencias);
+      if (payload.evidencia_url) rawEvidences.push(payload.evidencia_url);
+      const persistedEvidenceUrls = [];
+      for (const rawEv of Array.from(new Set(rawEvidences.filter(Boolean)))) {
+        const s = String(rawEv).trim();
+        if (s.startsWith('data:')) {
+          const v = persistEvidenceToLocalVault(db, tenant, session, {
+            base64Data: s,
+            fileName: `${auditId}_${activo.id_activo}.png`
+          });
+          persistedEvidenceUrls.push(v.storage_url);
+        } else {
+          persistedEvidenceUrls.push(s);
+        }
+      }
+
       tenant.auditorias.unshift({
         id_auditoria: auditId,
         id_activo: activo.id_activo,
@@ -802,6 +840,8 @@ async function handleRpcOperation(db, operation, args, ctx) {
         turno,
         minutos_ciclo: Math.max(1, Number(payload.minutos_ciclo || 2)),
         motivo: hasFailure ? (payload.notas_generales || 'Desviación normativa S20.20') : 'Cumplimiento nominal',
+        evidencia_url: persistedEvidenceUrls[0] || undefined,
+        evidencias: persistedEvidenceUrls,
         respuestas: answers
       });
 
@@ -809,25 +849,38 @@ async function handleRpcOperation(db, operation, args, ctx) {
 
       let ticketId = null;
       if (hasFailure) {
-        ticketId = `TKT-${Math.floor(200 + Math.random() * 900)}`;
+        ticketId = `TKT-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
         const failedSummary = answers
           .filter((a) => a.cumple === false)
           .map((a) => `${a.id_pregunta}: ${a.valor_medido}`)
           .join(' | ');
+        const combinedNotes = [
+          payload.notas_generales ? String(payload.notas_generales).trim() : '',
+          `Falla detectada en ${modo}: ${failedSummary || 'Fuera de tolerancia S20.20'}.`
+        ]
+          .filter(Boolean)
+          .join(' — ');
         tenant.tickets.unshift({
           id_ticket: ticketId,
           id_activo: activo.id_activo,
           id_planta: activo.id_planta,
           id_area: activo.id_area,
+          id_auditoria: auditId,
+          turno,
+          lectura_resumen: lecturaResumen,
           origen: modo,
           estado: 'ABIERTO',
           prioridad: 'ALTA',
           fecha_creacion: nowIso,
-          sintoma_notas: payload.notas_generales || `Falla detectada en ${modo}: ${failedSummary || 'Fuera de tolerancia S20.20'}.`,
+          sintoma_notas: combinedNotes,
+          evidencia_url: persistedEvidenceUrls[0] || undefined,
+          evidencias: persistedEvidenceUrls,
+          discussion_comments: [],
           causa_raiz: '',
           acciones_correctivas: ''
         });
       }
+      recomputeTenantPredictiveRisks(tenant);
       recordAuditEvent(tenant, session, 'KIOSCO', `${modo}_${hasFailure ? 'FALLA' : 'CUMPLE'}`, `${auditId} en ${activo.id_activo} (${lecturaResumen})`);
       await dispatchTenantWebhookEvent(tenant, 'audit.completed', {
         id_auditoria: auditId,
@@ -896,12 +949,14 @@ async function handleRpcOperation(db, operation, args, ctx) {
       if (typeof payload.medicion_cierre_log10 === 'number') {
         ticket.medicion_cierre_log10 = payload.medicion_cierre_log10;
       }
+      if (payload.sop_referencia) ticket.sop_referencia = String(payload.sop_referencia).trim();
       if (Array.isArray(payload.evidencias)) {
-        ticket.evidencias = payload.evidencias;
-        ticket.evidencia_url = payload.evidencias[0] || ticket.evidencia_url;
+        const merged = Array.from(new Set([...(ticket.evidencias || []), ...payload.evidencias.filter(Boolean)]));
+        ticket.evidencias = merged;
+        ticket.evidencia_url = merged[0] || ticket.evidencia_url;
       } else if (payload.evidencia_url) {
         ticket.evidencia_url = payload.evidencia_url;
-        ticket.evidencias = [payload.evidencia_url];
+        ticket.evidencias = Array.from(new Set([...(ticket.evidencias || []), payload.evidencia_url]));
       }
       ticket.estado = targetState;
       if (ticket.estado === 'CERRADO') {
@@ -911,11 +966,19 @@ async function handleRpcOperation(db, operation, args, ctx) {
         ticket.reparado_por = session.email;
         const asset = tenant.activos.find((a) => a.id_activo === ticket.id_activo);
         if (asset) {
-          asset.estado_kpi = 'CUMPLE';
-          if (ticket.medicion_cierre) asset.ultima_lectura = ticket.medicion_cierre;
+          if (ticket.accion_correctiva_tipo === 'BAJA_ACTIVO') {
+            asset.estado = 'BAJA';
+            asset.estado_kpi = 'BAJA';
+            asset.ultima_lectura = 'BAJA DEFINITIVA';
+          } else {
+            asset.estado = 'ACTIVO';
+            asset.estado_kpi = 'CUMPLE';
+            if (ticket.medicion_cierre) asset.ultima_lectura = ticket.medicion_cierre;
+          }
         }
+        recomputeTenantPredictiveRisks(tenant);
       }
-      recordAuditEvent(tenant, session, 'CAPA', 'RESOLVER_TICKET', `${ticket.id_ticket} (${ticket.id_activo}) -> ${ticket.estado}`);
+      recordAuditEvent(tenant, session, 'CAPA', 'RESOLVER_TICKET', `${ticket.id_ticket} (${ticket.id_activo}) -> ${ticket.estado}${ticket.sop_referencia ? ` [${ticket.sop_referencia}]` : ''}`);
       if (ticket.estado === 'CERRADO') {
         await dispatchTenantWebhookEvent(tenant, 'capa.closed', {
           id_ticket: ticket.id_ticket,
@@ -928,6 +991,28 @@ async function handleRpcOperation(db, operation, args, ctx) {
       db.syncVersion = Date.now();
       saveDatabase(db);
       return { success: true, id: ticket.id_ticket, message: `Ticket ${ticket.id_ticket} certificado y actualizado a ${ticket.estado}.` };
+    }
+
+    case 'addCapaComment': {
+      assertTenantWritable(tenant);
+      const p = args[0] || {};
+      const ticket = (tenant.tickets || []).find((t) => t.id_ticket === p.id_ticket);
+      if (!ticket) return { success: false, error: 'Ticket CAPA no encontrado.' };
+      const body = String(p.body || '').trim();
+      if (!body) return { success: false, error: 'El comentario no puede estar vacío.' };
+      const comment = {
+        id: `CMT-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+        author: session.email,
+        role: session.rol || 'USUARIO',
+        body,
+        timestamp: new Date().toISOString()
+      };
+      ticket.discussion_comments = Array.isArray(ticket.discussion_comments) ? ticket.discussion_comments : [];
+      ticket.discussion_comments.unshift(comment);
+      recordAuditEvent(tenant, session, 'CAPA', 'COMENTARIO_WORK_ITEM', `${ticket.id_ticket}: ${body.slice(0, 80)}`);
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return { success: true, comment, discussion_comments: ticket.discussion_comments };
     }
 
     /* ── DataHub ETL ── */
@@ -1439,41 +1524,87 @@ async function handleRpcOperation(db, operation, args, ctx) {
     case 'generateStationCertificate': {
       const reqPayload = args[0] || {};
       const assetId = reqPayload.id_activo || 'ESTACION';
-      const fmt = String(reqPayload.format || 'PDF').toUpperCase();
+      const policy = tenant.reportExportPolicy || {
+        default_format: 'PDF',
+        time_scope: 'LAST_90_DAYS',
+        max_records_per_section: 25,
+        sections: { general_info: true, technical_readings: true, capa_resolutions: true }
+      };
+      const fmt = String(reqPayload.format || policy.default_format || 'PDF').toUpperCase();
+      const timeScope = String(reqPayload.override?.time_scope || policy.time_scope || 'LAST_90_DAYS').toUpperCase();
+      const maxRecs = Math.max(5, Math.min(200, Number(policy.max_records_per_section || 25)));
+      const nowMs = Date.now();
+      const cutoffMs =
+        timeScope === 'LAST_30_DAYS'
+          ? nowMs - 30 * 86400000
+          : timeScope === 'LAST_90_DAYS'
+            ? nowMs - 90 * 86400000
+            : timeScope === 'LAST_12_MONTHS'
+              ? nowMs - 365 * 86400000
+              : 0;
+      const withinScope = (iso) => !cutoffMs || (Date.parse(iso || '') || 0) >= cutoffMs;
+
       const asset = (tenant.activos || []).find((a) => a.id_activo === assetId);
       const enriched = asset ? enrichAssetForUi(asset, tenant) : null;
-      const audits = (tenant.auditorias || []).filter((au) => au.id_activo === assetId).slice(0, 15);
-      const tickets = (tenant.tickets || []).filter((t) => t.id_activo === assetId).slice(0, 15);
+      const auditsRaw = (tenant.auditorias || []).filter((au) => au.id_activo === assetId && withinScope(au.fecha));
+      const audits = (timeScope === 'LAST_10_AUDITS' ? auditsRaw.slice(0, 10) : auditsRaw.slice(0, maxRecs));
+      const tickets = (tenant.tickets || [])
+        .filter((t) => t.id_activo === assetId && withinScope(t.fecha_creacion))
+        .slice(0, maxRecs);
       const plant = (tenant.plantas || []).find((p) => p.id_planta === asset?.id_planta);
-      const sections = reqPayload.override?.sections || { general_info: true, technical_readings: true, capa_resolutions: true };
+      const linkedSops = (tenant.sopDocuments || []).filter(
+        (d) =>
+          (d.estado_documento || 'APROBADO') !== 'OBSOLETO' &&
+          (!d.tipo_activo_target || d.tipo_activo_target === asset?.tipo_activo)
+      );
+      const sections = reqPayload.override?.sections || policy.sections || { general_info: true, technical_readings: true, capa_resolutions: true };
+      const generatedAt = new Date().toISOString();
+      const sealPayload = JSON.stringify({
+        tenant_id: tenantId,
+        assetId,
+        generatedAt,
+        audits: audits.map((a) => a.id_auditoria),
+        tickets: tickets.map((t) => ({ id: t.id_ticket, estado: t.estado, sop: t.sop_referencia || null, mfa: t.mfa_verified_at_utc || null })),
+        sops: linkedSops.map((s) => `${s.codigo_documento}@v${s.version_doc}`)
+      });
+      const certificateSha256 = crypto.createHash('sha256').update(sealPayload).digest('hex');
 
       if (fmt === 'XLSX') {
         const csvLines = [
-          'Seccion,Fecha,ID,Detalle,Resultado',
+          'Seccion,Fecha,ID,Detalle,SOP_o_Instrumento,Resultado,Sello_SHA256',
           ...(sections.general_info && enriched
-            ? [`GENERAL,${new Date().toISOString().slice(0, 10)},${enriched.id_activo},"${enriched.descripcion} (${plant?.nombre_planta || ''})",${enriched.estado_kpi}`]
+            ? [`GENERAL,${generatedAt.slice(0, 10)},${enriched.id_activo},"${enriched.descripcion} (${plant?.nombre_planta || ''})","${linkedSops.map((s) => `${s.codigo_documento} v${s.version_doc}`).join('; ') || 'ANSI/ESD S20.20'}",${enriched.estado_kpi},${certificateSha256.slice(0, 16)}`]
             : []),
           ...(sections.technical_readings
-            ? audits.map((au) => `LECTURA,${String(au.fecha).slice(0, 10)},${au.id_auditoria},"${au.lectura_resumen || au.valor_log10 || 'N/A'} (${au.modo_ejecucion || 'AUDITORIA'})",${au.dictamen}`)
+            ? audits.map((au) => `LECTURA,${String(au.fecha).slice(0, 10)},${au.id_auditoria},"${au.lectura_resumen || au.valor_log10 || 'N/A'} (${au.modo_ejecucion || 'AUDITORIA'})","${au.instrument_id || 'N/A'}",${au.dictamen},${certificateSha256.slice(0, 16)}`)
             : []),
           ...(sections.capa_resolutions
-            ? tickets.map((t) => `CAPA,${String(t.fecha_creacion).slice(0, 10)},${t.id_ticket},"RCA: ${(t.causa_raiz || 'Pendiente').replace(/"/g, '""')}",${t.estado}`)
+            ? tickets.map((t) => `CAPA,${String(t.fecha_creacion).slice(0, 10)},${t.id_ticket},"RCA: ${(t.causa_raiz || 'Pendiente').replace(/"/g, '""')}","${t.sop_referencia || 'S20.20'}${t.mfa_verified_at_utc ? ' · MFA OK' : ''}",${t.estado},${certificateSha256.slice(0, 16)}`)
             : [])
         ].join('\n');
         return {
           success: true,
           fileName: `Expediente_S2020_${assetId}.csv`,
           format: 'XLSX',
+          sha256: certificateSha256,
+          linked_sops: linkedSops.map((s) => ({ codigo: s.codigo_documento, version: s.version_doc, titulo: s.titulo })),
           url: `data:text/csv;charset=utf-8,${encodeURIComponent(csvLines)}`
         };
       }
 
-      const htmlReport = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Certificado ANSI/ESD S20.20 · ${assetId}</title><style>body{font-family:system-ui,sans-serif;max-width:860px;margin:24px auto;color:#0f172a;padding:20px}h1{font-size:20px;color:#1e40af;border-bottom:2px solid #1e40af;padding-bottom:8px}h2{font-size:14px;margin-top:20px;color:#334155;text-transform:uppercase}table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}th{background:#f1f5f9}.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-weight:700;font-size:11px;background:#dcfce7;color:#166534}</style></head><body><h1>Certificado Oficial de Trazabilidad ANSI/ESD S20.20</h1><p><strong>Organización:</strong> ${tenant.razon_social} (${tenant.tenant_id}) · <strong>Emitido:</strong> ${new Date().toISOString()}</p>${sections.general_info && enriched ? `<h2>1. Información General y Vigencia</h2><table><tr><th>Estación</th><td>${enriched.id_activo} — ${enriched.descripcion}</td><th>Estatus S20.20</th><td><span class="badge">${enriched.estado_kpi}</span></td></tr><tr><th>Planta / Área</th><td>${plant?.nombre_planta || enriched.id_planta} · ${enriched.nombre_area || enriched.id_area}</td><th>Protocolo</th><td>${enriched.protocolo_nombre}</td></tr><tr><th>Última Lectura</th><td>${enriched.ultima_lectura || 'Sin registro'}</td><th>Próxima Vigencia</th><td>${String(enriched.proxima_auditoria || 'N/A').slice(0, 10)}</td></tr></table>` : ''}${sections.technical_readings ? `<h2>2. Lecturas Técnicas y Auditorías (${audits.length})</h2><table><thead><tr><th>Folio</th><th>Fecha</th><th>Modo</th><th>Lectura</th><th>Dictamen</th><th>Auditor</th></tr></thead><tbody>${audits.map((au) => `<tr><td>${au.id_auditoria}</td><td>${String(au.fecha).slice(0, 10)}</td><td>${au.modo_ejecucion || 'AUDITORIA'}</td><td>${au.lectura_resumen || au.valor_log10 || 'N/A'}</td><td>${au.dictamen}</td><td>${au.auditor}</td></tr>`).join('') || '<tr><td colspan="6">Sin auditorías registradas</td></tr>'}</tbody></table>` : ''}${sections.capa_resolutions ? `<h2>3. Historial de Resoluciones CAPA (${tickets.length})</h2><table><thead><tr><th>Ticket</th><th>Fecha</th><th>Estado</th><th>Causa Raíz</th><th>Acción Correctiva</th></tr></thead><tbody>${tickets.map((t) => `<tr><td>${t.id_ticket}</td><td>${String(t.fecha_creacion).slice(0, 10)}</td><td>${t.estado}</td><td>${t.causa_raiz || '—'}</td><td>${t.acciones_correctivas || '—'}</td></tr>`).join('') || '<tr><td colspan="5">Sin incidencias CAPA</td></tr>'}</tbody></table>` : ''}</body></html>`;
+      const certHtml = `<!doctype html><html lang="es"><head><meta charset="utf-8"/><title>Certificado ANSI/ESD S20.20 - ${assetId}</title></head><body style="font-family:sans-serif;padding:24px;color:#0f172a"><h1>Certificado Normativo ANSI/ESD S20.20 · ${assetId}</h1><p><strong>Organización:</strong> ${tenant.razon_social} · <strong>Planta:</strong> ${plant?.nombre_planta || 'N/A'} · <strong>Alcance:</strong> ${timeScope}</p><p><strong>SOPs Aplicables:</strong> ${linkedSops.map((s) => `${s.codigo_documento} v${s.version_doc}`).join(', ') || 'ANSI/ESD S20.20 Base'}</p><p style="font-family:monospace;font-size:11px;background:#f1f5f9;padding:8px">SHA-256 WORM Seal: ${certificateSha256} · Emitido: ${generatedAt}</p></body></html>`;
       return {
         success: true,
         fileName: `Certificado_S2020_${assetId}.html`,
         format: 'PDF',
-        url: `data:text/html;charset=utf-8,${encodeURIComponent(htmlReport)}`
+        sha256: certificateSha256,
+        generated_at: generatedAt,
+        asset: enriched,
+        plant_name: plant?.nombre_planta || '',
+        audits,
+        tickets,
+        linked_sops: linkedSops.map((s) => ({ codigo: s.codigo_documento, version: s.version_doc, titulo: s.titulo })),
+        url: `data:text/html;charset=utf-8,${encodeURIComponent(certHtml)}`
       };
     }
 
@@ -1751,11 +1882,17 @@ async function handleRpcOperation(db, operation, args, ctx) {
     case 'uploadEvidenceBlob': {
       assertTenantWritable(tenant);
       const p = args[0] || {};
-      const sha256 = crypto.createHash('sha256').update(String(p.base64Data || p.fileName || '')).digest('hex');
+      const vaultRec = persistEvidenceToLocalVault(db, tenant, session, {
+        base64Data: p.base64Data || p.fileName || '',
+        fileName: p.fileName || 'evidence.png',
+        mimeType: p.mimeType || 'image/png'
+      });
+      saveDatabase(db);
       return {
         success: true,
-        url: `s3://esd-evidences-local/${tenant.tenant_id}/${p.id_ticket || 'CAPA'}/${p.fileName || 'evidence.png'}`,
-        sha256,
+        vault_id: vaultRec.vault_id,
+        url: vaultRec.storage_url,
+        sha256: vaultRec.sha256,
         provider: tenant.storageConfig?.storage_provider || 'MANAGED_S3_KMS'
       };
     }
@@ -1764,8 +1901,13 @@ async function handleRpcOperation(db, operation, args, ctx) {
       assertRole(session, ['SUPERVISOR', 'CLIENT_ADMIN', 'ADMIN']);
       assertTenantWritable(tenant);
       const p = args[0] || {};
-      const sha256 = crypto.createHash('sha256').update(String(p.base64Data || p.fileName || '')).digest('hex');
-      return { success: true, url: `s3://esd-sops-local/${tenant.tenant_id}/${p.fileName || 'sop.pdf'}`, sha256 };
+      const vaultRec = persistEvidenceToLocalVault(db, tenant, session, {
+        base64Data: p.base64Data || p.fileName || '',
+        fileName: p.fileName || 'sop.pdf',
+        mimeType: p.mimeType || 'application/pdf'
+      });
+      saveDatabase(db);
+      return { success: true, vault_id: vaultRec.vault_id, url: vaultRec.storage_url, sha256: vaultRec.sha256 };
     }
 
     case 'getSignedPreviewUrl':
@@ -1928,14 +2070,32 @@ async function handleRpcOperation(db, operation, args, ctx) {
 
       tenant.sopDocuments = Array.isArray(tenant.sopDocuments) ? tenant.sopDocuments : [];
       tenant.sopChunks = Array.isArray(tenant.sopChunks) ? tenant.sopChunks : [];
-      // Reemplaza versión previa con mismo código+versión
+      // Versionado documental: marca versiones previas del mismo código como OBSOLETO y solo reemplaza chunks del mismo idSopDoc o versiones obsoletas
+      const obsoletedIds = new Set();
+      for (const prevDoc of tenant.sopDocuments) {
+        if (prevDoc.codigo_documento === codigo && prevDoc.version_doc !== version) {
+          prevDoc.estado_documento = 'OBSOLETO';
+          obsoletedIds.add(prevDoc.id_sop_doc);
+        }
+      }
       tenant.sopDocuments = tenant.sopDocuments.filter(
         (d) => !(d.codigo_documento === codigo && d.version_doc === version)
       );
-      tenant.sopChunks = tenant.sopChunks.filter((c) => c.source_doc_id !== codigo);
+      tenant.sopChunks = tenant.sopChunks.filter(
+        (c) => c.id_sop_doc !== idSopDoc && !obsoletedIds.has(c.id_sop_doc)
+      );
 
       const nowIso = new Date().toISOString();
       const sopStandardPack = normalizeStandardPack(p.standard_pack_code);
+      const estadoDoc = ['BORRADOR', 'EN_REVISION', 'APROBADO', 'OBSOLETO'].includes(String(p.estado_documento || '').toUpperCase())
+        ? String(p.estado_documento).toUpperCase()
+        : 'APROBADO';
+      const vigenteHasta = String(p.vigente_hasta || '').trim() || new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
+      const vaultSop = persistEvidenceToLocalVault(db, tenant, session, {
+        content: rawText,
+        fileName: `${idSopDoc}.${formato.toLowerCase()}`,
+        mimeType: 'text/plain'
+      });
       for (const ch of chunks) {
         ch.standard_pack_code = sopStandardPack;
       }
@@ -1949,21 +2109,49 @@ async function handleRpcOperation(db, operation, args, ctx) {
         version_doc: version,
         formato_archivo: formato,
         tipo_activo_target: p.tipo_activo_target || null,
-        storage_uri: `s3://esd-sops/${tenantId}/${idSopDoc}.${formato.toLowerCase()}`,
+        storage_uri: vaultSop.storage_url,
         content_sha256: contentSha,
-        estado_indexacion: 'READY',
+        estado_documento: estadoDoc,
+        estado_indexacion: estadoDoc === 'APROBADO' ? 'READY' : 'PENDING_APPROVAL',
         total_chunks: chunks.length,
         vigente_desde: nowIso.slice(0, 10),
+        vigente_hasta: vigenteHasta,
+        aprobado_por: estadoDoc === 'APROBADO' ? session.email : null,
         subido_por: session.email,
         updated_at: nowIso,
         chunks_preview: chunks.slice(0, 5).map((c) => ({ section_ref: c.section_ref, chunk_text: c.chunk_text }))
       };
 
       tenant.sopDocuments.unshift(docRecord);
-      tenant.sopChunks.push(...chunks);
-      recordAuditEvent(tenant, session, 'SOPS', 'INDEXAR_SOP', `${codigo} v${version} (${chunks.length} chunks RLS)`);
+      if (estadoDoc === 'APROBADO') {
+        tenant.sopChunks.push(...chunks);
+      }
+      recordAuditEvent(tenant, session, 'SOPS', 'INDEXAR_SOP', `${codigo} v${version} [${estadoDoc}] (${chunks.length} chunks RLS)`);
       saveDatabase(db);
-      return { success: true, document: docRecord, chunks_indexed: chunks.length };
+      return { success: true, document: docRecord, chunks_indexed: estadoDoc === 'APROBADO' ? chunks.length : 0 };
+    }
+
+    case 'updateTenantSopStatus': {
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'SUPERVISOR']);
+      assertTenantWritable(tenant);
+      const p = args[0] || {};
+      const doc = (tenant.sopDocuments || []).find((d) => d.id_sop_doc === p.id_sop_doc);
+      if (!doc) return { success: false, error: 'Documento SOP no encontrado.' };
+      const nextStatus = String(p.estado_documento || 'APROBADO').toUpperCase();
+      if (!['BORRADOR', 'EN_REVISION', 'APROBADO', 'OBSOLETO'].includes(nextStatus)) {
+        return { success: false, error: 'Estado documental inválido.' };
+      }
+      doc.estado_documento = nextStatus;
+      doc.estado_indexacion = nextStatus === 'APROBADO' ? 'READY' : 'PENDING_APPROVAL';
+      if (nextStatus === 'APROBADO') doc.aprobado_por = session.email;
+      if (p.vigente_hasta) doc.vigente_hasta = String(p.vigente_hasta).slice(0, 10);
+      doc.updated_at = new Date().toISOString();
+      if (nextStatus === 'OBSOLETO') {
+        tenant.sopChunks = (tenant.sopChunks || []).filter((c) => c.id_sop_doc !== doc.id_sop_doc);
+      }
+      recordAuditEvent(tenant, session, 'SOPS', 'ACTUALIZAR_ESTADO_SOP', `${doc.codigo_documento} v${doc.version_doc} -> ${nextStatus}`);
+      saveDatabase(db);
+      return { success: true, document: doc };
     }
 
     case 'deleteTenantSop': {
@@ -1973,9 +2161,8 @@ async function handleRpcOperation(db, operation, args, ctx) {
       const existing = (tenant.sopDocuments || []).find((d) => d.id_sop_doc === idSopDoc);
       if (!existing) return { success: false, error: 'Documento SOP no encontrado en este tenant.' };
       tenant.sopDocuments = (tenant.sopDocuments || []).filter((d) => d.id_sop_doc !== idSopDoc);
-      tenant.sopChunks = (tenant.sopChunks || []).filter(
-        (c) => c.id_sop_doc !== idSopDoc && c.source_doc_id !== existing.codigo_documento
-      );
+      // Solo elimina los chunks del idSopDoc borrado (nunca borra chunks de otra versión activa del mismo código)
+      tenant.sopChunks = (tenant.sopChunks || []).filter((c) => c.id_sop_doc !== idSopDoc);
       recordAuditEvent(tenant, session, 'SOPS', 'ELIMINAR_SOP', `${existing.codigo_documento} (${idSopDoc})`);
       saveDatabase(db);
       return { success: true };
@@ -2018,12 +2205,14 @@ async function handleRpcOperation(db, operation, args, ctx) {
       };
     }
 
-    case 'getPredictiveDriftAlerts':
+    case 'getPredictiveDriftAlerts': {
+      const liveRisks = recomputeTenantPredictiveRisks(tenant);
       return {
         success: true,
-        predictions: tenant.predictiveRisks || [],
-        alerts: tenant.predictiveRisks || []
+        predictions: liveRisks,
+        alerts: liveRisks
       };
+    }
 
     case 'getPrescriptiveRecommendations':
       return {
@@ -3093,6 +3282,24 @@ const server = http.createServer(async (req, res) => {
       } else {
         sendJson(res, 400, result);
       }
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname.startsWith('/v1/vault/')) {
+      const vaultId = url.pathname.slice('/v1/vault/'.length).trim();
+      const found = resolveLocalVaultFile(db, vaultId);
+      if (!found) {
+        sendJson(res, 404, { success: false, error: 'Archivo de bóveda WORM no encontrado.' });
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': found.meta.mime_type || 'application/octet-stream',
+        'Content-Length': found.buffer.length,
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'X-Content-SHA256': found.meta.sha256,
+        'Access-Control-Allow-Origin': '*'
+      });
+      res.end(found.buffer);
       return;
     }
 

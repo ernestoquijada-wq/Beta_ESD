@@ -53,6 +53,7 @@ export type {
   BrandingThemeResponse,
   BrandingUiConfig,
   CanonicalControlPlaneRole,
+  CapaDiscussionCommentDto,
   CapaRcaSuggestion,
   CapaRcaSuggestionRequest,
   CapaTicketDto,
