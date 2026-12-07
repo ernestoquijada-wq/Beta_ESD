@@ -363,7 +363,7 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
               {(planeScope === 'TENANT' || String(session?.rol || '').toUpperCase() === 'SAAS_OWNER') && (
                 <>
                   <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--token-text-muted)]">
-                    Tenant Plane (Plantas)
+                    Operación de Plantas
                   </div>
                   {resolvedSites.length === 0 ? (
                     <button

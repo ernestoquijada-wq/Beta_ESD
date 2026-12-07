@@ -144,7 +144,7 @@ export const UsersRbacPanel: React.FC<{ plants: WorkspacePlantCatalogItem[] }> =
         <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-700">
           <span>Directorio Corporativo ({users.length} usuarios)</span>
           <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
-            Aislamiento Tenant Plane Activo · Cuentas SaaS ocultas
+            Directorio aislado de tu organización
           </span>
         </div>
         {loading ? (

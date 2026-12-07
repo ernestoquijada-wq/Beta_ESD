@@ -81,6 +81,13 @@ import {
   FeatureFlagsManager,
   type TenantModuleFlagConfig,
 } from './features/admin/FeatureFlagsManager';
+import {
+  buildClientModuleCatalog,
+  buildClientSidebarGroups,
+  isClientModuleActive,
+  resolveClientModuleLabel,
+  serializeClientModuleFlags,
+} from './core/catalog/clientModuleCatalog';
 import { SsoFederationGovernancePanel } from './features/admin/SsoFederationGovernancePanel';
 import { TenantBillingPanel } from './features/admin/TenantBillingPanel';
 import { SaaSGlobalPainDashboard } from './features/admin/SaaSGlobalPainDashboard';
@@ -169,6 +176,7 @@ const WorkspaceScreen: React.FC<{
     activeSiteId,
     switchWorkspaceContext,
     featureFlags,
+    applyFeatureFlags,
     workspaceCatalogs,
     kpiSnapshot,
     canManageBilling,
@@ -208,6 +216,8 @@ const WorkspaceScreen: React.FC<{
   // Admin & Governance State
   const [adminSubTab, setAdminSubTab] = useState<AdminSubTabKey>('flags');
   const [localModules, setLocalModules] = useState<TenantModuleFlagConfig[]>([]);
+  const [isSavingModules, setIsSavingModules] = useState(false);
+  const [hasUnsavedModuleChanges, setHasUnsavedModuleChanges] = useState(false);
   const [ssoMappings, setSsoMappings] = useState<SsoGroupMapping[]>([]);
   const [storageConfig, setStorageConfig] = useState<TenantStorageConfig | null>(null);
   const [triajePolicy, setTriajePolicy] = useState<TriajePolicyConfig | null>(null);
@@ -379,23 +389,19 @@ const WorkspaceScreen: React.FC<{
     }
   }, [isLoadingAuth, session?.email, session?.tenant_id, loadDomainData]);
 
+  const disabledModuleKeys = useMemo(() => {
+    const disabled = new Set<string>();
+    Object.values(effectiveModules).forEach((entry) => {
+      if (!entry.enabled) disabled.add(entry.module_key);
+    });
+    return disabled;
+  }, [effectiveModules]);
+
+  // Sincronización del catálogo de Módulos de la Plataforma con la Fuente Única de Verdad
   useEffect(() => {
-    if (featureFlags?.modules) {
-      const list: TenantModuleFlagConfig[] = Object.entries(featureFlags.modules).map(([id, cfg]) => ({
-        id,
-        label: cfg.label || id,
-        description: cfg.description || '',
-        enabled: cfg.enabled !== false,
-        locked: Boolean(cfg.locked_core),
-        subFeatures: Object.entries(cfg.sub_features || {}).map(([key, val]) => ({
-          key,
-          label: key,
-          enabled: Boolean(val),
-        })),
-      }));
-      setLocalModules(list);
-    }
-  }, [featureFlags]);
+    setLocalModules(buildClientModuleCatalog(featureFlags, dynamicModules, disabledModuleKeys));
+    setHasUnsavedModuleChanges(false);
+  }, [featureFlags, dynamicModules, disabledModuleKeys]);
 
   useEffect(() => {
     if (activeNavId === 'admin' && canManageBilling) {
@@ -624,14 +630,6 @@ const WorkspaceScreen: React.FC<{
     [capaTickets]
   );
 
-  const disabledModuleKeys = useMemo(() => {
-    const disabled = new Set<string>();
-    Object.values(effectiveModules).forEach((entry) => {
-      if (!entry.enabled) disabled.add(entry.module_key);
-    });
-    return disabled;
-  }, [effectiveModules]);
-
   const executiveNavGroups = useMemo<EnterpriseNavGroup[]>(() => {
     if (!isControlPlaneRole(session?.rol)) return [];
     const domainConfigNavByWorkspace: Record<
@@ -681,54 +679,37 @@ const WorkspaceScreen: React.FC<{
 
   const firstExecutiveNavId = executiveNavGroups[0]?.items[0]?.id || 'cp_onboarding';
 
-  const navGroups = useMemo<EnterpriseNavGroup[]>(() => {
-    const filterTenant = (items: EnterpriseNavGroup['items']) =>
-      items.filter((i) => i.id === 'soporte' || !disabledModuleKeys.has(i.moduleId));
+  const copilotEnabled = useMemo(
+    () => isClientModuleActive('copiloto_ia', featureFlags, disabledModuleKeys),
+    [featureFlags, disabledModuleKeys]
+  );
 
-    const tenantGroups: EnterpriseNavGroup[] = [
-      {
-        label: 'Operación',
-        items: filterTenant([
-          { id: 'dashboard', moduleId: 'dashboard', label: 'Centro de Control', icon: <BrandIcon name="gauge" size={16} duotone /> },
-          { id: 'kiosco', moduleId: 'kiosco', label: 'Inspecciones y Auditorías', icon: <BrandIcon name="qr" size={16} duotone /> },
-          { id: 'capa', moduleId: 'capa', label: 'Acciones Correctivas (CAPA)', icon: <BrandIcon name="wrench" size={16} duotone />, badgeCount: openTicketsCount },
-          { id: 'estructura', moduleId: 'estructura', label: 'Inventario de Activos', icon: <BrandIcon name="cpu" size={16} duotone /> },
-        ]),
-      },
-      {
-        label: 'Calidad y Documentación',
-        items: filterTenant([
-          { id: 'calidad', moduleId: 'calidad', label: 'Protocolos y Criterios', icon: <BrandIcon name="clipboardCheck" size={16} duotone /> },
-          { id: 'sops', moduleId: 'sops', label: 'Procedimientos (SOP)', icon: <BrandIcon name="filePdf" size={16} duotone /> },
-          { id: 'datahub', moduleId: 'datahub', label: 'Reportes e Inteligencia', icon: <BrandIcon name="database" size={16} duotone /> },
-        ]),
-      },
-      {
-        label: 'Administración',
-        items: filterTenant([
-          { id: 'admin', moduleId: 'admin', label: 'Configuración Organizacional', icon: <BrandIcon name="settings" size={16} duotone /> },
-          { id: 'billing', moduleId: 'billing', label: 'Suscripción y Facturación', icon: <BrandIcon name="fileCheck" size={16} duotone /> },
-          { id: 'soporte', moduleId: 'dashboard', label: 'Centro de Soporte', icon: <BrandIcon name="shield" size={16} duotone /> },
-        ]),
-      },
-    ];
-
-    const tenantDynamic = dynamicModules.filter((m) => m.activo && m.target_plane === 'TENANT');
-    if (tenantDynamic.length > 0) {
-      tenantGroups.push({
-        label: 'Módulos Corporativos',
-        items: tenantDynamic.map((m) => ({
-          id: `dyn_${m.workflow_module_id}`,
-          moduleId: 'dashboard' as ModuleId,
-          label: m.nombre_ejecutivo,
-          icon: <BrandIcon name={m.icon_name || 'layers'} size={16} duotone />,
-          plane: 'TENANT' as const,
-        })),
-      });
+  useEffect(() => {
+    if (!copilotEnabled && copilotOpen) {
+      setCopilotOpen(false);
     }
+  }, [copilotEnabled, copilotOpen]);
+
+  const navGroups = useMemo<EnterpriseNavGroup[]>(() => {
+    // Fuente Única de Verdad del menú lateral del cliente (incluye Operación, Calidad y Documentación, Administración y Soporte y Módulos Corporativos)
+    const tenantGroups: EnterpriseNavGroup[] = buildClientSidebarGroups(
+      featureFlags,
+      dynamicModules,
+      disabledModuleKeys
+    ).map((group) => ({
+      label: group.label,
+      items: group.items.map((item) => ({
+        id: item.id,
+        moduleId: item.moduleId,
+        label: item.label,
+        icon: <BrandIcon name={item.icon} size={16} duotone />,
+        badgeCount: item.id === 'capa' ? openTicketsCount : undefined,
+        plane: 'TENANT' as const,
+      })),
+    }));
 
     return [...tenantGroups, ...executiveNavGroups];
-  }, [openTicketsCount, executiveNavGroups, disabledModuleKeys, dynamicModules]);
+  }, [featureFlags, openTicketsCount, executiveNavGroups, disabledModuleKeys, dynamicModules]);
 
   useEffect(() => {
     if (activePlaneView === 'CONTROL' && isControlPlaneRole(session?.rol)) {
@@ -944,6 +925,35 @@ const WorkspaceScreen: React.FC<{
       );
     }
 
+    const tenantGuardableNavs = new Set([
+      'capa',
+      'estructura',
+      'calidad',
+      'sops',
+      'datahub',
+      'soporte',
+    ]);
+    const isGuardableClientNav =
+      tenantGuardableNavs.has(activeNavId) || activeNavId.startsWith('dyn_');
+    if (
+      isGuardableClientNav &&
+      !isClientModuleActive(activeNavId, featureFlags, disabledModuleKeys)
+    ) {
+      const moduleLabel = resolveClientModuleLabel(activeNavId, dynamicModules);
+      return (
+        <Card className="p-6 max-w-2xl mx-auto mt-6 space-y-2 border-amber-200 bg-amber-50/40">
+          <div className="flex items-center gap-2 text-amber-900 font-extrabold text-sm">
+            <BrandIcon name="lock" size={16} duotone />
+            <span>Módulo pausado para tu organización</span>
+          </div>
+          <p className="text-xs text-slate-600">
+            El módulo <strong>{moduleLabel}</strong> está pausado actualmente. Puedes reactivarlo desde{' '}
+            <strong>Configuración Organizacional → Módulos de la Plataforma</strong> o contactar a tu administrador.
+          </p>
+        </Card>
+      );
+    }
+
     if (activeNavId.startsWith('dyn_')) {
       const targetModId = activeNavId.slice(4);
       const matchedMod = dynamicModules.find((m) => m.workflow_module_id === targetModId);
@@ -957,21 +967,6 @@ const WorkspaceScreen: React.FC<{
           />
         );
       }
-    }
-
-    const tenantGuardableNavs = new Set(['dashboard', 'kiosco', 'capa', 'sops', 'datahub']);
-    if (tenantGuardableNavs.has(activeNavId) && disabledModuleKeys.has(activeNavId)) {
-      return (
-        <Card className="p-6 max-w-2xl mx-auto mt-6 space-y-2 border-amber-200 bg-amber-50/40">
-          <div className="flex items-center gap-2 text-amber-900 font-extrabold text-sm">
-            <BrandIcon name="lock" size={16} duotone />
-            <span>Módulo pausado por el Orquestador de Plataforma</span>
-          </div>
-          <p className="text-xs text-slate-600">
-            El módulo <strong>{activeNavId.toUpperCase()}</strong> está deshabilitado actualmente para tu plan o empresa. Contacta al administrador o abre una solicitud en Soporte Técnico.
-          </p>
-        </Card>
-      );
     }
 
     if (activeNavId === 'kiosco') {
@@ -1280,11 +1275,18 @@ const WorkspaceScreen: React.FC<{
           {adminSubTab === 'flags' && (
             <FeatureFlagsManager
               modules={localModules}
-              onNavigateToDataHub={() => setActiveNavId('datahub')}
+              isSaving={isSavingModules}
+              hasUnsavedChanges={hasUnsavedModuleChanges}
+              onNavigateToDataHub={
+                isClientModuleActive('datahub', featureFlags, disabledModuleKeys)
+                  ? () => setActiveNavId('datahub')
+                  : undefined
+              }
               onToggleModule={(modId) => {
                 setLocalModules((prev) =>
                   prev.map((m) => (m.id === modId && !m.locked ? { ...m, enabled: !m.enabled } : m))
                 );
+                setHasUnsavedModuleChanges(true);
               }}
               onToggleSubFeature={(modId, subKey) => {
                 setLocalModules((prev) =>
@@ -1299,33 +1301,25 @@ const WorkspaceScreen: React.FC<{
                       : m
                   )
                 );
+                setHasUnsavedModuleChanges(true);
               }}
               onSaveChanges={async () => {
-                const modulesMap: Record<string, unknown> = {};
-                localModules.forEach((m) => {
-                  const subMap: Record<string, boolean> = {};
-                  m.subFeatures.forEach((sf) => {
-                    subMap[sf.key] = sf.enabled;
-                  });
-                  modulesMap[m.id] = {
-                    enabled: m.enabled,
-                    locked_core: m.locked,
-                    label: m.label,
-                    description: m.description,
-                    sub_features: subMap,
-                  };
-                });
-                const res = await repositories.admin.saveBranding({
-                  ui: {
-                    feature_flags: {
-                      schema_version: 'saas-tenant-config-v3',
-                      modules: modulesMap as never,
+                setIsSavingModules(true);
+                try {
+                  const nextFlags = serializeClientModuleFlags(localModules);
+                  const res = await repositories.admin.saveBranding({
+                    ui: {
+                      feature_flags: nextFlags,
                     },
-                  },
-                });
-                if (res?.success) {
-                  toast.success('Configuración de módulos activos guardada');
-                  await revalidateWorkspace({ forceRefresh: true });
+                  });
+                  if (res?.success) {
+                    applyFeatureFlags(nextFlags);
+                    setHasUnsavedModuleChanges(false);
+                    toast.success('Configuración de módulos guardada y aplicada al menú');
+                    await revalidateWorkspace({ forceRefresh: true });
+                  }
+                } finally {
+                  setIsSavingModules(false);
                 }
               }}
             />
@@ -1571,15 +1565,17 @@ const WorkspaceScreen: React.FC<{
   const commandPaletteItems = useMemo<CommandPaletteItem[]>(() => {
     const items: CommandPaletteItem[] = [];
     if (activePlaneView === 'TENANT') {
-      items.push({
-        id: 'act-copilot',
-        label: 'Abrir Copiloto IA Normativo',
-        subtitle: 'Consulta SOPs internos y norma ANSI/ESD S20.20',
-        category: 'ACCION',
-        iconName: 'sparkles',
-        badge: 'IA',
-        onSelect: () => setCopilotOpen(true),
-      });
+      if (copilotEnabled) {
+        items.push({
+          id: 'act-copilot',
+          label: 'Abrir Asistente Normativo IA',
+          subtitle: 'Consultas guiadas sobre tus procedimientos aprobados',
+          category: 'ACCION',
+          iconName: 'sparkles',
+          badge: 'IA',
+          onSelect: () => setCopilotOpen(true),
+        });
+      }
       items.push({
         id: 'act-new-audit',
         label: 'Iniciar Nueva Auditoría / Verificación',
@@ -1622,7 +1618,7 @@ const WorkspaceScreen: React.FC<{
       }
     }
     return items;
-  }, [activePlaneView, scopedStations, plantNameMap, capaTickets]);
+  }, [activePlaneView, copilotEnabled, scopedStations, plantNameMap, capaTickets]);
 
   const breadcrumbTrail = useMemo<BreadcrumbSegment[]>(() => {
     const trail: BreadcrumbSegment[] = [];
@@ -1660,6 +1656,10 @@ const WorkspaceScreen: React.FC<{
       <EnterpriseAppShell
         activeNavId={activeNavId}
         onSelectNav={(navId: string, _moduleId: ModuleId) => {
+          if (navId === 'copiloto_ia') {
+            setCopilotOpen(true);
+            return;
+          }
           if (navId === 'kiosco') {
             setSelectedKioskAssetId(undefined);
             setSelectedKioskMode(undefined);
@@ -1675,9 +1675,10 @@ const WorkspaceScreen: React.FC<{
         }}
         topBarActions={
           <LocalCloudToolbar
+            showCopilotButton={copilotEnabled}
             onOpenCopilot={() => {
-              if (disabledModuleKeys.has('copilot_ia')) {
-                toast.warning('El Copiloto IA está pausado por el Orquestador de Módulos para este plan o empresa.');
+              if (!copilotEnabled) {
+                toast.warning('El Asistente Normativo IA está pausado en la configuración de módulos.');
                 return;
               }
               setCopilotOpen(true);

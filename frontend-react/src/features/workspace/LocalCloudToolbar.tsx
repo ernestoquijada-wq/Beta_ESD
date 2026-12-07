@@ -17,6 +17,7 @@ interface PersonaSummary {
 
 export interface LocalCloudToolbarProps {
   onOpenCopilot: () => void;
+  showCopilotButton?: boolean;
   onNavigateCommercial: (route: CommercialRoute) => void;
   onDataChanged: () => Promise<void> | void;
   onOpenAssetInKiosk?: (assetId: string) => void;
@@ -24,6 +25,7 @@ export interface LocalCloudToolbarProps {
 
 export const LocalCloudToolbar: React.FC<LocalCloudToolbarProps> = ({
   onOpenCopilot,
+  showCopilotButton = true,
   onNavigateCommercial,
   onDataChanged,
   onOpenAssetInKiosk,
@@ -168,13 +170,15 @@ export const LocalCloudToolbar: React.FC<LocalCloudToolbarProps> = ({
 
       <NotificationsBellPopover onOpenAssetInKiosk={onOpenAssetInKiosk} />
 
-      <button
-        type="button"
-        onClick={onOpenCopilot}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1e40af] hover:bg-[#1e3a8a] text-white text-xs font-bold shadow-xs"
-      >
-        <span>Asistente Normativo IA</span>
-      </button>
+      {showCopilotButton && (
+        <button
+          type="button"
+          onClick={onOpenCopilot}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1e40af] hover:bg-[#1e3a8a] text-white text-xs font-bold shadow-xs"
+        >
+          <span>Asistente Normativo IA</span>
+        </button>
+      )}
 
       <EmployeeWebAuthModal
         open={empAuthOpen}

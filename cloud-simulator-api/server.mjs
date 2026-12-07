@@ -3,7 +3,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COMMERCIAL_PLANS, ROLES, createInitialDatabase } from './seedData.mjs';
+import {
+  COMMERCIAL_PLANS,
+  ROLES,
+  createInitialDatabase,
+  sanitizeTenantFeatureFlags
+} from './seedData.mjs';
 import {
   computeLexicalScore,
   GLOBAL_STANDARD_KNOWLEDGE,
@@ -580,10 +585,17 @@ async function handleRpcOperation(db, operation, args, ctx) {
     case 'getInitialWorkspacePayload': {
       const scopedPlant = args[0]?.id_planta || session.id_planta || 'GLOBAL';
       const kpiSnapshot = computeKpiSnapshot(tenant, scopedPlant);
+      const sanitizedTheme = {
+        ...tenant.brandingTheme,
+        ui: {
+          ...(tenant.brandingTheme?.ui || {}),
+          feature_flags: sanitizeTenantFeatureFlags(tenant.brandingTheme?.ui?.feature_flags)
+        }
+      };
       return {
         success: true,
         userSession: session,
-        brandingTheme: tenant.brandingTheme,
+        brandingTheme: sanitizedTheme,
         entitlements: tenant.entitlements,
         catalogos: {
           plantas: tenant.plantas,
@@ -1479,8 +1491,16 @@ async function handleRpcOperation(db, operation, args, ctx) {
       return { success: true, logs: logs.slice(0, 50), stats };
     }
 
-    case 'getBrandingTheme':
-      return { success: true, theme: tenant.brandingTheme };
+    case 'getBrandingTheme': {
+      const sanitizedTheme = {
+        ...tenant.brandingTheme,
+        ui: {
+          ...(tenant.brandingTheme?.ui || {}),
+          feature_flags: sanitizeTenantFeatureFlags(tenant.brandingTheme?.ui?.feature_flags)
+        }
+      };
+      return { success: true, theme: sanitizedTheme };
+    }
 
     /* ── Turnos por Planta (CRUD) y Notificaciones Recurrentes ── */
     case 'getPlantShifts': {
@@ -1728,21 +1748,29 @@ async function handleRpcOperation(db, operation, args, ctx) {
     }
 
     case 'saveBrandingTheme': {
-      assertRole(session, ['CLIENT_ADMIN', 'ADMIN']);
+      assertRole(session, ['CLIENT_ADMIN', 'ADMIN', 'ADMIN_SSO_TI']);
       assertTenantWritable(tenant);
       const payload = args[0] || {};
+      const nextUi = {
+        ...(tenant.brandingTheme?.ui || {}),
+        ...(payload.ui || {})
+      };
+      if (nextUi.feature_flags) {
+        nextUi.feature_flags = sanitizeTenantFeatureFlags(nextUi.feature_flags);
+      }
       tenant.brandingTheme = {
         ...tenant.brandingTheme,
         ...payload,
-        ui: {
-          ...(tenant.brandingTheme?.ui || {}),
-          ...(payload.ui || {})
-        }
+        ui: nextUi
       };
-      recordAuditEvent(tenant, session, 'ADMIN', 'ACTUALIZAR_BRANDING', 'Branding / Feature Flags actualizados');
+      recordAuditEvent(tenant, session, 'ADMIN', 'ACTUALIZAR_BRANDING', 'Configuración de identidad y módulos actualizada');
       db.syncVersion = Date.now();
       saveDatabase(db);
-      return { success: true, message: 'Branding y Feature Flags guardados en Postgres Local.' };
+      return {
+        success: true,
+        message: 'Configuración de módulos e identidad guardada.',
+        theme: tenant.brandingTheme
+      };
     }
 
     case 'generateStationCertificate': {

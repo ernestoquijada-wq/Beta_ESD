@@ -60,7 +60,7 @@ export const TenantBillingPanel: React.FC<TenantBillingPanelProps> = ({
   if (!canManageBilling) {
     return (
       <Card className="p-5 text-xs text-[var(--token-text-muted)]">
-        Acceso restringido: solo el rol <strong>CLIENT_ADMIN</strong> puede consultar la suscripción y facturación de la organización.
+        Acceso restringido: solo el <strong>Administrador de la Organización</strong> puede consultar la suscripción y facturación.
       </Card>
     );
   }
@@ -74,7 +74,7 @@ export const TenantBillingPanel: React.FC<TenantBillingPanelProps> = ({
             <div>
               <h2 className="text-sm font-bold">Suscripción y Facturación</h2>
               <p className="text-[11px] text-[var(--token-text-muted)]">
-                Administración contractual exclusiva de CLIENT_ADMIN · Tenant {sub?.tenant_id || 'N/A'}
+                Plan contratado, usuarios y comprobantes · Cuenta {sub?.tenant_id || 'N/A'}
               </p>
             </div>
           </div>

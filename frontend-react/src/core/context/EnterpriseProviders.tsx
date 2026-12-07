@@ -65,6 +65,7 @@ interface EnterpriseContextValue {
   revalidateWorkspace: (options?: { forceRefresh?: boolean; id_planta?: string }) => Promise<void>;
   brandingTheme: BrandingThemeConfig | null;
   featureFlags: TenantFeatureFlagsConfig | null;
+  applyFeatureFlags: (nextFlags: TenantFeatureFlagsConfig) => void;
   etlProfiles: SavedEtlProfile[];
   themeMode: ThemeMode;
   brandPreset: BrandPreset;
@@ -99,6 +100,7 @@ const EMPTY_CATALOGS: WorkspaceCatalogs = { plantas: [], areas: [], formularios:
 export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [{ repositories, identityBroker }] = useState(() => createEnterpriseRepositoryContainer());
   const bootstrapSeqRef = useRef(0);
+  const hasHydratedSessionRef = useRef(false);
   const [session, setSession] = useState<CorporateUserSession | null>(null);
   const [jwtClaims, setJwtClaims] = useState<CorporateJwtClaims | null>(identityBroker.getClaims());
   const [entitlements, setEntitlements] = useState<TenantEntitlements | null>(null);
@@ -131,6 +133,7 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
           setJwtClaims(claims);
         }
         setSession(payload.userSession);
+        hasHydratedSessionRef.current = true;
       }
 
       if (payload.entitlements) {
@@ -177,8 +180,10 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
         applyWorkspacePayload(cached, { skipExpiredJwt: true });
         setIsLoadingAuth(false);
         setIsRevalidating(true);
-      } else {
+      } else if (!hasHydratedSessionRef.current) {
         setIsLoadingAuth(true);
+      } else {
+        setIsRevalidating(true);
       }
 
       try {
@@ -235,11 +240,26 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
       await bootstrapEnterpriseContext({
         forceRefresh: options?.forceRefresh ?? true,
         id_planta: options?.id_planta,
-        skipLocalCache: false
+        skipLocalCache: Boolean(options?.forceRefresh)
       });
     },
     [bootstrapEnterpriseContext]
   );
+
+  const applyFeatureFlags = useCallback((nextFlags: TenantFeatureFlagsConfig) => {
+    setFeatureFlags(nextFlags);
+    setBrandingTheme((prev) =>
+      prev
+        ? {
+            ...prev,
+            ui: {
+              ...(prev.ui || {}),
+              feature_flags: nextFlags,
+            },
+          }
+        : prev
+    );
+  }, []);
 
   useEffect(() => {
     bootstrapEnterpriseContext();
@@ -285,15 +305,15 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
   const switchWorkspaceContext = useCallback(
     (nextPlane: PlaneScope, nextSiteId?: string) => {
       if (nextPlane === 'CONTROL' && planeScope !== 'CONTROL') {
-        toast.warning('Acceso exclusivo Control Plane', {
-          description: 'Solo el equipo interno autorizado de Control Plane puede acceder a la vista Corporativa.'
+        toast.warning('Acceso exclusivo Centro Corporativo', {
+          description: 'Solo el equipo interno autorizado puede acceder a la vista Corporativa.'
         });
         return;
       }
       const roleUpper = String(session?.rol || '').toUpperCase();
       if (nextPlane === 'TENANT' && planeScope === 'CONTROL' && roleUpper !== 'SAAS_OWNER') {
-        toast.warning('Aislamiento Zero Standing Access', {
-          description: 'Solo SAAS_OWNER puede cambiar libremente a Tenant Plane. Soporte L1/L2 debe operar vía Token JIT 24h.'
+        toast.warning('Acceso restringido por seguridad', {
+          description: 'Solo Dirección General puede cambiar libremente a la operación de planta. El equipo de soporte debe operar con un pase de acceso temporal (24 h).'
         });
         return;
       }
@@ -427,6 +447,7 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
       revalidateWorkspace,
       brandingTheme,
       featureFlags,
+      applyFeatureFlags,
       etlProfiles,
       themeMode,
       brandPreset,
@@ -464,6 +485,7 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
       revalidateWorkspace,
       brandingTheme,
       featureFlags,
+      applyFeatureFlags,
       etlProfiles,
       themeMode,
       brandPreset,

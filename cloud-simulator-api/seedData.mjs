@@ -4,7 +4,7 @@ export const ROLES = {
   SAAS_OWNER: {
     rol: 'SAAS_OWNER',
     plane: 'CONTROL',
-    modulos: ['control_plane', 'dashboard', 'kiosco', 'estructura', 'calidad', 'sops', 'capa', 'datahub', 'admin', 'billing', 'copiloto_ia'],
+    modulos: ['control_plane', 'dashboard', 'kiosco', 'estructura', 'calidad', 'sops', 'capa', 'datahub', 'admin', 'billing', 'soporte', 'copiloto_ia'],
     permisos: ['*', 'control_plane:*']
   },
   SAAS_CORPORATE_DIRECTOR: {
@@ -70,61 +70,61 @@ export const ROLES = {
   CLIENT_ADMIN: {
     rol: 'CLIENT_ADMIN',
     plane: 'TENANT',
-    modulos: ['dashboard', 'kiosco', 'estructura', 'calidad', 'sops', 'capa', 'datahub', 'admin', 'billing', 'copiloto_ia'],
+    modulos: ['dashboard', 'kiosco', 'estructura', 'calidad', 'sops', 'capa', 'datahub', 'admin', 'billing', 'soporte', 'copiloto_ia'],
     permisos: ['tenant:*']
   },
   ADMIN: {
     rol: 'ADMIN',
     plane: 'TENANT',
-    modulos: ['dashboard', 'kiosco', 'estructura', 'calidad', 'sops', 'capa', 'datahub', 'admin', 'billing', 'copiloto_ia'],
+    modulos: ['dashboard', 'kiosco', 'estructura', 'calidad', 'sops', 'capa', 'datahub', 'admin', 'billing', 'soporte', 'copiloto_ia'],
     permisos: ['tenant:*']
   },
   SUPERVISOR: {
     rol: 'SUPERVISOR',
     plane: 'TENANT',
-    modulos: ['dashboard', 'kiosco', 'estructura', 'calidad', 'sops', 'capa', 'datahub', 'copiloto_ia'],
+    modulos: ['dashboard', 'kiosco', 'estructura', 'calidad', 'sops', 'capa', 'datahub', 'soporte', 'copiloto_ia'],
     permisos: ['assets:view', 'assets:write', 'quality:view', 'quality:write', 'sops:write', 'capa:view', 'capa:resolve', 'reports:generate', 'map:edit']
   },
   TECNICO_CAPA: {
     rol: 'TECNICO_CAPA',
     plane: 'TENANT',
-    modulos: ['dashboard', 'kiosco', 'sops', 'capa', 'copiloto_ia'],
+    modulos: ['dashboard', 'kiosco', 'sops', 'capa', 'soporte', 'copiloto_ia'],
     permisos: ['assets:view', 'sops:view', 'capa:view', 'capa:resolve', 'reports:generate']
   },
   AUDITOR: {
     rol: 'AUDITOR',
     plane: 'TENANT',
-    modulos: ['dashboard', 'kiosco', 'sops', 'copiloto_ia'],
+    modulos: ['dashboard', 'kiosco', 'sops', 'soporte', 'copiloto_ia'],
     permisos: ['assets:view', 'sops:view', 'kiosk:execute']
   },
   ADMIN_SSO_TI: {
     rol: 'ADMIN_SSO_TI',
     plane: 'TENANT',
-    modulos: ['dashboard', 'admin', 'copiloto_ia'],
+    modulos: ['dashboard', 'admin', 'soporte', 'copiloto_ia'],
     permisos: ['config:sso', 'config:google_workspace', 'config:flags', 'config:usuarios', 'audit:view', 'revisions:view']
   },
   ADMIN_REPORTES: {
     rol: 'ADMIN_REPORTES',
     plane: 'TENANT',
-    modulos: ['dashboard', 'datahub', 'admin', 'copiloto_ia'],
+    modulos: ['dashboard', 'datahub', 'admin', 'soporte', 'copiloto_ia'],
     permisos: ['config:reportes', 'config:branding', 'reports:generate', 'datahub:manage', 'revisions:view', 'revisions:export']
   },
   ADMIN_CALIDAD: {
     rol: 'ADMIN_CALIDAD',
     plane: 'TENANT',
-    modulos: ['dashboard', 'kiosco', 'calidad', 'sops', 'capa', 'admin', 'copiloto_ia'],
+    modulos: ['dashboard', 'kiosco', 'calidad', 'sops', 'capa', 'admin', 'soporte', 'copiloto_ia'],
     permisos: ['config:calidad', 'config:instrumentos', 'quality:view', 'quality:write', 'sops:write', 'capa:view', 'capa:resolve', 'revisions:view', 'revisions:export']
   },
   ADMIN_PLANTA: {
     rol: 'ADMIN_PLANTA',
     plane: 'TENANT',
-    modulos: ['dashboard', 'kiosco', 'estructura', 'capa', 'admin', 'copiloto_ia'],
+    modulos: ['dashboard', 'kiosco', 'estructura', 'capa', 'admin', 'soporte', 'copiloto_ia'],
     permisos: ['config:jerarquia', 'config:turnos', 'config:etiquetas', 'assets:view', 'assets:write', 'map:edit', 'revisions:view']
   },
   AUDITOR_EXTERNO: {
     rol: 'AUDITOR_EXTERNO',
     plane: 'TENANT',
-    modulos: ['dashboard', 'estructura', 'calidad', 'sops', 'capa', 'datahub', 'admin'],
+    modulos: ['dashboard', 'estructura', 'calidad', 'sops', 'capa', 'datahub', 'admin', 'soporte'],
     permisos: ['assets:view', 'quality:view', 'capa:view', 'sops:view', 'audit:view', 'revisions:view', 'revisions:export']
   }
 };
@@ -178,21 +178,115 @@ export const COMMERCIAL_PLANS = [
   }
 ];
 
-function createDefaultFeatureFlags() {
+export function createDefaultFeatureFlags() {
   return {
     schema_version: 'saas-tenant-config-v3',
     modules: {
-      dashboard: { enabled: true, locked_core: true, label: 'Centro de Control ESD', description: 'KPIs operativos y BI Analytics', sub_features: { bi_analytics: true, predictive_log10: true, cad_2d: true } },
-      kiosco: { enabled: true, locked_core: true, label: 'Kiosco de Auditoría', description: 'Captura científica 10^n en piso', sub_features: { quick_check: true } },
-      estructura: { enabled: true, locked_core: false, label: 'Inventario de Activos', description: 'Plantas, áreas y estaciones EPA' },
-      calidad: { enabled: true, locked_core: false, label: 'Calidad y Protocolos', description: 'Parámetros S20.20 y checklists' },
-      capa: { enabled: true, locked_core: false, label: 'Gestión de Fallas CAPA', description: 'Tickets, RCA IA y verificación' },
-      datahub: { enabled: true, locked_core: false, label: 'DataHub ETL', description: 'Exportación Power BI / CSV / JSON' },
-      copiloto_ia: { enabled: true, locked_core: false, label: 'Copiloto Técnico IA', description: 'RAG v2 sobre SOPs internos' },
-      admin: { enabled: true, locked_core: true, label: 'Administración y SSO', description: 'Gobierno Tenant Plane' },
-      billing: { enabled: true, locked_core: true, label: 'Suscripción y Facturación', description: 'Exclusivo CLIENT_ADMIN' },
-      control_plane: { enabled: true, locked_core: true, label: 'Control Plane B2B', description: 'Exclusivo SAAS_OWNER' }
+      dashboard: {
+        enabled: true,
+        locked_core: true,
+        label: 'Centro de Control',
+        description: 'Indicadores operativos y gráficas en tiempo real',
+        sub_features: { bi_analytics: true, predictive_log10: true, cad_2d: true }
+      },
+      kiosco: {
+        enabled: true,
+        locked_core: true,
+        label: 'Inspecciones y Auditorías',
+        description: 'Evaluaciones en piso y verificación de estaciones',
+        sub_features: { quick_check: true }
+      },
+      capa: {
+        enabled: true,
+        locked_core: false,
+        label: 'Acciones Correctivas',
+        description: 'Seguimiento de hallazgos, causa raíz y cierres'
+      },
+      estructura: {
+        enabled: true,
+        locked_core: false,
+        label: 'Inventario de Activos',
+        description: 'Equipos, estaciones y ubicaciones de planta'
+      },
+      calidad: {
+        enabled: true,
+        locked_core: false,
+        label: 'Protocolos y Criterios',
+        description: 'Parámetros normativos y listas de verificación'
+      },
+      sops: {
+        enabled: true,
+        locked_core: false,
+        label: 'Procedimientos (SOP)',
+        description: 'Manuales, instructivos vigentes y control de versiones'
+      },
+      datahub: {
+        enabled: true,
+        locked_core: false,
+        label: 'Reportes e Inteligencia',
+        description: 'Exportación Excel/PDF, expedientes de auditoría y tableros'
+      },
+      copiloto_ia: {
+        enabled: true,
+        locked_core: false,
+        label: 'Asistente Normativo IA',
+        description: 'Consultas guiadas sobre tus procedimientos aprobados'
+      },
+      admin: {
+        enabled: true,
+        locked_core: true,
+        label: 'Configuración Organizacional',
+        description: 'Estructura, equipos, turnos y permisos'
+      },
+      billing: {
+        enabled: true,
+        locked_core: true,
+        label: 'Suscripción y Facturación',
+        description: 'Plan contratado, usuarios y comprobantes'
+      },
+      soporte: {
+        enabled: true,
+        locked_core: false,
+        label: 'Centro de Soporte',
+        description: 'Tickets de ayuda y asistencia técnica'
+      }
     }
+  };
+}
+
+export function sanitizeTenantFeatureFlags(rawFlags) {
+  const defaults = createDefaultFeatureFlags();
+  const sourceModules = rawFlags?.modules && typeof rawFlags.modules === 'object' ? rawFlags.modules : {};
+  const sanitized = {};
+
+  for (const [key, def] of Object.entries(defaults.modules)) {
+    const incoming = sourceModules[key];
+    const enabled = def.locked_core ? true : incoming?.enabled !== false;
+    const mergedSubs = def.sub_features
+      ? { ...def.sub_features, ...(incoming?.sub_features || {}) }
+      : undefined;
+    sanitized[key] = {
+      enabled,
+      locked_core: def.locked_core,
+      label: def.label,
+      description: def.description,
+      ...(mergedSubs ? { sub_features: mergedSubs } : {})
+    };
+  }
+
+  for (const [key, entry] of Object.entries(sourceModules)) {
+    if (!key.startsWith('dyn_') || !entry || typeof entry !== 'object') continue;
+    sanitized[key] = {
+      enabled: entry.enabled !== false,
+      locked_core: false,
+      label: String(entry.label || key),
+      description: String(entry.description || '')
+    };
+  }
+
+  return {
+    schema_version: 'saas-tenant-config-v3',
+    modules: sanitized
   };
 }
 
