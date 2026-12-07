@@ -205,6 +205,10 @@ import {
   setupFirstAccessPinFromQrGate,
   submitQrOnboardingRegistration
 } from './iamLifecycleAuthEngine.mjs';
+import {
+  dispatchDomainAreaConfigRpc,
+  ensureControlPlaneDomainConfigState
+} from './controlPlaneDomainConfigEngine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '.data');
@@ -260,6 +264,7 @@ function ensureTenantOperationalDefaults(db) {
   if (ensureOlaC4State(db)) dirty = true;
   if (ensureOlaC45SeedAndRolesState(db)) dirty = true;
   if (ensureTenantIamOrgState(db)) dirty = true;
+  if (ensureControlPlaneDomainConfigState(db)) dirty = true;
   return dirty;
 }
 
@@ -3546,6 +3551,14 @@ async function handleRpcOperation(db, operation, args, ctx) {
           saveDatabase(db);
         }
         return iamDispatched.result;
+      }
+      const domainDispatched = dispatchDomainAreaConfigRpc(db, session, operation, args);
+      if (domainDispatched) {
+        if (domainDispatched.mutated) {
+          db.syncVersion = Date.now();
+          saveDatabase(db);
+        }
+        return domainDispatched.result;
       }
       return { success: false, error: `Operación RPC Cloud no implementada: '${operation}'.` };
     }

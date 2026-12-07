@@ -69,6 +69,17 @@ export const FIELD_LABEL_ES = {
   start_date: 'Fecha Inicio',
   end_date: 'Fecha Fin',
   levels: 'Niveles de Topología',
+  default_trial_days: 'Días de Prueba Gratuita',
+  max_discount_pct_without_approval: 'Descuento Máximo Sin Aprobación (%)',
+  onboarding_approval_flow: 'Flujo de Alta de Clientes',
+  quote_validity_days: 'Vigencia de Cotizaciones (días)',
+  temp_remote_access_max_hours: 'Duración Máxima Acceso Temporal (h)',
+  auto_escalate_threshold_pct: 'Umbral de Escalamiento Automático (%)',
+  monthly_mrr_goal_usd: 'Meta Mensual de Ingresos (USD)',
+  min_supplier_margin_pct: 'Margen Mínimo Esperado (%)',
+  submodule_permissions: 'Permisos por Submódulo',
+  region_or_portfolio: 'Región o Cartera',
+  profile_id: 'Perfil de Acceso',
 };
 
 const ENTITY_DOMAIN_LABEL_ES = {
@@ -89,6 +100,7 @@ const ENTITY_DOMAIN_LABEL_ES = {
   RBAC_TEMPLATE: 'Plantilla RBAC Multi-Planta',
   IAM_USER_LIFECYCLE: 'Ciclo de Vida IAM / Baja y Handover',
   ROSTER_ROTATION: 'Rotación Dinámica de Turno/Planta',
+  DOMAIN_AREA_CONFIG: 'Configuración Interna del Área',
 };
 
 export function formatRevisionCode(revisionNumber) {

@@ -1,6 +1,7 @@
 import type {
   ControlPlaneExecutiveViewId,
   ControlPlaneExecutiveWorkspaceId,
+  ControlPlaneGovernanceDomain,
   CorporateRole,
   ExecutiveProductDemandRowDto,
   SaasCommercialCatalogItemDto,
@@ -193,6 +194,33 @@ export function canRoleManageSuppliersAndCatalog(role: CorporateRole | string | 
 export function canRoleManagePricingPlansOnly(role: CorporateRole | string | null | undefined): boolean {
   const canonical = normalizeControlPlaneRole(role);
   return canonical === 'SAAS_OWNER' || canonical === 'SAAS_MARKETING_GROWTH';
+}
+
+export function resolveAllowedGovernanceDomainsForRole(
+  role: CorporateRole | string | null | undefined
+): ControlPlaneGovernanceDomain[] {
+  const canonical = normalizeControlPlaneRole(role);
+  if (!canonical) return [];
+  if (canonical === 'SAAS_OWNER') {
+    return ['COMMERCIAL', 'SUPPORT', 'CORPORATE', 'MASTER'];
+  }
+  if (canonical === 'SAAS_SALES_B2B' || canonical === 'SAAS_MARKETING_GROWTH') {
+    return ['COMMERCIAL'];
+  }
+  if (canonical === 'SAAS_SUPPORT_L1' || canonical === 'SAAS_SUPPORT_L2') {
+    return ['SUPPORT'];
+  }
+  if (canonical === 'SAAS_CORPORATE_DIRECTOR' || canonical === 'SAAS_PRODUCT_ANALYST') {
+    return ['CORPORATE'];
+  }
+  return [];
+}
+
+export function canRoleManageGovernanceDomain(
+  role: CorporateRole | string | null | undefined,
+  domain: ControlPlaneGovernanceDomain
+): boolean {
+  return resolveAllowedGovernanceDomainsForRole(role).includes(domain);
 }
 
 export function canRoleAccessExecutiveView(

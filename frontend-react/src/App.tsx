@@ -110,9 +110,11 @@ import {
   RulesAiConsolidatedView,
 } from './features/executive/MasterCatalogSuppliersView';
 import { NoCodeOrchestratorStudioView } from './features/executive/NoCodeOrchestratorStudioView';
+import { DomainAreaConfigView } from './features/executive/DomainAreaConfigView';
 import { DynamicWorkflowRunnerView } from './features/nocode/DynamicWorkflowRunnerView';
 import {
   canRoleAccessExecutiveView,
+  canRoleManageGovernanceDomain,
   resolveExecutiveNavForRole,
 } from '../../src/domain/services/ControlPlaneExecutiveService';
 import {
@@ -632,16 +634,35 @@ const WorkspaceScreen: React.FC<{
 
   const executiveNavGroups = useMemo<EnterpriseNavGroup[]>(() => {
     if (!isControlPlaneRole(session?.rol)) return [];
-    const baseGroups: EnterpriseNavGroup[] = resolveExecutiveNavForRole(session?.rol, disabledModuleKeys).map((grp) => ({
-      label: grp.label,
-      items: grp.items.map((item) => ({
+    const domainConfigNavByWorkspace: Record<
+      string,
+      { id: string; label: string; domain: 'COMMERCIAL' | 'SUPPORT' | 'CORPORATE' | 'MASTER'; iconName: string }
+    > = {
+      COMERCIAL_CLIENTES: { id: 'cp_config_commercial', label: 'Configuración del Área', domain: 'COMMERCIAL', iconName: 'settings' },
+      MESA_SOPORTE: { id: 'cp_config_support', label: 'Configuración del Área', domain: 'SUPPORT', iconName: 'settings' },
+      DIRECCION_CORPORATIVA: { id: 'cp_config_corporate', label: 'Configuración del Área', domain: 'CORPORATE', iconName: 'settings' },
+      ADMIN_MAESTRA: { id: 'cp_config_master', label: 'Panel Maestro de Plataforma', domain: 'MASTER', iconName: 'shield' },
+    };
+    const baseGroups: EnterpriseNavGroup[] = resolveExecutiveNavForRole(session?.rol, disabledModuleKeys).map((grp) => {
+      const items: EnterpriseNavGroup['items'] = grp.items.map((item) => ({
         id: item.id,
         moduleId: 'control_plane' as ModuleId,
         label: item.label,
         icon: <BrandIcon name={item.iconName} size={16} duotone />,
         plane: 'CONTROL' as const,
-      })),
-    }));
+      }));
+      const cfg = domainConfigNavByWorkspace[grp.workspaceId];
+      if (cfg && canRoleManageGovernanceDomain(session?.rol, cfg.domain)) {
+        items.push({
+          id: cfg.id,
+          moduleId: 'control_plane' as ModuleId,
+          label: cfg.label,
+          icon: <BrandIcon name={cfg.iconName} size={16} duotone />,
+          plane: 'CONTROL' as const,
+        });
+      }
+      return { label: grp.label, items };
+    });
     const controlDynamic = dynamicModules.filter((m) => m.activo && m.target_plane === 'CONTROL');
     if (controlDynamic.length > 0) {
       baseGroups.push({
@@ -776,6 +797,22 @@ const WorkspaceScreen: React.FC<{
       }
 
       const canonicalSaasRole = normalizeControlPlaneRole(session?.rol);
+      const domainConfigMap: Record<string, 'COMMERCIAL' | 'SUPPORT' | 'CORPORATE' | 'MASTER'> = {
+        cp_config_commercial: 'COMMERCIAL',
+        cp_config_support: 'SUPPORT',
+        cp_config_corporate: 'CORPORATE',
+        cp_config_master: 'MASTER',
+      };
+      const matchedGovernanceDomain = domainConfigMap[activeNavId];
+      if (matchedGovernanceDomain && canRoleManageGovernanceDomain(session?.rol, matchedGovernanceDomain)) {
+        return (
+          <DomainAreaConfigView
+            initialDomain={matchedGovernanceDomain}
+            onNavigateExecutiveView={(viewId) => setActiveNavId(viewId)}
+          />
+        );
+      }
+
       const requestedView = activeNavId.startsWith('cp_')
         ? (activeNavId as ControlPlaneExecutiveViewId)
         : (firstExecutiveNavId as ControlPlaneExecutiveViewId);

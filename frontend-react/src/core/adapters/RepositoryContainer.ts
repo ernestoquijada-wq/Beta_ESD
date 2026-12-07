@@ -337,7 +337,19 @@ export function createEnterpriseRepositoryContainer(): {
       convertLeadToOrder: (payload) =>
         adapter.invoke('convertCommercialLeadToOrder', [payload]),
       getDirectionOverview: () =>
-        adapter.invoke('getExecutiveDirectionOverview', [], { silent: true })
+        adapter.invoke('getExecutiveDirectionOverview', [], { silent: true }),
+      getDomainAreaConfig: (domain) =>
+        adapter.invoke('getDomainAreaConfigWorkspace', [domain], { silent: true }),
+      saveDomainStaffMember: (payload) =>
+        adapter.invoke('saveDomainStaffMember', [payload]),
+      saveDomainAccessProfile: (payload) =>
+        adapter.invoke('saveDomainAccessProfile', [payload]),
+      saveDomainWorkGroup: (payload) =>
+        adapter.invoke('saveDomainWorkGroup', [payload]),
+      deleteDomainWorkGroup: (domain, groupId) =>
+        adapter.invoke('deleteDomainWorkGroup', [domain, groupId]),
+      saveDomainModuleRules: (domain, rulesPatch) =>
+        adapter.invoke('saveDomainModuleRules', [domain, rulesPatch])
     },
     nocode: {
       getRuntimeWorkspace: () =>

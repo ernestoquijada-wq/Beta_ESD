@@ -58,6 +58,7 @@ export type ModuleId =
   | 'datahub'
   | 'admin'
   | 'billing'
+  | 'soporte'
   | 'copiloto_ia'
   | 'control_plane';
 
@@ -149,7 +150,8 @@ export interface ModuleFeatureFlag {
 
 export interface TenantFeatureFlagsConfig {
   schema_version: 'saas-tenant-config-v3';
-  modules: Record<ModuleId, ModuleFeatureFlag>;
+  modules: Partial<Record<ModuleId, ModuleFeatureFlag>> &
+    Record<string, ModuleFeatureFlag | undefined>;
 }
 
 export interface EtlColumnMapping {
@@ -3163,7 +3165,8 @@ export type RevisionEntityType =
   | 'WORK_TEAM'
   | 'RBAC_TEMPLATE'
   | 'IAM_USER_LIFECYCLE'
-  | 'ROSTER_ROTATION';
+  | 'ROSTER_ROTATION'
+  | 'DOMAIN_AREA_CONFIG';
 
 export type RevisionChangeKind =
   | 'CREATE'
@@ -3807,5 +3810,124 @@ export interface IamOrgWorkspaceOverviewResponse {
   pending_change_requests: PendingUserChangeRequestDto[];
   roster_rotations: RosterRotationDto[];
   group_audit_schedules: GroupAuditScheduleDto[];
+  error?: string;
+}
+
+// ============================================================================
+// 🏛️ OLA C7 — CONFIGURACIÓN AUTÓNOMA DEL ÁREA POR DOMINIO (CONTROL PLANE)
+//    Comercial y Ventas · Operativo y Mesa de Soporte · Corporativo · Superadmin
+// ============================================================================
+
+export type ControlPlaneGovernanceDomain = 'COMMERCIAL' | 'SUPPORT' | 'CORPORATE' | 'MASTER';
+
+export type DomainPermissionAction = 'VIEW' | 'CREATE_EDIT' | 'APPROVE' | 'EXPORT';
+
+export interface DomainSubmoduleDescriptor {
+  key: string;
+  label: string;
+  description: string;
+}
+
+export interface DomainAccessProfileDto {
+  profile_id: string;
+  domain: Exclude<ControlPlaneGovernanceDomain, 'MASTER'>;
+  nombre: string;
+  descripcion: string;
+  base_role: ControlPlaneRole;
+  submodule_permissions: Record<string, DomainPermissionAction[]>;
+  is_system_default: boolean;
+  updated_at: string;
+}
+
+export interface DomainStaffMemberDto {
+  member_id: string;
+  domain: Exclude<ControlPlaneGovernanceDomain, 'MASTER'>;
+  nombre: string;
+  email: string;
+  employee_code?: string | null;
+  profile_id: string;
+  region_or_portfolio: string;
+  group_id?: string | null;
+  status: 'ACTIVE' | 'SUSPENDED';
+  corporate_access_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DomainWorkGroupDto {
+  group_id: string;
+  domain: Exclude<ControlPlaneGovernanceDomain, 'MASTER'>;
+  nombre: string;
+  descripcion: string;
+  leader_member_id?: string | null;
+  leader_name: string;
+  regions_or_segments: string[];
+  auto_assignment_rule: string;
+  on_call_shift?: string | null;
+  escalation_target_group_id?: string | null;
+  activo: boolean;
+  updated_at: string;
+}
+
+export interface CommercialDomainRulesDto {
+  default_trial_days: number;
+  max_discount_pct_without_approval: number;
+  onboarding_approval_flow: 'AUTO_ACTIVATION' | 'SALES_MANUAL_APPROVAL';
+  quote_validity_days: number;
+  notify_manager_above_usd: number;
+  updated_at: string;
+}
+
+export interface SupportDomainRulesDto {
+  response_minutes_by_priority: {
+    CRITICA: number;
+    ALTA: number;
+    MEDIA: number;
+    BAJA: number;
+  };
+  resolution_hours_by_priority: {
+    CRITICA: number;
+    ALTA: number;
+    MEDIA: number;
+    BAJA: number;
+  };
+  temp_remote_access_max_hours: number;
+  guided_ticket_questions: string[];
+  auto_escalate_threshold_pct: number;
+  updated_at: string;
+}
+
+export interface CorporateDomainRulesDto {
+  monthly_mrr_goal_usd: number;
+  min_supplier_margin_pct: number;
+  auto_executive_alerts_enabled: boolean;
+  churn_risk_alert_threshold_pct: number;
+  approval_committee_email: string;
+  updated_at: string;
+}
+
+export interface DomainAreaConfigWorkspaceResponse {
+  success: boolean;
+  code?: string;
+  domain: ControlPlaneGovernanceDomain;
+  domain_label: string;
+  can_edit: boolean;
+  allowed_domains: ControlPlaneGovernanceDomain[];
+  submodules: DomainSubmoduleDescriptor[];
+  members: DomainStaffMemberDto[];
+  profiles: DomainAccessProfileDto[];
+  groups: DomainWorkGroupDto[];
+  commercial_rules?: CommercialDomainRulesDto;
+  support_rules?: SupportDomainRulesDto;
+  corporate_rules?: CorporateDomainRulesDto;
+  recent_revisions: RevisionRecordDto[];
+  master_summary?: {
+    total_members_by_domain: Record<Exclude<ControlPlaneGovernanceDomain, 'MASTER'>, number>;
+    total_profiles_by_domain: Record<Exclude<ControlPlaneGovernanceDomain, 'MASTER'>, number>;
+    total_groups_by_domain: Record<Exclude<ControlPlaneGovernanceDomain, 'MASTER'>, number>;
+    global_modules_count: number;
+    global_modules_enabled: number;
+    catalog_items_count: number;
+  };
   error?: string;
 }

@@ -141,12 +141,18 @@ export function isModuleEntitled(
 }
 
 export function isModuleFeatureEnabled(
-  moduleId: ModuleId,
+  moduleId: ModuleId | string,
   entitled: boolean,
   featureFlags: TenantFeatureFlagsConfig | null
 ): boolean {
   if (!entitled) return false;
-  if (moduleId === 'admin' || moduleId === 'dashboard' || moduleId === 'control_plane' || moduleId === 'billing') {
+  if (
+    moduleId === 'admin' ||
+    moduleId === 'dashboard' ||
+    moduleId === 'kiosco' ||
+    moduleId === 'control_plane' ||
+    moduleId === 'billing'
+  ) {
     return true;
   }
   const modCfg = featureFlags?.modules?.[moduleId];

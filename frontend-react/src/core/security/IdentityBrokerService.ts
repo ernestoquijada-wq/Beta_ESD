@@ -221,6 +221,9 @@ export class IdentityBrokerService {
       if (moduleId === 'sops' && (explicitModules.includes('calidad') || explicitModules.includes('capa'))) {
         return true;
       }
+      if (moduleId === 'soporte' && explicitModules.includes('dashboard')) {
+        return true;
+      }
       return false;
     }
     if (role === 'ADMIN' || role === 'CLIENT_ADMIN') return true;

@@ -163,6 +163,14 @@ import {
   TenantLifecyclePolicyDto,
   TenantTopologySchemaDto,
   TenantWorkTeamDto,
+  CommercialDomainRulesDto,
+  ControlPlaneGovernanceDomain,
+  CorporateDomainRulesDto,
+  DomainAccessProfileDto,
+  DomainAreaConfigWorkspaceResponse,
+  DomainStaffMemberDto,
+  DomainWorkGroupDto,
+  SupportDomainRulesDto,
 } from '../types/domain';
 
 /**
@@ -880,6 +888,34 @@ export interface IExecutiveControlRepository {
     error?: string;
   }>;
   getDirectionOverview(): Promise<ExecutiveDirectionOverviewResponse>;
+  getDomainAreaConfig(domain?: ControlPlaneGovernanceDomain): Promise<DomainAreaConfigWorkspaceResponse>;
+  saveDomainStaffMember(payload: Partial<DomainStaffMemberDto>): Promise<{
+    success: boolean;
+    member?: DomainStaffMemberDto;
+    members?: DomainStaffMemberDto[];
+    error?: string;
+  }>;
+  saveDomainAccessProfile(payload: Partial<DomainAccessProfileDto>): Promise<{
+    success: boolean;
+    profile?: DomainAccessProfileDto;
+    profiles?: DomainAccessProfileDto[];
+    error?: string;
+  }>;
+  saveDomainWorkGroup(payload: Partial<DomainWorkGroupDto>): Promise<{
+    success: boolean;
+    group?: DomainWorkGroupDto;
+    groups?: DomainWorkGroupDto[];
+    error?: string;
+  }>;
+  deleteDomainWorkGroup(domain: ControlPlaneGovernanceDomain, groupId: string): Promise<{
+    success: boolean;
+    groups?: DomainWorkGroupDto[];
+    error?: string;
+  }>;
+  saveDomainModuleRules(
+    domain: Exclude<ControlPlaneGovernanceDomain, 'MASTER'>,
+    rulesPatch: Partial<CommercialDomainRulesDto | SupportDomainRulesDto | CorporateDomainRulesDto>
+  ): Promise<{ success: boolean; domain?: string; rules?: unknown; error?: string }>;
 }
 
 export interface INoCodeOrchestratorRepository {
