@@ -121,10 +121,10 @@ export const PolymorphicTopologyPanel: React.FC<{
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
         <div>
           <h3 className="text-sm font-bold text-slate-900">
-            1. Niveles de tu Empresa (De 2 hasta 10 niveles)
+            1. Niveles de Estructura Organizacional (2 a 10 Niveles)
           </h3>
           <p className="text-xs text-slate-500">
-            Define cómo está organizada físicamente tu operación. Estos niveles se usan automáticamente en el árbol de ubicaciones, etiquetas, Kiosco y reportes.
+            Define la arquitectura jerárquica de tus instalaciones. Los niveles configurados gobiernan el árbol de ubicaciones, etiquetas, inspecciones y reportes ejecutivos.
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5 text-[11px]">
@@ -199,11 +199,11 @@ export const PolymorphicTopologyPanel: React.FC<{
                 <th className="px-3 py-2">Nivel</th>
                 <th className="px-3 py-2">Nombre del Nivel</th>
                 <th className="px-3 py-2">Clave Corta</th>
-                <th className="px-3 py-2 text-center">¿Tiene equipos?</th>
-                <th className="px-3 py-2 text-center">¿Se audita aquí?</th>
-                <th className="px-3 py-2 text-center">En Etiquetas</th>
-                <th className="px-3 py-2 text-center">En Kiosco</th>
-                <th className="px-3 py-2 text-center">En Reportes</th>
+                <th className="px-3 py-2 text-center">Activos Asignables</th>
+                <th className="px-3 py-2 text-center">Alcance de Auditoría</th>
+                <th className="px-3 py-2 text-center">Etiquetas</th>
+                <th className="px-3 py-2 text-center">Inspección</th>
+                <th className="px-3 py-2 text-center">Reportes</th>
                 <th className="px-3 py-2 text-right">Acción</th>
               </tr>
             </thead>

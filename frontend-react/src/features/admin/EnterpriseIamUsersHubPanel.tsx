@@ -150,10 +150,10 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
       <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2 text-xs">
         {(
           [
-            { id: 'directory', label: `Personas (${users.length})` },
+            { id: 'directory', label: `Colaboradores (${users.length})` },
             { id: 'templates', label: `Perfiles de Acceso (${templates.length})` },
-            { id: 'bulk', label: 'Subir desde Excel' },
-            { id: 'lifecycle', label: `Bajas y Cambios (${pendingCount})` },
+            { id: 'bulk', label: 'Carga Masiva (Excel / CSV)' },
+            { id: 'lifecycle', label: `Bajas y Aprobación de Cambios (${pendingCount})` },
           ] as Array<{ id: HubTab; label: string }>
         ).map((tab) => (
           <button
@@ -194,9 +194,9 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
           <Card className="lg:col-span-5 p-4 space-y-3">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Datos del Colaborador</h3>
+              <h3 className="text-sm font-bold text-slate-900">Registro de Colaborador</h3>
               <p className="text-[11px] text-slate-500">
-                Registra personal de piso o supervisores con su número de empleado (el correo es opcional) y elige en qué plantas puede trabajar.
+                Administra inspectores, operadores y supervisores mediante su Número de Empleado (correo opcional) con asignación independiente por sede.
               </p>
             </div>
             <form onSubmit={handleSaveUser} className="space-y-2.5">
@@ -237,7 +237,7 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Planta de Contratación</label>
+                  <label className="block font-bold text-slate-700 mb-1">Sede de Contratación / Nómina</label>
                   <EnterpriseSelect
                     value={payrollSite}
                     onChange={setPayrollSite}
@@ -267,7 +267,7 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">PIN de Acceso en Kiosco</label>
+                  <label className="block font-bold text-slate-700 mb-1">PIN de Verificación en Estación</label>
                   <input
                     type="password"
                     value={initialPin}
@@ -277,7 +277,7 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Código de Gafete o Tarjeta</label>
+                  <label className="block font-bold text-slate-700 mb-1">Identificador de Credencial / Gafete</label>
                   <input
                     type="text"
                     value={badgeNfc}
@@ -290,7 +290,7 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
 
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-800">¿En qué plantas puede trabajar y con qué perfil?</span>
+                  <span className="font-bold text-slate-800">Asignación de Sedes Operativas y Perfil de Acceso</span>
                   <button
                     type="button"
                     onClick={() => setScopes((p) => [...p, { plant_id: defaultPlant, role_template_id: 'TPL-READ-ONLY' }])}
@@ -417,14 +417,14 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
                         onClick={() => handleIssueWebActivationToken(u.employee_number)}
                         className="px-2 py-0.5 rounded border border-indigo-300 text-indigo-700 text-[10px] font-bold hover:bg-indigo-50 cursor-pointer"
                       >
-                        Activar Acceso Web
+                        Habilitar Acceso Web
                       </button>
                       <button
                         type="button"
                         onClick={() => handleSimulatePayrollTransfer(u)}
                         className="px-2 py-0.5 rounded border border-amber-300 text-amber-800 text-[10px] font-bold hover:bg-amber-50 cursor-pointer"
                       >
-                        Probar Cambio de Planta
+                        Simular Cambio de Sede (Nómina)
                       </button>
                     </div>
                   </div>

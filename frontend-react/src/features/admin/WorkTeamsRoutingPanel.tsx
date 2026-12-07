@@ -15,11 +15,11 @@ import { Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 
 const FAILURE_TRIGGER_OPTIONS: Array<{ value: TeamRoutingTriggerSource; label: string }> = [
-  { value: 'AUDIT_FAIL', label: 'Si falla una auditoría en Kiosco' },
-  { value: 'TRIAJE_QR', label: 'Si alguien reporta un problema escaneando el QR' },
-  { value: 'CAPA_OVERDUE', label: 'Si una acción correctiva se vence sin cierre' },
-  { value: 'SOP_GAP', label: 'Si falta un procedimiento o manual' },
-  { value: 'RTLS_ALERT', label: 'Si un equipo sale de su zona autorizada' },
+  { value: 'AUDIT_FAIL', label: 'Hallazgo o falla en Inspección / Auditoría' },
+  { value: 'TRIAJE_QR', label: 'Reporte rápido mediante escaneo QR' },
+  { value: 'CAPA_OVERDUE', label: 'Acción correctiva vencida sin cierre' },
+  { value: 'SOP_GAP', label: 'Brecha de procedimiento o documentación' },
+  { value: 'RTLS_ALERT', label: 'Salida de activo fuera de zona autorizada' },
 ];
 
 const URGENCY_OPTIONS: Array<{ value: TeamRoutingSeverity; label: string }> = [
@@ -167,10 +167,10 @@ export const WorkTeamsRoutingPanel: React.FC<{
     <Card className="p-5 space-y-4">
       <div className="border-b border-slate-200 pb-3">
         <h3 className="text-sm font-bold text-slate-900">
-          Equipos de Trabajo y Responsables ({teams.length})
+          Equipos Operativos y Matriz de Atención ({teams.length})
         </h3>
         <p className="text-xs text-slate-500">
-          Organiza tus equipos en 3 pasos: qué áreas cubren, qué puestos o personas responden automáticamente y en cuánto tiempo deben atender una falla.
+          Estructura los equipos responsables en 3 pasos: alcance físico por sede o áreas, responsables por perfil de puesto o titular, y reglas de tiempo límite y escalamiento.
         </p>
       </div>
 
@@ -178,7 +178,7 @@ export const WorkTeamsRoutingPanel: React.FC<{
         <form onSubmit={handleSaveTeam} className="lg:col-span-6 space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
           {/* PASO 1 */}
           <div className="space-y-2 pb-3 border-b border-slate-200">
-            <div className="font-bold text-slate-900">Paso 1 · Nombre del equipo y qué áreas cubre</div>
+            <div className="font-bold text-slate-900">1. Identificación del Equipo y Cobertura Operativa</div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
                 type="text"
@@ -259,7 +259,7 @@ export const WorkTeamsRoutingPanel: React.FC<{
 
           {/* PASO 2 */}
           <div className="space-y-2 pb-3 border-b border-slate-200">
-            <div className="font-bold text-slate-900">Paso 2 · Responsables (por Puesto automático y/o Persona)</div>
+            <div className="font-bold text-slate-900">2. Responsables Asignados (Por Perfil de Puesto y/o Titular)</div>
             <p className="text-[11px] text-slate-500">
               Si asignas Perfiles/Puestos, aunque el personal rote de turno el sistema avisa automáticamente a quien esté cubriendo ese puesto.
             </p>
@@ -303,7 +303,7 @@ export const WorkTeamsRoutingPanel: React.FC<{
 
           {/* PASO 3 */}
           <div className="space-y-2">
-            <div className="font-bold text-slate-900">Paso 3 · ¿Qué fallas atiende y en cuánto tiempo?</div>
+            <div className="font-bold text-slate-900">3. Reglas de Atención, Tiempo Objetivo y Escalamiento</div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <EnterpriseSelect
                 value={triggerSource}

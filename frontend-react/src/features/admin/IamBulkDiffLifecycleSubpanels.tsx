@@ -25,20 +25,20 @@ import {
 import { downloadXlsxWorkbook } from '../../shared/utils/xlsxExporter';
 
 const PERMISSION_LABELS: ReadonlyArray<{ code: RbacPermissionCode; label: string }> = [
-  { code: 'KIOSK_AUDIT', label: 'Hacer auditorías en Kiosco' },
-  { code: 'TRIAJE_REPORT', label: 'Levantar reporte rápido QR' },
-  { code: 'CAPA_VIEW', label: 'Ver acciones correctivas' },
-  { code: 'CAPA_RESOLVE', label: 'Atender fallas y reparaciones' },
-  { code: 'CAPA_CLOSE_MFA', label: 'Firmar y cerrar fallas' },
-  { code: 'ASSETS_VIEW', label: 'Ver inventario de equipos' },
-  { code: 'ASSETS_EDIT', label: 'Crear y editar equipos' },
-  { code: 'QUALITY_EDIT', label: 'Editar checklists y normas' },
-  { code: 'SOPS_VIEW', label: 'Consultar manuales' },
-  { code: 'SOPS_APPROVE', label: 'Aprobar manuales' },
-  { code: 'BI_VIEW', label: 'Ver reportes e indicadores' },
-  { code: 'ADMIN_CONFIG', label: 'Configurar planta' },
+  { code: 'KIOSK_AUDIT', label: 'Ejecutar inspecciones y auditorías' },
+  { code: 'TRIAJE_REPORT', label: 'Registrar reporte rápido QR' },
+  { code: 'CAPA_VIEW', label: 'Consultar acciones correctivas (CAPA)' },
+  { code: 'CAPA_RESOLVE', label: 'Documentar resolución de hallazgos' },
+  { code: 'CAPA_CLOSE_MFA', label: 'Firmar y cerrar acciones correctivas' },
+  { code: 'ASSETS_VIEW', label: 'Consultar inventario de activos' },
+  { code: 'ASSETS_EDIT', label: 'Administrar inventario de activos' },
+  { code: 'QUALITY_EDIT', label: 'Administrar protocolos y criterios' },
+  { code: 'SOPS_VIEW', label: 'Consultar procedimientos (SOP)' },
+  { code: 'SOPS_APPROVE', label: 'Aprobar procedimientos (SOP)' },
+  { code: 'BI_VIEW', label: 'Consultar reportes e indicadores' },
+  { code: 'ADMIN_CONFIG', label: 'Configuración organizacional' },
   { code: 'READ_ONLY', label: 'Solo consulta' },
-  { code: 'NO_ACCESS', label: 'Sin acceso a esta planta' },
+  { code: 'NO_ACCESS', label: 'Sin acceso en esta sede' },
 ];
 
 const GUARDED_FIELD_LABELS: ReadonlyArray<{ key: ApprovalGuardedFieldKey; label: string }> = [
@@ -295,7 +295,7 @@ export const BulkUsersImportSubpanel: React.FC<{
     <Card className="p-4 space-y-3 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="font-bold text-slate-900">Subir o Actualizar Personas desde Excel (.xlsx) o CSV</div>
+          <div className="font-bold text-slate-900">Carga y Actualización Masiva de Colaboradores (Excel / CSV)</div>
           <div className="text-[11px] text-slate-500">
             Da de alta o actualiza decenas o miles de colaboradores en un solo archivo. Los cambios sensibles pasarán primero por tu aprobación en "Bajas y Cambios".
           </div>

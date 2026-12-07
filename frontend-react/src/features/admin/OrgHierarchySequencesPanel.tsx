@@ -393,7 +393,7 @@ export const OrgHierarchySequencesPanel: React.FC<{
               Mapa de Ubicaciones de la Empresa ({nodes.length} registradas)
             </h3>
             <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
-              Datos protegidos por empresa
+              Aislamiento Corporativo Activo
             </span>
           </div>
           {loading ? (
@@ -411,7 +411,7 @@ export const OrgHierarchySequencesPanel: React.FC<{
         <Card className="lg:col-span-5 p-4 space-y-3">
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              3. Numeración Automática de Equipos por Planta o Área
+              3. Reglas de Foliado Automático por Sede o Ubicación
             </h3>
             <p className="text-xs text-slate-500">
               Define prefijos y consecutivos propios por planta o área (ej. <code className="font-mono">GDL-ESD-0001</code> o código corto <code className="font-mono">GDL-8F2A</code>).
@@ -419,7 +419,7 @@ export const OrgHierarchySequencesPanel: React.FC<{
           </div>
           <form onSubmit={handleSaveSequence} className="space-y-2.5 text-xs">
             <div>
-              <label className="block font-bold text-slate-700 mb-1">¿Dónde aplica esta numeración?</label>
+              <label className="block font-bold text-slate-700 mb-1">Alcance de la Regla</label>
               <EnterpriseSelect value={scopeKey} onChange={setScopeKey} options={scopeOptions} />
             </div>
             <div className="grid grid-cols-2 gap-2">

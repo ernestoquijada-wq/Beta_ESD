@@ -143,10 +143,10 @@ export const DataHubEtlView: React.FC<{
           </span>
           <div>
             <h2 className="text-sm font-extrabold text-[var(--token-text-primary)]">
-              Importar / Exportar Reportes, Tablero de Indicadores y Conexiones
+              Reportes, Inteligencia Operativa e Integraciones
             </h2>
             <p className="text-xs text-[var(--token-text-muted)]">
-              Descarga reportes normativos en Excel o PDF, arma tableros de indicadores para tu empresa o envía notificaciones automáticas a otros sistemas.
+              Genera expedientes normativos S20.20, exporta datos estructurados, diseña tableros ejecutivos y configura integraciones con sistemas externos.
             </p>
           </div>
         </div>
@@ -155,13 +155,13 @@ export const DataHubEtlView: React.FC<{
           <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs font-bold">
             {(
               [
-                { id: 'audit_pack', label: 'Expediente para Auditoría' },
-                { id: 'etl', label: 'Exportar Excel / CSV' },
+                { id: 'audit_pack', label: 'Expediente de Auditoría S20.20' },
+                { id: 'etl', label: 'Exportación de Datos' },
                 { id: 'bi_canvas', label: 'Tablero de Indicadores' },
                 { id: 'bi_builder', label: 'Constructor de Reportes' },
-                { id: 'report_policy', label: 'Formato de Reportes PDF/Excel' },
-                { id: 'webhooks', label: 'Notificaciones a Otros Sistemas' },
-                ...(rtlsEnabled ? [{ id: 'rtls' as const, label: 'Sensores y Rastreo en Planta' }] : []),
+                { id: 'report_policy', label: 'Política de Exportación' },
+                { id: 'webhooks', label: 'Integraciones Externas' },
+                ...(rtlsEnabled ? [{ id: 'rtls' as const, label: 'Rastreo de Activos (RTLS)' }] : []),
               ] as const
             ).map((tab) => (
               <button

@@ -669,25 +669,25 @@ const WorkspaceScreen: React.FC<{
         label: 'Operación',
         items: filterTenant([
           { id: 'dashboard', moduleId: 'dashboard', label: 'Centro de Control', icon: <BrandIcon name="gauge" size={16} duotone /> },
-          { id: 'kiosco', moduleId: 'kiosco', label: 'Auditorías en Piso (Kiosco)', icon: <BrandIcon name="qr" size={16} duotone /> },
-          { id: 'capa', moduleId: 'capa', label: 'Acciones Correctivas', icon: <BrandIcon name="wrench" size={16} duotone />, badgeCount: openTicketsCount },
-          { id: 'estructura', moduleId: 'estructura', label: 'Equipos y Estaciones', icon: <BrandIcon name="cpu" size={16} duotone /> },
+          { id: 'kiosco', moduleId: 'kiosco', label: 'Inspecciones y Auditorías', icon: <BrandIcon name="qr" size={16} duotone /> },
+          { id: 'capa', moduleId: 'capa', label: 'Acciones Correctivas (CAPA)', icon: <BrandIcon name="wrench" size={16} duotone />, badgeCount: openTicketsCount },
+          { id: 'estructura', moduleId: 'estructura', label: 'Inventario de Activos', icon: <BrandIcon name="cpu" size={16} duotone /> },
         ]),
       },
       {
-        label: 'Calidad y Reportes',
+        label: 'Calidad y Documentación',
         items: filterTenant([
-          { id: 'calidad', moduleId: 'calidad', label: 'Checklists y Normas', icon: <BrandIcon name="clipboardCheck" size={16} duotone /> },
-          { id: 'sops', moduleId: 'sops', label: 'Manuales y Procedimientos', icon: <BrandIcon name="filePdf" size={16} duotone /> },
-          { id: 'datahub', moduleId: 'datahub', label: 'Importar y Exportar Reportes', icon: <BrandIcon name="database" size={16} duotone /> },
+          { id: 'calidad', moduleId: 'calidad', label: 'Protocolos y Criterios', icon: <BrandIcon name="clipboardCheck" size={16} duotone /> },
+          { id: 'sops', moduleId: 'sops', label: 'Procedimientos (SOP)', icon: <BrandIcon name="filePdf" size={16} duotone /> },
+          { id: 'datahub', moduleId: 'datahub', label: 'Reportes e Inteligencia', icon: <BrandIcon name="database" size={16} duotone /> },
         ]),
       },
       {
-        label: 'Empresa',
+        label: 'Administración',
         items: filterTenant([
-          { id: 'admin', moduleId: 'admin', label: 'Configuración de Planta', icon: <BrandIcon name="settings" size={16} duotone /> },
-          { id: 'billing', moduleId: 'billing', label: 'Plan y Facturación', icon: <BrandIcon name="fileCheck" size={16} duotone /> },
-          { id: 'soporte', moduleId: 'dashboard', label: 'Ayuda y Soporte', icon: <BrandIcon name="shield" size={16} duotone /> },
+          { id: 'admin', moduleId: 'admin', label: 'Configuración Organizacional', icon: <BrandIcon name="settings" size={16} duotone /> },
+          { id: 'billing', moduleId: 'billing', label: 'Suscripción y Facturación', icon: <BrandIcon name="fileCheck" size={16} duotone /> },
+          { id: 'soporte', moduleId: 'dashboard', label: 'Centro de Soporte', icon: <BrandIcon name="shield" size={16} duotone /> },
         ]),
       },
     ];
@@ -1207,16 +1207,16 @@ const WorkspaceScreen: React.FC<{
     if (activeNavId === 'admin') {
       const allowedSet = new Set(allowedAdminTabs);
       const tabs: Array<{ id: AdminSubTabKey; label: string; show?: boolean }> = [
-        { id: 'flags', label: 'Módulos Activos', show: allowedSet.has('flags') },
-        { id: 'jerarquia', label: 'Estructura de la Empresa', show: allowedSet.has('jerarquia') },
-        { id: 'equipos_instrumentos', label: 'Equipos de Trabajo e Instrumentos', show: allowedSet.has('equipos_instrumentos') },
-        { id: 'turnos', label: 'Turnos y Rotaciones', show: allowedSet.has('turnos') },
-        { id: 'usuarios', label: 'Personas y Permisos', show: allowedSet.has('usuarios') },
-        { id: 'audit', label: 'Historial y Auditoría ISO', show: allowedSet.has('audit') },
-        { id: 'branding', label: 'Marca y Apariencia', show: allowedSet.has('branding') },
-        { id: 'reportes', label: 'Formatos de Reportes', show: allowedSet.has('reportes') },
-        { id: 'ia', label: 'Asistente IA', show: allowedSet.has('ia') },
-        { id: 'sso', label: 'Accesos y Seguridad', show: allowedSet.has('sso') },
+        { id: 'flags', label: 'Módulos de la Plataforma', show: allowedSet.has('flags') },
+        { id: 'jerarquia', label: 'Estructura Organizacional', show: allowedSet.has('jerarquia') },
+        { id: 'equipos_instrumentos', label: 'Equipos, Escalamiento e Instrumentos', show: allowedSet.has('equipos_instrumentos') },
+        { id: 'turnos', label: 'Turnos y Rotación Operativa', show: allowedSet.has('turnos') },
+        { id: 'usuarios', label: 'Colaboradores y Permisos', show: allowedSet.has('usuarios') },
+        { id: 'audit', label: 'Bitácora de Auditoría ISO', show: allowedSet.has('audit') },
+        { id: 'branding', label: 'Identidad Corporativa', show: allowedSet.has('branding') },
+        { id: 'reportes', label: 'Plantillas de Reportes', show: allowedSet.has('reportes') },
+        { id: 'ia', label: 'Asistente Normativo IA', show: allowedSet.has('ia') },
+        { id: 'sso', label: 'Accesos Corporativos y Seguridad', show: allowedSet.has('sso') },
       ];
 
       return (
@@ -1591,16 +1591,16 @@ const WorkspaceScreen: React.FC<{
     const trail: BreadcrumbSegment[] = [];
     if (activeNavId === 'admin') {
       const labels: Record<AdminSubTabKey, string> = {
-        flags: 'Módulos Activos',
-        jerarquia: 'Estructura de la Empresa',
-        equipos_instrumentos: 'Equipos de Trabajo e Instrumentos',
-        turnos: 'Turnos y Rotaciones',
-        usuarios: 'Personas y Permisos',
-        audit: 'Historial y Auditoría ISO',
-        branding: 'Marca y Apariencia',
-        reportes: 'Formatos de Reportes',
-        ia: 'Asistente IA',
-        sso: 'Accesos y Seguridad',
+        flags: 'Módulos de la Plataforma',
+        jerarquia: 'Estructura Organizacional',
+        equipos_instrumentos: 'Equipos, Escalamiento e Instrumentos',
+        turnos: 'Turnos y Rotación Operativa',
+        usuarios: 'Colaboradores y Permisos',
+        audit: 'Bitácora de Auditoría ISO',
+        branding: 'Identidad Corporativa',
+        reportes: 'Plantillas de Reportes',
+        ia: 'Asistente Normativo IA',
+        sso: 'Accesos Corporativos y Seguridad',
       };
       trail.push({ label: labels[adminSubTab] });
     }

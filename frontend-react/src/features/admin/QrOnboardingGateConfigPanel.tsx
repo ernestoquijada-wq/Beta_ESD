@@ -108,10 +108,10 @@ export const QrOnboardingGateConfigPanel: React.FC<{
       <Card className="p-5 space-y-4">
         <div className="border-b border-slate-200 pb-3">
           <h3 className="text-sm font-bold text-slate-900">
-            Acceso al Escanear Código QR y Seguridad del Kiosco en Piso
+            Política de Acceso por Escaneo QR y Seguridad en Estación
           </h3>
           <p className="text-xs text-slate-500">
-            Elige qué sucede cuando una persona nueva escanea el código QR de un equipo y configura el cierre automático de sesión por inactividad en los Kioscos.
+            Define el flujo de validación cuando un colaborador escanea el código QR de un activo sin sesión previa, así como las políticas de bloqueo por inactividad e intentos fallidos de PIN.
           </p>
         </div>
 
@@ -145,7 +145,7 @@ export const QrOnboardingGateConfigPanel: React.FC<{
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Cerrar Kiosco por inactividad (seg.)</label>
+              <label className="block font-bold text-slate-700 mb-1">Bloqueo por inactividad (seg.)</label>
               <input
                 type="number"
                 min={15}
@@ -179,7 +179,7 @@ export const QrOnboardingGateConfigPanel: React.FC<{
             </div>
             <div className="flex flex-col justify-between gap-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-700">Cerrar sesión al terminar auditoría</span>
+                <span className="font-semibold text-slate-700">Bloquear sesión al concluir inspección</span>
                 <Switch
                   checked={policy.auto_lock_after_audit}
                   onChange={(next) => setPolicy({ ...policy, auto_lock_after_audit: next })}
@@ -200,7 +200,7 @@ export const QrOnboardingGateConfigPanel: React.FC<{
             disabled={saving}
             className="px-4 py-2 rounded-lg bg-[var(--token-brand-primary)] text-white font-bold cursor-pointer disabled:opacity-50"
           >
-            {saving ? 'Guardando...' : 'Guardar Reglas de Acceso QR y Kiosco'}
+            {saving ? 'Guardando...' : 'Guardar Políticas de Acceso y Seguridad'}
           </button>
         </form>
       </Card>

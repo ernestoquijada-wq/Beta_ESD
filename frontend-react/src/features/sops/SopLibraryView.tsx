@@ -386,9 +386,9 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
           statusColor="slate"
         />
         <MetricCard
-          label="Privacidad de Documentos"
-          value="Protegido"
-          subtitle="Datos protegidos por empresa"
+          label="Privacidad Documental"
+          value="Aislamiento Activo"
+          subtitle="Aislamiento corporativo por empresa"
           icon="lock"
           statusColor="emerald"
         />
@@ -571,7 +571,7 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold hover:bg-emerald-100"
                     >
                       <BrandIcon name="download" size={11} />
-                      <span>Archivo Certificado Protegido ↗</span>
+                      <span>Resguardo Documental Certificado ↗</span>
                     </a>
                   )}
                 </div>

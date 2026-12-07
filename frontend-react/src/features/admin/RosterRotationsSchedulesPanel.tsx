@@ -153,10 +153,10 @@ export const RosterRotationsSchedulesPanel: React.FC<{
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              Rotación de Turnos y Préstamo Temporal de Personal (Con Regreso Automático)
+              Rotación Temporal entre Turnos, Proyectos y Sedes (Con Restitución Automática)
             </h3>
             <p className="text-xs text-slate-500">
-              Cambia temporalmente a una persona o grupo a otro turno, área o planta con fecha de inicio y fin. Al terminar el periodo, regresa automáticamente a su turno original.
+              Programa asignaciones temporales con fecha de inicio y término. Al concluir la vigencia, el sistema restituye automáticamente el turno, equipo y alcance base del colaborador.
             </p>
           </div>
           <button
@@ -278,10 +278,10 @@ export const RosterRotationsSchedulesPanel: React.FC<{
       <Card className="p-5 space-y-4">
         <div className="border-b border-slate-200 pb-3">
           <h3 className="text-sm font-bold text-slate-900">
-            Rondas Automáticas de Auditoría por Equipo de Trabajo
+            Programación de Inspecciones por Equipo Operativo y Turno
           </h3>
           <p className="text-xs text-slate-500">
-            Asocia un Checklist a un Área, Equipo y Turno. Si entra gente nueva o alguien rota de equipo, recibe sus rondas automáticamente sin reasignar a mano.
+            Vincula un Protocolo de Inspección a una Ubicación, Equipo y Turno. Las altas, bajas y rotaciones heredan o transfieren automáticamente las inspecciones asignadas.
           </p>
         </div>
 

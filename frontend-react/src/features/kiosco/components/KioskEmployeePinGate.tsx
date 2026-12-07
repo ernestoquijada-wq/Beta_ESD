@@ -108,7 +108,7 @@ export const KioskEmployeePinGate: React.FC<KioskEmployeePinGateProps> = ({
         <div className="space-y-0.5">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="px-2 py-0.5 rounded-full bg-emerald-700 text-white text-[10px] font-bold">
-              OPERADOR VERIFICADO
+              INSPECTOR VERIFICADO
             </span>
             <span className="font-bold text-emerald-950">
               {activeOperator.nombre} ({activeOperator.employee_number})
@@ -130,7 +130,7 @@ export const KioskEmployeePinGate: React.FC<KioskEmployeePinGateProps> = ({
             onClick={() => onLocked('MANUAL_LOCK')}
             className="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold text-[11px] cursor-pointer"
           >
-            Bloquear Kiosco
+            Finalizar Sesión de Inspector
           </button>
         </div>
       </Card>
@@ -142,10 +142,10 @@ export const KioskEmployeePinGate: React.FC<KioskEmployeePinGateProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="font-bold text-slate-900">
-            Identificación del Operador en Kiosco (Número de Empleado + PIN o Gafete)
+            Verificación de Identidad del Inspector (Núm. de Empleado + PIN o Credencial)
           </div>
           <div className="text-[11px] text-slate-500">
-            Se bloquea temporalmente tras 3 intentos fallidos y cierra sesión automáticamente tras 45s sin actividad o al terminar la auditoría. (Prueba rápida: <code className="font-mono">EMP-9001</code> / PIN <code className="font-mono">2468</code>)
+            Bloqueo temporal tras 3 intentos fallidos, cierre automático tras 45s sin actividad y al concluir cada inspección. (Credencial demo: <code className="font-mono">EMP-9001</code> / PIN <code className="font-mono">2468</code>)
           </div>
         </div>
         <div className="flex gap-1">
@@ -190,7 +190,7 @@ export const KioskEmployeePinGate: React.FC<KioskEmployeePinGateProps> = ({
           disabled={loading}
           className="sm:col-span-3 py-1.5 rounded-lg bg-[var(--token-brand-primary)] text-white font-bold cursor-pointer disabled:opacity-50"
         >
-          {loading ? 'Validando...' : 'Autenticar Operador'}
+          {loading ? 'Verificando...' : 'Verificar Identidad'}
         </button>
       </form>
       {errorMsg && (
