@@ -49,6 +49,7 @@ export interface DashboardBiTabProps {
   onQuickExportDataset?: (dataset: string, destination?: 'CSV_DOWNLOAD' | 'JSON_DOWNLOAD') => void;
   onNavigateDataHub?: () => void;
   onPersistBiConfig?: (cfg: BiBuilderConfig) => Promise<void> | void;
+  hideInternalFilterBar?: boolean;
 }
 
 type PeriodKey = 'TODO' | 'HOY' | '7D' | '30D' | 'MES' | 'RANGO';
@@ -108,6 +109,7 @@ export const DashboardBiTab: React.FC<DashboardBiTabProps> = ({
   onQuickExportDataset,
   onNavigateDataHub,
   onPersistBiConfig,
+  hideInternalFilterBar = false,
 }) => {
   const drillDownTableRef = useRef<HTMLDivElement | null>(null);
 
@@ -312,7 +314,8 @@ export const DashboardBiTab: React.FC<DashboardBiTabProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* 1. STICKY BAR DE FILTROS MULTI-VARIABLE + EXPORTACIÓN + CONSTRUCTOR BI */}
+      {/* 1. BARRA DE FILTROS INTERNA (OCULTA CUANDO LA BARRA SUPERIOR UNIFICADA ESTÁ ACTIVA) */}
+      {!hideInternalFilterBar && (
       <Card className="p-3.5 space-y-3 bg-white/95 sticky top-0 z-10 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           {/* Izquierda: Período + Plantas */}
@@ -446,52 +449,22 @@ export const DashboardBiTab: React.FC<DashboardBiTabProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {onQuickExportDataset && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onQuickExportDataset('MASTER_EAV_PIVOT', 'CSV_DOWNLOAD')}
-                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
-                >
-                  Exportar S20.20 (CSV)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onQuickExportDataset('MASTER_EAV_PIVOT', 'JSON_DOWNLOAD')}
-                  className="px-2.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-bold cursor-pointer"
-                >
-                  Power BI / JSON
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onQuickExportDataset('ASSETS_INVENTORY', 'CSV_DOWNLOAD')}
-                  className="px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold cursor-pointer"
-                >
-                  Censo Activos
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onQuickExportDataset('CAPA_TICKETS', 'CSV_DOWNLOAD')}
-                  className="px-2.5 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-[11px] font-bold cursor-pointer"
-                >
-                  Reporte CAPA
-                </button>
-              </>
-            )}
             {onNavigateDataHub && (
               <button
                 type="button"
                 onClick={onNavigateDataHub}
                 className="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100 text-[11px] font-extrabold cursor-pointer"
               >
-                DataHub
+                Ir a Reportes e Inteligencia
               </button>
             )}
           </div>
         </div>
       </Card>
+      )}
 
-      {/* 2. 5 MICRO-CARDS KPI EJECUTIVAS */}
+      {/* 2. 5 MICRO-CARDS KPI EJECUTIVAS (solo cuando no están cubiertas por la suite ejecutiva superior) */}
+      {!hideInternalFilterBar && (
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <Card className="p-3.5">
           <div className="flex items-baseline gap-2">
@@ -538,11 +511,13 @@ export const DashboardBiTab: React.FC<DashboardBiTabProps> = ({
             <span className="text-2xl font-black text-amber-600 tabular-nums">{execKpis.openTickets}</span>
             <span className="text-[11px] font-extrabold uppercase text-slate-600">Tickets Abiertos</span>
           </div>
-          <p className="text-xs text-slate-500 mt-1">CAPA pendientes</p>
+          <p className="text-xs text-slate-500 mt-1">Acciones pendientes</p>
         </Card>
       </div>
+      )}
 
-      {/* 3. PESTAÑAS ANALÍTICAS (1. CUMPLIMIENTO Y FALLAS | 2. PROTOCOLOS Y ÁREAS | 3. AUDITORES) */}
+      {/* 3. PESTAÑAS ANALÍTICAS DETALLADAS + PERSONALIZAR VISTA */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
       <Card className="p-1.5 flex flex-wrap gap-1.5 w-fit">
         {([
           ['cumplimiento', `1. CUMPLIMIENTO Y FALLAS ESD`, filteredRecords.length],
@@ -570,6 +545,26 @@ export const DashboardBiTab: React.FC<DashboardBiTabProps> = ({
           </button>
         ))}
       </Card>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setBuilderOpen(true)}
+          className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer inline-flex items-center gap-1.5"
+        >
+          <BrandIcon name="settings" size={13} />
+          <span>Personalizar Vista</span>
+        </button>
+        {onNavigateDataHub && (
+          <button
+            type="button"
+            onClick={onNavigateDataHub}
+            className="px-3 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-xs font-bold text-[#0F4C81] cursor-pointer"
+          >
+            Ir a Reportes e Inteligencia
+          </button>
+        )}
+      </div>
+      </div>
 
       {/* SUB-TAB 1: CUMPLIMIENTO Y FALLAS ESD */}
       {subTab === 'cumplimiento' && (

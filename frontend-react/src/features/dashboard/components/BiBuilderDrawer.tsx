@@ -206,7 +206,7 @@ export const BiBuilderDrawer: React.FC<BiBuilderDrawerProps> = ({
           <div className="space-y-4 text-xs">
             <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white overflow-hidden">
               <div className="px-3.5 py-2.5 bg-slate-50 font-bold text-slate-700">
-                Módulos Visuales Activos en Inteligencia BI
+                Módulos Visuales Activos en Reportes y Análisis
               </div>
               {([
                 ['pareto', 'Análisis de Pareto 80/20 (Estación / Planta / Turno / Ciclo)'],
@@ -406,7 +406,7 @@ export const BiBuilderDrawer: React.FC<BiBuilderDrawerProps> = ({
         {tab === 'json' && (
           <div className="space-y-2.5 text-xs">
             <p className="text-slate-500">
-              Edita o clona el esquema declarativo de Inteligencia BI entre plantas o tenants.
+              Edita o clona el esquema declarativo de Reportes y Análisis entre plantas o tenants.
             </p>
             <textarea
               rows={12}

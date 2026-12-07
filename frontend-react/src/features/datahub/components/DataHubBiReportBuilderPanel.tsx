@@ -96,7 +96,7 @@ export const DataHubBiReportBuilderPanel: React.FC = () => {
               Visibilidad de Gráficas y Widgets en Tableros BI (Tenant Plane)
             </h3>
             <p className="text-xs text-slate-500">
-              Activa o desactiva módulos analíticos visibles para supervisores y directivos en Inteligencia BI.
+              Activa o desactiva módulos analíticos y dashboards visibles para supervisores y directivos en Reportes y Análisis.
             </p>
           </div>
           <button

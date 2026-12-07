@@ -1224,6 +1224,11 @@ const WorkspaceScreen: React.FC<{
           rtlsEnabled={!disabledModuleKeys.has('rtls')}
           orgNodes={orgNodes}
           orgLevelLabels={orgLevelLabels}
+          stations={dashboardStations}
+          analyticalRecords={analyticalRecords}
+          rawTickets={rawTickets}
+          plantShifts={effectiveShifts}
+          predictiveRisks={predictiveRisks}
         />
       );
     }

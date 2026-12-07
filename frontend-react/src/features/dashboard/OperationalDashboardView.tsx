@@ -1,18 +1,29 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
 import { AnchoredPopover, BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
-import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import { ReportExportMenuContent } from '../../shared/ui/ReportExportMenuContent';
 import {
   EsdAssetIcon,
   getEsdAssetCategoryMeta,
-  normalizeEsdAssetCategory,
 } from '../../shared/ui/EsdAssetIcon';
 import {
   exportOperationalReport,
   type OperationalExportFormat,
 } from '../../shared/utils/multiFormatReportExporter';
+import {
+  applyExecutiveFilters,
+  buildAppliedFilterChips,
+  INITIAL_EXECUTIVE_FILTERS,
+  type ExecutiveAnalyticsFilters,
+} from '../../shared/analytics/analyticsFilterModel';
+import {
+  StickyAnalyticsFilterBar,
+  type ExecutiveExportAction,
+} from '../../shared/analytics/StickyAnalyticsFilterBar';
+import { ExecutiveAnalyticsSuite } from '../../shared/analytics/ExecutiveAnalyticsSuite';
+import type { ChartCaptureRegistry } from '../../shared/analytics/HighResEChartCard';
+import { exportExecutiveAnalysis } from '../../shared/analytics/executiveAnalyticsExporter';
 import {
   ModuleCollectionScaffold,
   type KpiCardDescriptor,
@@ -31,6 +42,7 @@ import type {
   PrescriptiveRecommendation,
   ReportExportPolicy,
   SegmentedStationExportRequest,
+  TenantWorkTeamDto,
   WorkspaceAreaCatalogItem,
   WorkspacePlantCatalogItem,
 } from '../../core/types/domain';
@@ -38,15 +50,9 @@ import type { BiBuilderConfig } from './components/BiBuilderDrawer';
 import { DashboardBiTab } from './components/DashboardBiTab';
 import { DashboardPredictiveBanner } from './components/DashboardPredictiveBanner';
 import { FloorplanCad2DTab } from './components/FloorplanCad2DTab';
-import { HotspotsLiveTab } from './components/HotspotsLiveTab';
 import { PrescriptiveRecommendationBanner } from './components/PrescriptiveRecommendationBanner';
 import { StationInspectorDrawer } from './components/StationInspectorDrawer';
-import {
-  StripeOperationalAnalytics,
-  type StripeKpiFilterKey,
-} from './components/StripeOperationalCharts';
 import { useBiAnalytics } from './hooks/useBiAnalytics';
-import { collectOrgSubtreeNodeIds } from '../../../../src/domain/services/OrgBiOrchestrationService';
 import {
   DEFAULT_EXPORT_POLICY,
   KPI_LABELS,
@@ -58,7 +64,7 @@ import {
 
 export type { AnalyticalAuditRecord, DashboardStationSummary };
 
-type DashboardTabKey = 'operativa' | 'hotspots' | 'cad' | 'bi';
+type DashboardTabKey = 'operativa' | 'piso_vivo' | 'bi';
 
 export interface OperationalDashboardViewProps {
   stations: Array<
@@ -144,7 +150,10 @@ const getStationSearchFields = (s: DashboardStationSummary) => [
 function resolveInitialTab(): DashboardTabKey {
   if (typeof window === 'undefined') return 'operativa';
   const param = new URLSearchParams(window.location.search).get('tab');
-  if (param === 'hotspots' || param === 'cad' || param === 'bi' || param === 'operativa') {
+  if (param === 'piso_vivo' || param === 'hotspots' || param === 'cad') {
+    return 'piso_vivo';
+  }
+  if (param === 'bi' || param === 'operativa') {
     return param;
   }
   return 'operativa';
@@ -168,7 +177,6 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
   onStartInspection,
   onSaveCoordinates,
   onSaveFloorplanConfig,
-  onSaveHotspotTheme,
   onPersistBiConfig,
   onQuickExportDataset,
   onNavigateDataHub,
@@ -178,28 +186,19 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
   onDismissRecommendation,
   onOpenAssetLifecycle,
 }) => {
-  const { brandingTheme } = useEnterpriseContext();
-  const savedHotspotBgUrl = String(
-    (brandingTheme?.ui as Record<string, unknown> | undefined)?.hotspot_bg_url || ''
-  );
+  const { repositories } = useEnterpriseContext();
   const [activeTab, setActiveTab] = useState<DashboardTabKey>(resolveInitialTab);
   const [drawerStation, setDrawerStation] = useState<DashboardStationSummary | null>(null);
   const [paretoSlice, setParetoSlice] = useState<ParetoSliceKey>('ESTACION');
   const [heatmapMode, setHeatmapMode] = useState<HeatmapModeKey>('ZONA_FECHA');
   const [drillDown, setDrillDown] = useState<DrillDownFilter | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [workTeams, setWorkTeams] = useState<TenantWorkTeamDto[]>([]);
+  const [executiveFilters, setExecutiveFilters] =
+    useState<ExecutiveAnalyticsFilters>(INITIAL_EXECUTIVE_FILTERS);
+  const [exportingAnalysis, setExportingAnalysis] = useState(false);
+  const chartCaptureRegistryRef = useRef<ChartCaptureRegistry>(new Map());
 
-  // Filtros Inteligentes adaptables y dinámicos (Jerarquía 1..5 niveles + atributos personalizados)
-  const [opPlantFilter, setOpPlantFilter] = useState<string>('TODAS');
-  const [opAreaFilter, setOpAreaFilter] = useState<string>('TODAS');
-  const [orgLevelSelections, setOrgLevelSelections] = useState<Record<number, string>>({});
-  const [customAttrFilters, setCustomAttrFilters] = useState<Record<string, string>>({});
-  const [opCategoryFilter, setOpCategoryFilter] = useState<string>('TODAS');
-  const [opStatusFilter, setOpStatusFilter] = useState<string>('TODOS');
-  const [opProtocolFilter, setOpProtocolFilter] = useState<string>('TODOS');
-  const [opDateFrom, setOpDateFrom] = useState<string>('');
-  const [opDateTo, setOpDateTo] = useState<string>('');
-  const [stripeKpiFilter, setStripeKpiFilter] = useState<StripeKpiFilterKey | null>(null);
   const [showPredictiveAlerts, setShowPredictiveAlerts] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
     try {
@@ -208,6 +207,23 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
       return true;
     }
   });
+
+  useEffect(() => {
+    let active = true;
+    repositories.iamOrg
+      ?.getOverview()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.work_teams)) {
+          setWorkTeams(res.work_teams);
+        }
+      })
+      .catch(() => {
+        // Fallback automático a disciplinas predeterminadas
+      });
+    return () => {
+      active = false;
+    };
+  }, [repositories]);
 
   const togglePredictiveAlerts = () => {
     setShowPredictiveAlerts((prev) => {
@@ -224,43 +240,13 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
   };
 
   const resetSmartFilters = useCallback(() => {
-    setOpPlantFilter('TODAS');
-    setOpAreaFilter('TODAS');
-    setOrgLevelSelections({});
-    setCustomAttrFilters({});
-    setOpCategoryFilter('TODAS');
-    setOpStatusFilter('TODOS');
-    setOpProtocolFilter('TODOS');
-    setOpDateFrom('');
-    setOpDateTo('');
-    setStripeKpiFilter(null);
+    setExecutiveFilters(INITIAL_EXECUTIVE_FILTERS);
   }, []);
-
-  const predictiveRiskIds = useMemo(
-    () =>
-      new Set(
-        predictiveRisks
-          .filter((r) => r.probabilidad_falla_30d >= 0.35 || (r.dias_estimados_ttf !== null && r.dias_estimados_ttf <= 45))
-          .map((r) => r.id_activo)
-      ),
-    [predictiveRisks]
-  );
 
   const uniqueProtocols = useMemo(
     () => Array.from(new Set(stations.map((s) => s.protocolo || 'ANSI/ESD S20.20'))),
     [stations]
   );
-
-  const uniqueCategoryOptions = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const s of stations) {
-      const cat = normalizeEsdAssetCategory(s.tipo_activo, s.descripcion);
-      if (!seen.has(cat)) {
-        seen.set(cat, getEsdAssetCategoryMeta(cat).label);
-      }
-    }
-    return Array.from(seen.entries()).map(([value, label]) => ({ value, label }));
-  }, [stations]);
 
   const auditDatesByAsset = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -274,214 +260,70 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
     return map;
   }, [rawAudits]);
 
-  const cascadingAreasOp = useMemo(() => {
-    if (opPlantFilter === 'TODAS') return areas;
-    return areas.filter((ar) => ar.id_planta === opPlantFilter);
-  }, [areas, opPlantFilter]);
-
-  // Selectores dinámicos y adaptables para TODOS los niveles de la jerarquía organizacional (1..5)
-  const dynamicOrgLevelSelectors = useMemo(() => {
-    const plantScopedNodes = orgNodes.filter(
-      (n) => opPlantFilter === 'TODAS' || !n.id_planta_ref || n.id_planta_ref === opPlantFilter
-    );
-    const depths = Array.from(new Set(plantScopedNodes.map((n) => Number(n.level_depth || 1))))
-      .filter((d) => d >= 1 && d <= 5)
-      .sort((a, b) => a - b);
-
-    const levelLabelMap: Record<number, string> = {
-      1: orgLevelLabels?.level_1 || 'Planta / Sede (N1)',
-      2: orgLevelLabels?.level_2 || 'Nave / Edificio (N2)',
-      3: orgLevelLabels?.level_3 || 'Línea / Proyecto (N3)',
-      4: orgLevelLabels?.level_4 || 'Celda / Zona EPA (N4)',
-      5: orgLevelLabels?.level_5 || 'Estación / Nodo (N5)',
-    };
-
-    return depths.map((depth) => {
-      // Buscar el ancestro más profundo seleccionado en niveles superiores (< depth)
-      let parentSelectedId: string | null = null;
-      for (let prevD = depth - 1; prevD >= 1; prevD--) {
-        const val = orgLevelSelections[prevD];
-        if (val && val !== 'TODOS') {
-          parentSelectedId = val;
-          break;
-        }
-      }
-      const allowedSubtree = parentSelectedId
-        ? collectOrgSubtreeNodeIds(plantScopedNodes, parentSelectedId)
-        : null;
-
-      const nodesAtDepth = plantScopedNodes.filter(
-        (n) =>
-          Number(n.level_depth || 1) === depth &&
-          (!allowedSubtree || allowedSubtree.has(n.node_id))
-      );
-
-      return {
-        depth,
-        label: levelLabelMap[depth] || `Nivel ${depth}`,
-        selectedValue: orgLevelSelections[depth] || 'TODOS',
-        nodes: nodesAtDepth,
-      };
-    });
-  }, [orgNodes, opPlantFilter, orgLevelLabels, orgLevelSelections]);
-
-  const deepestSelectedOrgNodeId = useMemo(() => {
-    for (let d = 5; d >= 1; d--) {
-      const val = orgLevelSelections[d];
-      if (val && val !== 'TODOS') return val;
-    }
-    return 'TODOS';
-  }, [orgLevelSelections]);
-
-  const opOrgSubtree = useMemo(
-    () => collectOrgSubtreeNodeIds(orgNodes, deepestSelectedOrgNodeId),
-    [orgNodes, deepestSelectedOrgNodeId]
+  const filteredExecutive = useMemo(
+    () =>
+      applyExecutiveFilters(stations, analyticalRecords, executiveFilters, {
+        plants,
+        areas,
+        orgNodes,
+        workTeams,
+        rawTickets,
+      }),
+    [stations, analyticalRecords, executiveFilters, plants, areas, orgNodes, workTeams, rawTickets]
   );
 
-  // Facetas dinámicas autodetectadas de atributos personalizados (custom_attributes) del tenant
-  const dynamicCustomAttributeFacets = useMemo(() => {
-    const byKey = new Map<string, Set<string>>();
-    for (const s of stations) {
-      const attrs = s.custom_attributes;
-      if (!attrs || typeof attrs !== 'object') continue;
-      for (const [k, rawVal] of Object.entries(attrs)) {
-        if (rawVal === null || rawVal === undefined || String(rawVal).trim() === '') continue;
-        const set = byKey.get(k) || new Set<string>();
-        set.add(String(rawVal));
-        byKey.set(k, set);
-      }
-    }
-    return Array.from(byKey.entries())
-      .filter(([, vals]) => vals.size > 0)
-      .map(([key, vals]) => ({
-        key,
-        label: key.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-        values: Array.from(vals).sort(),
-      }));
-  }, [stations]);
+  const appliedFilterChips = useMemo(
+    () =>
+      buildAppliedFilterChips(executiveFilters, {
+        plants,
+        areas,
+        orgNodes,
+        orgLevelLabels,
+        workTeams,
+      }),
+    [executiveFilters, plants, areas, orgNodes, orgLevelLabels, workTeams]
+  );
 
-  const activeSmartFilterCount = useMemo(() => {
-    let count = 0;
-    if (opPlantFilter !== 'TODAS') count += 1;
-    if (opAreaFilter !== 'TODAS') count += 1;
-    for (const val of Object.values(orgLevelSelections)) {
-      if (val && val !== 'TODOS') count += 1;
-    }
-    for (const val of Object.values(customAttrFilters)) {
-      if (val && val !== 'TODOS') count += 1;
-    }
-    if (opCategoryFilter !== 'TODAS') count += 1;
-    if (opStatusFilter !== 'TODOS') count += 1;
-    if (opProtocolFilter !== 'TODOS') count += 1;
-    if (opDateFrom || opDateTo) count += 1;
-    return count;
-  }, [
-    opPlantFilter,
-    opAreaFilter,
-    orgLevelSelections,
-    customAttrFilters,
-    opCategoryFilter,
-    opStatusFilter,
-    opProtocolFilter,
-    opDateFrom,
-    opDateTo,
-  ]);
+  const activeSmartFilterCount = appliedFilterChips.length;
 
-  const smartFilterSummary = useMemo(() => {
-    const parts: string[] = [];
-    if (opPlantFilter !== 'TODAS') {
-      const pl = plants.find((p) => p.id_planta === opPlantFilter);
-      parts.push(`Planta: ${pl?.nombre_planta || opPlantFilter}`);
-    }
-    if (opAreaFilter !== 'TODAS') {
-      const ar = areas.find((a) => a.id_area === opAreaFilter);
-      parts.push(`Área: ${ar?.nombre_area || opAreaFilter}`);
-    }
-    for (const sel of dynamicOrgLevelSelectors) {
-      if (sel.selectedValue && sel.selectedValue !== 'TODOS') {
-        const nd = orgNodes.find((n) => n.node_id === sel.selectedValue);
-        parts.push(`${sel.label}: ${nd?.nombre || sel.selectedValue}`);
-      }
-    }
-    for (const [k, v] of Object.entries(customAttrFilters)) {
-      if (v && v !== 'TODOS') parts.push(`${k}: ${v}`);
-    }
-    if (opCategoryFilter !== 'TODAS') parts.push(`Categoría: ${opCategoryFilter}`);
-    if (opStatusFilter !== 'TODOS') parts.push(`Estado: ${opStatusFilter}`);
-    if (opProtocolFilter !== 'TODOS') parts.push(`Protocolo: ${opProtocolFilter}`);
-    if (opDateFrom || opDateTo) parts.push(`Fechas: ${opDateFrom || 'Inicio'} → ${opDateTo || 'Hoy'}`);
-    if (stripeKpiFilter) parts.push(`KPI BI: ${stripeKpiFilter}`);
-    return parts.length > 0 ? parts.join(' · ') : 'Todas las estaciones del alcance actual';
-  }, [
-    opPlantFilter,
-    opAreaFilter,
-    dynamicOrgLevelSelectors,
-    customAttrFilters,
-    opCategoryFilter,
-    opStatusFilter,
-    opProtocolFilter,
-    opDateFrom,
-    opDateTo,
-    stripeKpiFilter,
-    plants,
-    areas,
-    orgNodes,
-  ]);
+  const smartFilterSummary = useMemo(
+    () =>
+      appliedFilterChips.length > 0
+        ? appliedFilterChips.map((c) => c.label).join(' · ')
+        : 'Todas las estaciones del alcance actual',
+    [appliedFilterChips]
+  );
 
-  const baseScopedStationsOp = useMemo(() => {
-    return stations.filter((s) => {
-      if (opPlantFilter !== 'TODAS' && s.id_planta !== opPlantFilter) return false;
-      if (opAreaFilter !== 'TODAS' && s.id_area !== opAreaFilter) return false;
-      if (opOrgSubtree && (!s.org_node_id || !opOrgSubtree.has(s.org_node_id))) return false;
-      for (const [attrKey, attrVal] of Object.entries(customAttrFilters)) {
-        if (!attrVal || attrVal === 'TODOS') continue;
-        if (String(s.custom_attributes?.[attrKey] ?? '') !== attrVal) return false;
-      }
-      if (opCategoryFilter !== 'TODAS') {
-        const cat = normalizeEsdAssetCategory(s.tipo_activo, s.descripcion);
-        if (cat !== opCategoryFilter) return false;
-      }
-      if (opStatusFilter !== 'TODOS' && s.estado_auditoria !== opStatusFilter) return false;
-      if (opProtocolFilter !== 'TODOS' && (s.protocolo || 'ANSI/ESD S20.20') !== opProtocolFilter) return false;
-      if (opDateFrom || opDateTo) {
-        const candidateDates = [
-          String(s.proxima_auditoria || '').slice(0, 10),
-          ...(auditDatesByAsset.get(s.id_activo) || []),
-        ].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
-        if (candidateDates.length === 0) return false;
-        const matchesRange = candidateDates.some((d) => {
-          if (opDateFrom && d < opDateFrom) return false;
-          if (opDateTo && d > opDateTo) return false;
-          return true;
+  const opFilteredStations = filteredExecutive.stations;
+
+  const handleExportAnalysis = useCallback(
+    async (action: ExecutiveExportAction) => {
+      setExportingAnalysis(true);
+      try {
+        const capturedCharts = Array.from(chartCaptureRegistryRef.current.values())
+          .map((fn) => fn())
+          .filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+        const res = await exportExecutiveAnalysis(action, {
+          moduleTitle: 'Centro de Control Operativo · Análisis Ejecutivo',
+          filePrefix: 'Centro_de_Control_Analisis',
+          appliedFilterLabels: appliedFilterChips.map((c) => c.label),
+          dataset: filteredExecutive,
+          capturedCharts,
         });
-        if (!matchesRange) return false;
+        if (!res.requiresGoogleSetup) {
+          toast.success(`Exportación lista: ${res.fileName}`, { description: res.hint });
+        }
+      } catch (err: unknown) {
+        toast.error('No se pudo exportar el análisis', {
+          description: err instanceof Error ? err.message : String(err),
+        });
+      } finally {
+        setExportingAnalysis(false);
       }
-      return true;
-    });
-  }, [
-    stations,
-    opPlantFilter,
-    opAreaFilter,
-    opOrgSubtree,
-    customAttrFilters,
-    opCategoryFilter,
-    opStatusFilter,
-    opProtocolFilter,
-    opDateFrom,
-    opDateTo,
-    auditDatesByAsset,
-  ]);
-
-  const opFilteredStations = useMemo(() => {
-    if (!stripeKpiFilter) return baseScopedStationsOp;
-    return baseScopedStationsOp.filter((s) => {
-      if (stripeKpiFilter === 'CUMPLIMIENTO') return s.estado_auditoria === 'CUMPLE';
-      if (stripeKpiFilter === 'CAPA') return (s.tickets_abiertos || 0) > 0 || s.estado_auditoria === 'FALLA';
-      if (stripeKpiFilter === 'CICLO') return s.estado_auditoria !== 'SIN_AUDITORIA';
-      if (stripeKpiFilter === 'RUL') return predictiveRiskIds.has(s.id_activo) || s.estado_auditoria === 'POR_VENCER';
-      return true;
-    });
-  }, [baseScopedStationsOp, stripeKpiFilter, predictiveRiskIds]);
+    },
+    [appliedFilterChips, filteredExecutive]
+  );
 
   const handleExportMultiFormat = useCallback(
     async (
@@ -565,7 +407,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
     drillDownRecords,
     makeParetoDrillFilter,
     makeHeatmapDrillFilter,
-  } = useBiAnalytics(analyticalRecords, paretoSlice, heatmapMode, drillDown);
+  } = useBiAnalytics(filteredExecutive.audits, paretoSlice, heatmapMode, drillDown);
 
   const openStationDrawer = useCallback(
     (st: DashboardStationSummary) => {
@@ -590,17 +432,6 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
     [stations]
   );
 
-  const handleShareDeepLink = () => {
-    if (typeof window === 'undefined') return;
-    const url = new URL(window.location.href);
-    url.searchParams.set('tab', activeTab);
-    window.history.replaceState(null, '', url.toString());
-    navigator.clipboard?.writeText(url.toString());
-    toast.success('Enlace directo (Deep-Link) copiado', {
-      description: `Vista compartible: ${activeTab.toUpperCase()}`,
-    });
-  };
-
   const handleRefresh = async () => {
     if (!onRefreshDashboard || refreshing) return;
     setRefreshing(true);
@@ -614,7 +445,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
 
   return (
     <div className="mwg-module-scope space-y-4">
-      {/* CABECERA CON LAS 4 PESTAÑAS + COMPARTIR VISTA + REFRESCAR */}
+      {/* CABECERA CON LAS 3 PESTAÑAS UNIFICADAS + REFRESCAR */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--token-text-secondary)]">
           <span className="font-bold text-sm text-[var(--token-text-primary)]">
@@ -641,9 +472,8 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
           >
             {([
               ['operativa', 'Monitoreo de Estaciones', 'layers'],
-              ['hotspots', 'Piso en Vivo (Hotspots)', 'sparkles'],
-              ['cad', 'Plano CAD 2D/3D', 'globe'],
-              ['bi', 'Inteligencia BI', 'barChart'],
+              ['piso_vivo', 'Piso en Vivo', 'mapPin'],
+              ['bi', 'Reportes y Análisis', 'barChart'],
             ] as const).map(([key, label, icon]) => (
               <button
                 key={key}
@@ -663,15 +493,6 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={handleShareDeepLink}
-            title="Copiar enlace directo a esta vista"
-            className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-slate-300 text-xs font-bold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <span>🔗 Compartir Vista</span>
-          </button>
-
           {onRefreshDashboard && (
             <button
               type="button"
@@ -686,44 +507,42 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
         </div>
       </div>
 
+      {/* BARRA SUPERIOR FIJA DE FILTROS INTELIGENTES EN CASCADA + EXPORTACIÓN EJECUTIVA */}
+      <StickyAnalyticsFilterBar
+        filters={executiveFilters}
+        onChange={setExecutiveFilters}
+        totalCount={stations.length}
+        filteredCount={opFilteredStations.length}
+        countUnitLabel="estaciones"
+        plants={plants}
+        areas={areas}
+        orgNodes={orgNodes}
+        orgLevelLabels={orgLevelLabels}
+        shifts={plantShifts}
+        workTeams={workTeams}
+        protocols={uniqueProtocols}
+        onExportAnalysis={handleExportAnalysis}
+        exporting={exportingAnalysis}
+        capturedChartsCount={activeTab === 'bi' ? 4 : 0}
+      />
+
       {/* PESTAÑA 1: MONITOREO DE ESTACIONES (OPERACIÓN DE PISO ENFOCADA + TARJETAS COLAPSABLES) */}
       {activeTab === 'operativa' && (
         <div className="space-y-4 w-full">
-          {stripeKpiFilter && (
-            <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-lg bg-sky-50 border border-sky-200 text-xs">
-              <span className="font-bold text-[#0f4c81]">
-                Filtro KPI desde Inteligencia BI: {stripeKpiFilter} ({opFilteredStations.length} estaciones mostradas)
-              </span>
-              <button
-                type="button"
-                onClick={() => setStripeKpiFilter(null)}
-                className="px-2.5 py-1 rounded-md bg-white border border-sky-200 font-bold text-[#0f4c81] hover:bg-sky-100 cursor-pointer"
-              >
-                Mostrar todas
-              </button>
-            </div>
-          )}
-
           <ModuleCollectionScaffold
             containerClassName="space-y-4"
             collapsibleKpis
             kpiStorageKey="esd_control_status_kpis_expanded"
             kpiSectionTitle="Indicadores de Cumplimiento ESD (clic para filtrar activos)"
             requireSelectionToShowItems
-            hasExternalFilter={activeSmartFilterCount > 0 || Boolean(stripeKpiFilter)}
+            hasExternalFilter={activeSmartFilterCount > 0}
             onClearExternalFilters={resetSmartFilters}
-            disclosureLabel={
-              activeSmartFilterCount > 0
-                ? `Filtro Inteligente (${activeSmartFilterCount})`
-                : 'Filtro Inteligente'
-            }
             items={opFilteredStations}
             predicates={DASHBOARD_PREDICATES}
             kpiCards={dashboardKpiCards}
             kpiLabels={KPI_LABELS}
             defaultTitle="Monitoreo Operativo de Estaciones"
-            subtitle="Selecciona una tarjeta, usa el Filtro Inteligente o busca por ID/área para consultar y exportar reportes."
-            disclosureTitle="Filtro Inteligente por Planta, Área, Categoría, Estado y Fecha"
+            subtitle="Selecciona una tarjeta o utiliza los filtros superiores para consultar y exportar reportes."
             searchPlaceholder="Buscar ID, estación, área..."
             getSearchableFields={getStationSearchFields}
             renderHeaderActions={({ visibleItems: exportTargets, activeFilter: activeCard }) => (
@@ -766,7 +585,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 inline-flex items-center gap-1.5">
-                        <span>⚡ Alertas Predictivas de Deriva Log10</span>
+                        <span>⚡ Alertas Predictivas de Deriva</span>
                         <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-mono text-[10px]">
                           {predictiveRisks.length}
                         </span>
@@ -788,213 +607,6 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
                 )}
               </>
             }
-          renderDisclosureContent={({ hasFilter, searchQuery, clearAll }) => (
-            <Card className="p-4 space-y-3.5 border-sky-200/80 bg-gradient-to-br from-sky-50/35 via-white to-white">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h4 className="text-xs font-extrabold text-[#0f4c81] uppercase tracking-wider">
-                    Filtro Inteligente Multi-Concepto
-                  </h4>
-                  <p className="text-[11px] text-slate-500">
-                    Combina ubicación, categoría de equipo, estado normativo, protocolo y rango de fechas para ubicar activos al instante.
-                  </p>
-                </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-[11px] font-mono font-bold text-[#0f4c81]">
-                  {opFilteredStations.length} coincidencias
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                    {orgLevelLabels?.level_1 || 'Planta Industrial'}
-                  </label>
-                  <EnterpriseSelect
-                    searchable
-                    value={opPlantFilter}
-                    onChange={(v) => {
-                      setOpPlantFilter(v);
-                      setOpAreaFilter('TODAS');
-                      setOrgLevelSelections({});
-                    }}
-                    options={[
-                      { value: 'TODAS', label: `Todas las Plantas (${plants.length})` },
-                      ...plants.map((pl) => ({ value: pl.id_planta, label: pl.nombre_planta, meta: pl.id_planta })),
-                    ]}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Área / Zona EPA</label>
-                  <EnterpriseSelect
-                    searchable
-                    value={opAreaFilter}
-                    onChange={(v) => setOpAreaFilter(v)}
-                    options={[
-                      { value: 'TODAS', label: `Todas las Áreas (${cascadingAreasOp.length})` },
-                      ...cascadingAreasOp.map((ar) => ({ value: ar.id_area, label: ar.nombre_area })),
-                    ]}
-                  />
-                </div>
-                {dynamicOrgLevelSelectors.map((lvl) => (
-                  <div key={`org-lvl-${lvl.depth}`}>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                      {lvl.label}
-                    </label>
-                    <EnterpriseSelect
-                      searchable
-                      value={lvl.selectedValue}
-                      onChange={(nextNodeId) => {
-                        setOrgLevelSelections((prev) => {
-                          const updated: Record<number, string> = {};
-                          for (const [k, v] of Object.entries(prev)) {
-                            const d = Number(k);
-                            if (d < lvl.depth) updated[d] = v;
-                          }
-                          if (nextNodeId && nextNodeId !== 'TODOS') {
-                            updated[lvl.depth] = nextNodeId;
-                          }
-                          return updated;
-                        });
-                      }}
-                      options={[
-                        { value: 'TODOS', label: `Todos · ${lvl.label} (${lvl.nodes.length})` },
-                        ...lvl.nodes.map((n) => ({
-                          value: n.node_id,
-                          label: n.nombre,
-                          badge: n.codigo_unico,
-                          meta: n.path_materialized,
-                        })),
-                      ]}
-                    />
-                  </div>
-                ))}
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Categoría de Activo ESD</label>
-                  <EnterpriseSelect
-                    searchable
-                    value={opCategoryFilter}
-                    onChange={(v) => setOpCategoryFilter(v)}
-                    options={[
-                      { value: 'TODAS', label: `Todas las Categorías (${uniqueCategoryOptions.length})` },
-                      ...uniqueCategoryOptions,
-                    ]}
-                  />
-                </div>
-                {dynamicCustomAttributeFacets.map((facet) => (
-                  <div key={`attr-${facet.key}`}>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                      {facet.label}
-                    </label>
-                    <EnterpriseSelect
-                      searchable
-                      value={customAttrFilters[facet.key] || 'TODOS'}
-                      onChange={(val) =>
-                        setCustomAttrFilters((prev) => ({
-                          ...prev,
-                          [facet.key]: val,
-                        }))
-                      }
-                      options={[
-                        { value: 'TODOS', label: `Todos (${facet.values.length})` },
-                        ...facet.values.map((v) => ({ value: v, label: v })),
-                      ]}
-                    />
-                  </div>
-                ))}
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Estado Normativo</label>
-                  <EnterpriseSelect
-                    value={opStatusFilter}
-                    onChange={(v) => setOpStatusFilter(v)}
-                    options={[
-                      { value: 'TODOS', label: 'Todos los Estados' },
-                      { value: 'CUMPLE', label: 'En Norma (CUMPLE)', badge: 'OK', badgeTone: 'emerald' },
-                      { value: 'POR_VENCER', label: 'Por Vencer (≤ 7d)', badge: 'WARN', badgeTone: 'amber' },
-                      { value: 'VENCIDO', label: 'Vencidas', badge: 'EXP', badgeTone: 'rose' },
-                      { value: 'FALLA', label: 'Falla ESD', badge: 'FAIL', badgeTone: 'rose' },
-                      { value: 'SIN_AUDITORIA', label: 'Sin Auditar', badge: 'NEW', badgeTone: 'slate' },
-                    ]}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Protocolo Normativo</label>
-                  <EnterpriseSelect
-                    searchable
-                    value={opProtocolFilter}
-                    onChange={(v) => setOpProtocolFilter(v)}
-                    options={[
-                      { value: 'TODOS', label: 'Todos los Protocolos' },
-                      ...uniqueProtocols.map((p) => ({ value: p, label: p })),
-                    ]}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Fecha Auditoría / Vigencia (Desde)</label>
-                  <input
-                    type="date"
-                    value={opDateFrom}
-                    onChange={(e) => setOpDateFrom(e.target.value)}
-                    className="w-full rounded-lg border border-[var(--token-border-strong)] bg-white px-3 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:border-[#0078d4]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Fecha Auditoría / Vigencia (Hasta)</label>
-                  <input
-                    type="date"
-                    value={opDateTo}
-                    onChange={(e) => setOpDateTo(e.target.value)}
-                    className="w-full rounded-lg border border-[var(--token-border-strong)] bg-white px-3 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:border-[#0078d4]"
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100 text-xs">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-bold text-slate-500 mr-1">Exportación rápida:</span>
-                  {([
-                    ['XLSX', 'Excel'],
-                    ['PDF', 'PDF'],
-                    ['PPTX', 'PowerPoint'],
-                    ['HTML', 'HTML'],
-                    ['GOOGLE_SHEETS', 'Google Sheets'],
-                    ['GOOGLE_SLIDES', 'Google Slides'],
-                    ['GOOGLE_DOCS', 'Google Docs'],
-                  ] as const).map(([fmt, lbl]) => (
-                    <button
-                      key={fmt}
-                      type="button"
-                      onClick={() => void handleExportMultiFormat(fmt, opFilteredStations, null)}
-                      className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:border-[#0078d4] hover:text-[#0f4c81] text-[11px] font-bold text-slate-700 cursor-pointer transition-colors"
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                  {onQuickExportDataset && (
-                    <button
-                      type="button"
-                      onClick={() => onQuickExportDataset('MASTER_EAV_PIVOT', 'CSV_DOWNLOAD')}
-                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer"
-                    >
-                      CSV Auditorías EAV
-                    </button>
-                  )}
-                </div>
-                {(hasFilter || searchQuery || activeSmartFilterCount > 0 || stripeKpiFilter) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetSmartFilters();
-                      clearAll();
-                    }}
-                    className="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-bold cursor-pointer"
-                  >
-                    Limpiar todos los filtros
-                  </button>
-                )}
-              </div>
-            </Card>
-          )}
           renderContent={({ visibleItems, layout }) =>
             visibleItems.length === 0 ? (
               <Card className="p-8 text-center">
@@ -1103,56 +715,39 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
         </div>
       )}
 
-      {/* PESTAÑA 2: PISO EN VIVO (HOTSPOTS) */}
-      {activeTab === 'hotspots' && (
-        <HotspotsLiveTab
-          stations={stations}
-          plantShifts={plantShifts}
-          plantBadge={(plants[0]?.nombre_planta || 'AZTECA').split('·')[0].replace(/planta/i, '').trim().toUpperCase() || 'AZTECA'}
-          initialBackgroundUrl={savedHotspotBgUrl || undefined}
-          onOpenStation={openStationDrawer}
-          onSaveCoordinates={onSaveCoordinates}
-          onSaveHotspotTheme={onSaveHotspotTheme}
-        />
-      )}
-
-      {/* PESTAÑA 3: PLANO CAD 2D / 3D ISOMÉTRICO */}
-      {activeTab === 'cad' && (
+      {/* PESTAÑA 2: PISO EN VIVO UNIFICADO */}
+      {activeTab === 'piso_vivo' && (
         <FloorplanCad2DTab
-          stations={stations}
+          stations={opFilteredStations}
           plants={plants}
           areas={areas}
+          orgNodes={orgNodes}
+          orgLevelLabels={orgLevelLabels}
           onSelectStation={openStationDrawer}
           onSaveCoordinates={onSaveCoordinates}
           onSaveFloorplanConfig={onSaveFloorplanConfig}
         />
       )}
 
-      {/* PESTAÑA 4: INTELIGENCIA BI (ANALÍTICA OPERATIVA STRIPE + BI EXPERTO + CONSTRUCTOR BI) */}
+      {/* PESTAÑA 3: REPORTES Y ANÁLISIS (GRÁFICAS CANVAS HD INTERACTIVAS + ANÁLISIS DETALLADO) */}
       {activeTab === 'bi' && (
         <div className="space-y-5 w-full">
-          <StripeOperationalAnalytics
-            stations={stations}
-            analyticalRecords={analyticalRecords}
-            rawTickets={rawTickets}
+          <ExecutiveAnalyticsSuite
+            dataset={filteredExecutive}
             plantShifts={plantShifts}
             predictiveRisks={predictiveRisks}
-            activeKpiFilter={stripeKpiFilter}
-            onToggleKpiFilter={(k) => {
-              const next = stripeKpiFilter === k ? null : k;
-              setStripeKpiFilter(next);
-              if (next) {
-                setActiveTab('operativa');
-                toast.info(`Filtro KPI "${next}" aplicado en Monitoreo de Estaciones`);
-              }
-            }}
+            activeCrossFilter={executiveFilters.crossFilter}
+            onToggleCrossFilter={(nextCross) =>
+              setExecutiveFilters((prev) => ({ ...prev, crossFilter: nextCross }))
+            }
+            captureRegistry={chartCaptureRegistryRef.current}
           />
 
           <DashboardBiTab
-            analyticalRecords={analyticalRecords}
-            stations={stations}
+            analyticalRecords={filteredExecutive.audits}
+            stations={filteredExecutive.stations}
             rawAudits={rawAudits}
-            rawTickets={rawTickets}
+            rawTickets={filteredExecutive.tickets}
             plants={plants}
             plantShifts={plantShifts}
             paretoSlice={paretoSlice}
@@ -1171,6 +766,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
             onQuickExportDataset={onQuickExportDataset}
             onNavigateDataHub={onNavigateDataHub}
             onPersistBiConfig={onPersistBiConfig}
+            hideInternalFilterBar
           />
         </div>
       )}

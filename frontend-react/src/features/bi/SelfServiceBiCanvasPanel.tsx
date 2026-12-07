@@ -74,7 +74,7 @@ export const SelfServiceBiCanvasPanel: React.FC<{
     dynamicDatasetLabels[ds] || BASE_DATASET_LABELS[ds] || ds;
   const [dashboards, setDashboards] = useState<BiCustomDashboardDto[]>([]);
   const [activeDashboardId, setActiveDashboardId] = useState<string>('');
-  const [dashName, setDashName] = useState('Mi Tablero Analítico 360°');
+  const [dashName, setDashName] = useState('Mi Tablero Ejecutivo');
   const [dashPack, setDashPack] = useState<StandardPackCode | 'ALL'>('ALL');
   const [widgets, setWidgets] = useState<BiWidgetConfigDto[]>([]);
   const [resultsByWidget, setResultsByWidget] = useState<Record<string, BiQueryExecutionResult>>({});
@@ -203,7 +203,7 @@ export const SelfServiceBiCanvasPanel: React.FC<{
       const res = await repositories.datahub.saveBiCustomDashboard({
         dashboard_id: activeDashboardId || undefined,
         plane_scope: planeScope,
-        nombre: dashName.trim() || 'Tablero BI 360°',
+        nombre: dashName.trim() || 'Tablero Ejecutivo',
         is_shared_org: true,
         standard_pack_code: dashPack,
         widgets,
@@ -271,7 +271,7 @@ export const SelfServiceBiCanvasPanel: React.FC<{
   if (loading) {
     return (
       <Card className="p-6 text-xs text-slate-500">
-        Cargando Self-Service BI Canvas 360° ({planeScope})...
+        Cargando tablero analítico personalizable...
       </Card>
     );
   }
@@ -283,14 +283,14 @@ export const SelfServiceBiCanvasPanel: React.FC<{
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <h3 className="text-sm font-extrabold text-slate-900">
-              Self-Service BI Canvas 360° ({planeScope === 'CONTROL' ? 'Control Plane SaaS' : 'Tenant Plane'})
+              Tablero Analítico Personalizable
             </h3>
-            <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 font-mono text-[10px] font-bold">
-              {allowedDatasets.length} datasets autorizados ({session?.rol})
+            <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-bold">
+              {allowedDatasets.length} fuentes disponibles
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Constructor libre estilo Power BI / Looker Studio: cruza cualquier dimensión (Nodo, Turno, Categoría, Severidad, Componente) y guarda tus tableros.
+            Diseña tus propias vistas combinando áreas, turnos, categorías, severidad y componentes, y guarda tus tableros favoritos.
           </p>
         </div>
 

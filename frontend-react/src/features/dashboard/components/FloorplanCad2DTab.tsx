@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Card } from '../../../shared/ui/EnterpriseDesignSystem';
+import { BrandIcon, Card } from '../../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../../shared/ui/EnterpriseSelect';
 import {
   EsdAssetIcon,
@@ -15,12 +15,15 @@ import { VisualIconPickerGrid } from '../../../shared/ui/VisualIconPickerGrid';
 import type {
   EsdAssetCategory,
   FloorplanConfigPayload,
+  OrgHierarchyLevelLabelsConfig,
+  OrgHierarchyNodeDto,
   RtlsAssetTagDto,
   RtlsLiveSnapshotDto,
   WorkspaceAreaCatalogItem,
   WorkspacePlantCatalogItem,
 } from '../../../core/types/domain';
 import { useEnterpriseContext } from '../../../core/context/EnterpriseProviders';
+import { collectOrgSubtreeNodeIds } from '../../../../../src/domain/services/OrgBiOrchestrationService';
 import type { DashboardStationSummary } from '../types';
 import {
   buildResponsiveZoneGrid,
@@ -42,6 +45,8 @@ export interface FloorplanCad2DTabProps {
   >;
   plants?: WorkspacePlantCatalogItem[];
   areas?: WorkspaceAreaCatalogItem[];
+  orgNodes?: OrgHierarchyNodeDto[];
+  orgLevelLabels?: OrgHierarchyLevelLabelsConfig;
   onSelectStation: (station: DashboardStationSummary) => void;
   onSaveCoordinates?: (
     assetId: string,
@@ -76,11 +81,22 @@ type PanInteractionState = {
 } | null;
 
 type CameraPresetKey = 'iso' | 'front' | 'east';
+type FloorStatusFilterKey =
+  | 'TODOS'
+  | 'CUMPLE'
+  | 'POR_VENCER'
+  | 'VENCIDO'
+  | 'FALLA'
+  | 'FALLA_VENCIDO'
+  | 'SIN_AUDITORIA';
+type TrackingModeFilterKey = 'TODOS' | 'CON_TAG' | 'SIN_TAG' | 'GEOFENCE_ALERT';
 
 export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
   stations,
   plants = [],
   areas = [],
+  orgNodes = [],
+  orgLevelLabels,
   onSelectStation,
   onSaveCoordinates,
   onSaveFloorplanConfig,
@@ -105,9 +121,16 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
   const [localCoords, setLocalCoords] = useState<Record<string, { x: number; y: number }>>({});
   const movedRef = useRef(false);
 
-  // Filtros interactivos del Glosario Visual
+  // Filtros Inteligentes y Glosario Visual (unificados)
+  const [searchQuery, setSearchQuery] = useState('');
+  const [smartFilterOpen, setSmartFilterOpen] = useState(false);
+  const [areaFilter, setAreaFilter] = useState<string>('TODAS');
+  const [orgLevelSelections, setOrgLevelSelections] = useState<Record<number, string>>({});
+  const [customAttrFilters, setCustomAttrFilters] = useState<Record<string, string>>({});
+  const [protocolFilter, setProtocolFilter] = useState<string>('TODOS');
+  const [trackingModeFilter, setTrackingModeFilter] = useState<TrackingModeFilterKey>('TODOS');
   const [glossaryCategory, setGlossaryCategory] = useState<EsdAssetCategory | null>(null);
-  const [glossaryStatus, setGlossaryStatus] = useState<GlossaryStatusKey | null>(null);
+  const [statusFilter, setStatusFilter] = useState<FloorStatusFilterKey>('TODOS');
 
   // Capa RTLS en Vivo (BLE / RFID UHF / UWB)
   const { repositories } = useEnterpriseContext();
@@ -167,22 +190,230 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
     return filtered.length > 0 ? filtered : stations;
   }, [stations, selectedPlantId]);
 
+  const uniqueProtocols = useMemo(
+    () => Array.from(new Set(plantStations.map((s) => s.protocolo || 'ANSI/ESD S20.20'))),
+    [plantStations]
+  );
+
+  const uniqueCategoryOptions = useMemo(() => {
+    const seen = new Map<EsdAssetCategory, string>();
+    for (const s of plantStations) {
+      const cat = normalizeEsdAssetCategory(s.tipo_activo, s.descripcion);
+      if (!seen.has(cat)) {
+        seen.set(cat, getEsdAssetCategoryMeta(cat).label);
+      }
+    }
+    return Array.from(seen.entries()).map(([value, label]) => ({ value, label }));
+  }, [plantStations]);
+
+  const dynamicOrgLevelSelectors = useMemo(() => {
+    const plantScopedNodes = orgNodes.filter(
+      (n) => selectedPlantId === 'ALL' || !n.id_planta_ref || n.id_planta_ref === selectedPlantId
+    );
+    const depths = Array.from(new Set(plantScopedNodes.map((n) => Number(n.level_depth || 1))))
+      .filter((d) => d >= 1 && d <= 5)
+      .sort((a, b) => a - b);
+
+    const levelLabelMap: Record<number, string> = {
+      1: orgLevelLabels?.level_1 || 'Planta / Sede (N1)',
+      2: orgLevelLabels?.level_2 || 'Nave / Edificio (N2)',
+      3: orgLevelLabels?.level_3 || 'Línea / Proyecto (N3)',
+      4: orgLevelLabels?.level_4 || 'Celda / Zona EPA (N4)',
+      5: orgLevelLabels?.level_5 || 'Estación / Nodo (N5)',
+    };
+
+    return depths.map((depth) => {
+      let parentSelectedId: string | null = null;
+      for (let prevD = depth - 1; prevD >= 1; prevD--) {
+        const val = orgLevelSelections[prevD];
+        if (val && val !== 'TODOS') {
+          parentSelectedId = val;
+          break;
+        }
+      }
+      const allowedSubtree = parentSelectedId
+        ? collectOrgSubtreeNodeIds(plantScopedNodes, parentSelectedId)
+        : null;
+
+      const nodesAtDepth = plantScopedNodes.filter(
+        (n) =>
+          Number(n.level_depth || 1) === depth &&
+          (!allowedSubtree || allowedSubtree.has(n.node_id))
+      );
+
+      return {
+        depth,
+        label: levelLabelMap[depth] || `Nivel ${depth}`,
+        selectedValue: orgLevelSelections[depth] || 'TODOS',
+        nodes: nodesAtDepth,
+      };
+    });
+  }, [orgNodes, selectedPlantId, orgLevelLabels, orgLevelSelections]);
+
+  const deepestSelectedOrgNodeId = useMemo(() => {
+    for (let d = 5; d >= 1; d--) {
+      const val = orgLevelSelections[d];
+      if (val && val !== 'TODOS') return val;
+    }
+    return 'TODOS';
+  }, [orgLevelSelections]);
+
+  const orgSubtree = useMemo(
+    () => collectOrgSubtreeNodeIds(orgNodes, deepestSelectedOrgNodeId),
+    [orgNodes, deepestSelectedOrgNodeId]
+  );
+
+  const dynamicCustomAttributeFacets = useMemo(() => {
+    const byKey = new Map<string, Set<string>>();
+    for (const s of plantStations) {
+      const attrs = s.custom_attributes;
+      if (!attrs || typeof attrs !== 'object') continue;
+      for (const [k, rawVal] of Object.entries(attrs)) {
+        if (rawVal === null || rawVal === undefined || String(rawVal).trim() === '') continue;
+        const set = byKey.get(k) || new Set<string>();
+        set.add(String(rawVal));
+        byKey.set(k, set);
+      }
+    }
+    return Array.from(byKey.entries())
+      .filter(([, vals]) => vals.size > 0)
+      .map(([key, vals]) => ({
+        key,
+        label: key.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+        values: Array.from(vals).sort(),
+      }));
+  }, [plantStations]);
+
+  const activeSmartFilterCount = useMemo(() => {
+    let count = 0;
+    if (searchQuery.trim()) count += 1;
+    if (areaFilter !== 'TODAS') count += 1;
+    for (const val of Object.values(orgLevelSelections)) {
+      if (val && val !== 'TODOS') count += 1;
+    }
+    for (const val of Object.values(customAttrFilters)) {
+      if (val && val !== 'TODOS') count += 1;
+    }
+    if (glossaryCategory) count += 1;
+    if (statusFilter !== 'TODOS') count += 1;
+    if (protocolFilter !== 'TODOS') count += 1;
+    if (trackingModeFilter !== 'TODOS') count += 1;
+    return count;
+  }, [
+    searchQuery,
+    areaFilter,
+    orgLevelSelections,
+    customAttrFilters,
+    glossaryCategory,
+    statusFilter,
+    protocolFilter,
+    trackingModeFilter,
+  ]);
+
+  const resetFloorFilters = useCallback(() => {
+    setSearchQuery('');
+    setAreaFilter('TODAS');
+    setOrgLevelSelections({});
+    setCustomAttrFilters({});
+    setGlossaryCategory(null);
+    setStatusFilter('TODOS');
+    setProtocolFilter('TODOS');
+    setTrackingModeFilter('TODOS');
+  }, []);
+
+  const statusCounts = useMemo(() => {
+    let cumple = 0;
+    let porVencer = 0;
+    let fallaVencido = 0;
+    let sinAuditoria = 0;
+    let conTag = 0;
+    let geofenceAlerts = 0;
+    for (const st of plantStations) {
+      if (st.estado_auditoria === 'CUMPLE') cumple += 1;
+      else if (st.estado_auditoria === 'POR_VENCER') porVencer += 1;
+      else if (st.estado_auditoria === 'FALLA' || st.estado_auditoria === 'VENCIDO') fallaVencido += 1;
+      else sinAuditoria += 1;
+      const tag = rtlsTagByAssetId.get(st.id_activo);
+      if (tag) {
+        conTag += 1;
+        if (tag.alerta_geofence) geofenceAlerts += 1;
+      }
+    }
+    return {
+      total: plantStations.length,
+      cumple,
+      porVencer,
+      fallaVencido,
+      sinAuditoria,
+      conTag,
+      geofenceAlerts,
+    };
+  }, [plantStations, rtlsTagByAssetId]);
+
+  const glossaryStatusValue: GlossaryStatusKey | null = useMemo(() => {
+    if (statusFilter === 'CUMPLE' || statusFilter === 'POR_VENCER' || statusFilter === 'FALLA_VENCIDO' || statusFilter === 'SIN_AUDITORIA') {
+      return statusFilter;
+    }
+    if (statusFilter === 'FALLA' || statusFilter === 'VENCIDO') return 'FALLA_VENCIDO';
+    return null;
+  }, [statusFilter]);
+
   const visibleStations = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return plantStations.filter((st) => {
+      if (areaFilter !== 'TODAS' && st.id_area !== areaFilter) return false;
+      if (orgSubtree && (!st.org_node_id || !orgSubtree.has(st.org_node_id))) return false;
+      for (const [attrKey, attrVal] of Object.entries(customAttrFilters)) {
+        if (!attrVal || attrVal === 'TODOS') continue;
+        if (String(st.custom_attributes?.[attrKey] ?? '') !== attrVal) return false;
+      }
       if (glossaryCategory) {
         const cat = normalizeEsdAssetCategory(st.tipo_activo, st.descripcion);
         if (cat !== glossaryCategory) return false;
       }
-      if (glossaryStatus) {
-        if (glossaryStatus === 'FALLA_VENCIDO') {
+      if (statusFilter !== 'TODOS') {
+        if (statusFilter === 'FALLA_VENCIDO') {
           if (st.estado_auditoria !== 'FALLA' && st.estado_auditoria !== 'VENCIDO') return false;
-        } else if (st.estado_auditoria !== glossaryStatus) {
+        } else if (st.estado_auditoria !== statusFilter) {
           return false;
         }
       }
+      if (protocolFilter !== 'TODOS' && (st.protocolo || 'ANSI/ESD S20.20') !== protocolFilter) {
+        return false;
+      }
+      const tag = rtlsTagByAssetId.get(st.id_activo);
+      if (trackingModeFilter === 'CON_TAG' && !tag) return false;
+      if (trackingModeFilter === 'SIN_TAG' && tag) return false;
+      if (trackingModeFilter === 'GEOFENCE_ALERT' && !tag?.alerta_geofence) return false;
+      if (q) {
+        const haystack = [
+          st.id_activo,
+          st.descripcion,
+          st.area,
+          st.planta,
+          st.protocolo,
+          tag?.tecnologia,
+          tag?.tag_mac_epc,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
       return true;
     });
-  }, [plantStations, glossaryCategory, glossaryStatus]);
+  }, [
+    plantStations,
+    areaFilter,
+    orgSubtree,
+    customAttrFilters,
+    glossaryCategory,
+    statusFilter,
+    protocolFilter,
+    trackingModeFilter,
+    searchQuery,
+    rtlsTagByAssetId,
+  ]);
 
   const getCoords = (
     st: DashboardStationSummary & { coord_x?: number | null; coord_y?: number | null },
@@ -365,19 +596,25 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
 
   return (
     <div className="space-y-3.5">
-      {/* CABECERA FLOORPLAN MAPPING SYSTEM — JERARQUÍA DE BOTONES DESIGN SYSTEM */}
+      {/* CABECERA PISO EN VIVO UNIFICADO (CAD 2D/3D + MAPEO RTLS EN TIEMPO REAL) */}
       <Card className="p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div className="space-y-0.5">
           <div className="flex items-center gap-2 flex-wrap">
             <h3 className="text-sm font-extrabold text-slate-900">
-              Floorplan Mapping System · Layout Dinámico 2D / 3D y Detección Autónoma de Zonas
+              Piso en Vivo · Plano CAD 2D/3D y Rastreo en Tiempo Real
             </h3>
             <span className="px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-[10px] font-bold">
-              {viewMode === '3D' ? 'Motor Isométrico 3D' : 'CAD 2D · Zoom / Pan / Drag / Resize'}
+              {viewMode === '3D' ? 'Vista Isométrica 3D' : 'CAD 2D · Zoom / Pan / Drag / Resize'}
             </span>
+            {rtlsLayerEnabled && statusCounts.conTag > 0 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-50 border border-cyan-200 text-cyan-800 text-[10px] font-bold">
+                <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 animate-pulse" />
+                <span>{statusCounts.conTag} mapeados en tiempo real</span>
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-600">
-            Usa la rueda del mouse para hacer zoom, arrastra el fondo para mover el plano (Pan), arrastra estaciones para reubicarlas o activa <strong>Modo Builder</strong> para redimensionar zonas con el mouse.
+            Visualiza el plano CAD de la planta: los activos con <strong>tag RTLS</strong> se mapean en tiempo real y el resto en su ubicación asignada. Filtra inteligentemente para consultar estatus o haz clic en cualquier activo para abrir su expediente.
           </p>
         </div>
 
@@ -390,6 +627,8 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
                 value={selectedPlantId}
                 onChange={(v) => {
                   setSelectedPlantId(v);
+                  setAreaFilter('TODAS');
+                  setOrgLevelSelections({});
                   setCustomZones(null);
                   handleResetView();
                 }}
@@ -582,13 +821,300 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
         </div>
       )}
 
+      {/* BARRA DE ESTATUS EN VIVO + FILTRO INTELIGENTE DE ACTIVOS */}
+      <Card className="p-3.5 space-y-3 border-slate-200">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          {/* Chips de Estatus Rápidos (conocen y filtran el estatus de activos al instante) */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                {
+                  key: 'TODOS' as const,
+                  label: 'Todos',
+                  count: statusCounts.total,
+                  dot: 'bg-indigo-500',
+                  activeClass: 'bg-slate-900 border-slate-900 text-white',
+                  idleClass: 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100',
+                },
+                {
+                  key: 'CUMPLE' as const,
+                  label: 'En Norma',
+                  count: statusCounts.cumple,
+                  dot: 'bg-emerald-500',
+                  activeClass: 'bg-emerald-600 border-emerald-600 text-white',
+                  idleClass: 'bg-emerald-50/70 border-emerald-200 text-emerald-900 hover:bg-emerald-100/70',
+                },
+                {
+                  key: 'POR_VENCER' as const,
+                  label: 'Por Vencer',
+                  count: statusCounts.porVencer,
+                  dot: 'bg-amber-400',
+                  activeClass: 'bg-amber-500 border-amber-500 text-slate-950',
+                  idleClass: 'bg-amber-50/70 border-amber-200 text-amber-900 hover:bg-amber-100/70',
+                },
+                {
+                  key: 'FALLA_VENCIDO' as const,
+                  label: 'Falla / Vencido',
+                  count: statusCounts.fallaVencido,
+                  dot: 'bg-rose-500',
+                  activeClass: 'bg-rose-600 border-rose-600 text-white',
+                  idleClass: 'bg-rose-50/70 border-rose-200 text-rose-900 hover:bg-rose-100/70',
+                },
+                {
+                  key: 'SIN_AUDITORIA' as const,
+                  label: 'Sin Auditar',
+                  count: statusCounts.sinAuditoria,
+                  dot: 'bg-slate-400',
+                  activeClass: 'bg-slate-700 border-slate-700 text-white',
+                  idleClass: 'bg-slate-100/80 border-slate-200 text-slate-700 hover:bg-slate-200/70',
+                },
+              ]
+            ).map((pill) => {
+              const isActive = statusFilter === pill.key;
+              return (
+                <button
+                  key={pill.key}
+                  type="button"
+                  onClick={() =>
+                    setStatusFilter((prev) => (prev === pill.key && pill.key !== 'TODOS' ? 'TODOS' : pill.key))
+                  }
+                  className={`px-2.5 py-1 rounded-full border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
+                    isActive ? pill.activeClass : pill.idleClass
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${isActive ? 'bg-white/90' : pill.dot}`} />
+                  <span>{pill.label}</span>
+                  <span className="font-mono text-[10px] opacity-90">({pill.count})</span>
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() =>
+                setTrackingModeFilter((prev) => (prev === 'CON_TAG' ? 'TODOS' : 'CON_TAG'))
+              }
+              title="Mostrar únicamente activos con tag RTLS mapeados en tiempo real"
+              className={`px-2.5 py-1 rounded-full border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
+                trackingModeFilter === 'CON_TAG'
+                  ? 'bg-cyan-600 border-cyan-600 text-white shadow-xs'
+                  : 'bg-cyan-50/70 border-cyan-200 text-cyan-900 hover:bg-cyan-100/70'
+              }`}
+            >
+              <span>📡 Con Tag en Vivo</span>
+              <span className="font-mono text-[10px] opacity-90">({statusCounts.conTag})</span>
+            </button>
+
+            {statusCounts.geofenceAlerts > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setTrackingModeFilter((prev) => (prev === 'GEOFENCE_ALERT' ? 'TODOS' : 'GEOFENCE_ALERT'))
+                }
+                className={`px-2.5 py-1 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition ${
+                  trackingModeFilter === 'GEOFENCE_ALERT'
+                    ? 'bg-rose-700 border-rose-800 text-white'
+                    : 'bg-rose-100 border-rose-300 text-rose-900 animate-pulse'
+                }`}
+              >
+                <span>🚨 Alerta Geocerca</span>
+                <span className="font-mono text-[10px]">({statusCounts.geofenceAlerts})</span>
+              </button>
+            )}
+          </div>
+
+          {/* Buscador rápido + Toggle Filtro Inteligente + Limpiar */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[210px] flex-1 sm:flex-initial">
+              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                <BrandIcon name="search" size={13} />
+              </span>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar ID, activo, área o tag..."
+                className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#0078d4]"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSmartFilterOpen((v) => !v)}
+              aria-expanded={smartFilterOpen}
+              className={`px-3 py-1.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
+                smartFilterOpen || activeSmartFilterCount > 0
+                  ? 'bg-sky-50 border-sky-300 text-[#0f4c81]'
+                  : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <BrandIcon name="filter" size={13} />
+              <span>
+                {activeSmartFilterCount > 0
+                  ? `Filtro Inteligente (${activeSmartFilterCount})`
+                  : 'Filtro Inteligente'}
+              </span>
+              <BrandIcon name={smartFilterOpen ? 'chevronDown' : 'chevronRight'} size={12} />
+            </button>
+
+            {activeSmartFilterCount > 0 && (
+              <button
+                type="button"
+                onClick={resetFloorFilters}
+                className="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-bold cursor-pointer"
+              >
+                Limpiar
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* PANEL DESPLEGABLE: FILTRO INTELIGENTE MULTI-CONCEPTO */}
+        {smartFilterOpen && (
+          <div className="pt-3 border-t border-slate-100 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] text-slate-500">
+                Combina área/zona EPA, jerarquía, categoría, protocolo, estatus normativo y rastreo RTLS para ubicar activos al instante en el plano.
+              </p>
+              <span className="px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-[11px] font-mono font-bold text-[#0f4c81]">
+                {visibleStations.length} de {plantStations.length} activos en plano
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Área / Zona EPA</label>
+                <EnterpriseSelect
+                  searchable
+                  value={areaFilter}
+                  onChange={setAreaFilter}
+                  options={[
+                    { value: 'TODAS', label: `Todas las Áreas (${plantAreas.length})` },
+                    ...plantAreas.map((ar) => ({ value: ar.id_area, label: ar.nombre_area })),
+                  ]}
+                />
+              </div>
+
+              {dynamicOrgLevelSelectors.map((lvl) => (
+                <div key={`floor-org-lvl-${lvl.depth}`}>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">{lvl.label}</label>
+                  <EnterpriseSelect
+                    searchable
+                    value={lvl.selectedValue}
+                    onChange={(nextNodeId) => {
+                      setOrgLevelSelections((prev) => {
+                        const updated: Record<number, string> = {};
+                        for (const [k, v] of Object.entries(prev)) {
+                          const d = Number(k);
+                          if (d < lvl.depth) updated[d] = v;
+                        }
+                        if (nextNodeId && nextNodeId !== 'TODOS') {
+                          updated[lvl.depth] = nextNodeId;
+                        }
+                        return updated;
+                      });
+                    }}
+                    options={[
+                      { value: 'TODOS', label: `Todos · ${lvl.label} (${lvl.nodes.length})` },
+                      ...lvl.nodes.map((n) => ({
+                        value: n.node_id,
+                        label: n.nombre,
+                        badge: n.codigo_unico,
+                        meta: n.path_materialized,
+                      })),
+                    ]}
+                  />
+                </div>
+              ))}
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Categoría de Activo ESD</label>
+                <EnterpriseSelect
+                  searchable
+                  value={glossaryCategory || 'TODAS'}
+                  onChange={(v) => setGlossaryCategory(v === 'TODAS' ? null : (v as EsdAssetCategory))}
+                  options={[
+                    { value: 'TODAS', label: `Todas las Categorías (${uniqueCategoryOptions.length})` },
+                    ...uniqueCategoryOptions,
+                  ]}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Estado Normativo</label>
+                <EnterpriseSelect
+                  value={statusFilter}
+                  onChange={(v) => setStatusFilter(v as FloorStatusFilterKey)}
+                  options={[
+                    { value: 'TODOS', label: 'Todos los Estados' },
+                    { value: 'CUMPLE', label: 'En Norma (CUMPLE)', badge: 'OK', badgeTone: 'emerald' },
+                    { value: 'POR_VENCER', label: 'Por Vencer (≤ 7d)', badge: 'WARN', badgeTone: 'amber' },
+                    { value: 'FALLA_VENCIDO', label: 'Falla o Vencido', badge: 'CRIT', badgeTone: 'rose' },
+                    { value: 'VENCIDO', label: 'Solo Vencidas', badge: 'EXP', badgeTone: 'rose' },
+                    { value: 'FALLA', label: 'Solo Falla ESD', badge: 'FAIL', badgeTone: 'rose' },
+                    { value: 'SIN_AUDITORIA', label: 'Sin Auditar', badge: 'NEW', badgeTone: 'slate' },
+                  ]}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Rastreo / Tag RTLS</label>
+                <EnterpriseSelect
+                  value={trackingModeFilter}
+                  onChange={(v) => setTrackingModeFilter(v as TrackingModeFilterKey)}
+                  options={[
+                    { value: 'TODOS', label: 'Todos (CAD + RTLS en Vivo)' },
+                    { value: 'CON_TAG', label: `Con Tag RTLS en Vivo (${statusCounts.conTag})`, badge: 'LIVE', badgeTone: 'blue' },
+                    { value: 'SIN_TAG', label: `Posición CAD Fija (${statusCounts.total - statusCounts.conTag})`, badge: 'CAD', badgeTone: 'slate' },
+                    { value: 'GEOFENCE_ALERT', label: `Con Alerta de Geocerca (${statusCounts.geofenceAlerts})`, badge: 'EPA', badgeTone: 'rose' },
+                  ]}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Protocolo Normativo</label>
+                <EnterpriseSelect
+                  searchable
+                  value={protocolFilter}
+                  onChange={setProtocolFilter}
+                  options={[
+                    { value: 'TODOS', label: 'Todos los Protocolos' },
+                    ...uniqueProtocols.map((p) => ({ value: p, label: p })),
+                  ]}
+                />
+              </div>
+
+              {dynamicCustomAttributeFacets.map((facet) => (
+                <div key={`floor-attr-${facet.key}`}>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">{facet.label}</label>
+                  <EnterpriseSelect
+                    searchable
+                    value={customAttrFilters[facet.key] || 'TODOS'}
+                    onChange={(val) =>
+                      setCustomAttrFilters((prev) => ({
+                        ...prev,
+                        [facet.key]: val,
+                      }))
+                    }
+                    options={[
+                      { value: 'TODOS', label: `Todos (${facet.values.length})` },
+                      ...facet.values.map((v) => ({ value: v, label: v })),
+                    ]}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </Card>
+
       {/* GLOSARIO VISUAL INTERACTIVO DE ICONOGRAFÍA Y SEMÁFORO */}
       <EsdIconGlossary
         items={plantStations}
         activeCategory={glossaryCategory}
         onSelectCategory={setGlossaryCategory}
-        activeStatus={glossaryStatus}
-        onSelectStatus={setGlossaryStatus}
+        activeStatus={glossaryStatusValue}
+        onSelectStatus={(st) => setStatusFilter(st ?? 'TODOS')}
         title="Glosario Visual de Iconografía y Semáforo ESD (clic para filtrar en plano)"
       />
 
@@ -996,7 +1522,8 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
               const isGeofenceBreach = Boolean(rtlsTag?.alerta_geofence);
               const isFail = isGeofenceBreach || st.estado_auditoria === 'FALLA' || st.estado_auditoria === 'VENCIDO';
               const isWarn = !isGeofenceBreach && (st.estado_auditoria === 'POR_VENCER' || rtlsTag?.tracking_status === 'BATERIA_BAJA');
-              const pinColor = isFail ? '#e11d48' : isWarn ? '#f59e0b' : '#10b981';
+              const isUnAudited = !isGeofenceBreach && st.estado_auditoria === 'SIN_AUDITORIA';
+              const pinColor = isFail ? '#e11d48' : isWarn ? '#f59e0b' : isUnAudited ? '#64748b' : '#10b981';
               const towerHeight = isFail ? 64 : isWarn ? 46 : 34;
               const catMeta = getEsdAssetCategoryMeta(st.tipo_activo, st.descripcion);
 
@@ -1058,9 +1585,12 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
                     <EsdAssetIcon tipoActivo={st.tipo_activo} descripcion={st.descripcion} size={14} />
                     <span>{st.id_activo}</span>
                     {rtlsTag && (
-                      <span className="px-1 py-0.2 rounded bg-black/25 text-[9px] font-mono">
-                        {rtlsTag.tecnologia === 'RFID_UHF' ? 'RFID' : rtlsTag.tecnologia}
-                        {typeof rtlsTag.bateria_pct === 'number' ? ` ${rtlsTag.bateria_pct}%` : ''}
+                      <span className="px-1 py-0.2 rounded bg-black/25 text-[9px] font-mono inline-flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-pulse" />
+                        <span>
+                          {rtlsTag.tecnologia === 'RFID_UHF' ? 'RFID' : rtlsTag.tecnologia}
+                          {typeof rtlsTag.bateria_pct === 'number' ? ` ${rtlsTag.bateria_pct}%` : ''}
+                        </span>
                       </span>
                     )}
                   </span>
@@ -1080,7 +1610,7 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
 
         {/* BARRA INFERIOR DE ESTADO Y AYUDA DE MOUSE */}
         <div className="px-4 py-2.5 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-200">
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> En Cumplimiento
             </span>
@@ -1090,12 +1620,19 @@ export const FloorplanCad2DTab: React.FC<FloorplanCad2DTabProps> = ({
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-rose-500" /> Falla / Vencido
             </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-slate-400" /> Sin Auditar
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-cyan-300">
+              <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse" /> Tag RTLS (En Vivo)
+            </span>
           </div>
           <span className="font-mono text-[10px] text-slate-300">
+            Mostrando {visibleStations.length}/{plantStations.length} ·{' '}
             {viewMode === '3D'
-              ? 'Vista 3D Isométrica · Rueda = Zoom • Presets de cámara arriba • Clic en baliza abre Expediente'
+              ? 'Vista 3D Isométrica · Rueda = Zoom • Clic en baliza abre Expediente'
               : builderOpen
-                ? 'Modo Builder · Arrastra encabezado de zona para mover • Jala ↘ para redimensionar • Rueda = Zoom'
+                ? 'Modo Builder · Arrastra encabezado de zona para mover • Jala ↘ para redimensionar'
                 : 'Rueda = Zoom • Arrastra fondo = Pan • Arrastra estación = Reubicar & Autodetectar Zona'}
           </span>
         </div>

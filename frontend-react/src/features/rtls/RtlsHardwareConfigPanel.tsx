@@ -400,7 +400,7 @@ export const RtlsHardwareConfigPanel: React.FC<RtlsHardwareConfigPanelProps> = (
                       Simulador de Movimiento y Cruce de Portal RFID (Sin Hardware Físico)
                     </h3>
                     <p className="text-[11px] text-[var(--token-text-secondary)]">
-                      Dispara ráfagas reales sobre el motor de geocercas y webhooks (`rtls.geofence_breach`) y observa el movimiento instantáneo en el **Plano CAD 2D/3D → Capa RTLS en Vivo**.
+                      Dispara ráfagas reales sobre el motor de geocercas y webhooks (`rtls.geofence_breach`) y observa el movimiento instantáneo en **Piso en Vivo → Capa RTLS en Vivo**.
                     </p>
                   </div>
                 </div>
