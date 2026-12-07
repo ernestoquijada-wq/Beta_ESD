@@ -4,7 +4,12 @@ import { useEnterpriseContext } from '../../../core/context/EnterpriseProviders'
 import type {
   AuditPlanAssignMode,
   AuditPlanCoverageMode,
+  AuditPlanDeadlineMode,
+  AuditPlanDurationUnit,
+  AuditPlanExpiryPolicy,
+  AuditPlanNotifyChannel,
   AuditPlanType,
+  AuditPlanWindowStatus,
   GroupAuditRecurrenceRule,
   GroupAuditScheduleDto,
   OrgHierarchyNodeDto,
@@ -18,8 +23,12 @@ import type {
 import {
   advanceRandomRotationRound,
   computePlanComplianceMetrics,
+  DEADLINE_MODE_OPTIONS_ES,
+  evaluateScheduleWindowState,
+  EXPIRY_POLICY_OPTIONS_ES,
   RECURRENCE_LABEL_ES,
   resolveZoneStationPool,
+  WARNING_BEFORE_OPTIONS_ES,
   WEEKDAY_LABELS_ES,
   type PlanStationRef,
 } from '../../../../../src/domain/services/AuditPlanScheduleEngine';
@@ -96,6 +105,15 @@ export const QualityCalendarSplitView: React.FC<QualityCalendarSplitViewProps> =
   const [randomPerShift, setRandomPerShift] = useState<number>(3);
   const [roundAuditedIds, setRoundAuditedIds] = useState<string[]>([]);
   const [currentDrawIds, setCurrentDrawIds] = useState<string[]>([]);
+
+  // Ventana de Cumplimiento y Vencimiento
+  const [deadlineMode, setDeadlineMode] = useState<AuditPlanDeadlineMode>('END_OF_SHIFT');
+  const [deadlineDurationValue, setDeadlineDurationValue] = useState<number>(4);
+  const [deadlineDurationUnit, setDeadlineDurationUnit] = useState<AuditPlanDurationUnit>('HOURS');
+  const [deadlineCutoffTime, setDeadlineCutoffTime] = useState<string>('10:00');
+  const [warningBeforeMinutes, setWarningBeforeMinutes] = useState<number>(60);
+  const [notifyChannels, setNotifyChannels] = useState<AuditPlanNotifyChannel[]>(['BELL', 'INTERNAL_CHAT']);
+  const [expiryPolicy, setExpiryPolicy] = useState<AuditPlanExpiryPolicy>('ALLOW_LATE');
 
   const loadWorkspace = async () => {
     setLoading(true);
@@ -192,9 +210,24 @@ export const QualityCalendarSplitView: React.FC<QualityCalendarSplitViewProps> =
   );
 
   const ganttRows = useMemo(
-    () => computePlanComplianceMetrics(filteredSchedules, stations, orgNodes).ganttRows,
-    [filteredSchedules, stations, orgNodes]
+    () => computePlanComplianceMetrics(filteredSchedules, stations, orgNodes, 0, shifts).ganttRows,
+    [filteredSchedules, stations, orgNodes, shifts]
   );
+
+  const windowEvalByScheduleId = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof evaluateScheduleWindowState>>();
+    for (const s of filteredSchedules) {
+      map.set(s.schedule_id, evaluateScheduleWindowState(s, shifts));
+    }
+    return map;
+  }, [filteredSchedules, shifts]);
+
+  const statusBadgeClasses = (status: AuditPlanWindowStatus): string => {
+    if (status === 'EXPIRED') return 'bg-rose-100 text-rose-800 border-rose-200';
+    if (status === 'DUE_SOON') return 'bg-amber-100 text-amber-900 border-amber-200';
+    if (status === 'ACTIVE') return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+    return 'bg-slate-100 text-slate-700 border-slate-200';
+  };
 
   const resetForm = () => {
     setEditingId(null);
@@ -203,6 +236,13 @@ export const QualityCalendarSplitView: React.FC<QualityCalendarSplitViewProps> =
     setCoverageMode('RANDOM_NO_REPEAT');
     setRoundAuditedIds([]);
     setCurrentDrawIds([]);
+    setDeadlineMode('END_OF_SHIFT');
+    setDeadlineDurationValue(4);
+    setDeadlineDurationUnit('HOURS');
+    setDeadlineCutoffTime('10:00');
+    setWarningBeforeMinutes(60);
+    setNotifyChannels(['BELL', 'INTERNAL_CHAT']);
+    setExpiryPolicy('ALLOW_LATE');
   };
 
   const loadScheduleIntoForm = (sch: GroupAuditScheduleDto) => {
@@ -231,6 +271,17 @@ export const QualityCalendarSplitView: React.FC<QualityCalendarSplitViewProps> =
     setRandomPerShift(sch.random_stations_per_shift || 3);
     setRoundAuditedIds(sch.round_audited_asset_ids || []);
     setCurrentDrawIds(sch.current_draw_asset_ids || []);
+    setDeadlineMode(sch.deadline_mode || 'END_OF_SHIFT');
+    setDeadlineDurationValue(sch.deadline_duration_value || 4);
+    setDeadlineDurationUnit(sch.deadline_duration_unit === 'BUSINESS_DAYS' ? 'BUSINESS_DAYS' : 'HOURS');
+    setDeadlineCutoffTime(sch.deadline_cutoff_time || '10:00');
+    setWarningBeforeMinutes(sch.warning_before_minutes || 60);
+    setNotifyChannels(
+      sch.notify_channels && sch.notify_channels.length > 0
+        ? sch.notify_channels
+        : ['BELL', 'INTERNAL_CHAT']
+    );
+    setExpiryPolicy(sch.expiry_policy === 'BLOCK_AND_ESCALATE' ? 'BLOCK_AND_ESCALATE' : 'ALLOW_LATE');
   };
 
   const handleSimulateNextShiftDraw = () => {
@@ -312,6 +363,13 @@ export const QualityCalendarSplitView: React.FC<QualityCalendarSplitViewProps> =
         random_stations_per_shift: randomPerShift,
         round_audited_asset_ids: coverageMode === 'FULL' ? poolAssetIds : finalAudited,
         current_draw_asset_ids: coverageMode === 'FULL' ? poolAssetIds : finalDraw,
+        deadline_mode: deadlineMode,
+        deadline_duration_value: deadlineDurationValue,
+        deadline_duration_unit: deadlineDurationUnit,
+        deadline_cutoff_time: deadlineCutoffTime,
+        warning_before_minutes: warningBeforeMinutes,
+        notify_channels: notifyChannels.length > 0 ? notifyChannels : ['BELL'],
+        expiry_policy: expiryPolicy,
         activo: true,
       });
 
@@ -811,6 +869,157 @@ export const QualityCalendarSplitView: React.FC<QualityCalendarSplitViewProps> =
                 )}
               </div>
 
+              {/* PASO 3: TIEMPO LÍMITE DE EJECUCIÓN, RECORDATORIO Y POLÍTICA AL VENCER */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+                <div className="font-extrabold text-slate-800">
+                  3. Tiempo Límite de Ejecución y Vencimiento
+                </div>
+                <div className="space-y-1.5">
+                  {DEADLINE_MODE_OPTIONS_ES.map((opt) => {
+                    const active = deadlineMode === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setDeadlineMode(opt.value)}
+                        className={`w-full text-left p-2 rounded-lg border cursor-pointer transition ${
+                          active ? 'border-[#0F4C81] bg-sky-50/70' : 'border-slate-200 bg-white'
+                        }`}
+                      >
+                        <div className="font-bold text-slate-900 text-[11px]">
+                          {active ? '● ' : '○ '}
+                          {opt.label}
+                        </div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">{opt.hint}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {deadlineMode === 'DURATION_FROM_START' && (
+                  <div className="grid grid-cols-2 gap-2 rounded-lg border border-slate-200 bg-white p-2">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-1">Duración</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={365}
+                        value={deadlineDurationValue}
+                        onChange={(e) => setDeadlineDurationValue(Math.max(1, Number(e.target.value) || 1))}
+                        className="w-full rounded-md border border-slate-200 px-2 py-1 font-mono font-bold text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-1">Unidad</label>
+                      <EnterpriseSelect
+                        size="xs"
+                        searchable={false}
+                        value={deadlineDurationUnit}
+                        onChange={(v) => setDeadlineDurationUnit(v as AuditPlanDurationUnit)}
+                        options={[
+                          { value: 'HOURS', label: 'Horas' },
+                          { value: 'BUSINESS_DAYS', label: 'Días hábiles' },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {deadlineMode === 'FIXED_CUTOFF_TIME' && (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2">
+                    <label className="text-[11px] font-bold text-slate-700">Hora límite de corte:</label>
+                    <input
+                      type="time"
+                      value={deadlineCutoffTime}
+                      onChange={(e) => setDeadlineCutoffTime(e.target.value || '10:00')}
+                      className="rounded-md border border-slate-200 px-2 py-1 font-mono font-bold text-xs"
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-1.5 pt-1 border-t border-slate-200">
+                  <div className="text-[11px] font-bold text-slate-700">
+                    Recordatorio Preventivo (Por Vencer)
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {WARNING_BEFORE_OPTIONS_ES.map((w) => (
+                      <button
+                        key={w.minutes}
+                        type="button"
+                        onClick={() => setWarningBeforeMinutes(w.minutes)}
+                        className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                          warningBeforeMinutes === w.minutes
+                            ? 'bg-amber-100 border-amber-400 text-amber-950'
+                            : 'bg-white border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {w.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {(
+                      [
+                        { id: 'BELL', label: 'Avisar en Campana' },
+                        { id: 'INTERNAL_CHAT', label: 'Avisar en Chat Interno' },
+                      ] as const
+                    ).map((ch) => {
+                      const active = notifyChannels.includes(ch.id);
+                      return (
+                        <button
+                          key={ch.id}
+                          type="button"
+                          onClick={() =>
+                            setNotifyChannels((prev) =>
+                              active
+                                ? prev.length > 1
+                                  ? prev.filter((x) => x !== ch.id)
+                                  : prev
+                                : [...prev, ch.id]
+                            )
+                          }
+                          className={`px-2.5 py-1 rounded-full border text-[10px] font-bold cursor-pointer ${
+                            active
+                              ? 'bg-[#0F4C81] text-white border-[#0F4C81]'
+                              : 'bg-white text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {active ? '✓ ' : '+ '}
+                          {ch.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 pt-1 border-t border-slate-200">
+                  <div className="text-[11px] font-bold text-slate-700">Política al Vencer</div>
+                  {EXPIRY_POLICY_OPTIONS_ES.map((pol) => {
+                    const active = expiryPolicy === pol.value;
+                    return (
+                      <button
+                        key={pol.value}
+                        type="button"
+                        onClick={() => setExpiryPolicy(pol.value)}
+                        className={`w-full text-left p-2 rounded-lg border cursor-pointer transition ${
+                          active
+                            ? pol.value === 'BLOCK_AND_ESCALATE'
+                              ? 'border-rose-400 bg-rose-50/70'
+                              : 'border-amber-400 bg-amber-50/70'
+                            : 'border-slate-200 bg-white'
+                        }`}
+                      >
+                        <div className="font-bold text-slate-900 text-[11px]">
+                          {active ? '● ' : '○ '}
+                          {pol.label}
+                        </div>
+                        <div className="text-[10px] text-slate-600 mt-0.5">{pol.description}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <button
                 type="submit"
                 disabled={saving}
@@ -899,13 +1108,11 @@ export const QualityCalendarSplitView: React.FC<QualityCalendarSplitViewProps> =
                     Haz clic en cualquier plan para editarlo en el panel izquierdo.
                   </div>
                 </div>
-                <div className="flex items-center gap-3 text-[11px] font-bold text-slate-600">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-sm bg-indigo-600" /> Auditoría de Proceso
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-sm bg-[#0F4C81]" /> Verificación Técnica
-                  </span>
+                <div className="flex flex-wrap items-center gap-2.5 text-[10px] font-bold text-slate-600">
+                  <span className="px-2 py-0.5 rounded-full border bg-slate-100 text-slate-700 border-slate-200">Programada</span>
+                  <span className="px-2 py-0.5 rounded-full border bg-emerald-100 text-emerald-800 border-emerald-200">Activa</span>
+                  <span className="px-2 py-0.5 rounded-full border bg-amber-100 text-amber-900 border-amber-200">Por Vencer</span>
+                  <span className="px-2 py-0.5 rounded-full border bg-rose-100 text-rose-800 border-rose-200">Vencida</span>
                 </div>
               </div>
               {ganttRows.length === 0 ? (
@@ -918,6 +1125,7 @@ export const QualityCalendarSplitView: React.FC<QualityCalendarSplitViewProps> =
                     <thead>
                       <tr className="border-b border-slate-200 bg-white text-slate-500">
                         <th className="px-3.5 py-2.5 font-bold min-w-[220px]">Plan / Zonas</th>
+                        <th className="px-2.5 py-2.5 font-bold min-w-[130px]">Estado / Tiempo</th>
                         <th className="px-2 py-2.5 text-center font-bold">Sem 1</th>
                         <th className="px-2 py-2.5 text-center font-bold">Sem 2</th>
                         <th className="px-2 py-2.5 text-center font-bold">Sem 3</th>
@@ -948,7 +1156,17 @@ export const QualityCalendarSplitView: React.FC<QualityCalendarSplitViewProps> =
                                 </span>
                               </div>
                               <div className="text-[11px] text-slate-500">
-                                {row.zone_summary} · {row.recurrence_label}
+                                {row.zone_summary} · {row.recurrence_label} · {row.deadline_summary}
+                              </div>
+                            </td>
+                            <td className="px-2.5 py-3 space-y-1">
+                              <span
+                                className={`inline-flex px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${statusBadgeClasses(row.window_status)}`}
+                              >
+                                {row.window_label}
+                              </span>
+                              <div className="text-[10px] font-mono font-semibold text-slate-600">
+                                {row.remaining_label}
                               </div>
                             </td>
                             {row.gantt_weeks.map((gw) => (
@@ -983,6 +1201,7 @@ export const QualityCalendarSplitView: React.FC<QualityCalendarSplitViewProps> =
             <div className="space-y-2.5 text-xs">
               {filteredSchedules.map((sch) => {
                 const isAudit = sch.plan_type === 'AUDITORIA';
+                const win = windowEvalByScheduleId.get(sch.schedule_id);
                 return (
                   <Card
                     key={sch.schedule_id}
@@ -1001,14 +1220,22 @@ export const QualityCalendarSplitView: React.FC<QualityCalendarSplitViewProps> =
                         >
                           {isAudit ? 'Auditoría de Proceso' : 'Verificación Técnica'}
                         </span>
+                        {win && (
+                          <span
+                            className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${statusBadgeClasses(win.status)}`}
+                          >
+                            {win.label} · {win.remainingLabel}
+                          </span>
+                        )}
                         <span className="font-extrabold text-slate-900">{sch.nombre}</span>
                       </div>
                       <div className="text-[11px] text-slate-500">
                         {RECURRENCE_LABEL_ES[sch.recurrence_rule] || sch.recurrence_rule} ·{' '}
                         {sch.assignee_summary || sch.work_team_id} ·{' '}
-                        {sch.coverage_mode === 'RANDOM_NO_REPEAT'
-                          ? `Rotación aleatoria (${sch.random_stations_per_shift || 3}/turno sin repetir)`
-                          : 'Barrido Completo 100%'}
+                        {win?.deadlineSummary || 'Antes de terminar el turno'} ·{' '}
+                        {sch.expiry_policy === 'BLOCK_AND_ESCALATE'
+                          ? 'Bloquear y escalar al vencer'
+                          : 'Permite entrega fuera de tiempo'}
                       </div>
                     </button>
                     <div className="flex items-center gap-2 shrink-0">
@@ -1049,22 +1276,32 @@ export const QualityCalendarSplitView: React.FC<QualityCalendarSplitViewProps> =
                       {items.length === 0 ? (
                         <p className="text-[11px] text-slate-400 py-4 text-center">Sin planes en este turno.</p>
                       ) : (
-                        items.map((s) => (
-                          <button
-                            key={s.schedule_id}
-                            type="button"
-                            onClick={() => loadScheduleIntoForm(s)}
-                            className="w-full text-left rounded-lg border border-slate-200 bg-slate-50/70 hover:border-[#0F4C81] p-2.5 space-y-0.5 cursor-pointer"
-                          >
-                            <div className="font-bold text-slate-900 truncate">{s.nombre}</div>
-                            <div className="text-[11px] text-slate-500">
-                              {s.plan_type === 'AUDITORIA' ? 'Auditoría' : 'Verificación'} ·{' '}
-                              {s.coverage_mode === 'RANDOM_NO_REPEAT'
-                                ? `Aleatorio ${s.random_stations_per_shift || 3}/turno`
-                                : 'Barrido 100%'}
-                            </div>
-                          </button>
-                        ))
+                        items.map((s) => {
+                          const win = windowEvalByScheduleId.get(s.schedule_id);
+                          return (
+                            <button
+                              key={s.schedule_id}
+                              type="button"
+                              onClick={() => loadScheduleIntoForm(s)}
+                              className="w-full text-left rounded-lg border border-slate-200 bg-slate-50/70 hover:border-[#0F4C81] p-2.5 space-y-1 cursor-pointer"
+                            >
+                              <div className="flex items-center justify-between gap-1.5">
+                                <span className="font-bold text-slate-900 truncate">{s.nombre}</span>
+                                {win && (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded-full border text-[9px] font-extrabold shrink-0 ${statusBadgeClasses(win.status)}`}
+                                  >
+                                    {win.label}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                {s.plan_type === 'AUDITORIA' ? 'Auditoría' : 'Verificación'} ·{' '}
+                                {win?.remainingLabel || 'En turno'}
+                              </div>
+                            </button>
+                          );
+                        })
                       )}
                     </Card>
                   );
@@ -1121,24 +1358,34 @@ export const QualityCalendarSplitView: React.FC<QualityCalendarSplitViewProps> =
                 {selectedDayPlans.length === 0 ? (
                   <div className="text-[11px] text-slate-500">Día inhábil o sin ejecuciones programadas.</div>
                 ) : (
-                  selectedDayPlans.map((s) => (
-                    <div
-                      key={s.schedule_id}
-                      className="flex flex-wrap items-center justify-between gap-2 py-1 border-t border-slate-200/70 text-[11px]"
-                    >
-                      <span>
-                        <strong className="text-slate-900">{s.nombre}</strong> ·{' '}
-                        {shiftMap.get(s.shift_id) || s.shift_id}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => loadScheduleIntoForm(s)}
-                        className="font-bold text-[#0F4C81] hover:underline cursor-pointer"
+                  selectedDayPlans.map((s) => {
+                    const win = windowEvalByScheduleId.get(s.schedule_id);
+                    return (
+                      <div
+                        key={s.schedule_id}
+                        className="flex flex-wrap items-center justify-between gap-2 py-1 border-t border-slate-200/70 text-[11px]"
                       >
-                        Editar
-                      </button>
-                    </div>
-                  ))
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <strong className="text-slate-900">{s.nombre}</strong>
+                          <span className="text-slate-500">· {shiftMap.get(s.shift_id) || s.shift_id}</span>
+                          {win && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full border text-[10px] font-extrabold ${statusBadgeClasses(win.status)}`}
+                            >
+                              {win.label} · {win.remainingLabel}
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => loadScheduleIntoForm(s)}
+                          className="font-bold text-[#0F4C81] hover:underline cursor-pointer"
+                        >
+                          Editar
+                        </button>
+                      </div>
+                    );
+                  })
                 )}
               </div>
             </Card>

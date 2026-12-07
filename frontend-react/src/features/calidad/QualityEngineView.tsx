@@ -1520,37 +1520,27 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
               />
             </div>
 
-            <RecurrenceConfigEditor
-              title="Programación Recurrente del Protocolo / Checklist"
-              value={protocolDraft.recurrencia || {
-                ...DEFAULT_RECURRENCE_RULE,
-                frecuencia_tipo: (protocolDraft.frecuencia_dias || 7) <= 1 ? 'DIARIA' : (protocolDraft.frecuencia_dias || 7) >= 28 ? 'MENSUAL' : 'SEMANAL',
-              }}
-              plantShifts={plantShifts}
-              onChange={(nextRec: RecurrenceRuleConfig) => {
-                const approxDays =
-                  nextRec.frecuencia_tipo === 'POR_TURNO' || nextRec.frecuencia_tipo === 'DIARIA'
-                    ? 1
-                    : nextRec.frecuencia_tipo === 'SEMANAL'
-                      ? 7 * (nextRec.frecuencia_intervalo || 1)
-                      : nextRec.frecuencia_tipo === 'QUINCENAL'
-                        ? 15
-                        : nextRec.frecuencia_tipo === 'MENSUAL'
-                          ? 30
-                          : nextRec.frecuencia_tipo === 'TRIMESTRAL'
-                            ? 90
-                            : nextRec.frecuencia_tipo === 'SEMESTRAL'
-                              ? 180
-                              : nextRec.frecuencia_tipo === 'ANUAL'
-                                ? 365
-                                : nextRec.frecuencia_intervalo || 7;
-                setProtocolDraft({
-                  ...protocolDraft,
-                  frecuencia_dias: approxDays,
-                  recurrencia: nextRec,
-                });
-              }}
-            />
+            <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="text-xs font-extrabold text-sky-950">
+                  Fechas, Tiempo Límite y Vencimiento se configuran en el Paso 3
+                </div>
+                <p className="text-[11px] text-sky-800">
+                  Asigna zonas, turnos, hora de corte, recordatorios preventivos y política al vencer desde{' '}
+                  <strong>3. Calendario y Programación</strong>.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setProtocolDraft(null);
+                  setActiveTab('calendario');
+                }}
+                className="px-3 py-1.5 rounded-lg bg-[#0F4C81] hover:bg-[#0c3c66] text-white text-xs font-bold cursor-pointer shrink-0"
+              >
+                Ir a 3. Calendario y Programación →
+              </button>
+            </div>
 
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">

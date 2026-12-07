@@ -20,6 +20,7 @@ import type { ChartCaptureRegistry } from '../../../shared/analytics/HighResECha
 import { BrandIcon, Card } from '../../../shared/ui/EnterpriseDesignSystem';
 import { PUBLISHED_BOARDS_UPDATED_EVENT } from '../../datahub/components/BiBoardStudioPanel';
 import { PlanComplianceAnalyticsBlock } from './PlanComplianceAnalyticsBlock';
+import type { PlanComplianceSummary } from '../../../../../src/domain/services/AuditPlanScheduleEngine';
 
 export interface ControlCenterAnalysisViewerProps {
   dataset: FilteredExecutiveDataset;
@@ -31,6 +32,7 @@ export interface ControlCenterAnalysisViewerProps {
   captureRegistry: ChartCaptureRegistry;
   onNavigateBoardStudio?: () => void;
   onActiveBoardMetaChange?: (meta: { title: string; chartsCount: number }) => void;
+  onPlanSummaryReady?: (summary: PlanComplianceSummary) => void;
 }
 
 /**
@@ -49,6 +51,7 @@ export const ControlCenterAnalysisViewer: React.FC<ControlCenterAnalysisViewerPr
   captureRegistry,
   onNavigateBoardStudio,
   onActiveBoardMetaChange,
+  onPlanSummaryReady,
 }) => {
   const { repositories, session } = useEnterpriseContext();
   const [publishedBoards, setPublishedBoards] = useState<BiCustomDashboardDto[]>([]);
@@ -230,10 +233,12 @@ export const ControlCenterAnalysisViewer: React.FC<ControlCenterAnalysisViewerPr
         />
       )}
 
-      {/* Cumplimiento Exclusivo del Plan Programado: Auditorías vs. Verificaciones + Gantt Ejecutivo */}
+      {/* Cumplimiento Exclusivo del Plan Programado: Auditorías vs. Verificaciones + Puntualidad + Gantt Ejecutivo */}
       <PlanComplianceAnalyticsBlock
         stations={dataset.stations}
+        plantShifts={plantShifts}
         executedAuditsCount={dataset.audits.length}
+        onPlanSummaryReady={onPlanSummaryReady}
       />
 
       {/* Detalle tabular colapsable por Ubicación / Cuadrante (clic para filtro cruzado) */}

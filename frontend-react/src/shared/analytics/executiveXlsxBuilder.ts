@@ -3,6 +3,7 @@ import {
   STATUS_LABEL_ES,
   type FilteredExecutiveDataset,
 } from './analyticsFilterModel';
+import type { PlanComplianceSummary } from '../../../../src/domain/services/AuditPlanScheduleEngine';
 
 export interface ExecutiveXlsxBuildInput {
   moduleTitle: string;
@@ -11,6 +12,7 @@ export interface ExecutiveXlsxBuildInput {
   appliedFilterLabels: string[];
   dataset: FilteredExecutiveDataset;
   goalPct?: number;
+  planCompliance?: PlanComplianceSummary | null;
 }
 
 function escapeXml(value: unknown): string {
@@ -179,6 +181,18 @@ export function buildExecutiveMultiSheetXlsxBytes(input: ExecutiveXlsxBuildInput
     ['Estaciones en falla o vencidas', failed],
     ['Verificaciones en período', audits.length],
     ['Acciones correctivas abiertas', openCapas],
+    ...(input.planCompliance
+      ? [
+          ['', ''],
+          ['CUMPLIMIENTO Y PUNTUALIDAD DEL PLAN PROGRAMADO', 'VALOR'],
+          ['Cumplimiento Plan de Auditorías (%)', `${input.planCompliance.auditPlanPct}% (Puntualidad ${input.planCompliance.auditPunctualityPct}%)`],
+          ['Auditorías En Tiempo / Fuera de Tiempo / Vencidas', `${input.planCompliance.auditOnTime} / ${input.planCompliance.auditLate} / ${input.planCompliance.auditExpired}`],
+          ['Cumplimiento Plan de Verificaciones (%)', `${input.planCompliance.verificationPlanPct}% (Puntualidad ${input.planCompliance.verificationPunctualityPct}%)`],
+          ['Verificaciones En Tiempo / Fuera de Tiempo / Vencidas', `${input.planCompliance.verificationOnTime} / ${input.planCompliance.verificationLate} / ${input.planCompliance.verificationExpired}`],
+          ['Cumplimiento Global del Plan (%)', `${input.planCompliance.globalPlanPct}% (Puntualidad ${input.planCompliance.globalPunctualityPct}%)`],
+          ['Totales En Tiempo / Fuera de Tiempo / Vencidas', `${input.planCompliance.totalOnTime} / ${input.planCompliance.totalLate} / ${input.planCompliance.totalExpired}`],
+        ]
+      : []),
     ['', ''],
     ['FILTROS APLICADOS EN PANTALLA', 'ESTADO'],
     ...(input.appliedFilterLabels.length > 0
@@ -262,6 +276,41 @@ export function buildExecutiveMultiSheetXlsxBytes(input: ExecutiveXlsxBuildInput
   </cellXfs>
 </styleSheet>`;
 
+  const planRows: Array<Array<string | number>> = [
+    [
+      'Tipo de Plan',
+      'Nombre del Plan',
+      'Estado Actual',
+      'Tiempo Restante',
+      'Límite de Ejecución',
+      'Planeadas',
+      'Ejecutadas',
+      'En Tiempo',
+      'Fuera de Tiempo',
+      'Vencidas',
+      '% Cumplimiento',
+      '% Puntualidad',
+      'Política al Vencer',
+    ],
+    ...(input.planCompliance?.ganttRows || []).map((r) => [
+      r.plan_type === 'AUDITORIA' ? 'Auditoría de Proceso' : 'Verificación Técnica',
+      r.nombre,
+      r.window_label,
+      r.remaining_label,
+      r.deadline_summary,
+      r.planned_count,
+      r.executed_count,
+      r.on_time_count,
+      r.late_count,
+      r.expired_count,
+      r.compliance_pct,
+      r.punctuality_pct,
+      r.expiry_policy === 'BLOCK_AND_ESCALATE' ? 'Bloquear y escalar' : 'Permitir entrega tardía',
+    ]),
+  ];
+
+  const includePlanSheet = Boolean(input.planCompliance && input.planCompliance.ganttRows.length > 0);
+
   return buildZipStoreBytes([
     {
       name: '[Content_Types].xml',
@@ -273,7 +322,11 @@ export function buildExecutiveMultiSheetXlsxBytes(input: ExecutiveXlsxBuildInput
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
   <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-  <Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>${
+    includePlanSheet
+      ? '\n  <Override PartName="/xl/worksheets/sheet4.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+      : ''
+  }
 </Types>`,
     },
     {
@@ -290,7 +343,9 @@ export function buildExecutiveMultiSheetXlsxBytes(input: ExecutiveXlsxBuildInput
   <sheets>
     <sheet name="Portada y Filtros" sheetId="1" r:id="rId1"/>
     <sheet name="Resumen por Area" sheetId="2" r:id="rId2"/>
-    <sheet name="Registros Filtrados" sheetId="3" r:id="rId3"/>
+    <sheet name="Registros Filtrados" sheetId="3" r:id="rId3"/>${
+      includePlanSheet ? '\n    <sheet name="Plan y Puntualidad" sheetId="4" r:id="rId4"/>' : ''
+    }
   </sheets>
 </workbook>`,
     },
@@ -300,13 +355,17 @@ export function buildExecutiveMultiSheetXlsxBytes(input: ExecutiveXlsxBuildInput
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
   <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
-  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>
-  <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>${
+    includePlanSheet
+      ? '\n  <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet4.xml"/>\n  <Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+      : '\n  <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+  }
 </Relationships>`,
     },
     { name: 'xl/styles.xml', content: stylesXml },
     { name: 'xl/worksheets/sheet1.xml', content: buildWorksheetXml(coverRows, 0) },
     { name: 'xl/worksheets/sheet2.xml', content: buildWorksheetXml(areaRows, 0) },
     { name: 'xl/worksheets/sheet3.xml', content: buildWorksheetXml(stationRows, 0) },
+    ...(includePlanSheet ? [{ name: 'xl/worksheets/sheet4.xml', content: buildWorksheetXml(planRows, 0) }] : []),
   ]);
 }

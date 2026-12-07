@@ -556,6 +556,13 @@ export function ensureTenantIamOrgState(db) {
                 round_number: 1,
                 planned_count: 24,
                 executed_count: 23,
+                on_time_count: 21,
+                late_count: 2,
+                expired_count: 1,
+                deadline_mode: 'END_OF_SHIFT',
+                warning_before_minutes: 60,
+                notify_channels: ['BELL', 'INTERNAL_CHAT'],
+                expiry_policy: 'ALLOW_LATE',
                 window_minutes: 120,
                 activo: true,
                 updated_at: nowIso,
@@ -588,13 +595,73 @@ export function ensureTenantIamOrgState(db) {
                 round_number: 1,
                 planned_count: 16,
                 executed_count: 15,
+                on_time_count: 14,
+                late_count: 1,
+                expired_count: 1,
+                deadline_mode: 'DURATION_FROM_START',
+                deadline_duration_value: 3,
+                deadline_duration_unit: 'BUSINESS_DAYS',
+                warning_before_minutes: 1440,
+                notify_channels: ['BELL', 'INTERNAL_CHAT'],
+                expiry_policy: 'BLOCK_AND_ESCALATE',
                 window_minutes: 180,
+                activo: true,
+                updated_at: nowIso,
+              },
+              {
+                schedule_id: 'SCH-VER-003',
+                tenant_id: tenant.tenant_id,
+                nombre: 'Verificación Matutina Corte 10:00 AM · Tierras e Ionizadores',
+                plan_type: 'VERIFICACION',
+                checklist_id: defaultProtocol.id_formulario,
+                checklist_nombre: defaultProtocol.nombre_formulario,
+                plant_id: defaultPlant,
+                org_node_id: defaultNode?.node_id || null,
+                org_node_path: defaultNode?.path_materialized || 'Línea SMT 1',
+                all_plant: false,
+                assigned_zone_ids: defaultNode ? [defaultNode.node_id] : [],
+                work_team_id: defaultTeam.team_id,
+                assign_mode: 'EQUIPO',
+                assignee_summary: defaultTeam.nombre,
+                shift_id: defaultShift.id_turno,
+                shift_ids: [defaultShift.id_turno],
+                recurrence_rule: 'DAILY',
+                days_of_week: [1, 2, 3, 4, 5],
+                exclude_holidays: true,
+                coverage_mode: 'FULL',
+                random_stations_per_shift: 3,
+                round_audited_asset_ids: assetIds,
+                current_draw_asset_ids: assetIds.slice(0, Math.min(2, assetIds.length)),
+                round_number: 1,
+                planned_count: 20,
+                executed_count: 18,
+                on_time_count: 17,
+                late_count: 1,
+                expired_count: 2,
+                deadline_mode: 'FIXED_CUTOFF_TIME',
+                deadline_cutoff_time: '10:00',
+                warning_before_minutes: 30,
+                notify_channels: ['BELL', 'INTERNAL_CHAT'],
+                expiry_policy: 'BLOCK_AND_ESCALATE',
+                window_minutes: 120,
                 activo: true,
                 updated_at: nowIso,
               },
             ]
           : [];
       dirty = true;
+    } else {
+      for (const sch of tenant.groupAuditSchedules) {
+        if (!sch.deadline_mode) {
+          sch.deadline_mode = sch.plan_type === 'AUDITORIA' ? 'DURATION_FROM_START' : 'END_OF_SHIFT';
+          sch.deadline_duration_value = sch.plan_type === 'AUDITORIA' ? 3 : 4;
+          sch.deadline_duration_unit = sch.plan_type === 'AUDITORIA' ? 'BUSINESS_DAYS' : 'HOURS';
+          sch.warning_before_minutes = sch.plan_type === 'AUDITORIA' ? 1440 : 60;
+          sch.notify_channels = ['BELL', 'INTERNAL_CHAT'];
+          sch.expiry_policy = sch.plan_type === 'AUDITORIA' ? 'BLOCK_AND_ESCALATE' : 'ALLOW_LATE';
+          dirty = true;
+        }
+      }
     }
   }
   return dirty;

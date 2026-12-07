@@ -11,6 +11,7 @@ import {
   type FilteredExecutiveDataset,
 } from './analyticsFilterModel';
 import { buildExecutiveMultiSheetXlsxBytes } from './executiveXlsxBuilder';
+import type { PlanComplianceSummary } from '../../../../src/domain/services/AuditPlanScheduleEngine';
 import type { CapturedChartAsset } from './HighResEChartCard';
 import type { ExecutiveExportAction } from './StickyAnalyticsFilterBar';
 
@@ -23,6 +24,7 @@ export interface ExecutiveExportInput {
   dataset: FilteredExecutiveDataset;
   capturedCharts: CapturedChartAsset[];
   goalPct?: number;
+  planCompliance?: PlanComplianceSummary | null;
 }
 
 export interface ExecutiveExportResult {
@@ -321,6 +323,144 @@ async function buildExecutivePptxBytes(input: ExecutiveExportInput): Promise<Uin
     );
   }
 
+  // ── DIAPOSITIVA ADICIONAL: CUMPLIMIENTO Y PUNTUALIDAD DEL PLAN PROGRAMADO ──
+  if (input.planCompliance && input.planCompliance.ganttRows.length > 0) {
+    const planSlide = pptx.addSlide();
+    const pc = input.planCompliance;
+    planSlide.background = { color: 'F8FAFC' };
+
+    planSlide.addShape(pptx.ShapeType.rect, {
+      x: 0,
+      y: 0,
+      w: '100%',
+      h: 0.92,
+      fill: { color: brandHex },
+    });
+    planSlide.addText('Cumplimiento y Puntualidad del Plan: Auditorías vs. Verificaciones', {
+      x: 0.6,
+      y: 0.16,
+      w: 11.8,
+      h: 0.36,
+      fontSize: 18,
+      bold: true,
+      color: 'FFFFFF',
+      fontFace: 'Calibri',
+    });
+    planSlide.addText('Desglose En Tiempo · Fuera de Tiempo · Vencidas por Plan Activo', {
+      x: 0.6,
+      y: 0.54,
+      w: 11.8,
+      h: 0.28,
+      fontSize: 10,
+      color: 'E0F2FE',
+      fontFace: 'Calibri',
+    });
+
+    const planKpis = [
+      {
+        title: 'PLAN DE AUDITORÍAS',
+        pct: `${pc.auditPlanPct}%`,
+        sub: `En Tiempo: ${pc.auditOnTime} · Fuera de Tiempo: ${pc.auditLate} · Vencidas: ${pc.auditExpired}`,
+        accent: '4F46E5',
+      },
+      {
+        title: 'PLAN DE VERIFICACIONES',
+        pct: `${pc.verificationPlanPct}%`,
+        sub: `En Tiempo: ${pc.verificationOnTime} · Fuera de Tiempo: ${pc.verificationLate} · Vencidas: ${pc.verificationExpired}`,
+        accent: '059669',
+      },
+      {
+        title: 'CUMPLIMIENTO GLOBAL DEL PLAN',
+        pct: `${pc.globalPlanPct}%`,
+        sub: `Puntualidad: ${pc.globalPunctualityPct}% (${pc.totalOnTime} en tiempo · ${pc.totalLate} tardías · ${pc.totalExpired} vencidas)`,
+        accent: brandHex,
+      },
+    ];
+
+    planKpis.forEach((pk, idx) => {
+      const x = 0.6 + idx * 4.1;
+      planSlide.addShape(pptx.ShapeType.roundRect, {
+        x,
+        y: 1.15,
+        w: 3.9,
+        h: 1.35,
+        fill: { color: 'FFFFFF' },
+        line: { color: 'CBD5E1', width: 1 },
+      });
+      planSlide.addShape(pptx.ShapeType.rect, {
+        x,
+        y: 1.15,
+        w: 3.9,
+        h: 0.08,
+        fill: { color: pk.accent },
+      });
+      planSlide.addText(pk.title, {
+        x: x + 0.16,
+        y: 1.3,
+        w: 3.6,
+        h: 0.24,
+        fontSize: 9,
+        bold: true,
+        color: '64748B',
+        fontFace: 'Calibri',
+      });
+      planSlide.addText(pk.pct, {
+        x: x + 0.16,
+        y: 1.56,
+        w: 3.6,
+        h: 0.45,
+        fontSize: 24,
+        bold: true,
+        color: pk.accent,
+        fontFace: 'Calibri',
+      });
+      planSlide.addText(pk.sub, {
+        x: x + 0.16,
+        y: 2.04,
+        w: 3.6,
+        h: 0.36,
+        fontSize: 8.5,
+        color: '475569',
+        fontFace: 'Calibri',
+      });
+    });
+
+    const planTableRows: Array<Array<{ text: string; options?: Record<string, unknown> }>> = [
+      [
+        { text: 'Tipo', options: { bold: true, color: 'FFFFFF', fill: { color: brandHex } } },
+        { text: 'Plan', options: { bold: true, color: 'FFFFFF', fill: { color: brandHex } } },
+        { text: 'Estado', options: { bold: true, color: 'FFFFFF', fill: { color: brandHex }, align: 'center' } },
+        { text: 'En Tiempo', options: { bold: true, color: 'FFFFFF', fill: { color: brandHex }, align: 'center' } },
+        { text: 'Fuera Tiempo', options: { bold: true, color: 'FFFFFF', fill: { color: brandHex }, align: 'center' } },
+        { text: 'Vencidas', options: { bold: true, color: 'FFFFFF', fill: { color: brandHex }, align: 'center' } },
+        { text: 'Puntualidad', options: { bold: true, color: 'FFFFFF', fill: { color: brandHex }, align: 'center' } },
+      ],
+      ...pc.ganttRows.slice(0, 8).map((r, idx) => {
+        const bg = idx % 2 === 1 ? 'F1F5F9' : 'FFFFFF';
+        return [
+          { text: r.plan_type === 'AUDITORIA' ? 'Auditoría' : 'Verificación', options: { fill: { color: bg }, bold: true } },
+          { text: r.nombre.slice(0, 36), options: { fill: { color: bg }, color: '0F172A' } },
+          { text: r.window_label, options: { fill: { color: bg }, align: 'center', bold: true } },
+          { text: String(r.on_time_count), options: { fill: { color: bg }, align: 'center', color: '059669', bold: true } },
+          { text: String(r.late_count), options: { fill: { color: bg }, align: 'center', color: 'D97706', bold: true } },
+          { text: String(r.expired_count), options: { fill: { color: bg }, align: 'center', color: 'E11D48', bold: true } },
+          { text: `${r.punctuality_pct}%`, options: { fill: { color: bg }, align: 'center', bold: true } },
+        ];
+      }),
+    ];
+
+    planSlide.addTable(planTableRows, {
+      x: 0.6,
+      y: 2.72,
+      w: 12.13,
+      colW: [1.45, 4.18, 1.4, 1.25, 1.35, 1.2, 1.3],
+      border: { type: 'solid', color: 'CBD5E1', pt: 0.75 },
+      fontSize: 9.5,
+      fontFace: 'Calibri',
+      rowH: 0.4,
+    });
+  }
+
   // ── DIAPOSITIVA FINAL: TABLA RESUMEN POR ÁREA / CUADRANTE ──
   const tableSlide = pptx.addSlide();
   tableSlide.background = { color: 'F8FAFC' };
@@ -472,6 +612,7 @@ export async function exportExecutiveAnalysis(
       appliedFilterLabels: input.appliedFilterLabels,
       dataset: input.dataset,
       goalPct: input.goalPct,
+      planCompliance: input.planCompliance,
     });
     triggerFileDownload(
       new Blob([bytes as BlobPart], {
@@ -481,7 +622,7 @@ export async function exportExecutiveAnalysis(
     );
     return {
       fileName: `${baseName}.xlsx`,
-      hint: 'Libro Excel multi-hoja (Portada y Filtros, Resumen por Área y Registros Filtrados) listo para Excel y Google Sheets.',
+      hint: 'Libro Excel multi-hoja (Portada, Resumen por Área, Registros y Plan y Puntualidad) listo para Excel y Google Sheets.',
     };
   }
 
@@ -515,6 +656,7 @@ export async function exportExecutiveAnalysis(
         appliedFilterLabels: input.appliedFilterLabels,
         dataset: input.dataset,
         goalPct: input.goalPct,
+        planCompliance: input.planCompliance,
       }),
     pptxBytes: () => pptxBytes || new Uint8Array(),
     htmlContent: () => '',

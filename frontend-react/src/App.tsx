@@ -1006,6 +1006,7 @@ const WorkspaceScreen: React.FC<{
           recentAudits={rawAudits}
           capaTickets={rawTickets}
           calibratedInstruments={calibratedInstruments}
+          plantShifts={effectiveShifts}
           orgLevelLabels={orgLevelLabels}
           preselectedAssetId={selectedKioskAssetId}
           preselectedMode={selectedKioskMode}

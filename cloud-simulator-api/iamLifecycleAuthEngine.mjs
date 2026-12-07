@@ -1006,6 +1006,37 @@ export function saveGroupAuditScheduleRecord(tenant, payload) {
     round_number: Number(payload?.round_number || existing?.round_number || 1),
     planned_count: typeof payload?.planned_count === 'number' ? payload.planned_count : existing?.planned_count,
     executed_count: typeof payload?.executed_count === 'number' ? payload.executed_count : existing?.executed_count,
+    on_time_count: typeof payload?.on_time_count === 'number' ? payload.on_time_count : existing?.on_time_count,
+    late_count: typeof payload?.late_count === 'number' ? payload.late_count : existing?.late_count,
+    expired_count: typeof payload?.expired_count === 'number' ? payload.expired_count : existing?.expired_count,
+    deadline_mode: ['END_OF_SHIFT', 'DURATION_FROM_START', 'FIXED_CUTOFF_TIME'].includes(
+      String(payload?.deadline_mode || '').toUpperCase()
+    )
+      ? String(payload.deadline_mode).toUpperCase()
+      : existing?.deadline_mode || 'END_OF_SHIFT',
+    deadline_duration_value: Math.max(
+      1,
+      Number(payload?.deadline_duration_value ?? existing?.deadline_duration_value ?? 4)
+    ),
+    deadline_duration_unit:
+      String(payload?.deadline_duration_unit || existing?.deadline_duration_unit || 'HOURS').toUpperCase() ===
+      'BUSINESS_DAYS'
+        ? 'BUSINESS_DAYS'
+        : 'HOURS',
+    deadline_cutoff_time: String(payload?.deadline_cutoff_time || existing?.deadline_cutoff_time || '10:00').trim(),
+    warning_before_minutes: Math.max(
+      5,
+      Number(payload?.warning_before_minutes ?? existing?.warning_before_minutes ?? 60)
+    ),
+    notify_channels: Array.isArray(payload?.notify_channels) && payload.notify_channels.length > 0
+      ? payload.notify_channels.filter((c) => c === 'BELL' || c === 'INTERNAL_CHAT')
+      : existing?.notify_channels || ['BELL', 'INTERNAL_CHAT'],
+    expiry_policy:
+      String(payload?.expiry_policy || existing?.expiry_policy || 'ALLOW_LATE').toUpperCase() ===
+      'BLOCK_AND_ESCALATE'
+        ? 'BLOCK_AND_ESCALATE'
+        : 'ALLOW_LATE',
+    window_started_at: payload?.window_started_at ?? existing?.window_started_at ?? null,
     window_minutes: Math.max(15, Number(payload?.window_minutes || 120)),
     activo: payload?.activo !== false,
     updated_at: new Date().toISOString(),
@@ -1013,7 +1044,245 @@ export function saveGroupAuditScheduleRecord(tenant, payload) {
   const idx = tenant.groupAuditSchedules.findIndex((s) => s.schedule_id === schId);
   if (idx >= 0) tenant.groupAuditSchedules[idx] = rec;
   else tenant.groupAuditSchedules.unshift(rec);
+  evaluateTenantScheduleDeadlines(tenant, new Date());
   return { success: true, schedule: rec, group_audit_schedules: tenant.groupAuditSchedules };
+}
+
+function parseHhMmPair(raw, fallbackH, fallbackM) {
+  const m = String(raw || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return { h: fallbackH, m: fallbackM };
+  return {
+    h: Math.max(0, Math.min(23, Number(m[1]))),
+    m: Math.max(0, Math.min(59, Number(m[2]))),
+  };
+}
+
+function formatBackendRemainingMinutes(remainingMinutes) {
+  const abs = Math.abs(Math.round(remainingMinutes));
+  const days = Math.floor(abs / 1440);
+  const hours = Math.floor((abs % 1440) / 60);
+  const mins = abs % 60;
+  let span = '';
+  if (days > 0) span = hours > 0 ? `${days} d ${hours} h` : `${days} ${days === 1 ? 'día' : 'días'}`;
+  else if (hours > 0) span = mins > 0 ? `${hours} h ${mins} min` : `${hours} ${hours === 1 ? 'hora' : 'horas'}`;
+  else span = `${Math.max(1, mins)} min`;
+  return remainingMinutes < 0 ? `Venció hace ${span}` : `Quedan ${span}`;
+}
+
+export function evaluateScheduleDeadlineRecord(sch, shifts = [], nowDate = new Date()) {
+  const mode = sch?.deadline_mode || 'END_OF_SHIFT';
+  const warnMins = Math.max(5, Number(sch?.warning_before_minutes || 60));
+  const expiryPolicy = sch?.expiry_policy === 'BLOCK_AND_ESCALATE' ? 'BLOCK_AND_ESCALATE' : 'ALLOW_LATE';
+  const shift =
+    (shifts || []).find((s) => s.id_turno === sch.shift_id) ||
+    (shifts || []).find((s) => (sch.shift_ids || []).includes(s.id_turno)) ||
+    null;
+  const startPair = parseHhMmPair(shift?.hora_inicio, 6, 0);
+  const endPair = parseHhMmPair(shift?.hora_fin, 14, 0);
+
+  let windowStart = sch.window_started_at ? new Date(sch.window_started_at) : new Date(nowDate.getTime());
+  if (!sch.window_started_at || Number.isNaN(windowStart.getTime())) {
+    windowStart = new Date(nowDate.getTime());
+    windowStart.setHours(startPair.h, startPair.m, 0, 0);
+  }
+
+  let dueDate;
+  if (mode === 'FIXED_CUTOFF_TIME') {
+    const cut = parseHhMmPair(sch.deadline_cutoff_time, 10, 0);
+    dueDate = new Date(nowDate.getTime());
+    dueDate.setHours(cut.h, cut.m, 0, 0);
+  } else if (mode === 'DURATION_FROM_START') {
+    const val = Math.max(1, Number(sch.deadline_duration_value || 24));
+    if (sch.deadline_duration_unit === 'BUSINESS_DAYS') {
+      dueDate = new Date(windowStart.getTime());
+      let rem = Math.floor(val);
+      while (rem > 0) {
+        dueDate.setDate(dueDate.getDate() + 1);
+        if (dueDate.getDay() !== 0 && dueDate.getDay() !== 6) rem -= 1;
+      }
+    } else {
+      dueDate = new Date(windowStart.getTime() + val * 3_600_000);
+    }
+  } else {
+    dueDate = new Date(windowStart.getTime());
+    dueDate.setHours(endPair.h, endPair.m, 0, 0);
+    if (dueDate.getTime() <= windowStart.getTime()) dueDate.setDate(dueDate.getDate() + 1);
+  }
+
+  const nowMs = nowDate.getTime();
+  const remainingMinutes = Math.round((dueDate.getTime() - nowMs) / 60_000);
+  let status = 'ACTIVE';
+  let remainingLabel = formatBackendRemainingMinutes(remainingMinutes);
+
+  if (nowMs < windowStart.getTime() && mode !== 'FIXED_CUTOFF_TIME') {
+    status = 'SCHEDULED';
+    const minsToStart = Math.max(1, Math.round((windowStart.getTime() - nowMs) / 60_000));
+    remainingLabel =
+      minsToStart >= 60
+        ? `Inicia en ${Math.floor(minsToStart / 60)} h ${minsToStart % 60} min`
+        : `Inicia en ${minsToStart} min`;
+  } else if (remainingMinutes < 0) {
+    status = 'EXPIRED';
+  } else if (remainingMinutes <= warnMins) {
+    status = 'DUE_SOON';
+  }
+
+  const labelMap = {
+    SCHEDULED: 'Programada',
+    ACTIVE: 'Activa',
+    DUE_SOON: 'Por Vencer',
+    EXPIRED: 'Vencida',
+  };
+
+  return {
+    status,
+    label: labelMap[status],
+    dueAtIso: dueDate.toISOString(),
+    remainingMinutes,
+    remainingLabel,
+    expiryPolicy,
+    canExecuteNow: !(status === 'EXPIRED' && expiryPolicy === 'BLOCK_AND_ESCALATE'),
+    wouldBeLate: status === 'EXPIRED' && expiryPolicy === 'ALLOW_LATE',
+    escalationRequired: status === 'EXPIRED' && expiryPolicy === 'BLOCK_AND_ESCALATE',
+  };
+}
+
+/**
+ * Evalúa todas las programaciones activas del tenant, actualiza semáforo en vivo
+ * y dispara recordatorios preventivos (`Por Vencer`) o escalamiento automático (`Vencida` + Bloquear y Escalar)
+ * tanto en la campana de notificaciones como en el Chat Interno (idempotente por día).
+ */
+export function evaluateTenantScheduleDeadlines(tenant, nowDate = new Date()) {
+  const schedules = Array.isArray(tenant?.groupAuditSchedules) ? tenant.groupAuditSchedules : [];
+  const shifts = Array.isArray(tenant?.turnos) ? tenant.turnos : [];
+  const dayKey = nowDate.toISOString().slice(0, 10);
+  const events = [];
+
+  for (const sch of schedules) {
+    if (sch.activo === false) continue;
+    const ev = evaluateScheduleDeadlineRecord(sch, shifts, nowDate);
+    sch.current_window_status = ev.status;
+    sch.current_window_due_at = ev.dueAtIso;
+    sch.remaining_minutes = ev.remainingMinutes;
+    sch.remaining_label = ev.remainingLabel;
+
+    const channels = Array.isArray(sch.notify_channels) && sch.notify_channels.length > 0
+      ? sch.notify_channels
+      : ['BELL', 'INTERNAL_CHAT'];
+
+    if (ev.status === 'DUE_SOON' || ev.escalationRequired) {
+      const eventTag = `${sch.schedule_id}::${ev.status}::${dayKey}`;
+      tenant._dispatchedScheduleAlerts = Array.isArray(tenant._dispatchedScheduleAlerts)
+        ? tenant._dispatchedScheduleAlerts
+        : [];
+      if (!tenant._dispatchedScheduleAlerts.includes(eventTag)) {
+        tenant._dispatchedScheduleAlerts.push(eventTag);
+        const team = (tenant.workTeams || []).find((t) => t.team_id === sch.work_team_id);
+        const leaderName = team?.lider_nombre || sch.assignee_summary || 'Supervisor de Turno';
+        const title = ev.escalationRequired
+          ? `Vencida y escalada: ${sch.nombre}`
+          : `Por vencer: ${sch.nombre}`;
+        const body = ev.escalationRequired
+          ? `La ventana de cumplimiento venció (${ev.remainingLabel}). Se bloqueó la ejecución tardía y se notificó a ${leaderName}.`
+          : `Recordatorio preventivo (${ev.remainingLabel}) para ${sch.assignee_summary || leaderName}.`;
+
+        if (channels.includes('BELL')) {
+          pushGovernanceNotice(tenant, title, body, ev.escalationRequired ? 'CRITICAL' : 'WARNING', sch.plant_id);
+        }
+        if (channels.includes('INTERNAL_CHAT')) {
+          tenant.internalChatThreads = Array.isArray(tenant.internalChatThreads)
+            ? tenant.internalChatThreads
+            : [];
+          const threadId = `THR-SCH-${sch.schedule_id}`;
+          let thread = tenant.internalChatThreads.find((t) => t.thread_id === threadId);
+          if (!thread) {
+            thread = {
+              thread_id: threadId,
+              tenant_id: tenant.tenant_id,
+              channel_type: 'WORK_TEAM',
+              title: `Seguimiento de Plan · ${sch.nombre}`,
+              subtitle: `Responsable: ${leaderName}`,
+              plant_id: sch.plant_id,
+              team_id: sch.work_team_id,
+              status: 'OPEN',
+              unread_count: 0,
+              messages: [],
+              updated_at: nowDate.toISOString(),
+            };
+            tenant.internalChatThreads.unshift(thread);
+          }
+          thread.messages.push({
+            message_id: `MSG-SCH-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+            thread_id: threadId,
+            sender_name: 'Sistema de Seguimiento de Plan',
+            sender_role_label: ev.escalationRequired ? 'Escalamiento Automático' : 'Recordatorio Preventivo',
+            body: `${title} — ${body}`,
+            mentions: [leaderName],
+            attachments: [],
+            created_at: nowDate.toISOString(),
+            kind: 'SYSTEM_ACTION',
+            action_summary: ev.escalationRequired ? 'ESCALATED_EXPIRED_WINDOW' : 'DUE_SOON_REMINDER',
+          });
+          thread.unread_count = (thread.unread_count || 0) + 1;
+          thread.updated_at = nowDate.toISOString();
+        }
+        events.push({ schedule_id: sch.schedule_id, status: ev.status, escalated: ev.escalationRequired });
+      }
+    }
+  }
+  return events;
+}
+
+/**
+ * Evalúa y actualiza la puntualidad (`EN_TIEMPO` vs `FUERA_DE_TIEMPO`) al registrar una inspección en Kiosco.
+ * Si la programación tiene política `BLOCK_AND_ESCALATE` y ya venció, rechaza la entrega tardía explícita.
+ */
+export function recordAuditCompletionAgainstSchedules(tenant, { asset, mode, checklistId, scheduleId, nowDate = new Date() }) {
+  const schedules = Array.isArray(tenant?.groupAuditSchedules) ? tenant.groupAuditSchedules : [];
+  const shifts = Array.isArray(tenant?.turnos) ? tenant.turnos : [];
+  const targetType = String(mode || '').toUpperCase() === 'AUDITORIA' ? 'AUDITORIA' : 'VERIFICACION';
+
+  const matched = scheduleId
+    ? schedules.find((s) => s.schedule_id === scheduleId && s.activo !== false)
+    : schedules.find(
+        (s) =>
+          s.activo !== false &&
+          (s.plan_type || 'VERIFICACION') === targetType &&
+          (!checklistId || s.checklist_id === checklistId) &&
+          (s.all_plant === true ||
+            !s.assigned_zone_ids?.length ||
+            (asset?.org_node_id && s.assigned_zone_ids.includes(asset.org_node_id)))
+      );
+
+  if (!matched) {
+    return { allowed: true, puntualidad: 'EN_TIEMPO', schedule_id: null };
+  }
+
+  const ev = evaluateScheduleDeadlineRecord(matched, shifts, nowDate);
+  if (ev.status === 'EXPIRED' && ev.expiryPolicy === 'BLOCK_AND_ESCALATE' && scheduleId) {
+    evaluateTenantScheduleDeadlines(tenant, nowDate);
+    return {
+      allowed: false,
+      puntualidad: 'VENCIDA',
+      schedule_id: matched.schedule_id,
+      error: `La ventana de "${matched.nombre}" venció (${ev.remainingLabel}) y su política bloquea entregas tardías. Ya fue escalada al Supervisor.`,
+    };
+  }
+
+  const puntualidad = ev.wouldBeLate ? 'FUERA_DE_TIEMPO' : 'EN_TIEMPO';
+  matched.executed_count = Number(matched.executed_count || 0) + 1;
+  if (puntualidad === 'FUERA_DE_TIEMPO') {
+    matched.late_count = Number(matched.late_count || 0) + 1;
+  } else {
+    matched.on_time_count = Number(matched.on_time_count || 0) + 1;
+  }
+  if (asset?.id_activo && matched.coverage_mode === 'RANDOM_NO_REPEAT') {
+    const cur = Array.isArray(matched.round_audited_asset_ids) ? matched.round_audited_asset_ids : [];
+    if (!cur.includes(asset.id_activo)) {
+      matched.round_audited_asset_ids = [...cur, asset.id_activo];
+    }
+  }
+  return { allowed: true, puntualidad, schedule_id: matched.schedule_id };
 }
 
 export function deleteGroupAuditScheduleRecord(tenant, scheduleId) {
@@ -1023,10 +1292,11 @@ export function deleteGroupAuditScheduleRecord(tenant, scheduleId) {
 
 /**
  * Herencia dinámica estilo Ease: resuelve las auditorías asignadas al colaborador
- * según su Grupo Operativo + Turno efectivos (incluyendo rotaciones activas).
+ * según su Grupo Operativo + Turno efectivos (incluyendo rotaciones activas) y las prioriza por vencimiento.
  */
 export function resolveEffectiveAuditsForEmployee(tenant, rawEmployeeNumber, nowDate = new Date()) {
   reconcileActiveRosterRotations(tenant, nowDate);
+  evaluateTenantScheduleDeadlines(tenant, nowDate);
   const empNum = normalizeEmployeeNumber(rawEmployeeNumber);
   const user = (tenant.iamUsers || []).find((u) => u.employee_number === empNum && u.status === 'ACTIVE');
   if (!user) return [];
@@ -1036,26 +1306,44 @@ export function resolveEffectiveAuditsForEmployee(tenant, rawEmployeeNumber, now
   );
   const effectiveTeamId = activeRotation?.target_work_team_id || user.work_team_id;
   const effectiveShiftId = activeRotation?.target_shift_id || user.base_shift_id;
+  const shifts = Array.isArray(tenant?.turnos) ? tenant.turnos : [];
+  const rank = { EXPIRED: 0, DUE_SOON: 1, ACTIVE: 2, SCHEDULED: 3 };
 
   return (tenant.groupAuditSchedules || [])
     .filter(
       (sch) =>
         sch.activo &&
         sch.work_team_id === effectiveTeamId &&
-        (!effectiveShiftId || sch.shift_id === effectiveShiftId)
+        (!effectiveShiftId || sch.shift_id === effectiveShiftId || (sch.shift_ids || []).includes(effectiveShiftId))
     )
-    .map((sch) => ({
-      schedule_id: sch.schedule_id,
-      schedule_name: sch.nombre,
-      checklist_id: sch.checklist_id,
-      plant_id: sch.plant_id,
-      org_node_id: sch.org_node_id || null,
-      work_team_id: sch.work_team_id,
-      shift_id: sch.shift_id,
-      inherited_via: activeRotation ? 'ACTIVE_ROTATION' : 'BASE_TEAM',
-      rotation_id: activeRotation?.rotation_id || null,
-      due_window_label: `${sch.recurrence_rule} · Ventana ${sch.window_minutes} min`,
-    }));
+    .map((sch) => {
+      const ev = evaluateScheduleDeadlineRecord(sch, shifts, nowDate);
+      return {
+        schedule_id: sch.schedule_id,
+        schedule_name: sch.nombre,
+        plan_type: sch.plan_type || 'VERIFICACION',
+        checklist_id: sch.checklist_id,
+        plant_id: sch.plant_id,
+        org_node_id: sch.org_node_id || null,
+        work_team_id: sch.work_team_id,
+        shift_id: sch.shift_id,
+        inherited_via: activeRotation ? 'ACTIVE_ROTATION' : 'BASE_TEAM',
+        rotation_id: activeRotation?.rotation_id || null,
+        due_window_label: `${ev.label} · ${ev.remainingLabel}`,
+        window_status: ev.status,
+        window_label: ev.label,
+        remaining_minutes: ev.remainingMinutes,
+        remaining_label: ev.remainingLabel,
+        expiry_policy: ev.expiryPolicy,
+        can_execute_now: ev.canExecuteNow,
+        would_be_late: ev.wouldBeLate,
+      };
+    })
+    .sort((a, b) => {
+      const rDiff = (rank[a.window_status] ?? 9) - (rank[b.window_status] ?? 9);
+      if (rDiff !== 0) return rDiff;
+      return (a.remaining_minutes ?? 0) - (b.remaining_minutes ?? 0);
+    });
 }
 
 // ============================================================================
@@ -1360,7 +1648,8 @@ export function dispatchIamOrgRpcOperation(db, tenant, session, operation, args,
   const handlers = {
     getIamOrgWorkspaceOverview: () => {
       reconcileActiveRosterRotations(tenant, new Date(), actor);
-      return { mutated: false, result: buildIamOrgWorkspaceOverview(tenant) };
+      const alerts = evaluateTenantScheduleDeadlines(tenant, new Date());
+      return { mutated: alerts.length > 0, result: buildIamOrgWorkspaceOverview(tenant) };
     },
     saveTenantTopologySchema: () => ({
       mutated: true,

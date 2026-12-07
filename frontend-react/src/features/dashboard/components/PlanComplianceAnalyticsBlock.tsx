@@ -1,25 +1,40 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useEnterpriseContext } from '../../../core/context/EnterpriseProviders';
-import type { GroupAuditScheduleDto, OrgHierarchyNodeDto } from '../../../core/types/domain';
+import type {
+  AuditPlanWindowStatus,
+  GroupAuditScheduleDto,
+  OrgHierarchyNodeDto,
+  PlantShiftDto,
+} from '../../../core/types/domain';
 import { Card } from '../../../shared/ui/EnterpriseDesignSystem';
 import {
   computePlanComplianceMetrics,
+  type PlanComplianceSummary,
   type PlanStationRef,
 } from '../../../../../src/domain/services/AuditPlanScheduleEngine';
 
+const WINDOW_BADGE_STYLE: Record<AuditPlanWindowStatus, string> = {
+  EXPIRED: 'bg-rose-100 text-rose-800 border-rose-200',
+  DUE_SOON: 'bg-amber-100 text-amber-900 border-amber-200',
+  ACTIVE: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+  SCHEDULED: 'bg-slate-100 text-slate-700 border-slate-200',
+};
+
 /**
- * Bloque Ejecutivo Exclusivo de Cumplimiento del Plan Programado.
+ * Bloque Ejecutivo Exclusivo de Cumplimiento y Puntualidad del Plan Programado.
  * Vive ÚNICAMENTE en "Centro de Control -> Reportes y Análisis" (y su plantilla en "Reportes e Inteligencia").
  * Presenta:
- * 1. Cumplimiento Plan de Auditorías (%)
- * 2. Cumplimiento Plan de Verificaciones (%)
- * 3. Cumplimiento Global del Plan (%)
- * + Comparativa por Zona + Cronograma Ejecutivo (Gantt) Planeado vs. Ejecutado por semanas.
+ * 1. Cumplimiento Plan de Auditorías (%) + En Tiempo / Fuera de Tiempo / Vencidas
+ * 2. Cumplimiento Plan de Verificaciones (%) + En Tiempo / Fuera de Tiempo / Vencidas
+ * 3. Cumplimiento Global del Plan (%) y Puntualidad Global (%)
+ * + Comparativa por Zona + Cronograma Ejecutivo (Gantt) Planeado vs. Ejecutado con semáforo en vivo.
  */
 export const PlanComplianceAnalyticsBlock: React.FC<{
   stations?: PlanStationRef[];
+  plantShifts?: PlantShiftDto[];
   executedAuditsCount?: number;
-}> = ({ stations = [], executedAuditsCount = 0 }) => {
+  onPlanSummaryReady?: (summary: PlanComplianceSummary) => void;
+}> = ({ stations = [], plantShifts = [], executedAuditsCount = 0, onPlanSummaryReady }) => {
   const { repositories } = useEnterpriseContext();
   const [schedules, setSchedules] = useState<GroupAuditScheduleDto[]>([]);
   const [orgNodes, setOrgNodes] = useState<OrgHierarchyNodeDto[]>([]);
@@ -46,9 +61,15 @@ export const PlanComplianceAnalyticsBlock: React.FC<{
   }, [repositories]);
 
   const metrics = useMemo(
-    () => computePlanComplianceMetrics(schedules, stations, orgNodes, executedAuditsCount),
-    [schedules, stations, orgNodes, executedAuditsCount]
+    () => computePlanComplianceMetrics(schedules, stations, orgNodes, executedAuditsCount, plantShifts),
+    [schedules, stations, orgNodes, executedAuditsCount, plantShifts]
   );
+
+  useEffect(() => {
+    if (!loading && onPlanSummaryReady) {
+      onPlanSummaryReady(metrics);
+    }
+  }, [loading, metrics, onPlanSummaryReady]);
 
   const visibleGantt = useMemo(() => {
     if (filterType === 'ALL') return metrics.ganttRows;
@@ -67,13 +88,13 @@ export const PlanComplianceAnalyticsBlock: React.FC<{
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div>
           <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-sky-800 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full">
-            Seguimiento del Plan Programado
+            Seguimiento y Puntualidad del Plan Programado
           </div>
           <h4 className="text-sm font-extrabold text-slate-900 mt-1">
-            Cumplimiento de Auditorías vs. Verificaciones (Planeado vs. Ejecutado)
+            Cumplimiento de Auditorías vs. Verificaciones (En Tiempo · Fuera de Tiempo · Vencidas)
           </h4>
           <p className="text-xs text-slate-500">
-            Indicadores consolidados a partir de las programaciones activas en Protocolos y Criterios → 3. Calendario y Programación.
+            Datos en vivo desde Protocolos y Criterios → 3. Calendario y Programación. Incluidos automáticamente al exportar a Excel/Sheets y PowerPoint (.pptx).
           </p>
         </div>
 
@@ -101,17 +122,22 @@ export const PlanComplianceAnalyticsBlock: React.FC<{
         </div>
       </div>
 
-      {/* 3 KPIs Ejecutivos Separados y Combinado */}
+      {/* 3 KPIs Ejecutivos Separados y Combinado con Desglose de Puntualidad */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-4 space-y-1.5">
+        <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold text-indigo-900">Cumplimiento Plan de Auditorías</span>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">
               {auditPlansCount} {auditPlansCount === 1 ? 'plan' : 'planes'}
             </span>
           </div>
-          <div className="text-2xl font-extrabold text-indigo-950 font-mono tabular-nums">
-            {metrics.auditPlanPct}%
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="text-2xl font-extrabold text-indigo-950 font-mono tabular-nums">
+              {metrics.auditPlanPct}%
+            </div>
+            <span className="text-[11px] font-bold text-indigo-700">
+              Puntualidad: {metrics.auditPunctualityPct}%
+            </span>
           </div>
           <div className="w-full h-1.5 rounded-full bg-indigo-100 overflow-hidden">
             <div
@@ -119,20 +145,36 @@ export const PlanComplianceAnalyticsBlock: React.FC<{
               style={{ width: `${Math.min(100, metrics.auditPlanPct)}%` }}
             />
           </div>
-          <div className="text-[11px] text-slate-600">
-            <strong>{metrics.auditExecuted}</strong> ejecutadas de <strong>{metrics.auditPlanned}</strong> planeadas
+          <div className="grid grid-cols-3 gap-1.5 pt-1 text-[10px] text-center">
+            <div className="rounded-md bg-white/90 border border-emerald-200 py-1 px-1">
+              <div className="font-mono font-extrabold text-emerald-700">{metrics.auditOnTime}</div>
+              <div className="text-slate-500">En Tiempo</div>
+            </div>
+            <div className="rounded-md bg-white/90 border border-amber-200 py-1 px-1">
+              <div className="font-mono font-extrabold text-amber-700">{metrics.auditLate}</div>
+              <div className="text-slate-500">Fuera de Tiempo</div>
+            </div>
+            <div className="rounded-md bg-white/90 border border-rose-200 py-1 px-1">
+              <div className="font-mono font-extrabold text-rose-700">{metrics.auditExpired}</div>
+              <div className="text-slate-500">Vencidas</div>
+            </div>
           </div>
         </div>
 
-        <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4 space-y-1.5">
+        <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold text-emerald-900">Cumplimiento Plan de Verificaciones</span>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
               {verificationPlansCount} {verificationPlansCount === 1 ? 'plan' : 'planes'}
             </span>
           </div>
-          <div className="text-2xl font-extrabold text-emerald-950 font-mono tabular-nums">
-            {metrics.verificationPlanPct}%
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="text-2xl font-extrabold text-emerald-950 font-mono tabular-nums">
+              {metrics.verificationPlanPct}%
+            </div>
+            <span className="text-[11px] font-bold text-emerald-700">
+              Puntualidad: {metrics.verificationPunctualityPct}%
+            </span>
           </div>
           <div className="w-full h-1.5 rounded-full bg-emerald-100 overflow-hidden">
             <div
@@ -140,20 +182,36 @@ export const PlanComplianceAnalyticsBlock: React.FC<{
               style={{ width: `${Math.min(100, metrics.verificationPlanPct)}%` }}
             />
           </div>
-          <div className="text-[11px] text-slate-600">
-            <strong>{metrics.verificationExecuted}</strong> ejecutadas de <strong>{metrics.verificationPlanned}</strong> planeadas
+          <div className="grid grid-cols-3 gap-1.5 pt-1 text-[10px] text-center">
+            <div className="rounded-md bg-white/90 border border-emerald-200 py-1 px-1">
+              <div className="font-mono font-extrabold text-emerald-700">{metrics.verificationOnTime}</div>
+              <div className="text-slate-500">En Tiempo</div>
+            </div>
+            <div className="rounded-md bg-white/90 border border-amber-200 py-1 px-1">
+              <div className="font-mono font-extrabold text-amber-700">{metrics.verificationLate}</div>
+              <div className="text-slate-500">Fuera de Tiempo</div>
+            </div>
+            <div className="rounded-md bg-white/90 border border-rose-200 py-1 px-1">
+              <div className="font-mono font-extrabold text-rose-700">{metrics.verificationExpired}</div>
+              <div className="text-slate-500">Vencidas</div>
+            </div>
           </div>
         </div>
 
-        <div className="rounded-xl border border-sky-200/80 bg-sky-50/40 p-4 space-y-1.5">
+        <div className="rounded-xl border border-sky-200/80 bg-sky-50/40 p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold text-sky-900">Cumplimiento Global del Plan</span>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
               Meta ≥ 95%
             </span>
           </div>
-          <div className="text-2xl font-extrabold text-sky-950 font-mono tabular-nums">
-            {metrics.globalPlanPct}%
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="text-2xl font-extrabold text-sky-950 font-mono tabular-nums">
+              {metrics.globalPlanPct}%
+            </div>
+            <span className="text-[11px] font-bold text-sky-700">
+              Puntualidad: {metrics.globalPunctualityPct}%
+            </span>
           </div>
           <div className="w-full h-1.5 rounded-full bg-sky-100 overflow-hidden">
             <div
@@ -167,8 +225,19 @@ export const PlanComplianceAnalyticsBlock: React.FC<{
               style={{ width: `${Math.min(100, metrics.globalPlanPct)}%` }}
             />
           </div>
-          <div className="text-[11px] text-slate-600">
-            <strong>{metrics.totalExecuted}</strong> ejecutadas de <strong>{metrics.totalPlanned}</strong> totales
+          <div className="grid grid-cols-3 gap-1.5 pt-1 text-[10px] text-center">
+            <div className="rounded-md bg-white/90 border border-emerald-200 py-1 px-1">
+              <div className="font-mono font-extrabold text-emerald-700">{metrics.totalOnTime}</div>
+              <div className="text-slate-500">En Tiempo</div>
+            </div>
+            <div className="rounded-md bg-white/90 border border-amber-200 py-1 px-1">
+              <div className="font-mono font-extrabold text-amber-700">{metrics.totalLate}</div>
+              <div className="text-slate-500">Fuera de Tiempo</div>
+            </div>
+            <div className="rounded-md bg-white/90 border border-rose-200 py-1 px-1">
+              <div className="font-mono font-extrabold text-rose-700">{metrics.totalExpired}</div>
+              <div className="text-slate-500">Vencidas</div>
+            </div>
           </div>
         </div>
       </div>
@@ -205,6 +274,11 @@ export const PlanComplianceAnalyticsBlock: React.FC<{
                       <span className="w-9 text-right font-mono font-bold text-slate-700">{z.verificationPct}%</span>
                     </div>
                   </div>
+                  <div className="flex flex-wrap gap-2 text-[10px] pt-0.5 text-slate-500">
+                    <span className="text-emerald-700 font-bold">En Tiempo: {z.onTimeTotal}</span>
+                    <span className="text-amber-700 font-bold">Fuera de Tiempo: {z.lateTotal}</span>
+                    <span className="text-rose-700 font-bold">Vencidas: {z.expiredTotal}</span>
+                  </div>
                 </div>
               ))}
             </div>
@@ -214,7 +288,7 @@ export const PlanComplianceAnalyticsBlock: React.FC<{
         <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="font-bold text-slate-900">
-              Cronograma Ejecutivo (Gantt) · Planeado vs. Ejecutado
+              Cronograma Ejecutivo (Gantt) · Planeado vs. Ejecutado y Puntualidad
             </div>
             <span className="text-[10px] text-slate-500">
               {visibleGantt.length} {visibleGantt.length === 1 ? 'plan activo' : 'planes activos'}
@@ -232,13 +306,18 @@ export const PlanComplianceAnalyticsBlock: React.FC<{
                 return (
                   <div key={item.schedule_id} className="rounded-lg border border-slate-200 bg-slate-50/50 p-2.5 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
                             isAudit ? 'bg-indigo-100 text-indigo-800' : 'bg-emerald-100 text-emerald-800'
                           }`}
                         >
                           {isAudit ? 'Auditoría' : 'Verificación'}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold shrink-0 ${WINDOW_BADGE_STYLE[item.window_status]}`}
+                        >
+                          {item.window_label} · {item.remaining_label}
                         </span>
                         <span className="font-bold text-slate-900 truncate">{item.nombre}</span>
                       </div>
@@ -249,14 +328,10 @@ export const PlanComplianceAnalyticsBlock: React.FC<{
 
                     <div className="text-[10px] text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5">
                       <span>Alcance: {item.zone_summary}</span>
-                      <span>· Frecuencia: {item.recurrence_label}</span>
-                      <span>
-                        · Cobertura:{' '}
-                        {item.coverage_mode === 'RANDOM_NO_REPEAT'
-                          ? `Rotación Aleatoria sin Repetición (${item.covered_stations}/${item.total_stations} · ${item.round_pct}%)`
-                          : 'Barrido Completo 100%'}
-                      </span>
-                      <span>· Responsable: {item.assignee_summary}</span>
+                      <span>· {item.deadline_summary}</span>
+                      <span className="text-emerald-700 font-bold">· En Tiempo: {item.on_time_count}</span>
+                      <span className="text-amber-700 font-bold">· Fuera de Tiempo: {item.late_count}</span>
+                      <span className="text-rose-700 font-bold">· Vencidas: {item.expired_count}</span>
                     </div>
 
                     <div className="grid grid-cols-4 gap-1.5">

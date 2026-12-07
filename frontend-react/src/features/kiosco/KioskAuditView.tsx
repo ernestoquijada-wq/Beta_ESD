@@ -9,6 +9,7 @@ import type {
   InspectionExecutionMode,
   KioskAuditAnswerPayload,
   OrgHierarchyLevelLabelsConfig,
+  PlantShiftDto,
   QualityMetricPayload,
   QualityProtocolPayload,
   QualityQuestionOption,
@@ -22,6 +23,7 @@ import {
   type KioskAuthenticatedOperator,
 } from './components/KioskEmployeePinGate';
 import { KioskLiveFeedPanels } from './components/KioskLiveFeedPanels';
+import { KioskUrgentPlanQueue } from './components/KioskUrgentPlanQueue';
 import {
   buildKioskFailureAlerts,
   buildRecentVerificationFeed,
@@ -38,6 +40,7 @@ export interface KioskAuditViewProps {
   recentAudits?: DashboardAuditRecordDto[];
   capaTickets?: CapaTicketDto[];
   calibratedInstruments?: CalibratedInstrumentDto[];
+  plantShifts?: PlantShiftDto[];
   orgLevelLabels?: OrgHierarchyLevelLabelsConfig;
   preselectedAssetId?: string;
   preselectedMode?: InspectionExecutionMode;
@@ -198,6 +201,7 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
   recentAudits = [],
   capaTickets = [],
   calibratedInstruments = [],
+  plantShifts = [],
   orgLevelLabels,
   preselectedAssetId,
   preselectedMode,
@@ -608,6 +612,16 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
               </div>
             </div>
           </div>
+
+          {/* 1.5 AGENDA PRIORITARIA DEL TURNO ACTIVO (VENCIDAS Y POR VENCER PRIMERO) */}
+          <KioskUrgentPlanQueue
+            stations={stations}
+            plantShifts={plantShifts}
+            onStartScheduledInspection={(assetId, mode) => {
+              setScanInput(assetId);
+              void loadStationByCode(assetId, mode);
+            }}
+          />
 
           {/* 2. BLOQUE SIMÉTRICO: ÚLTIMAS 10 VERIFICACIONES + ALERTAS DE FALLAS Y CIERRES PENDIENTES */}
           <KioskLiveFeedPanels

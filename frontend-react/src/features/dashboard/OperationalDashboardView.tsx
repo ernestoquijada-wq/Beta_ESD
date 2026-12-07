@@ -23,6 +23,7 @@ import {
 } from '../../shared/analytics/StickyAnalyticsFilterBar';
 import type { ChartCaptureRegistry } from '../../shared/analytics/HighResEChartCard';
 import { exportExecutiveAnalysis } from '../../shared/analytics/executiveAnalyticsExporter';
+import type { PlanComplianceSummary } from '../../../../src/domain/services/AuditPlanScheduleEngine';
 import {
   ModuleCollectionScaffold,
   type KpiCardDescriptor,
@@ -203,6 +204,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
     chartsCount: 4,
   });
   const chartCaptureRegistryRef = useRef<ChartCaptureRegistry>(new Map());
+  const planComplianceSummaryRef = useRef<PlanComplianceSummary | null>(null);
 
   const [showPredictiveAlerts, setShowPredictiveAlerts] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
@@ -315,6 +317,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
           appliedFilterLabels: appliedFilterChips.map((c) => c.label),
           dataset: filteredExecutive,
           capturedCharts,
+          planCompliance: planComplianceSummaryRef.current,
         });
         if (!res.requiresGoogleSetup) {
           toast.success(`Exportación lista: ${res.fileName}`, { description: res.hint });
@@ -725,6 +728,9 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
           captureRegistry={chartCaptureRegistryRef.current}
           onNavigateBoardStudio={onNavigateDataHub}
           onActiveBoardMetaChange={setActiveBoardMeta}
+          onPlanSummaryReady={(summary) => {
+            planComplianceSummaryRef.current = summary;
+          }}
         />
       )}
 

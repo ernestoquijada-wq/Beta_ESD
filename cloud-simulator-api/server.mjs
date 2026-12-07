@@ -207,6 +207,8 @@ import {
   authenticateWebByEmployeeNumber,
   dispatchIamOrgRpcOperation,
   evaluateQrSmartOnboardingGate,
+  evaluateTenantScheduleDeadlines,
+  recordAuditCompletionAgainstSchedules,
   setupFirstAccessPinFromQrGate,
   submitQrOnboardingRegistration
 } from './iamLifecycleAuthEngine.mjs';
@@ -972,6 +974,21 @@ async function handleRpcOperation(db, operation, args, ctx) {
         }
       }
 
+      const scheduleCheck = recordAuditCompletionAgainstSchedules(tenant, {
+        asset: activo,
+        mode: modo,
+        checklistId: form?.id_formulario || payload.id_formulario || null,
+        scheduleId: payload.schedule_id || null,
+        nowDate,
+      });
+      if (!scheduleCheck.allowed) {
+        return {
+          success: false,
+          code: 'SCHEDULE_WINDOW_EXPIRED_BLOCKED',
+          error: scheduleCheck.error,
+        };
+      }
+
       tenant.auditorias.unshift({
         id_auditoria: auditId,
         id_activo: activo.id_activo,
@@ -983,6 +1000,8 @@ async function handleRpcOperation(db, operation, args, ctx) {
         instrument_cal_valid_until: calCheck.instrument_cal_valid_until,
         instrument_nist_cert: catalogInstCheck.matched?.certificado_nist || null,
         dictamen: hasFailure ? 'FALLA' : 'CUMPLE',
+        puntualidad: scheduleCheck.puntualidad,
+        schedule_id: scheduleCheck.schedule_id,
         auditor: payload.operator_employee_number
           ? `${payload.operator_nombre || session.email} (${payload.operator_employee_number})`
           : session.email,
@@ -1001,6 +1020,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
       });
 
       evaluateTenantScheduledNotifications(tenant, nowDate);
+      evaluateTenantScheduleDeadlines(tenant, nowDate);
 
       let ticketId = null;
       if (hasFailure) {

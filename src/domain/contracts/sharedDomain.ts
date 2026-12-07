@@ -3776,6 +3776,11 @@ export type GroupAuditRecurrenceRule =
 export type AuditPlanType = 'AUDITORIA' | 'VERIFICACION';
 export type AuditPlanAssignMode = 'PERFIL' | 'EQUIPO' | 'PERSONA';
 export type AuditPlanCoverageMode = 'FULL' | 'RANDOM_NO_REPEAT';
+export type AuditPlanDeadlineMode = 'END_OF_SHIFT' | 'DURATION_FROM_START' | 'FIXED_CUTOFF_TIME';
+export type AuditPlanDurationUnit = 'HOURS' | 'BUSINESS_DAYS';
+export type AuditPlanExpiryPolicy = 'ALLOW_LATE' | 'BLOCK_AND_ESCALATE';
+export type AuditPlanNotifyChannel = 'BELL' | 'INTERNAL_CHAT';
+export type AuditPlanWindowStatus = 'SCHEDULED' | 'ACTIVE' | 'DUE_SOON' | 'EXPIRED';
 
 export interface GroupAuditScheduleDto {
   schedule_id: string;
@@ -3807,6 +3812,21 @@ export interface GroupAuditScheduleDto {
   round_number?: number;
   planned_count?: number;
   executed_count?: number;
+  on_time_count?: number;
+  late_count?: number;
+  expired_count?: number;
+  deadline_mode?: AuditPlanDeadlineMode;
+  deadline_duration_value?: number;
+  deadline_duration_unit?: AuditPlanDurationUnit;
+  deadline_cutoff_time?: string;
+  warning_before_minutes?: number;
+  notify_channels?: AuditPlanNotifyChannel[];
+  expiry_policy?: AuditPlanExpiryPolicy;
+  window_started_at?: string | null;
+  current_window_status?: AuditPlanWindowStatus;
+  current_window_due_at?: string | null;
+  remaining_minutes?: number | null;
+  remaining_label?: string | null;
   window_minutes: number;
   activo: boolean;
   updated_at: string;
@@ -3815,6 +3835,7 @@ export interface GroupAuditScheduleDto {
 export interface ResolvedEmployeeAuditTaskDto {
   schedule_id: string;
   schedule_name: string;
+  plan_type?: AuditPlanType;
   checklist_id: string;
   plant_id: string;
   org_node_id?: string | null;
@@ -3823,6 +3844,13 @@ export interface ResolvedEmployeeAuditTaskDto {
   inherited_via: 'BASE_TEAM' | 'ACTIVE_ROTATION';
   rotation_id?: string | null;
   due_window_label: string;
+  window_status?: AuditPlanWindowStatus;
+  window_label?: string;
+  remaining_minutes?: number | null;
+  remaining_label?: string;
+  expiry_policy?: AuditPlanExpiryPolicy;
+  can_execute_now?: boolean;
+  would_be_late?: boolean;
 }
 
 export interface KioskPinAuthPayload {
