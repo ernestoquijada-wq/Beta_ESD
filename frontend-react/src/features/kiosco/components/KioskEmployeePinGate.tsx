@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useEnterpriseContext } from '../../../core/context/EnterpriseProviders';
 import type { KioskPinAuthResult } from '../../../core/types/domain';
-import { Card } from '../../../shared/ui/EnterpriseDesignSystem';
+import { BrandIcon, Card } from '../../../shared/ui/EnterpriseDesignSystem';
 
 export interface KioskAuthenticatedOperator {
   employee_number: string;
@@ -57,7 +57,7 @@ export const KioskEmployeePinGate: React.FC<KioskEmployeePinGateProps> = ({
       setSecondsLeft(rem);
       if (rem === 0) {
         window.clearInterval(timer);
-        toast.info(`Kiosco bloqueado automáticamente tras ${limitSec}s de inactividad (ALCOA+)`);
+        toast.info(`Sesión de inspector cerrada automáticamente tras ${limitSec}s de inactividad`);
         onLocked('INACTIVITY_TIMEOUT');
       }
     }, 1000);
@@ -93,67 +93,87 @@ export const KioskEmployeePinGate: React.FC<KioskEmployeePinGateProps> = ({
           inherited_audits: res.inherited_audits || [],
         });
         setPin('');
-        toast.success(`Operador verificado: ${res.nombre} (${res.employee_number})`);
+        toast.success(`Inspector verificado: ${res.nombre} (${res.employee_number})`);
       } else {
-        setErrorMsg(res?.error || 'Credencial de operador inválida.');
+        setErrorMsg(res?.error || 'Credencial de inspector inválida.');
       }
     } finally {
       setLoading(false);
     }
   };
 
+  // Estado verificado: colapsado en una píldora limpia de encabezado
   if (activeOperator) {
     return (
-      <Card className="p-3 bg-emerald-50/70 border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="space-y-0.5">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="px-2 py-0.5 rounded-full bg-emerald-700 text-white text-[10px] font-bold">
-              INSPECTOR VERIFICADO
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/85 px-3 py-1.5 text-xs text-emerald-950 shadow-2xs">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+          <span className="font-semibold">
+            Inspector activo:{' '}
+            <strong className="font-mono font-extrabold text-emerald-900">
+              {activeOperator.employee_number}
+            </strong>
+          </span>
+          {activeOperator.nombre && activeOperator.nombre !== activeOperator.employee_number && (
+            <span className="hidden sm:inline text-emerald-800">
+              · {activeOperator.nombre}
             </span>
-            <span className="font-bold text-emerald-950">
-              {activeOperator.nombre} ({activeOperator.employee_number})
-            </span>
-          </div>
-          {activeOperator.inherited_audits.length > 0 && (
-            <div className="text-[11px] text-emerald-900">
-              Rondas heredadas de tu grupo/turno:{' '}
-              <strong>{activeOperator.inherited_audits.map((a) => a.schedule_name).join(' · ')}</strong>
-            </div>
           )}
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-[11px] px-2 py-1 rounded bg-white border border-emerald-300 text-emerald-900 font-bold">
-            Cierre automático: {secondsLeft}s
+          <span className="text-emerald-300" aria-hidden="true">
+            ·
           </span>
           <button
             type="button"
             onClick={() => onLocked('MANUAL_LOCK')}
-            className="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold text-[11px] cursor-pointer"
+            className="font-bold text-emerald-900 hover:text-rose-700 hover:underline cursor-pointer transition"
           >
-            Finalizar Sesión de Inspector
+            Cerrar sesión
           </button>
         </div>
-      </Card>
+
+        <div className="flex items-center gap-2 text-[11px]">
+          {activeOperator.inherited_audits.length > 0 && (
+            <span className="hidden md:inline-flex items-center gap-1 rounded-full bg-sky-50 border border-sky-200 px-2.5 py-1 text-sky-900 font-medium">
+              Rondas de turno:{' '}
+              <strong>{activeOperator.inherited_audits.map((a) => a.schedule_name).join(' · ')}</strong>
+            </span>
+          )}
+          <span
+            className="font-mono px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600 font-semibold"
+            title="Cierre automático por inactividad"
+          >
+            Auto-cierre {secondsLeft}s
+          </span>
+        </div>
+      </div>
     );
   }
 
+  // Estado sin verificar: franja compacta de 1 sola línea
   return (
-    <Card className="p-3.5 bg-slate-50 border-slate-200 space-y-2.5 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div className="font-bold text-slate-900">
-            Verificación de Identidad del Inspector (Núm. de Empleado + PIN o Credencial)
-          </div>
-          <div className="text-[11px] text-slate-500">
-            Bloqueo temporal tras 3 intentos fallidos, cierre automático tras 45s sin actividad y al concluir cada inspección. (Credencial demo: <code className="font-mono">EMP-9001</code> / PIN <code className="font-mono">2468</code>)
-          </div>
+    <Card className="px-3 py-2 bg-slate-50/90 border-slate-200 space-y-1.5 text-xs">
+      <form
+        onSubmit={handleUnlock}
+        className="flex flex-wrap lg:flex-nowrap items-center gap-2"
+      >
+        <div
+          className="inline-flex items-center gap-1.5 shrink-0"
+          title="Bloqueo temporal tras 3 intentos fallidos y cierre automático tras 45s sin actividad. Credencial demo: EMP-9001 / PIN 2468"
+        >
+          <BrandIcon name="userCheck" size={14} className="text-[var(--token-brand-primary)]" />
+          <span className="font-bold text-slate-800 whitespace-nowrap">
+            Inspector
+          </span>
         </div>
-        <div className="flex gap-1">
+
+        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shrink-0">
           <button
             type="button"
             onClick={() => setMode('EMPLOYEE_ID')}
-            className={`px-2 py-1 rounded border text-[10px] font-bold cursor-pointer ${
-              mode === 'EMPLOYEE_ID' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-300'
+            className={`px-2 py-1 rounded-md text-[10px] font-bold cursor-pointer transition ${
+              mode === 'EMPLOYEE_ID'
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             ID Empleado + PIN
@@ -161,40 +181,47 @@ export const KioskEmployeePinGate: React.FC<KioskEmployeePinGateProps> = ({
           <button
             type="button"
             onClick={() => setMode('NFC_QR')}
-            className={`px-2 py-1 rounded border text-[10px] font-bold cursor-pointer ${
-              mode === 'NFC_QR' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-300'
+            className={`px-2 py-1 rounded-md text-[10px] font-bold cursor-pointer transition ${
+              mode === 'NFC_QR'
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Gafete NFC/QR + PIN
+            Gafete NFC/QR
           </button>
         </div>
-      </div>
 
-      <form onSubmit={handleUnlock} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
         <input
           type="text"
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value.toUpperCase())}
-          placeholder={mode === 'EMPLOYEE_ID' ? 'Número de Empleado (ej. EMP-9001)' : 'UID Gafete NFC/QR (ej. NFC-9001)'}
-          className="sm:col-span-5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono uppercase"
+          placeholder={
+            mode === 'EMPLOYEE_ID'
+              ? 'Núm. Empleado (ej. EMP-9001)'
+              : 'Código Gafete NFC/QR (ej. NFC-9001)'
+          }
+          className="min-w-[170px] flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs uppercase focus:outline-none focus:border-[var(--token-brand-primary)]"
         />
+
         <input
           type="password"
           value={pin}
           onChange={(e) => setPin(e.target.value)}
-          placeholder="PIN Secreto (4-8 dígitos)"
-          className="sm:col-span-4 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono"
+          placeholder="PIN (4-8 dígitos)"
+          className="w-36 sm:w-40 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs focus:outline-none focus:border-[var(--token-brand-primary)]"
         />
+
         <button
           type="submit"
           disabled={loading}
-          className="sm:col-span-3 py-1.5 rounded-lg bg-[var(--token-brand-primary)] text-white font-bold cursor-pointer disabled:opacity-50"
+          className="px-3.5 py-1.5 rounded-lg bg-[var(--token-brand-primary)] hover:opacity-95 text-white font-bold text-xs cursor-pointer disabled:opacity-50 shrink-0 transition"
         >
-          {loading ? 'Verificando...' : 'Verificar Identidad'}
+          {loading ? 'Verificando...' : 'Verificar'}
         </button>
       </form>
+
       {errorMsg && (
-        <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-1.5 text-[11px] font-semibold text-rose-800">
+        <div className="rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-800">
           {errorMsg}
         </div>
       )}

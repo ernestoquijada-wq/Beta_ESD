@@ -1185,6 +1185,7 @@ export interface DashboardAuditRecordDto {
   fecha: string;
   dictamen: string;
   auditor: string;
+  operator_employee_number?: string | null;
   valor_log10?: number | null;
   lectura_resumen?: string;
   modo_ejecucion?: string;
