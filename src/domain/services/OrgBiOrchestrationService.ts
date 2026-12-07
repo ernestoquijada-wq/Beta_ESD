@@ -80,7 +80,7 @@ export function normalizeStandardPackCode(raw?: string | null): StandardPackCode
 
 export function getOrgLevelLabel(
   labels: OrgHierarchyLevelLabelsConfig,
-  depth: 1 | 2 | 3 | 4 | 5
+  depth: number
 ): string {
   switch (depth) {
     case 1:
@@ -93,6 +93,8 @@ export function getOrgLevelLabel(
       return labels.level_4 || DEFAULT_ORG_LEVEL_LABELS.level_4;
     case 5:
       return labels.level_5 || DEFAULT_ORG_LEVEL_LABELS.level_5;
+    default:
+      return `Nivel ${depth}`;
   }
 }
 
@@ -105,7 +107,7 @@ export function computeOrgMaterializedPath(
   const visited = new Set<string>();
   let current: Pick<OrgHierarchyNodeDto, 'node_id' | 'parent_node_id' | 'codigo_unico'> | undefined = node;
 
-  while (current && !visited.has(current.node_id) && segments.length < 6) {
+  while (current && !visited.has(current.node_id) && segments.length < 12) {
     visited.add(current.node_id);
     segments.unshift(String(current.codigo_unico || current.node_id).trim().toUpperCase());
     current = current.parent_node_id ? byId.get(current.parent_node_id) : undefined;

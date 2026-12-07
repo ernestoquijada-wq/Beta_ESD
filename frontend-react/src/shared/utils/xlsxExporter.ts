@@ -362,8 +362,8 @@ export function buildConsolidatedAuditPackSheets(pack: ConsolidatedAuditPackDto)
   ];
 }
 
-export function downloadConsolidatedAuditPackXlsx(pack: ConsolidatedAuditPackDto): void {
-  const bytes = buildXlsxBinary(buildConsolidatedAuditPackSheets(pack));
+export function downloadXlsxWorkbook(fileName: string, sheets: XlsxSheetSpec[]): void {
+  const bytes = buildXlsxBinary(sheets);
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   const blob = new Blob([buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -371,7 +371,14 @@ export function downloadConsolidatedAuditPackXlsx(pack: ConsolidatedAuditPackDto
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `Expediente_ANSI_ESD_S2020_${pack.summary.tenant_id}_${pack.summary.generated_at_utc.slice(0, 10)}.xlsx`;
+  a.download = fileName;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+export function downloadConsolidatedAuditPackXlsx(pack: ConsolidatedAuditPackDto): void {
+  downloadXlsxWorkbook(
+    `Expediente_ANSI_ESD_S2020_${pack.summary.tenant_id}_${pack.summary.generated_at_utc.slice(0, 10)}.xlsx`,
+    buildConsolidatedAuditPackSheets(pack)
+  );
 }

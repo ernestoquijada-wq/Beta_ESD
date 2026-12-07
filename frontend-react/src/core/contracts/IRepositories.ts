@@ -138,6 +138,31 @@ import {
   RevisionDiffResultDto,
   RevisionEntityType,
   RevisionRecordDto,
+  BulkUserImportCommitResult,
+  BulkUserImportPreviewResult,
+  BulkUserImportRowInput,
+  EmployeeStepUpMfaResult,
+  EmployeeWebActivationPayload,
+  EmployeeWebLoginPayload,
+  GroupAuditScheduleDto,
+  IamOrgWorkspaceOverviewResponse,
+  KioskPinAuthPayload,
+  KioskPinAuthResult,
+  OffboardingHandoverResult,
+  OffboardingReasonCode,
+  PendingUserChangeRequestDto,
+  QrOnboardingGatePolicyDto,
+  QrOnboardingRequestDto,
+  RbacRoleTemplateDto,
+  ResolvedEmployeeAuditTaskDto,
+  RosterRotationCreatePayload,
+  RosterRotationDto,
+  SelfRegistrationLinkDto,
+  TenantIamUserDto,
+  TenantIamUserSavePayload,
+  TenantLifecyclePolicyDto,
+  TenantTopologySchemaDto,
+  TenantWorkTeamDto,
 } from '../types/domain';
 
 /**
@@ -938,6 +963,166 @@ export interface IRevisionLedgerRepository {
   }): Promise<{ success: boolean; revisions: RevisionRecordDto[]; error?: string }>;
 }
 
+export interface IIamOrgRepository {
+  getOverview(): Promise<IamOrgWorkspaceOverviewResponse>;
+  saveTopologySchema(payload: Partial<TenantTopologySchemaDto>): Promise<{
+    success: boolean;
+    topology_schema?: TenantTopologySchemaDto;
+    error?: string;
+  }>;
+  saveWorkTeam(payload: Partial<TenantWorkTeamDto>): Promise<{
+    success: boolean;
+    team?: TenantWorkTeamDto;
+    work_teams?: TenantWorkTeamDto[];
+    error?: string;
+  }>;
+  deleteWorkTeam(teamId: string): Promise<{ success: boolean; work_teams?: TenantWorkTeamDto[]; error?: string }>;
+  saveRoleTemplate(payload: Partial<RbacRoleTemplateDto>): Promise<{
+    success: boolean;
+    template?: RbacRoleTemplateDto;
+    role_templates?: RbacRoleTemplateDto[];
+    error?: string;
+  }>;
+  deleteRoleTemplate(templateId: string): Promise<{ success: boolean; role_templates?: RbacRoleTemplateDto[]; error?: string }>;
+  saveIamUser(payload: TenantIamUserSavePayload): Promise<{
+    success: boolean;
+    user?: TenantIamUserDto;
+    error?: string;
+  }>;
+  syncPayrollSiteFromExternalIdp(payload: {
+    employee_number: string;
+    new_payroll_site_id: string;
+    provider?: string;
+    sso_groups?: string[];
+  }): Promise<{
+    success: boolean;
+    previous_payroll_site_id?: string;
+    new_payroll_site_id?: string;
+    admin_notified?: boolean;
+    user?: TenantIamUserDto;
+    error?: string;
+  }>;
+  previewBulkUsersImport(rows: BulkUserImportRowInput[]): Promise<BulkUserImportPreviewResult>;
+  commitBulkUsersImport(
+    rows: BulkUserImportRowInput[],
+    options?: { source?: 'BULK_EXCEL' | 'SSO_SYNC' }
+  ): Promise<BulkUserImportCommitResult>;
+  saveQrGatePolicy(payload: Partial<QrOnboardingGatePolicyDto>): Promise<{
+    success: boolean;
+    qr_gate_policy?: QrOnboardingGatePolicyDto;
+    error?: string;
+  }>;
+  createSelfRegistrationLink(payload: {
+    label: string;
+    plant_id: string;
+    org_node_id?: string | null;
+    shift_id?: string | null;
+    work_team_id?: string | null;
+    default_role_template_id?: string | null;
+    expires_in_days?: number;
+  }): Promise<{ success: boolean; link?: SelfRegistrationLinkDto; self_registration_links?: SelfRegistrationLinkDto[]; error?: string }>;
+  toggleSelfRegistrationLink(linkId: string, activo: boolean): Promise<{
+    success: boolean;
+    self_registration_links?: SelfRegistrationLinkDto[];
+    error?: string;
+  }>;
+  reviewQrOnboardingRequest(payload: {
+    request_id: string;
+    decision: 'APPROVE' | 'REJECT';
+    role_template_id?: string;
+    work_team_id?: string | null;
+    shift_id?: string | null;
+    rejection_reason?: string;
+  }): Promise<{ success: boolean; request?: QrOnboardingRequestDto; user?: TenantIamUserDto | null; error?: string }>;
+  saveLifecyclePolicy(payload: Partial<TenantLifecyclePolicyDto>): Promise<{
+    success: boolean;
+    lifecycle_policy?: TenantLifecyclePolicyDto;
+    error?: string;
+  }>;
+  requestOrExecuteOffboarding(payload: {
+    employee_number: string;
+    reason: OffboardingReasonCode;
+    handover_target_employee_number?: string | null;
+    force_immediate?: boolean;
+  }): Promise<OffboardingHandoverResult>;
+  resolveSelectiveChangeDiff(payload: {
+    request_id: string;
+    decisions: Record<string, 'APPROVED' | 'REJECTED'>;
+  }): Promise<{
+    success: boolean;
+    request?: PendingUserChangeRequestDto;
+    approved_fields?: string[];
+    rejected_fields?: string[];
+    user?: TenantIamUserDto;
+    error?: string;
+  }>;
+  createRosterRotation(payload: RosterRotationCreatePayload): Promise<{
+    success: boolean;
+    rotation?: RosterRotationDto;
+    roster_rotations?: RosterRotationDto[];
+    error?: string;
+  }>;
+  bulkImportRosterRotations(list: RosterRotationCreatePayload[]): Promise<{
+    success: boolean;
+    created_count?: number;
+    roster_rotations?: RosterRotationDto[];
+    error?: string;
+  }>;
+  cancelRosterRotation(rotationId: string): Promise<{
+    success: boolean;
+    roster_rotations?: RosterRotationDto[];
+    error?: string;
+  }>;
+  reconcileRosterRotationsNow(referenceIso?: string): Promise<{
+    success: boolean;
+    activated_ids?: string[];
+    restored_ids?: string[];
+    roster_rotations?: RosterRotationDto[];
+  }>;
+  saveGroupAuditSchedule(payload: Partial<GroupAuditScheduleDto>): Promise<{
+    success: boolean;
+    schedule?: GroupAuditScheduleDto;
+    group_audit_schedules?: GroupAuditScheduleDto[];
+    error?: string;
+  }>;
+  deleteGroupAuditSchedule(scheduleId: string): Promise<{
+    success: boolean;
+    group_audit_schedules?: GroupAuditScheduleDto[];
+    error?: string;
+  }>;
+  getResolvedAuditsForEmployee(employeeNumber: string): Promise<{
+    success: boolean;
+    audits: ResolvedEmployeeAuditTaskDto[];
+  }>;
+  authenticateKioskByEmployeePin(payload: KioskPinAuthPayload): Promise<KioskPinAuthResult>;
+  issueEmployeeOnboardingToken(employeeNumber: string, expiresHours?: number): Promise<{
+    success: boolean;
+    onboarding_token?: string;
+    expires_at?: string;
+    qr_activation_payload?: string;
+    error?: string;
+  }>;
+  activateEmployeeWebCredentials(payload: EmployeeWebActivationPayload): Promise<{
+    success: boolean;
+    totp_enabled?: boolean;
+    totp_secret?: string;
+    totp_otpauth_uri?: string | null;
+    sample_current_totp_code?: string | null;
+    passkey_enrolled?: boolean;
+    error?: string;
+  }>;
+  authenticateWebByEmployeeNumber(payload: EmployeeWebLoginPayload): Promise<{
+    success: boolean;
+    session?: CorporateUserSession;
+    error?: string;
+  }>;
+  verifyEmployeeStepUpMfa(payload: {
+    employee_number: string;
+    totp_code?: string;
+    passkey_assertion?: string;
+  }): Promise<EmployeeStepUpMfaResult>;
+}
+
 export interface IEnterpriseRepositories {
   auth: IAuthRepository;
   dashboard: IDashboardRepository;
@@ -958,4 +1143,5 @@ export interface IEnterpriseRepositories {
   executive: IExecutiveControlRepository;
   nocode: INoCodeOrchestratorRepository;
   revisions: IRevisionLedgerRepository;
+  iamOrg: IIamOrgRepository;
 }

@@ -366,6 +366,39 @@ export function createEnterpriseRepositoryContainer(): {
         adapter.invoke('recordEntityRevision', [payload]),
       listRecentRevisions: (filters) =>
         adapter.invoke('listRecentRevisions', [filters || {}], { silent: true })
+    },
+    iamOrg: {
+      getOverview: () => adapter.invoke('getIamOrgWorkspaceOverview', [], { silent: true }),
+      saveTopologySchema: (payload) => adapter.invoke('saveTenantTopologySchema', [payload]),
+      saveWorkTeam: (payload) => adapter.invoke('saveTenantWorkTeam', [payload]),
+      deleteWorkTeam: (teamId) => adapter.invoke('deleteTenantWorkTeam', [teamId]),
+      saveRoleTemplate: (payload) => adapter.invoke('saveRbacRoleTemplate', [payload]),
+      deleteRoleTemplate: (templateId) => adapter.invoke('deleteRbacRoleTemplate', [templateId]),
+      saveIamUser: (payload) => adapter.invoke('saveTenantIamUser', [payload]),
+      syncPayrollSiteFromExternalIdp: (payload) => adapter.invoke('syncPayrollSiteFromExternalIdp', [payload]),
+      previewBulkUsersImport: (rows) => adapter.invoke('previewBulkUsersImport', [rows]),
+      commitBulkUsersImport: (rows, options) => adapter.invoke('commitBulkUsersImport', [rows, options || {}]),
+      saveQrGatePolicy: (payload) => adapter.invoke('saveQrOnboardingGatePolicy', [payload]),
+      createSelfRegistrationLink: (payload) => adapter.invoke('createSelfRegistrationLink', [payload]),
+      toggleSelfRegistrationLink: (linkId, activo) => adapter.invoke('toggleSelfRegistrationLink', [linkId, activo]),
+      reviewQrOnboardingRequest: (payload) => adapter.invoke('reviewQrOnboardingRequest', [payload]),
+      saveLifecyclePolicy: (payload) => adapter.invoke('saveTenantLifecyclePolicy', [payload]),
+      requestOrExecuteOffboarding: (payload) => adapter.invoke('requestOrExecuteUserOffboarding', [payload]),
+      resolveSelectiveChangeDiff: (payload) => adapter.invoke('resolveSelectiveChangeRequestDiff', [payload]),
+      createRosterRotation: (payload) => adapter.invoke('createRosterRotation', [payload]),
+      bulkImportRosterRotations: (list) => adapter.invoke('bulkImportRosterRotations', [list]),
+      cancelRosterRotation: (rotationId) => adapter.invoke('cancelRosterRotation', [rotationId]),
+      reconcileRosterRotationsNow: (referenceIso) => adapter.invoke('reconcileRosterRotationsNow', [referenceIso]),
+      saveGroupAuditSchedule: (payload) => adapter.invoke('saveGroupAuditSchedule', [payload]),
+      deleteGroupAuditSchedule: (scheduleId) => adapter.invoke('deleteGroupAuditSchedule', [scheduleId]),
+      getResolvedAuditsForEmployee: (employeeNumber) =>
+        adapter.invoke('getResolvedAuditsForEmployee', [employeeNumber], { silent: true }),
+      authenticateKioskByEmployeePin: (payload) => adapter.invoke('authenticateKioskByEmployeePin', [payload]),
+      issueEmployeeOnboardingToken: (employeeNumber, expiresHours) =>
+        adapter.invoke('issueEmployeeOnboardingToken', [employeeNumber, expiresHours]),
+      activateEmployeeWebCredentials: (payload) => adapter.invoke('activateEmployeeWebCredentials', [payload]),
+      authenticateWebByEmployeeNumber: (payload) => adapter.invoke('authenticateWebByEmployeeNumber', [payload]),
+      verifyEmployeeStepUpMfa: (payload) => adapter.invoke('verifyEmployeeStepUpMfa', [payload])
     }
   };
 

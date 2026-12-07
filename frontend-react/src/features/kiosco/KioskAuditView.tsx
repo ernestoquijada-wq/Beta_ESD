@@ -18,6 +18,10 @@ import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import { EsdAssetIcon, getEsdAssetCategoryMeta } from '../../shared/ui/EsdAssetIcon';
 import { EvidenceCaptureField } from './components/EvidenceCaptureField';
 import {
+  KioskEmployeePinGate,
+  type KioskAuthenticatedOperator,
+} from './components/KioskEmployeePinGate';
+import {
   type CapturedEvidenceItem,
   getPrimaryEvidenceUrl,
   summarizeCapturedEvidences,
@@ -215,6 +219,7 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
   const [floorEvidences, setFloorEvidences] = useState<CapturedEvidenceItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [lastResult, setLastResult] = useState<{ ok: boolean; message: string; hasFailure: boolean } | null>(null);
+  const [kioskOperator, setKioskOperator] = useState<KioskAuthenticatedOperator | null>(null);
   const startedAtRef = useRef<number>(Date.now());
 
   const loadStationByCode = async (code: string, autoStartMode?: InspectionExecutionMode) => {
@@ -374,12 +379,18 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
           evidencias: allEvidenceUrls,
           instrument_id: instrumentId.trim() || undefined,
           instrument_cal_valid_until: instrumentCalUntil.trim() || undefined,
+          operator_employee_number: kioskOperator?.employee_number || undefined,
+          operator_nombre: kioskOperator?.nombre || undefined,
+          auth_method: kioskOperator?.auth_method || undefined,
         } as Record<string, unknown> ),
       });
 
       if (res?.success) {
         setLastResult({ ok: true, message: res.message || 'Auditoría sincronizada.', hasFailure });
         setScreen('SUCCESS');
+        if (kioskOperator?.auto_lock_after_audit) {
+          setKioskOperator(null);
+        }
         toast.success(hasFailure ? 'Falla registrada · Ticket CAPA abierto' : 'Auditoría aprobada S20.20', {
           description: res.message,
         });
@@ -579,6 +590,13 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
 
   return (
     <div className="w-full space-y-4">
+      <KioskEmployeePinGate
+        activeOperator={kioskOperator}
+        plantId={stationData?.activo?.id_planta || stations[0]?.id_planta}
+        assetId={stationData?.activo?.id_activo}
+        onAuthenticated={(op) => setKioskOperator(op)}
+        onLocked={() => setKioskOperator(null)}
+      />
       {/* PANTALLA 1: DISPOSICIÓN VERTICAL — TERMINAL SUPERIOR + RETROALIMENTACIÓN / CIERRE CAPA + ACCESO RÁPIDO INFERIOR */}
       {screen === 'SCAN' && (
         <div className="space-y-4 w-full">

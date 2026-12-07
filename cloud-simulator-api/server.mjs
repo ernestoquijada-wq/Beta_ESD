@@ -195,6 +195,16 @@ import {
   syncUnifiedTopologyForTenant,
   validateCatalogInstrumentInterlock
 } from './olaC4Engine.mjs';
+import { ensureTenantIamOrgState } from './iamOrgCoreEngine.mjs';
+import {
+  activateEmployeeWebCredentials,
+  authenticateKioskByEmployeePin,
+  authenticateWebByEmployeeNumber,
+  dispatchIamOrgRpcOperation,
+  evaluateQrSmartOnboardingGate,
+  setupFirstAccessPinFromQrGate,
+  submitQrOnboardingRegistration
+} from './iamLifecycleAuthEngine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '.data');
@@ -249,6 +259,7 @@ function ensureTenantOperationalDefaults(db) {
   if (ensureNoCodeOrchestratorState(db)) dirty = true;
   if (ensureOlaC4State(db)) dirty = true;
   if (ensureOlaC45SeedAndRolesState(db)) dirty = true;
+  if (ensureTenantIamOrgState(db)) dirty = true;
   return dirty;
 }
 
@@ -947,7 +958,11 @@ async function handleRpcOperation(db, operation, args, ctx) {
         instrument_cal_valid_until: calCheck.instrument_cal_valid_until,
         instrument_nist_cert: catalogInstCheck.matched?.certificado_nist || null,
         dictamen: hasFailure ? 'FALLA' : 'CUMPLE',
-        auditor: session.email,
+        auditor: payload.operator_employee_number
+          ? `${payload.operator_nombre || session.email} (${payload.operator_employee_number})`
+          : session.email,
+        operator_employee_number: payload.operator_employee_number || session.employee_number || null,
+        auth_method: payload.auth_method || 'SSO_OIDC',
         valor_log10: answers.find((a) => typeof a.valor_log10 === 'number')?.valor_log10 ?? null,
         lectura_resumen: lecturaResumen,
         modo_ejecucion: modo,
@@ -3523,8 +3538,17 @@ async function handleRpcOperation(db, operation, args, ctx) {
       return { success: true, revisions: filtered };
     }
 
-    default:
+    default: {
+      const iamDispatched = dispatchIamOrgRpcOperation(db, tenant, session, operation, args, issueJwtForPersona);
+      if (iamDispatched) {
+        if (iamDispatched.mutated) {
+          db.syncVersion = Date.now();
+          saveDatabase(db);
+        }
+        return iamDispatched.result;
+      }
       return { success: false, error: `Operación RPC Cloud no implementada: '${operation}'.` };
+    }
   }
 }
 
@@ -3618,6 +3642,64 @@ const server = http.createServer(async (req, res) => {
       const fresh = createInitialDatabase();
       saveDatabase(fresh);
       sendJson(res, 200, { success: true, message: 'Base de datos Cloud local reiniciada con datos semilla.' });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/qr-gate/evaluate') {
+      const body = await readJsonBody(req);
+      const preferredTenant = String(req.headers['x-tenant-id'] || body.tenant_id || '').trim() || undefined;
+      const located = locateAssetAcrossTenants(db, body.id_activo || body.asset_id, preferredTenant);
+      if (!located) {
+        sendJson(res, 404, { success: false, error: `Activo '${body.id_activo || body.asset_id || ''}' no encontrado.` });
+        return;
+      }
+      const result = evaluateQrSmartOnboardingGate(located.tenant, located.asset, body.employee_number, { notifySupervisor: body.notify_supervisor });
+      if (result.supervisor_notified) saveDatabase(db);
+      sendJson(res, 200, result);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/qr-gate/first-access-pin') {
+      const body = await readJsonBody(req);
+      const tenant = db.tenants[body.tenant_id] || Object.values(db.tenants)[0];
+      const resPin = setupFirstAccessPinFromQrGate(tenant, body);
+      if (resPin.success) saveDatabase(db);
+      sendJson(res, resPin.success ? 200 : 400, resPin);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/qr-gate/register') {
+      const body = await readJsonBody(req);
+      const tenant = db.tenants[body.tenant_id] || Object.values(db.tenants)[0];
+      const resReg = submitQrOnboardingRegistration(tenant, body);
+      if (resReg.success) saveDatabase(db);
+      sendJson(res, resReg.success ? 200 : 403, resReg);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/auth/kiosk-pin') {
+      const body = await readJsonBody(req);
+      const tenant = db.tenants[body.tenant_id] || Object.values(db.tenants)[0];
+      const resAuth = authenticateKioskByEmployeePin(tenant, body);
+      saveDatabase(db);
+      sendJson(res, resAuth.success ? 200 : resAuth.code === 'PIN_LOCKED_OUT' ? 423 : 401, resAuth);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/auth/employee-activate') {
+      const body = await readJsonBody(req);
+      const tenant = db.tenants[body.tenant_id] || Object.values(db.tenants)[0];
+      const resAct = activateEmployeeWebCredentials(tenant, body);
+      if (resAct.success) saveDatabase(db);
+      sendJson(res, resAct.success ? 200 : 400, resAct);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/auth/employee-login') {
+      const body = await readJsonBody(req);
+      const tenant = db.tenants[body.tenant_id] || Object.values(db.tenants)[0];
+      const resLogin = authenticateWebByEmployeeNumber(tenant, body, issueJwtForPersona);
+      sendJson(res, resLogin.success ? 200 : 401, resLogin);
       return;
     }
 

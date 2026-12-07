@@ -327,9 +327,10 @@ export function saveOrgHierarchyNodeRecord(tenant, payload) {
     return { success: false, error: `Nodo padre '${parentId}' no encontrado.` };
   }
 
+  const maxDepth = Math.max(2, Math.min(10, Number(tenant.topologySchema?.levels?.length || 10)));
   const depth = parentNode
-    ? Math.min(5, Number(parentNode.level_depth) + 1)
-    : Math.max(1, Math.min(5, Number(payload?.level_depth || 1)));
+    ? Math.min(maxDepth, Number(parentNode.level_depth) + 1)
+    : Math.max(1, Math.min(maxDepth, Number(payload?.level_depth || 1)));
 
   const nodeId =
     String(payload?.node_id || '').trim() ||
@@ -355,6 +356,9 @@ export function saveOrgHierarchyNodeRecord(tenant, payload) {
 
   const labels = tenant.orgLevelLabels || createDefaultOrgLevelLabels();
   const labelMap = { 1: labels.level_1, 2: labels.level_2, 3: labels.level_3, 4: labels.level_4, 5: labels.level_5 };
+  for (const spec of tenant.topologySchema?.levels || []) {
+    labelMap[spec.depth] = spec.label;
+  }
   const nowIso = new Date().toISOString();
 
   const record = {

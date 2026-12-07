@@ -93,6 +93,8 @@ export interface CorporateJwtClaims {
 export interface CorporateUserSession {
   success: boolean;
   email: string;
+  employee_number?: string | null;
+  auth_method?: EmployeeAuthMethod;
   rol: CorporateRole;
   plane?: PlaneScope;
   org_id?: string;
@@ -664,6 +666,9 @@ export interface SsoGroupMapping {
   external_group_label: string;
   mapped_role: TenantPlaneRole;
   mapped_site_id: string;
+  mapped_org_node_id?: string | null;
+  role_template_id?: string | null;
+  work_team_id?: string | null;
   precedence_order: number;
   activo: boolean;
 }
@@ -2142,7 +2147,7 @@ export interface OrgHierarchyNodeDto {
   tenant_id: string;
   parent_node_id: string | null;
   id_planta_ref?: string | null;
-  level_depth: 1 | 2 | 3 | 4 | 5;
+  level_depth: number;
   level_type_label: string;
   nombre: string;
   codigo_unico: string;
@@ -2160,7 +2165,7 @@ export interface OrgHierarchyNodeSavePayload {
   node_id?: string;
   parent_node_id?: string | null;
   id_planta_ref?: string | null;
-  level_depth: 1 | 2 | 3 | 4 | 5;
+  level_depth: number;
   level_type_label?: string;
   nombre: string;
   codigo_unico: string;
@@ -3153,7 +3158,12 @@ export type RevisionEntityType =
   | 'CATALOG_ITEM'
   | 'SUPPLIER'
   | 'CMS_VERSION'
-  | 'WORKFLOW_RULE';
+  | 'WORKFLOW_RULE'
+  | 'TOPOLOGY_SCHEMA'
+  | 'WORK_TEAM'
+  | 'RBAC_TEMPLATE'
+  | 'IAM_USER_LIFECYCLE'
+  | 'ROSTER_ROTATION';
 
 export type RevisionChangeKind =
   | 'CREATE'
@@ -3251,5 +3261,549 @@ export interface EntityRevisionHistoryResponse {
   revisions: RevisionRecordDto[];
   latest_diff?: RevisionDiffResultDto | null;
   storytelling?: RevisionStorytellingDto | null;
+  error?: string;
+}
+
+// ============================================================================
+// 🏛️ OLA C6 — TOPOLOGÍA POLIMÓRFICA, IAM POR EMPLEADO, PLANTILLAS RBAC MULTI-PLANTA,
+//    IMPORTACIÓN MASIVA, QR SMART ONBOARDING GATE, GOBERNANZA DE BAJAS/DIFF,
+//    ROTACIÓN DINÁMICA DE TURNOS Y BLINDAJE ANTI-SUPLANTACIÓN ALCOA+
+// ============================================================================
+
+export type EmployeeAuthMethod =
+  | 'SSO_OIDC'
+  | 'EMPLOYEE_PIN'
+  | 'NFC_BADGE_PIN'
+  | 'EMPLOYEE_PASSWORD_TOTP'
+  | 'EMPLOYEE_PASSKEY';
+
+export interface TopologyLevelSpecDto {
+  depth: number;
+  code: string;
+  label: string;
+  plural_label: string;
+  anchor_assets: boolean;
+  anchor_audits: boolean;
+  show_in_nup_labels: boolean;
+  show_in_kiosk: boolean;
+  show_in_bi: boolean;
+  color_hex: string;
+}
+
+export interface TenantTopologySchemaDto {
+  tenant_id: string;
+  schema_name: string;
+  preset_code: 'COMPACT_3' | 'INDUSTRIAL_5' | 'CORPORATE_7' | 'CUSTOM';
+  levels: TopologyLevelSpecDto[];
+  updated_at: string;
+  updated_by?: string;
+}
+
+export type TeamRoutingTriggerSource =
+  | 'AUDIT_FAIL'
+  | 'TRIAJE_QR'
+  | 'CAPA_OVERDUE'
+  | 'SOP_GAP'
+  | 'RTLS_ALERT';
+
+export type TeamRoutingSeverity = 'BAJA' | 'MEDIA' | 'ALTA' | 'CRITICA';
+
+export interface TeamEscalationRoutingRuleDto {
+  rule_id: string;
+  trigger_source: TeamRoutingTriggerSource;
+  severity_min: TeamRoutingSeverity;
+  org_node_id?: string | null;
+  primary_team_id: string;
+  escalate_after_hours: number;
+  escalation_target_team_id?: string | null;
+  notify_leader_immediately: boolean;
+}
+
+export interface TenantWorkTeamDto {
+  team_id: string;
+  tenant_id: string;
+  team_code: string;
+  nombre: string;
+  especialidad_libre: string;
+  legacy_disciplina?: MultidisciplinaryDiscipline | null;
+  lider_employee_number?: string | null;
+  lider_nombre: string;
+  lider_email?: string | null;
+  assigned_shift_ids: string[];
+  assigned_plant_ids: string[];
+  assigned_node_ids: string[];
+  member_employee_numbers: string[];
+  sla_horas_objetivo: number;
+  routing_rules: TeamEscalationRoutingRuleDto[];
+  activo: boolean;
+  updated_at: string;
+}
+
+export type RbacPermissionCode =
+  | 'KIOSK_AUDIT'
+  | 'TRIAJE_REPORT'
+  | 'CAPA_VIEW'
+  | 'CAPA_RESOLVE'
+  | 'CAPA_CLOSE_MFA'
+  | 'ASSETS_VIEW'
+  | 'ASSETS_EDIT'
+  | 'QUALITY_EDIT'
+  | 'SOPS_VIEW'
+  | 'SOPS_APPROVE'
+  | 'BI_VIEW'
+  | 'ADMIN_CONFIG'
+  | 'READ_ONLY'
+  | 'NO_ACCESS';
+
+export interface RbacRoleTemplateDto {
+  template_id: string;
+  tenant_id: string;
+  code: string;
+  nombre: string;
+  descripcion: string;
+  base_role: TenantPlaneRole;
+  permissions: RbacPermissionCode[];
+  default_modules: ModuleId[];
+  can_sign_official: boolean;
+  is_read_only: boolean;
+  is_no_access: boolean;
+  is_system_default: boolean;
+  updated_at: string;
+}
+
+export type UserScopeAssignmentSource = 'MANUAL' | 'BULK_IMPORT' | 'SSO_MAPPING' | 'ROTATION' | 'QR_APPROVAL';
+
+export interface UserScopeAssignmentDto {
+  scope_id: string;
+  plant_id: string;
+  org_node_id?: string | null;
+  role_template_id: string;
+  effective_role: TenantPlaneRole;
+  source: UserScopeAssignmentSource;
+  override_sso: boolean;
+  rotation_id?: string | null;
+  granted_at: string;
+  granted_by?: string;
+}
+
+export type OffboardingReasonCode =
+  | 'RENUNCIA_VOLUNTARIA'
+  | 'DESPIDO_RESCISION'
+  | 'FIN_PROYECTO'
+  | 'INCAPACIDAD_TEMPORAL'
+  | 'TRANSFERENCIA'
+  | string;
+
+export type TenantIamUserStatus = 'ACTIVE' | 'PENDING_APPROVAL' | 'SUSPENDED' | 'OFFBOARDED';
+
+export interface TenantIamUserDto {
+  employee_number: string;
+  tenant_id: string;
+  nombre: string;
+  email?: string | null;
+  phone?: string | null;
+  badge_nfc_uid?: string | null;
+  badge_qr_code?: string | null;
+  payroll_site_id: string;
+  payroll_cost_center?: string | null;
+  operational_scopes: UserScopeAssignmentDto[];
+  work_team_id?: string | null;
+  base_shift_id?: string | null;
+  status: TenantIamUserStatus;
+  offboarding_reason?: OffboardingReasonCode | null;
+  offboarded_at?: string | null;
+  handover_target_employee_number?: string | null;
+  has_pin_configured: boolean;
+  failed_pin_attempts: number;
+  pin_locked_until?: string | null;
+  has_web_password: boolean;
+  totp_enabled: boolean;
+  passkey_enrolled: boolean;
+  onboarding_token_active: boolean;
+  sso_provider?: string | null;
+  sso_groups?: string[];
+  last_sso_sync_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TenantIamUserSavePayload {
+  employee_number: string;
+  nombre: string;
+  email?: string | null;
+  phone?: string | null;
+  badge_nfc_uid?: string | null;
+  badge_qr_code?: string | null;
+  payroll_site_id: string;
+  payroll_cost_center?: string | null;
+  operational_scopes: Array<{
+    scope_id?: string;
+    plant_id: string;
+    org_node_id?: string | null;
+    role_template_id: string;
+    override_sso?: boolean;
+    source?: UserScopeAssignmentSource;
+  }>;
+  work_team_id?: string | null;
+  base_shift_id?: string | null;
+  status?: TenantIamUserStatus;
+  initial_pin?: string;
+}
+
+export interface BulkUserImportRowInput {
+  row_number?: number;
+  employee_number: string;
+  nombre: string;
+  email?: string | null;
+  payroll_site_id: string;
+  operational_scopes_raw?: string;
+  role_template_code?: string;
+  work_team_code?: string;
+  base_shift_code?: string;
+  initial_pin?: string;
+  badge_nfc_uid?: string;
+  status?: string;
+}
+
+export interface BulkUserDiffFieldDto {
+  field: string;
+  label: string;
+  before_value: string | null;
+  after_value: string | null;
+  requires_approval: boolean;
+}
+
+export interface BulkUserPreviewRowDto {
+  row_number: number;
+  employee_number: string;
+  nombre: string;
+  action: 'CREATE' | 'UPDATE_DIRECT' | 'UPDATE_PENDING_APPROVAL' | 'UNCHANGED' | 'ERROR';
+  errors: string[];
+  warnings: string[];
+  diffs: BulkUserDiffFieldDto[];
+  normalized?: BulkUserImportRowInput;
+}
+
+export interface BulkUserImportPreviewResult {
+  success: boolean;
+  summary: {
+    total_rows: number;
+    creates: number;
+    direct_updates: number;
+    pending_approval_updates: number;
+    unchanged: number;
+    errors: number;
+  };
+  rows: BulkUserPreviewRowDto[];
+  error?: string;
+}
+
+export interface BulkUserImportCommitResult {
+  success: boolean;
+  created_count: number;
+  updated_count: number;
+  queued_approval_count: number;
+  skipped_error_count: number;
+  created_change_request_ids: string[];
+  payroll_change_alerts: number;
+  error?: string;
+}
+
+export type QrOnboardingGateMode =
+  | 'PRELOADED_PADRON_SSO'
+  | 'FLOOR_SELF_REGISTER_APPROVAL'
+  | 'CLOSED_PLANT_AUTHORIZED_ONLY';
+
+export interface QrOnboardingGatePolicyDto {
+  tenant_id: string;
+  mode: QrOnboardingGateMode;
+  allow_pin_self_setup_first_access: boolean;
+  allow_pending_triaje_only: boolean;
+  default_pending_shift_id?: string | null;
+  default_pending_team_id?: string | null;
+  notify_quadrant_supervisor_on_block: boolean;
+  kiosk_inactivity_lock_seconds: number;
+  auto_lock_after_audit: boolean;
+  max_pin_attempts: number;
+  pin_lockout_minutes: number;
+  updated_at: string;
+}
+
+export interface SelfRegistrationLinkDto {
+  link_id: string;
+  tenant_id: string;
+  token: string;
+  label: string;
+  plant_id: string;
+  org_node_id?: string | null;
+  shift_id?: string | null;
+  work_team_id?: string | null;
+  default_role_template_id?: string | null;
+  expires_at?: string | null;
+  activo: boolean;
+  usage_count: number;
+  created_at: string;
+}
+
+export interface QrOnboardingRequestDto {
+  request_id: string;
+  tenant_id: string;
+  employee_number: string;
+  nombre: string;
+  email?: string | null;
+  plant_id: string;
+  org_node_id?: string | null;
+  asset_id?: string | null;
+  shift_id?: string | null;
+  work_team_id?: string | null;
+  source: 'QR_ASSET_SCAN' | 'SELF_REGISTER_LINK';
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  assigned_role_template_id?: string | null;
+  can_triaje_while_pending: boolean;
+  can_sign_official: boolean;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  rejection_reason?: string | null;
+  created_at: string;
+}
+
+export interface QrGateEvaluateResult {
+  success: boolean;
+  gate_mode: QrOnboardingGateMode;
+  action:
+    | 'PROMPT_FIRST_ACCESS_PIN_SETUP'
+    | 'PROMPT_PIN_VERIFY'
+    | 'ALLOW_SELF_REGISTRATION'
+    | 'PENDING_APPROVAL_TRIAJE_ONLY'
+    | 'BLOCKED_NOTIFY_SUPERVISOR';
+  context: {
+    tenant_id: string;
+    plant_id: string;
+    plant_name: string;
+    org_node_id?: string | null;
+    quadrant_path?: string | null;
+    asset_id: string;
+    asset_description: string;
+  };
+  employee_found: boolean;
+  employee_status?: TenantIamUserStatus | null;
+  can_sign_official: boolean;
+  can_submit_triaje: boolean;
+  supervisor_notified?: boolean;
+  message: string;
+  error?: string;
+}
+
+export type ApprovalGuardedFieldKey =
+  | 'operational_scopes'
+  | 'rbac_template'
+  | 'work_team_id'
+  | 'payroll_site_id'
+  | 'base_shift_id'
+  | 'status';
+
+export interface TenantLifecyclePolicyDto {
+  tenant_id: string;
+  offboarding_mode: 'IMMEDIATE_AUTO' | 'CONFIRMATION_INBOX';
+  preserve_operational_scopes_on_payroll_sync: boolean;
+  notify_admin_on_payroll_change: boolean;
+  auto_handover_to_team_leader: boolean;
+  approval_required_fields: ApprovalGuardedFieldKey[];
+  offboarding_reasons: Array<{
+    code: OffboardingReasonCode;
+    label: string;
+    active: boolean;
+  }>;
+  updated_at: string;
+}
+
+export interface PendingUserChangeFieldDto {
+  change_id: string;
+  field: ApprovalGuardedFieldKey | string;
+  label: string;
+  before_value: string | null;
+  after_value: string | null;
+  proposed_payload?: unknown;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  decided_by?: string | null;
+  decided_at?: string | null;
+}
+
+export interface PendingUserChangeRequestDto {
+  request_id: string;
+  tenant_id: string;
+  request_kind: 'ATTRIBUTE_UPDATE_DIFF' | 'OFFBOARDING_CONFIRMATION';
+  source: 'SSO_SYNC' | 'BULK_EXCEL' | 'HR_RECONCILIATION' | 'MANUAL';
+  employee_number: string;
+  employee_name: string;
+  offboarding_reason?: OffboardingReasonCode | null;
+  changes: PendingUserChangeFieldDto[];
+  status: 'PENDING' | 'PARTIALLY_RESOLVED' | 'APPROVED' | 'REJECTED';
+  created_at: string;
+  resolved_at?: string | null;
+  resolved_by?: string | null;
+}
+
+export interface OffboardingHandoverResult {
+  success: boolean;
+  mode_executed: 'IMMEDIATE_AUTO' | 'QUEUED_CONFIRMATION';
+  employee_number: string;
+  offboarding_reason: OffboardingReasonCode;
+  pending_request_id?: string | null;
+  historical_records_preserved: {
+    audits_preserved: number;
+    closed_capas_preserved: number;
+  };
+  handover?: {
+    target_team_id?: string | null;
+    target_leader_employee_number?: string | null;
+    target_leader_name: string;
+    reassigned_open_capas: string[];
+    reassigned_pending_audits: string[];
+    reassigned_sop_approvals: string[];
+    revision_code?: string | null;
+  };
+  error?: string;
+}
+
+export type RosterRotationStatus = 'SCHEDULED' | 'ACTIVE' | 'EXPIRED_RESTORED' | 'CANCELLED';
+
+export interface RosterRotationDto {
+  rotation_id: string;
+  tenant_id: string;
+  label: string;
+  employee_numbers: string[];
+  target_plant_id: string;
+  target_org_node_id?: string | null;
+  target_work_team_id: string;
+  target_shift_id: string;
+  target_role_template_id?: string | null;
+  start_date: string;
+  end_date: string;
+  reason: string;
+  status: RosterRotationStatus;
+  base_snapshots: Record<
+    string,
+    {
+      work_team_id?: string | null;
+      base_shift_id?: string | null;
+    }
+  >;
+  created_by?: string;
+  created_at: string;
+  restored_at?: string | null;
+}
+
+export interface RosterRotationCreatePayload {
+  label?: string;
+  employee_numbers: string[];
+  target_plant_id: string;
+  target_org_node_id?: string | null;
+  target_work_team_id: string;
+  target_shift_id: string;
+  target_role_template_id?: string | null;
+  start_date: string;
+  end_date: string;
+  reason?: string;
+}
+
+export type GroupAuditRecurrenceRule = 'PER_SHIFT' | 'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY';
+
+export interface GroupAuditScheduleDto {
+  schedule_id: string;
+  tenant_id: string;
+  nombre: string;
+  checklist_id: string;
+  checklist_nombre?: string;
+  plant_id: string;
+  org_node_id?: string | null;
+  org_node_path?: string | null;
+  work_team_id: string;
+  shift_id: string;
+  recurrence_rule: GroupAuditRecurrenceRule;
+  days_of_week: number[];
+  window_minutes: number;
+  activo: boolean;
+  updated_at: string;
+}
+
+export interface ResolvedEmployeeAuditTaskDto {
+  schedule_id: string;
+  schedule_name: string;
+  checklist_id: string;
+  plant_id: string;
+  org_node_id?: string | null;
+  work_team_id: string;
+  shift_id: string;
+  inherited_via: 'BASE_TEAM' | 'ACTIVE_ROTATION';
+  rotation_id?: string | null;
+  due_window_label: string;
+}
+
+export interface KioskPinAuthPayload {
+  employee_number?: string;
+  badge_code?: string;
+  pin: string;
+  plant_id?: string;
+  asset_id?: string;
+}
+
+export interface KioskPinAuthResult {
+  success: boolean;
+  code?: string;
+  employee_number?: string;
+  nombre?: string;
+  auth_method?: 'EMPLOYEE_PIN' | 'NFC_BADGE_PIN';
+  effective_role?: TenantPlaneRole;
+  allowed_sites?: string[];
+  kiosk_session_token?: string;
+  inactivity_lock_seconds?: number;
+  auto_lock_after_audit?: boolean;
+  remaining_attempts?: number;
+  locked_until?: string | null;
+  inherited_audits?: ResolvedEmployeeAuditTaskDto[];
+  error?: string;
+}
+
+export interface EmployeeWebActivationPayload {
+  employee_number: string;
+  onboarding_token: string;
+  new_password: string;
+  new_pin?: string;
+  enable_totp?: boolean;
+  enable_passkey?: boolean;
+}
+
+export interface EmployeeWebLoginPayload {
+  employee_number: string;
+  password: string;
+  totp_code?: string;
+  passkey_assertion?: string;
+  plant_id?: string;
+}
+
+export interface EmployeeStepUpMfaResult {
+  success: boolean;
+  verified: boolean;
+  method?: 'TOTP' | 'PASSKEY' | 'PIN';
+  employee_number?: string;
+  verified_at_utc?: string;
+  mfa_proof_token?: string;
+  error?: string;
+}
+
+export interface IamOrgWorkspaceOverviewResponse {
+  success: boolean;
+  topology_schema: TenantTopologySchemaDto;
+  work_teams: TenantWorkTeamDto[];
+  role_templates: RbacRoleTemplateDto[];
+  iam_users: TenantIamUserDto[];
+  qr_gate_policy: QrOnboardingGatePolicyDto;
+  self_registration_links: SelfRegistrationLinkDto[];
+  qr_onboarding_requests: QrOnboardingRequestDto[];
+  lifecycle_policy: TenantLifecyclePolicyDto;
+  pending_change_requests: PendingUserChangeRequestDto[];
+  roster_rotations: RosterRotationDto[];
+  group_audit_schedules: GroupAuditScheduleDto[];
   error?: string;
 }

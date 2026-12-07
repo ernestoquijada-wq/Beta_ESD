@@ -54,6 +54,21 @@ export const FIELD_LABEL_ES = {
   version_label: 'Versión CMS',
   nombre_ejecutivo: 'Nombre del Módulo',
   activo: 'Activo',
+  employee_number: 'Número de Empleado',
+  payroll_site_id: 'Planta de Nómina',
+  operational_scopes: 'Alcances Operativos Multi-Planta',
+  role_template_id: 'Plantilla RBAC',
+  work_team_id: 'Grupo Operativo',
+  base_shift_id: 'Turno Base',
+  offboarding_reason: 'Motivo de Baja',
+  handover_target_employee_number: 'Receptor de Handover',
+  reassigned_open_capas: 'CAPAs Reasignados',
+  target_plant_id: 'Planta Destino Rotación',
+  target_work_team_id: 'Grupo Destino Rotación',
+  target_shift_id: 'Turno Destino Rotación',
+  start_date: 'Fecha Inicio',
+  end_date: 'Fecha Fin',
+  levels: 'Niveles de Topología',
 };
 
 const ENTITY_DOMAIN_LABEL_ES = {
@@ -69,6 +84,11 @@ const ENTITY_DOMAIN_LABEL_ES = {
   SUPPLIER: 'Proveedor Autorizado',
   CMS_VERSION: 'Versión Landing CMS',
   WORKFLOW_RULE: 'Regla / Módulo No-Code',
+  TOPOLOGY_SCHEMA: 'Esquema de Topología Polimórfica',
+  WORK_TEAM: 'Grupo Operativo Dinámico',
+  RBAC_TEMPLATE: 'Plantilla RBAC Multi-Planta',
+  IAM_USER_LIFECYCLE: 'Ciclo de Vida IAM / Baja y Handover',
+  ROSTER_ROTATION: 'Rotación Dinámica de Turno/Planta',
 };
 
 export function formatRevisionCode(revisionNumber) {

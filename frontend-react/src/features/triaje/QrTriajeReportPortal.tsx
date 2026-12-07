@@ -4,6 +4,7 @@ import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import type { TriajeFindingDto, TriajeFindingReason } from '../../core/types/domain';
 import { TRIAJE_REASON_CATALOG } from '../../../../src/domain/services/TriajeQrService';
+import { QrSmartOnboardingGateCard } from './components/QrSmartOnboardingGateCard';
 
 export interface QrTriajeReportPortalProps {
   onBackToWorkspace?: () => void;
@@ -249,6 +250,12 @@ export const QrTriajeReportPortal: React.FC<QrTriajeReportPortalProps> = ({
             </div>
           )}
         </Card>
+
+        <QrSmartOnboardingGateCard
+          apiBase={resolveApiBase()}
+          assetCode={assetCode}
+          inviteToken={params.get('invite') || undefined}
+        />
 
         {/* Confirmación tras envío */}
         {submittedFinding ? (

@@ -6,6 +6,7 @@ import type { CommercialRoute } from '../commercial/CommercialOnboardingPortal';
 import type { SubscriptionStatus } from '../../core/types/domain';
 import { NotificationsBellPopover } from './NotificationsBellPopover';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
+import { EmployeeWebAuthModal } from './EmployeeWebAuthModal';
 
 interface PersonaSummary {
   email: string;
@@ -30,6 +31,7 @@ export const LocalCloudToolbar: React.FC<LocalCloudToolbarProps> = ({
   const { session, planeScope, subscriptionStatus, revalidateWorkspace } = useEnterpriseContext();
   const [personas, setPersonas] = useState<PersonaSummary[]>([]);
   const [tenants, setTenants] = useState<Array<{ tenant_id: string; razon_social: string }>>([]);
+  const [empAuthOpen, setEmpAuthOpen] = useState(false);
   const apiBase = getViteEnv('VITE_AWS_API_BASE_URL', 'http://localhost:4000/v1');
   const landingUrl = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_LANDING_URL || 'http://localhost:5175/';
   const enabled = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_ENABLE_LOCAL_PERSONA_SWITCHER === 'true';
@@ -156,6 +158,14 @@ export const LocalCloudToolbar: React.FC<LocalCloudToolbarProps> = ({
         /pricing
       </button>
 
+      <button
+        type="button"
+        onClick={() => setEmpAuthOpen(true)}
+        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-[11px] font-bold text-indigo-800 cursor-pointer"
+      >
+        <span>ID Empleado · TOTP</span>
+      </button>
+
       <NotificationsBellPopover onOpenAssetInKiosk={onOpenAssetInKiosk} />
 
       <button
@@ -165,6 +175,12 @@ export const LocalCloudToolbar: React.FC<LocalCloudToolbarProps> = ({
       >
         <span>Copiloto IA</span>
       </button>
+
+      <EmployeeWebAuthModal
+        open={empAuthOpen}
+        tenantId={session?.tenant_id}
+        onClose={() => setEmpAuthOpen(false)}
+      />
     </div>
   );
 };

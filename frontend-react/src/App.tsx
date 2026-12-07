@@ -85,6 +85,11 @@ import { TenantBillingPanel } from './features/admin/TenantBillingPanel';
 import { SaaSGlobalPainDashboard } from './features/admin/SaaSGlobalPainDashboard';
 import { SaasPlatformOrchestrationPanel } from './features/admin/SaasPlatformOrchestrationPanel';
 import { OrgHierarchySequencesPanel } from './features/admin/OrgHierarchySequencesPanel';
+import { PolymorphicTopologyPanel } from './features/admin/PolymorphicTopologyPanel';
+import { WorkTeamsRoutingPanel } from './features/admin/WorkTeamsRoutingPanel';
+import { EnterpriseIamUsersHubPanel } from './features/admin/EnterpriseIamUsersHubPanel';
+import { QrOnboardingGateConfigPanel } from './features/admin/QrOnboardingGateConfigPanel';
+import { RosterRotationsSchedulesPanel } from './features/admin/RosterRotationsSchedulesPanel';
 import { ReportTemplatesConfigPanel } from './features/admin/ReportTemplatesConfigPanel';
 import { TeamsAndInstrumentsPanel } from './features/admin/TeamsAndInstrumentsPanel';
 import { TenantSupportPortalView } from './features/support/TenantSupportPortalView';
@@ -114,7 +119,6 @@ import {
   AuditTrailPanel,
   BrandingIdentityPanel,
   PlantShiftsPanel,
-  UsersRbacPanel,
 } from './features/admin/AdminGovernancePanels';
 import {
   canSaasRolePerform,
@@ -1288,36 +1292,65 @@ const WorkspaceScreen: React.FC<{
           )}
 
           {adminSubTab === 'jerarquia' && (
-            <OrgHierarchySequencesPanel
-              plants={effectivePlants}
-              onHierarchyChanged={async () => {
-                await loadDomainData();
-                await revalidateWorkspace({ forceRefresh: true });
-              }}
-            />
+            <div className="space-y-4">
+              <PolymorphicTopologyPanel
+                onSchemaSaved={async () => {
+                  await loadDomainData();
+                  await revalidateWorkspace({ forceRefresh: true });
+                }}
+              />
+              <OrgHierarchySequencesPanel
+                plants={effectivePlants}
+                onHierarchyChanged={async () => {
+                  await loadDomainData();
+                  await revalidateWorkspace({ forceRefresh: true });
+                }}
+              />
+            </div>
           )}
 
           {adminSubTab === 'equipos_instrumentos' && (
-            <TeamsAndInstrumentsPanel
-              plants={effectivePlants}
-              orgNodes={orgNodes}
-              onCatalogChanged={async () => {
-                await loadDomainData();
-                await revalidateWorkspace({ forceRefresh: true });
-              }}
-            />
+            <div className="space-y-4">
+              <WorkTeamsRoutingPanel
+                plants={effectivePlants}
+                orgNodes={orgNodes}
+                shifts={effectiveShifts}
+                onTeamsChanged={async () => {
+                  await loadDomainData();
+                  await revalidateWorkspace({ forceRefresh: true });
+                }}
+              />
+              <TeamsAndInstrumentsPanel
+                plants={effectivePlants}
+                orgNodes={orgNodes}
+                onCatalogChanged={async () => {
+                  await loadDomainData();
+                  await revalidateWorkspace({ forceRefresh: true });
+                }}
+              />
+            </div>
           )}
 
           {adminSubTab === 'turnos' && (
-            <PlantShiftsPanel
-              plants={effectivePlants}
-              onShiftsChanged={async () => {
-                await loadDomainData();
-                await revalidateWorkspace({ forceRefresh: true });
-              }}
-            />
+            <div className="space-y-4">
+              <PlantShiftsPanel
+                plants={effectivePlants}
+                onShiftsChanged={async () => {
+                  await loadDomainData();
+                  await revalidateWorkspace({ forceRefresh: true });
+                }}
+              />
+              <RosterRotationsSchedulesPanel
+                plants={effectivePlants}
+                orgNodes={orgNodes}
+                shifts={effectiveShifts}
+                protocols={rawProtocols}
+              />
+            </div>
           )}
-          {adminSubTab === 'usuarios' && <UsersRbacPanel plants={effectivePlants} />}
+          {adminSubTab === 'usuarios' && (
+            <EnterpriseIamUsersHubPanel plants={effectivePlants} shifts={effectiveShifts} />
+          )}
           {adminSubTab === 'audit' && <AuditTrailPanel />}
           {adminSubTab === 'branding' && <BrandingIdentityPanel />}
           {adminSubTab === 'reportes' && (
@@ -1355,6 +1388,7 @@ const WorkspaceScreen: React.FC<{
                   }
                 }}
               />
+              <QrOnboardingGateConfigPanel plants={effectivePlants} shifts={effectiveShifts} />
               <GoogleWorkspaceSsoConfigCard />
             </div>
           )}
