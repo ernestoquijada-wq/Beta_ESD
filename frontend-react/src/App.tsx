@@ -1274,9 +1274,16 @@ const WorkspaceScreen: React.FC<{
           orgLevelLabels={orgLevelLabels}
           stations={dashboardStations}
           analyticalRecords={analyticalRecords}
+          rawAudits={rawAudits}
           rawTickets={rawTickets}
           plantShifts={effectiveShifts}
           predictiveRisks={predictiveRisks}
+          onOpenControlCenterAnalysis={() => {
+            if (typeof window !== 'undefined') {
+              window.sessionStorage.setItem('esd_dashboard_initial_tab', 'bi');
+            }
+            setActiveNavId('dashboard');
+          }}
         />
       );
     }

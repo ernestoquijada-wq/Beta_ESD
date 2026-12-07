@@ -21,7 +21,6 @@ import {
   StickyAnalyticsFilterBar,
   type ExecutiveExportAction,
 } from '../../shared/analytics/StickyAnalyticsFilterBar';
-import { ExecutiveAnalyticsSuite } from '../../shared/analytics/ExecutiveAnalyticsSuite';
 import type { ChartCaptureRegistry } from '../../shared/analytics/HighResEChartCard';
 import { exportExecutiveAnalysis } from '../../shared/analytics/executiveAnalyticsExporter';
 import {
@@ -32,11 +31,9 @@ import type {
   CapaTicketDto,
   DashboardAuditRecordDto,
   FloorplanConfigPayload,
-  HeatmapModeKey,
   InspectionExecutionMode,
   OrgHierarchyLevelLabelsConfig,
   OrgHierarchyNodeDto,
-  ParetoSliceKey,
   PlantShiftDto,
   PredictiveAssetRisk,
   PrescriptiveRecommendation,
@@ -47,19 +44,17 @@ import type {
   WorkspacePlantCatalogItem,
 } from '../../core/types/domain';
 import type { BiBuilderConfig } from './components/BiBuilderDrawer';
-import { DashboardBiTab } from './components/DashboardBiTab';
+import { ControlCenterAnalysisViewer } from './components/ControlCenterAnalysisViewer';
 import { DashboardPredictiveBanner } from './components/DashboardPredictiveBanner';
 import { FloorplanCad2DTab } from './components/FloorplanCad2DTab';
 import { PrescriptiveRecommendationBanner } from './components/PrescriptiveRecommendationBanner';
 import { StationInspectorDrawer } from './components/StationInspectorDrawer';
-import { useBiAnalytics } from './hooks/useBiAnalytics';
 import {
   DEFAULT_EXPORT_POLICY,
   KPI_LABELS,
   type AnalyticalAuditRecord,
   type DashboardKpiKey,
   type DashboardStationSummary,
-  type DrillDownFilter,
 } from './types';
 
 export type { AnalyticalAuditRecord, DashboardStationSummary };
@@ -149,6 +144,17 @@ const getStationSearchFields = (s: DashboardStationSummary) => [
 
 function resolveInitialTab(): DashboardTabKey {
   if (typeof window === 'undefined') return 'operativa';
+  try {
+    const queued = window.sessionStorage.getItem('esd_dashboard_initial_tab');
+    if (queued) {
+      window.sessionStorage.removeItem('esd_dashboard_initial_tab');
+      if (queued === 'bi' || queued === 'piso_vivo' || queued === 'operativa') {
+        return queued;
+      }
+    }
+  } catch {
+    // Ignore storage access errors
+  }
   const param = new URLSearchParams(window.location.search).get('tab');
   if (param === 'piso_vivo' || param === 'hotspots' || param === 'cad') {
     return 'piso_vivo';
@@ -177,8 +183,6 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
   onStartInspection,
   onSaveCoordinates,
   onSaveFloorplanConfig,
-  onPersistBiConfig,
-  onQuickExportDataset,
   onNavigateDataHub,
   onRefreshDashboard,
   onExportSegmentedReport,
@@ -189,14 +193,15 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
   const { repositories } = useEnterpriseContext();
   const [activeTab, setActiveTab] = useState<DashboardTabKey>(resolveInitialTab);
   const [drawerStation, setDrawerStation] = useState<DashboardStationSummary | null>(null);
-  const [paretoSlice, setParetoSlice] = useState<ParetoSliceKey>('ESTACION');
-  const [heatmapMode, setHeatmapMode] = useState<HeatmapModeKey>('ZONA_FECHA');
-  const [drillDown, setDrillDown] = useState<DrillDownFilter | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [workTeams, setWorkTeams] = useState<TenantWorkTeamDto[]>([]);
   const [executiveFilters, setExecutiveFilters] =
     useState<ExecutiveAnalyticsFilters>(INITIAL_EXECUTIVE_FILTERS);
   const [exportingAnalysis, setExportingAnalysis] = useState(false);
+  const [activeBoardMeta, setActiveBoardMeta] = useState<{ title: string; chartsCount: number }>({
+    title: 'Reportes y Análisis',
+    chartsCount: 4,
+  });
   const chartCaptureRegistryRef = useRef<ChartCaptureRegistry>(new Map());
 
   const [showPredictiveAlerts, setShowPredictiveAlerts] = useState<boolean>(() => {
@@ -305,7 +310,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
           .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
         const res = await exportExecutiveAnalysis(action, {
-          moduleTitle: 'Centro de Control Operativo · Análisis Ejecutivo',
+          moduleTitle: `Centro de Control · ${activeBoardMeta.title}`,
           filePrefix: 'Centro_de_Control_Analisis',
           appliedFilterLabels: appliedFilterChips.map((c) => c.label),
           dataset: filteredExecutive,
@@ -322,7 +327,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
         setExportingAnalysis(false);
       }
     },
-    [appliedFilterChips, filteredExecutive]
+    [appliedFilterChips, filteredExecutive, activeBoardMeta.title]
   );
 
   const handleExportMultiFormat = useCallback(
@@ -401,35 +406,12 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
     ];
   }, [opFilteredStations]);
 
-  const {
-    paretoBars,
-    heatmapMatrix,
-    drillDownRecords,
-    makeParetoDrillFilter,
-    makeHeatmapDrillFilter,
-  } = useBiAnalytics(filteredExecutive.audits, paretoSlice, heatmapMode, drillDown);
-
   const openStationDrawer = useCallback(
     (st: DashboardStationSummary) => {
       setDrawerStation(st);
       onSelectStation(st);
     },
     [onSelectStation]
-  );
-
-  const handleParetoDrill = useCallback(
-    (barKey: string) => setDrillDown(makeParetoDrillFilter(barKey)),
-    [makeParetoDrillFilter]
-  );
-
-  const handleHeatmapDrill = useCallback(
-    (row: string, col: string) => setDrillDown(makeHeatmapDrillFilter(row, col)),
-    [makeHeatmapDrillFilter]
-  );
-
-  const stationById = useMemo(
-    () => new Map(stations.map((s) => [s.id_activo, s])),
-    [stations]
   );
 
   const handleRefresh = async () => {
@@ -523,7 +505,7 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
         protocols={uniqueProtocols}
         onExportAnalysis={handleExportAnalysis}
         exporting={exportingAnalysis}
-        capturedChartsCount={activeTab === 'bi' ? 4 : 0}
+        capturedChartsCount={activeTab === 'bi' ? activeBoardMeta.chartsCount : 0}
       />
 
       {/* PESTAÑA 1: MONITOREO DE ESTACIONES (OPERACIÓN DE PISO ENFOCADA + TARJETAS COLAPSABLES) */}
@@ -729,46 +711,21 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
         />
       )}
 
-      {/* PESTAÑA 3: REPORTES Y ANÁLISIS (GRÁFICAS CANVAS HD INTERACTIVAS + ANÁLISIS DETALLADO) */}
+      {/* PESTAÑA 3: REPORTES Y ANÁLISIS (VISOR LIMPIO DE TABLEROS PUBLICADOS DESDE REPORTES E INTELIGENCIA) */}
       {activeTab === 'bi' && (
-        <div className="space-y-5 w-full">
-          <ExecutiveAnalyticsSuite
-            dataset={filteredExecutive}
-            plantShifts={plantShifts}
-            predictiveRisks={predictiveRisks}
-            activeCrossFilter={executiveFilters.crossFilter}
-            onToggleCrossFilter={(nextCross) =>
-              setExecutiveFilters((prev) => ({ ...prev, crossFilter: nextCross }))
-            }
-            captureRegistry={chartCaptureRegistryRef.current}
-          />
-
-          <DashboardBiTab
-            analyticalRecords={filteredExecutive.audits}
-            stations={filteredExecutive.stations}
-            rawAudits={rawAudits}
-            rawTickets={filteredExecutive.tickets}
-            plants={plants}
-            plantShifts={plantShifts}
-            paretoSlice={paretoSlice}
-            onParetoSliceChange={setParetoSlice}
-            paretoBars={paretoBars}
-            onDrillDownBar={handleParetoDrill}
-            heatmapMode={heatmapMode}
-            onHeatmapModeChange={setHeatmapMode}
-            heatmapMatrix={heatmapMatrix}
-            onDrillDownCell={handleHeatmapDrill}
-            drillDown={drillDown}
-            onClearDrillDown={() => setDrillDown(null)}
-            drillDownRecords={drillDownRecords}
-            stationById={stationById}
-            onOpenStation={openStationDrawer}
-            onQuickExportDataset={onQuickExportDataset}
-            onNavigateDataHub={onNavigateDataHub}
-            onPersistBiConfig={onPersistBiConfig}
-            hideInternalFilterBar
-          />
-        </div>
+        <ControlCenterAnalysisViewer
+          dataset={filteredExecutive}
+          plantShifts={plantShifts}
+          rawAudits={rawAudits}
+          predictiveRisks={predictiveRisks}
+          activeCrossFilter={executiveFilters.crossFilter}
+          onToggleCrossFilter={(nextCross) =>
+            setExecutiveFilters((prev) => ({ ...prev, crossFilter: nextCross }))
+          }
+          captureRegistry={chartCaptureRegistryRef.current}
+          onNavigateBoardStudio={onNavigateDataHub}
+          onActiveBoardMetaChange={setActiveBoardMeta}
+        />
       )}
 
       <StationInspectorDrawer

@@ -47,7 +47,14 @@ const DIMENSION_LABELS: Record<BiDimensionKey, string> = {
 const WIDGET_TYPE_LABELS: Record<BiWidgetType, string> = {
   HEATMAP_MATRIX: 'Mapa de Calor Matricial',
   BAR_SERIES: 'Gráfica de Barras',
+  BAR_VERTICAL: 'Barras Verticales',
+  BAR_HORIZONTAL: 'Barras Horizontales',
+  LINE_TREND: 'Línea de Tendencia',
+  AREA_TREND: 'Área de Tendencia',
+  DONUT_CHART: 'Gráfica de Dona',
+  SCIENTIFIC_LIMITS: 'Límites Científicos',
   KPI_SUMMARY: 'Tarjeta KPI Ejecutiva',
+  KPI_SPARKLINE: 'Indicador con Tendencia',
   PIVOT_TABLE: 'Tabla Dinámica Pivot',
 };
 

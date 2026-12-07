@@ -2238,19 +2238,60 @@ export type BiDimensionKey =
 
 export type BiWidgetType =
   | 'KPI_SUMMARY'
+  | 'KPI_SPARKLINE'
   | 'HEATMAP_MATRIX'
   | 'BAR_SERIES'
+  | 'BAR_VERTICAL'
+  | 'BAR_HORIZONTAL'
+  | 'LINE_TREND'
+  | 'AREA_TREND'
+  | 'DONUT_CHART'
+  | 'SCIENTIFIC_LIMITS'
   | 'PIVOT_TABLE';
+
+export type BiWidgetGroupByKey =
+  | 'AREA'
+  | 'PLANT'
+  | 'SHIFT'
+  | 'TEAM'
+  | 'STATUS'
+  | 'PROTOCOL'
+  | 'DATE'
+  | 'CAUSE';
+
+export type BiKpiMetricKind =
+  | 'COMPLIANCE_PCT'
+  | 'OPEN_CAPAS'
+  | 'TOTAL_AUDITS'
+  | 'AVG_CYCLE_MIN'
+  | 'ALERT_STATIONS'
+  | 'RUL_RISK';
+
+export interface BiWidgetLayoutDto {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  minW?: number;
+  minH?: number;
+}
 
 export interface BiWidgetConfigDto {
   widget_id: string;
   title: string;
+  subtitle?: string;
   widget_type: BiWidgetType;
   dataset: BiDatasetKey;
   metric: BiMetricKey;
   row_dimension: BiDimensionKey;
   col_dimension?: BiDimensionKey | null;
   standard_pack_filter?: StandardPackCode | 'ALL';
+  group_by?: BiWidgetGroupByKey;
+  kpi_metric_kind?: BiKpiMetricKind;
+  goal_pct?: number;
+  accent_color?: string;
+  allow_live_chart_switch?: boolean;
+  layout?: BiWidgetLayoutDto;
 }
 
 export interface BiCustomDashboardDto {
@@ -2259,6 +2300,11 @@ export interface BiCustomDashboardDto {
   tenant_id?: string | null;
   owner_email: string;
   allowed_roles?: string[];
+  target_roles?: string[];
+  published_to_control_center?: boolean;
+  published_at?: string | null;
+  published_by?: string | null;
+  template_category?: 'EJECUTIVO' | 'NORMATIVO' | 'CAPA' | 'OPERACION' | 'PERSONALIZADO';
   nombre: string;
   descripcion?: string;
   is_shared_org: boolean;
@@ -2273,6 +2319,9 @@ export interface BiCustomDashboardSavePayload {
   nombre: string;
   descripcion?: string;
   is_shared_org?: boolean;
+  published_to_control_center?: boolean;
+  target_roles?: string[];
+  template_category?: 'EJECUTIVO' | 'NORMATIVO' | 'CAPA' | 'OPERACION' | 'PERSONALIZADO';
   standard_pack_code?: StandardPackCode | 'ALL';
   widgets: BiWidgetConfigDto[];
 }

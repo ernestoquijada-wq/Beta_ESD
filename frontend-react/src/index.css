@@ -1,3 +1,20 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Estética Stripe para cuadrícula interactiva de tableros (react-grid-layout) */
+.react-grid-item.react-grid-placeholder {
+  background: rgba(15, 76, 129, 0.08) !important;
+  border: 1.5px dashed rgba(15, 76, 129, 0.45) !important;
+  border-radius: 0.75rem !important;
+  opacity: 1 !important;
+}
+
+.react-grid-item > .react-resizable-handle::after {
+  border-right-color: rgba(15, 76, 129, 0.55) !important;
+  border-bottom-color: rgba(15, 76, 129, 0.55) !important;
+}
+
+.bi-viewer-grid .react-resizable-handle {
+  display: none !important;
+}

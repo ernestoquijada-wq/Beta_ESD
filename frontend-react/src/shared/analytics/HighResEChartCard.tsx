@@ -73,6 +73,8 @@ export interface HighResEChartCardProps<T extends string = string> {
   isEmpty?: boolean;
   emptyMessage?: string;
   heightClassName?: string;
+  fillContainer?: boolean;
+  cardClassName?: string;
   crossFilterHint?: string;
   onChartClick?: (params: { name: string; seriesName?: string; dataIndex: number; value?: unknown }) => void;
   onSummaryRowClick?: (row: SummaryTableRow) => void;
@@ -167,6 +169,8 @@ export function HighResEChartCard<T extends string = string>({
   isEmpty = false,
   emptyMessage = 'Sin datos para los filtros seleccionados.',
   heightClassName = 'h-64',
+  fillContainer = false,
+  cardClassName = '',
   crossFilterHint = 'Clic en la gráfica para filtrar',
   onChartClick,
   onSummaryRowClick,
@@ -307,12 +311,12 @@ export function HighResEChartCard<T extends string = string>({
   };
 
   return (
-    <Card className="p-4 flex flex-col gap-3 border-slate-200/90 bg-white">
+    <Card className={`p-4 flex flex-col gap-3 border-slate-200/90 bg-white ${fillContainer ? 'h-full' : ''} ${cardClassName}`}>
       {/* Cabecera de tarjeta analítica + selector de tipo de gráfica + botón HD PNG */}
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-2 shrink-0">
         <div className="min-w-0">
-          <h4 className="text-xs font-extrabold text-slate-900 tracking-tight">{title}</h4>
-          {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
+          <h4 className="text-xs font-extrabold text-slate-900 tracking-tight truncate">{title}</h4>
+          {subtitle && <p className="text-[11px] text-slate-500 mt-0.5 truncate">{subtitle}</p>}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -356,11 +360,11 @@ export function HighResEChartCard<T extends string = string>({
 
       {/* Área de visualización */}
       {isEmpty ? (
-        <div className={`${heightClassName} flex items-center justify-center text-xs text-slate-400 bg-slate-50/70 rounded-xl border border-dashed border-slate-200`}>
+        <div className={`${fillContainer ? 'flex-1 min-h-[140px]' : heightClassName} flex items-center justify-center text-xs text-slate-400 bg-slate-50/70 rounded-xl border border-dashed border-slate-200`}>
           {emptyMessage}
         </div>
       ) : isTableView ? (
-        <div className="space-y-2.5 py-1">
+        <div className={`space-y-2.5 py-1 ${fillContainer ? 'flex-1 overflow-y-auto pr-1' : ''}`}>
           {summaryTableRows.map((row) => (
             <button
               key={row.key}
@@ -394,14 +398,14 @@ export function HighResEChartCard<T extends string = string>({
           ))}
         </div>
       ) : (
-        <div ref={containerRef} className={`w-full ${heightClassName}`} />
+        <div ref={containerRef} className={`w-full ${fillContainer ? 'flex-1 min-h-[150px]' : heightClassName}`} />
       )}
 
       {/* Pie discreto con pista de filtro cruzado */}
       {!isEmpty && (onChartClick || onSummaryRowClick) && (
-        <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-100">
+        <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-100 shrink-0">
           <span>{crossFilterHint}</span>
-          <span>Canvas HD 3×</span>
+          <span>Alta resolución</span>
         </div>
       )}
     </Card>

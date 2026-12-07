@@ -93,10 +93,10 @@ export const DataHubBiReportBuilderPanel: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-extrabold text-slate-900">
-              Visibilidad de Gráficas y Widgets en Tableros BI (Tenant Plane)
+              Indicadores y Metas de Referencia
             </h3>
             <p className="text-xs text-slate-500">
-              Activa o desactiva módulos analíticos y dashboards visibles para supervisores y directivos en Reportes y Análisis.
+              Define las metas operativas y alertas predeterminadas para los reportes y entregas automáticas.
             </p>
           </div>
           <button
@@ -105,7 +105,7 @@ export const DataHubBiReportBuilderPanel: React.FC = () => {
             onClick={() => handlePersist()}
             className="px-3.5 py-2 rounded-lg bg-[var(--token-brand-primary)] hover:opacity-95 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
           >
-            {saving ? 'Guardando...' : 'Publicar en Dashboard BI'}
+            {saving ? 'Guardando...' : 'Guardar Configuración'}
           </button>
         </div>
 

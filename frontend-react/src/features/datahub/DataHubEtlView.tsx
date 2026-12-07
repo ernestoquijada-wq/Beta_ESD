@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
 import type {
   CapaTicketDto,
+  DashboardAuditRecordDto,
   EtlPreviewResponse,
   OrgHierarchyLevelLabelsConfig,
   OrgHierarchyNodeDto,
@@ -26,24 +27,22 @@ import {
   StickyAnalyticsFilterBar,
   type ExecutiveExportAction,
 } from '../../shared/analytics/StickyAnalyticsFilterBar';
-import { ExecutiveAnalyticsSuite } from '../../shared/analytics/ExecutiveAnalyticsSuite';
 import type { ChartCaptureRegistry } from '../../shared/analytics/HighResEChartCard';
 import { exportExecutiveAnalysis } from '../../shared/analytics/executiveAnalyticsExporter';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
+import { BiBoardStudioPanel } from './components/BiBoardStudioPanel';
 import { ConsolidatedAuditPackPanel } from './components/ConsolidatedAuditPackPanel';
 import { DataHubBiReportBuilderPanel } from './components/DataHubBiReportBuilderPanel';
 import { DataHubReportPolicyPanel } from './components/DataHubReportPolicyPanel';
 import { DataHubWebhooksPanel } from './components/DataHubWebhooksPanel';
-import { SelfServiceBiCanvasPanel } from '../bi/SelfServiceBiCanvasPanel';
 import { RtlsHardwareConfigPanel } from '../rtls/RtlsHardwareConfigPanel';
 
 type DataHubSectionTab =
-  | 'executive'
+  | 'board_studio'
   | 'audit_pack'
-  | 'etl'
-  | 'bi_canvas'
-  | 'bi_builder'
+  | 'tabular_queries'
+  | 'scheduled_reports'
   | 'report_policy'
   | 'webhooks'
   | 'rtls';
@@ -62,9 +61,11 @@ export interface DataHubEtlViewProps {
   orgLevelLabels?: OrgHierarchyLevelLabelsConfig;
   stations?: Array<DashboardStationSummary & { id_planta?: string; id_area?: string }>;
   analyticalRecords?: AnalyticalAuditRecord[];
+  rawAudits?: DashboardAuditRecordDto[];
   rawTickets?: CapaTicketDto[];
   plantShifts?: PlantShiftDto[];
   predictiveRisks?: PredictiveAssetRisk[];
+  onOpenControlCenterAnalysis?: () => void;
 }
 
 export const DataHubEtlView: React.FC<DataHubEtlViewProps> = ({
@@ -73,12 +74,14 @@ export const DataHubEtlView: React.FC<DataHubEtlViewProps> = ({
   orgLevelLabels,
   stations = [],
   analyticalRecords = [],
+  rawAudits = [],
   rawTickets = [],
   plantShifts = [],
   predictiveRisks = [],
+  onOpenControlCenterAnalysis,
 }) => {
   const { repositories, etlProfiles, workspaceCatalogs, revalidateWorkspace } = useEnterpriseContext();
-  const [sectionTab, setSectionTab] = useState<DataHubSectionTab>('executive');
+  const [sectionTab, setSectionTab] = useState<DataHubSectionTab>('board_studio');
   const [activeDataset, setActiveDataset] = useState<string>('MASTER_EAV_PIVOT');
   const [executiveFilters, setExecutiveFilters] =
     useState<ExecutiveAnalyticsFilters>(INITIAL_EXECUTIVE_FILTERS);
@@ -192,7 +195,7 @@ export const DataHubEtlView: React.FC<DataHubEtlViewProps> = ({
   };
 
   useEffect(() => {
-    if (sectionTab === 'etl') {
+    if (sectionTab === 'tabular_queries') {
       void loadPreview(currentConfig);
     }
   }, [sectionTab, activeDataset, executiveFilters.plantId, derivedDictamen, resolvedWindow.from, resolvedWindow.to]);
@@ -290,7 +293,7 @@ export const DataHubEtlView: React.FC<DataHubEtlViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Cabecera compacta + pestañas del módulo */}
+      {/* Cabecera limpia de Reportes e Inteligencia (Estudio de Construcción y Configuración) */}
       <Card className="p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <span className="h-9 w-9 rounded-lg bg-[var(--token-brand-tint)] text-[var(--token-brand-primary)] flex items-center justify-center shrink-0">
@@ -298,10 +301,10 @@ export const DataHubEtlView: React.FC<DataHubEtlViewProps> = ({
           </span>
           <div>
             <h2 className="text-sm font-extrabold text-[var(--token-text-primary)]">
-              Reportes e Inteligencia Operativa
+              Reportes e Inteligencia
             </h2>
             <p className="text-xs text-[var(--token-text-muted)]">
-              Analiza el cumplimiento con gráficas interactivas, genera expedientes normativos y exporta reportes ejecutivos filtrados.
+              Diseña y publica tableros visuales para el Centro de Control, consulta datos en tablas y genera expedientes de auditoría.
             </p>
           </div>
         </div>
@@ -310,12 +313,11 @@ export const DataHubEtlView: React.FC<DataHubEtlViewProps> = ({
           <div className="inline-flex flex-wrap items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs font-bold gap-0.5">
             {(
               [
-                { id: 'executive', label: 'Análisis Ejecutivo' },
-                { id: 'audit_pack', label: 'Expediente S20.20' },
-                { id: 'etl', label: 'Exportación de Datos' },
-                { id: 'bi_canvas', label: 'Tablero Personalizado' },
-                { id: 'bi_builder', label: 'Constructor de Reportes' },
-                { id: 'report_policy', label: 'Política de Exportación' },
+                { id: 'board_studio', label: 'Constructor de Tableros' },
+                { id: 'tabular_queries', label: 'Consultas y Tablas' },
+                { id: 'audit_pack', label: 'Expediente de Auditoría' },
+                { id: 'scheduled_reports', label: 'Entregas Programadas' },
+                { id: 'report_policy', label: 'Reglas de Exportación' },
                 { id: 'webhooks', label: 'Integraciones' },
                 ...(rtlsEnabled ? [{ id: 'rtls' as const, label: 'Rastreo de Activos' }] : []),
               ] as const
@@ -335,7 +337,7 @@ export const DataHubEtlView: React.FC<DataHubEtlViewProps> = ({
             ))}
           </div>
 
-          {sectionTab === 'etl' && (
+          {sectionTab === 'tabular_queries' && (
             <>
               <button
                 type="button"
@@ -343,7 +345,7 @@ export const DataHubEtlView: React.FC<DataHubEtlViewProps> = ({
                 onClick={handleSaveProfile}
                 className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
-                {savingProfile ? 'Guardando...' : 'Guardar Perfil'}
+                {savingProfile ? 'Guardando...' : 'Guardar Consulta'}
               </button>
               <button
                 type="button"
@@ -357,133 +359,43 @@ export const DataHubEtlView: React.FC<DataHubEtlViewProps> = ({
         </div>
       </Card>
 
-      {/* BARRA SUPERIOR FIJA DE FILTROS INTELIGENTES EN CASCADA + EXPORTAR ANÁLISIS */}
-      <StickyAnalyticsFilterBar
-        filters={executiveFilters}
-        onChange={setExecutiveFilters}
-        totalCount={sectionTab === 'etl' ? preview?.totalRows || stations.length : stations.length}
-        filteredCount={
-          sectionTab === 'etl'
-            ? preview?.rows?.length || filteredExecutive.stations.length
-            : filteredExecutive.stations.length
-        }
-        countUnitLabel={sectionTab === 'etl' ? 'registros' : 'estaciones'}
-        plants={plants}
-        areas={areas}
-        orgNodes={orgNodes}
-        orgLevelLabels={orgLevelLabels}
-        shifts={effectiveShifts}
-        workTeams={workTeams}
-        protocols={uniqueProtocols}
-        onExportAnalysis={handleExportAnalysis}
-        exporting={exportingAnalysis}
-        capturedChartsCount={sectionTab === 'executive' ? 4 : 0}
-      />
+      {/* BARRA SUPERIOR DE FILTROS PARA PROBAR DATOS EN VIVO Y EXPORTAR */}
+      {(sectionTab === 'board_studio' || sectionTab === 'tabular_queries') && (
+        <StickyAnalyticsFilterBar
+          filters={executiveFilters}
+          onChange={setExecutiveFilters}
+          totalCount={
+            sectionTab === 'tabular_queries' ? preview?.totalRows || stations.length : stations.length
+          }
+          filteredCount={
+            sectionTab === 'tabular_queries'
+              ? preview?.rows?.length || filteredExecutive.stations.length
+              : filteredExecutive.stations.length
+          }
+          countUnitLabel={sectionTab === 'tabular_queries' ? 'registros' : 'estaciones'}
+          plants={plants}
+          areas={areas}
+          orgNodes={orgNodes}
+          orgLevelLabels={orgLevelLabels}
+          shifts={effectiveShifts}
+          workTeams={workTeams}
+          protocols={uniqueProtocols}
+          onExportAnalysis={handleExportAnalysis}
+          exporting={exportingAnalysis}
+          capturedChartsCount={sectionTab === 'board_studio' ? chartCaptureRegistryRef.current.size : 0}
+        />
+      )}
 
-      {/* PESTAÑA PRINCIPAL: ANÁLISIS EJECUTIVO INTERACTIVO EN CANVAS HD */}
-      {sectionTab === 'executive' && (
-        <div className="space-y-4">
-          <ExecutiveAnalyticsSuite
-            dataset={filteredExecutive}
-            plantShifts={effectiveShifts}
-            predictiveRisks={predictiveRisks}
-            activeCrossFilter={executiveFilters.crossFilter}
-            onToggleCrossFilter={(nextCross) =>
-              setExecutiveFilters((prev) => ({ ...prev, crossFilter: nextCross }))
-            }
-            captureRegistry={chartCaptureRegistryRef.current}
-          />
-
-          {/* Tabla resumen por Área / Cuadrante 100% reactiva */}
-          <Card className="overflow-hidden">
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div>
-                <h3 className="font-extrabold text-slate-800">
-                  Resumen de Cumplimiento por Área / Cuadrante
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  Haz clic en cualquier área para filtrar todas las gráficas y tarjetas superiores.
-                </p>
-              </div>
-              <span className="px-2.5 py-0.5 rounded-full bg-white border border-slate-200 font-bold text-slate-700">
-                {filteredExecutive.areaSummary.length} área{filteredExecutive.areaSummary.length === 1 ? '' : 's'}
-              </span>
-            </div>
-
-            {filteredExecutive.areaSummary.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">
-                No existen registros para los filtros seleccionados.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-900 text-white">
-                    <tr>
-                      <th className="px-4 py-2.5">Área / Cuadrante</th>
-                      <th className="px-4 py-2.5">Planta</th>
-                      <th className="px-3 py-2.5 text-center">Estaciones</th>
-                      <th className="px-3 py-2.5 text-center">En Norma</th>
-                      <th className="px-3 py-2.5 text-center">Falla / Vencida</th>
-                      <th className="px-3 py-2.5 text-center">Acciones Abiertas</th>
-                      <th className="px-4 py-2.5 text-right">% Cumplimiento</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 bg-white">
-                    {filteredExecutive.areaSummary.map((row) => {
-                      const active =
-                        executiveFilters.crossFilter?.dimension === 'AREA' &&
-                        executiveFilters.crossFilter.value === row.area;
-                      return (
-                        <tr
-                          key={`${row.planta}-${row.area}`}
-                          onClick={() =>
-                            setExecutiveFilters((prev) => ({
-                              ...prev,
-                              crossFilter: active
-                                ? null
-                                : { dimension: 'AREA', value: row.area, label: `Área: ${row.area}` },
-                            }))
-                          }
-                          className={`cursor-pointer transition-colors ${
-                            active ? 'bg-indigo-50/70' : 'hover:bg-slate-50'
-                          }`}
-                        >
-                          <td className="px-4 py-2.5 font-bold text-slate-900">{row.area}</td>
-                          <td className="px-4 py-2.5 text-slate-600">{row.planta}</td>
-                          <td className="px-3 py-2.5 text-center font-mono font-bold text-slate-800">
-                            {row.totalStations}
-                          </td>
-                          <td className="px-3 py-2.5 text-center font-mono font-bold text-emerald-700">
-                            {row.inNorm}
-                          </td>
-                          <td className="px-3 py-2.5 text-center font-mono font-bold text-rose-600">
-                            {row.failed}
-                          </td>
-                          <td className="px-3 py-2.5 text-center font-mono font-bold text-amber-700">
-                            {row.openCapas}
-                          </td>
-                          <td className="px-4 py-2.5 text-right">
-                            <span
-                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full font-mono text-[11px] font-extrabold border ${
-                                row.compliancePct >= 95
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                  : row.compliancePct >= 75
-                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                    : 'bg-rose-50 text-rose-700 border-rose-200'
-                              }`}
-                            >
-                              {row.compliancePct}%
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
-        </div>
+      {/* PESTAÑA PRINCIPAL: CONSTRUCTOR VISUAL DE TABLEROS (react-grid-layout + Apache ECharts) */}
+      {sectionTab === 'board_studio' && (
+        <BiBoardStudioPanel
+          dataset={filteredExecutive}
+          plantShifts={effectiveShifts}
+          rawAudits={rawAudits}
+          predictiveRisks={predictiveRisks}
+          captureRegistry={chartCaptureRegistryRef.current}
+          onOpenControlCenterAnalysis={onOpenControlCenterAnalysis}
+        />
       )}
 
       {sectionTab === 'audit_pack' && (
@@ -494,9 +406,7 @@ export const DataHubEtlView: React.FC<DataHubEtlViewProps> = ({
         />
       )}
 
-      {sectionTab === 'bi_canvas' && <SelfServiceBiCanvasPanel planeScope="TENANT" />}
-
-      {sectionTab === 'bi_builder' && <DataHubBiReportBuilderPanel />}
+      {sectionTab === 'scheduled_reports' && <DataHubBiReportBuilderPanel />}
 
       {sectionTab === 'report_policy' && <DataHubReportPolicyPanel />}
 
@@ -504,7 +414,7 @@ export const DataHubEtlView: React.FC<DataHubEtlViewProps> = ({
 
       {sectionTab === 'rtls' && <RtlsHardwareConfigPanel />}
 
-      {sectionTab === 'etl' && (
+      {sectionTab === 'tabular_queries' && (
         <div className="space-y-4">
           {/* Selector de 5 Fuentes de Datos */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">

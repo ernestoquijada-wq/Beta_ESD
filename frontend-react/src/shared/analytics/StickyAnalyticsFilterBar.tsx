@@ -279,7 +279,7 @@ export const StickyAnalyticsFilterBar: React.FC<StickyAnalyticsFilterBarProps> =
 
                     <div className="space-y-1">
                       <div className="px-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                        Reporte de Datos (Tablas y Portada)
+                        Exportar a Excel / Sheets
                       </div>
                       <button
                         type="button"
@@ -294,10 +294,10 @@ export const StickyAnalyticsFilterBar: React.FC<StickyAnalyticsFilterBarProps> =
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block font-bold text-slate-900">
-                            Excel (.xlsx) · Compatible con Google Sheets
+                            Exportar a Excel (.xlsx)
                           </span>
                           <span className="block text-[10px] text-slate-500">
-                            Portada con filtros aplicados, resumen por área y registros filtrados
+                            Portada con filtros activos, resumen por ubicación y registros filtrados
                           </span>
                         </span>
                       </button>
@@ -314,10 +314,10 @@ export const StickyAnalyticsFilterBar: React.FC<StickyAnalyticsFilterBarProps> =
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block font-bold text-slate-900">
-                            Abrir en Google Sheets
+                            Exportar a Google Sheets
                           </span>
                           <span className="block text-[10px] text-slate-500">
-                            Crea una hoja de cálculo en tu Google Drive con los datos filtrados
+                            Crea una hoja de cálculo directa en tu Google Drive con lo filtrado
                           </span>
                         </span>
                       </button>
@@ -325,7 +325,7 @@ export const StickyAnalyticsFilterBar: React.FC<StickyAnalyticsFilterBarProps> =
 
                     <div className="space-y-1 pt-1.5 border-t border-slate-100">
                       <div className="px-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                        Presentación Ejecutiva (Gráficas HD)
+                        Generar Presentación
                       </div>
                       <button
                         type="button"
@@ -340,10 +340,10 @@ export const StickyAnalyticsFilterBar: React.FC<StickyAnalyticsFilterBarProps> =
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block font-bold text-slate-900">
-                            PowerPoint (.pptx) · Compatible con Google Slides
+                            Generar Presentación (.pptx)
                           </span>
                           <span className="block text-[10px] text-slate-500">
-                            Portada KPI, conclusiones automáticas y gráficas en pantalla en alta resolución
+                            Diapositivas con indicadores y capturas HD de las gráficas filtradas
                           </span>
                         </span>
                       </button>
@@ -360,10 +360,10 @@ export const StickyAnalyticsFilterBar: React.FC<StickyAnalyticsFilterBarProps> =
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block font-bold text-slate-900">
-                            Abrir en Google Slides
+                            Generar en Google Slides
                           </span>
                           <span className="block text-[10px] text-slate-500">
-                            Publica la presentación ejecutiva en tu Google Drive
+                            Publica la presentación ejecutiva directo en tu Google Drive
                           </span>
                         </span>
                       </button>
