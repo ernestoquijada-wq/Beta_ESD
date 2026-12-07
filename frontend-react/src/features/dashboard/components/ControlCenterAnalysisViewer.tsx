@@ -19,6 +19,7 @@ import { ConfigurableBoardGrid } from '../../../shared/analytics/ConfigurableBoa
 import type { ChartCaptureRegistry } from '../../../shared/analytics/HighResEChartCard';
 import { BrandIcon, Card } from '../../../shared/ui/EnterpriseDesignSystem';
 import { PUBLISHED_BOARDS_UPDATED_EVENT } from '../../datahub/components/BiBoardStudioPanel';
+import { PlanComplianceAnalyticsBlock } from './PlanComplianceAnalyticsBlock';
 
 export interface ControlCenterAnalysisViewerProps {
   dataset: FilteredExecutiveDataset;
@@ -228,6 +229,12 @@ export const ControlCenterAnalysisViewer: React.FC<ControlCenterAnalysisViewerPr
           captureRegistry={captureRegistry}
         />
       )}
+
+      {/* Cumplimiento Exclusivo del Plan Programado: Auditorías vs. Verificaciones + Gantt Ejecutivo */}
+      <PlanComplianceAnalyticsBlock
+        stations={dataset.stations}
+        executedAuditsCount={dataset.audits.length}
+      />
 
       {/* Detalle tabular colapsable por Ubicación / Cuadrante (clic para filtro cruzado) */}
       <Card className="overflow-hidden border-slate-200/80">

@@ -26,7 +26,9 @@ export const RosterRotationsSchedulesPanel: React.FC<{
   orgNodes: OrgHierarchyNodeDto[];
   shifts: PlantShiftDto[];
   protocols: QualityProtocolPayload[];
-}> = ({ plants, orgNodes, shifts, protocols }) => {
+  rotationsOnly?: boolean;
+  onOpenQualityCalendar?: () => void;
+}> = ({ plants, orgNodes, shifts, protocols, rotationsOnly = false, onOpenQualityCalendar }) => {
   const { repositories } = useEnterpriseContext();
   const [users, setUsers] = useState<TenantIamUserDto[]>([]);
   const [teams, setTeams] = useState<TenantWorkTeamDto[]>([]);
@@ -275,6 +277,32 @@ export const RosterRotationsSchedulesPanel: React.FC<{
         </div>
       </Card>
 
+      {rotationsOnly ? (
+        <Card className="p-5 flex flex-wrap items-center justify-between gap-4 border-sky-200 bg-sky-50/40">
+          <div className="space-y-1 max-w-2xl">
+            <div className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-700 bg-white border border-sky-200 px-2 py-0.5 rounded-full">
+              Programación Centralizada en Calidad
+            </div>
+            <h3 className="text-sm font-bold text-slate-900">
+              ¿Buscas programar Auditorías o Verificaciones en Calendario?
+            </h3>
+            <p className="text-xs text-slate-600">
+              La programación por fechas, zonas, frecuencias y rotación aleatoria sin repetición vive ahora en{' '}
+              <strong>Calidad y Documentación → Protocolos y Criterios → 3. Calendario y Programación</strong>. Las
+              rotaciones temporales de personal que configures arriba se heredan automáticamente en ese calendario.
+            </p>
+          </div>
+          {onOpenQualityCalendar && (
+            <button
+              type="button"
+              onClick={onOpenQualityCalendar}
+              className="px-4 py-2 rounded-lg bg-[var(--token-brand-primary)] hover:opacity-95 text-white text-xs font-bold cursor-pointer shrink-0"
+            >
+              Ir a 3. Calendario y Programación →
+            </button>
+          )}
+        </Card>
+      ) : (
       <Card className="p-5 space-y-4">
         <div className="border-b border-slate-200 pb-3">
           <h3 className="text-sm font-bold text-slate-900">
@@ -382,6 +410,7 @@ export const RosterRotationsSchedulesPanel: React.FC<{
           </div>
         </div>
       </Card>
+      )}
     </div>
   );
 };

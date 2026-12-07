@@ -3762,21 +3762,51 @@ export interface RosterRotationCreatePayload {
   reason?: string;
 }
 
-export type GroupAuditRecurrenceRule = 'PER_SHIFT' | 'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY';
+export type GroupAuditRecurrenceRule =
+  | 'PER_SHIFT'
+  | 'DAILY'
+  | 'WEEKLY'
+  | 'BIWEEKLY'
+  | 'MONTHLY'
+  | 'QUARTERLY'
+  | 'SEMIANNUAL'
+  | 'ANNUAL'
+  | 'CUSTOM';
+
+export type AuditPlanType = 'AUDITORIA' | 'VERIFICACION';
+export type AuditPlanAssignMode = 'PERFIL' | 'EQUIPO' | 'PERSONA';
+export type AuditPlanCoverageMode = 'FULL' | 'RANDOM_NO_REPEAT';
 
 export interface GroupAuditScheduleDto {
   schedule_id: string;
   tenant_id: string;
   nombre: string;
+  plan_type?: AuditPlanType;
   checklist_id: string;
   checklist_nombre?: string;
   plant_id: string;
   org_node_id?: string | null;
   org_node_path?: string | null;
+  all_plant?: boolean;
+  assigned_zone_ids?: string[];
   work_team_id: string;
+  assign_mode?: AuditPlanAssignMode;
+  assigned_role_template_ids?: string[];
+  assigned_employee_numbers?: string[];
+  assignee_summary?: string;
   shift_id: string;
+  shift_ids?: string[];
   recurrence_rule: GroupAuditRecurrenceRule;
+  custom_interval_days?: number;
   days_of_week: number[];
+  exclude_holidays?: boolean;
+  coverage_mode?: AuditPlanCoverageMode;
+  random_stations_per_shift?: number;
+  round_audited_asset_ids?: string[];
+  current_draw_asset_ids?: string[];
+  round_number?: number;
+  planned_count?: number;
+  executed_count?: number;
   window_minutes: number;
   activo: boolean;
   updated_at: string;

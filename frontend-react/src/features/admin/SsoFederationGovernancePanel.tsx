@@ -72,11 +72,11 @@ export const SsoFederationGovernancePanel: React.FC<
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="inline-flex items-center gap-1 rounded-md border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] px-2 py-1 text-[11px] font-semibold text-[var(--token-text-secondary)]">
                 <BrandIcon name="database" size={12} />
-                Custodia: {storageConfig.storage_provider}
+                Resguardo de evidencias: {storageConfig.storage_provider}
               </span>
               {storageConfig.regulatory_profile && (
                 <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-800">
-                  WORM: {storageConfig.regulatory_profile}
+                  Archivo inmutable: {storageConfig.regulatory_profile}
                 </span>
               )}
             </div>
@@ -89,7 +89,7 @@ export const SsoFederationGovernancePanel: React.FC<
             required
             value={groupId}
             onChange={(e) => setGroupId(e.target.value)}
-            placeholder="OID / ID Grupo AD o Google"
+            placeholder="ID de Grupo Corporativo (Entra ID / Google)"
             className="rounded-lg border border-[var(--token-border-subtle)] bg-[var(--token-surface-card)] px-2.5 py-1.5 font-mono"
           />
           <input
@@ -97,7 +97,7 @@ export const SsoFederationGovernancePanel: React.FC<
             required
             value={groupLabel}
             onChange={(e) => setGroupLabel(e.target.value)}
-            placeholder="Nombre legible (ej. SG-ESD-GDL)"
+            placeholder="Nombre legible (ej. Calidad Planta GDL)"
             className="rounded-lg border border-[var(--token-border-subtle)] bg-[var(--token-surface-card)] px-2.5 py-1.5"
           />
           <EnterpriseSelect
@@ -105,10 +105,10 @@ export const SsoFederationGovernancePanel: React.FC<
             value={role}
             onChange={(v) => setRole(v as TenantPlaneRole)}
             options={[
-              { value: 'CLIENT_ADMIN', label: 'CLIENT_ADMIN' },
-              { value: 'SUPERVISOR', label: 'SUPERVISOR' },
-              { value: 'TECNICO_CAPA', label: 'TECNICO_CAPA' },
-              { value: 'AUDITOR', label: 'AUDITOR' },
+              { value: 'CLIENT_ADMIN', label: 'Administrador General' },
+              { value: 'SUPERVISOR', label: 'Supervisor de Planta' },
+              { value: 'TECNICO_CAPA', label: 'Especialista Acciones Correctivas (CAPA)' },
+              { value: 'AUDITOR', label: 'Auditor de Piso' },
             ]}
           />
           <div className="flex gap-2">
@@ -117,7 +117,7 @@ export const SsoFederationGovernancePanel: React.FC<
                 value={siteId}
                 onChange={(v) => setSiteId(v)}
                 options={[
-                  { value: 'GLOBAL', label: 'GLOBAL (Todas las Plantas)', badge: 'ALL', badgeTone: 'blue' },
+                  { value: 'GLOBAL', label: 'Todas las Plantas', badge: 'TODAS', badgeTone: 'blue' },
                   ...availableSites.map((s) => ({ value: s.id_planta, label: s.nombre_planta, meta: s.id_planta })),
                 ]}
               />
@@ -127,7 +127,7 @@ export const SsoFederationGovernancePanel: React.FC<
               disabled={saving}
               className="rounded-lg bg-[var(--token-brand-primary)] px-3 py-1.5 font-semibold text-white shrink-0"
             >
-              {saving ? '...' : 'Mapear'}
+              {saving ? '...' : 'Asociar'}
             </button>
           </div>
         </form>
@@ -151,7 +151,7 @@ export const SsoFederationGovernancePanel: React.FC<
                   {m.mapped_role}
                 </span>
                 <span className="font-mono text-[var(--token-text-secondary)]">
-                  Site: {m.mapped_site_id}
+                  Planta: {m.mapped_site_id}
                 </span>
               </div>
             </div>
@@ -159,17 +159,17 @@ export const SsoFederationGovernancePanel: React.FC<
         </div>
       </Card>
 
-      {/* Política Híbrida de Acceso para Triaje QR (/report) */}
+      {/* Seguridad para Reporte Rápido por Código QR */}
       <Card className="p-3.5 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-2">
             <BrandIcon name="qr" size={16} className="text-[var(--token-brand-primary)] mt-0.5 shrink-0" />
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--token-text-primary)]">
-                Política InfoSec para Reporte Rápido QR (/report)
+                Seguridad para Reporte Rápido por Código QR
               </h3>
               <p className="text-[11px] text-[var(--token-text-muted)]">
-                Por defecto se permite <strong>QR firmado HMAC sin login</strong> (con rate-limiting anti-spam) para velocidad en piso. Activa este interruptor si tu política InfoSec exige sesión SSO corporativa para reportar hallazgos.
+                Por defecto se permite <strong>código QR verificado sin contraseña</strong> (con protección anti-spam) para reportar fallas en segundos desde piso. Activa este control si tu política de seguridad exige sesión corporativa para reportar hallazgos.
               </p>
             </div>
           </div>
@@ -198,8 +198,8 @@ export const SsoFederationGovernancePanel: React.FC<
             {savingPolicy
               ? 'Guardando...'
               : triajePolicy?.require_sso_for_qr_report
-                ? '🔒 Exigiendo SSO Corporativo'
-                : '⚡ QR Firmado HMAC (Sin Login)'}
+                ? 'Exigiendo Sesión Corporativa'
+                : 'QR Verificado (Sin Contraseña)'}
           </button>
         </div>
 
@@ -207,10 +207,10 @@ export const SsoFederationGovernancePanel: React.FC<
           <span>
             Protección anti-spam activa: máx.{' '}
             <strong className="font-mono">{triajePolicy?.rate_limit_max_per_10m ?? 5} reportes</strong>{' '}
-            por activo/IP cada 10 minutos.
+            por estación cada 10 minutos.
           </span>
           <span className="font-mono text-[10px] text-[var(--token-text-muted)]">
-            Modo actual: {triajePolicy?.require_sso_for_qr_report ? 'STRICT_SSO' : 'HYBRID_HMAC_PUBLIC'}
+            Modo actual: {triajePolicy?.require_sso_for_qr_report ? 'Solo sesión corporativa' : 'QR verificado con protección anti-spam'}
           </span>
         </div>
       </Card>

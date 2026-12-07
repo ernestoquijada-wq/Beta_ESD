@@ -23,6 +23,7 @@ import {
   type OperationalExportFormat,
 } from '../../shared/utils/multiFormatReportExporter';
 import type {
+  OrgHierarchyNodeDto,
   PlantShiftDto,
   QualityMetricPayload,
   QualityProtocolPayload,
@@ -31,8 +32,11 @@ import type {
   QualityValidationRule,
   RecurrenceRuleConfig,
   RevisionEntityType,
+  WorkspacePlantCatalogItem,
 } from '../../core/types/domain';
+import type { PlanStationRef } from '../../../../src/domain/services/AuditPlanScheduleEngine';
 import { describeRecurrenceRule } from '../../../../src/domain/services/RecurrenceScheduler';
+import { QualityCalendarSplitView } from './components/QualityCalendarSplitView';
 import {
   DEFAULT_RECURRENCE_RULE,
   RecurrenceConfigEditor,
@@ -96,12 +100,16 @@ export interface QualityEngineViewProps {
   parameters: QualityParameterItem[];
   rawMetrics?: QualityMetricPayload[];
   protocols?: QualityProtocolPayload[];
+  plants?: WorkspacePlantCatalogItem[];
+  orgNodes?: OrgHierarchyNodeDto[];
   plantShifts?: PlantShiftDto[];
+  stations?: PlanStationRef[];
   onEditParameter: (param: QualityParameterItem) => void;
   onSaveMetric?: (metric: QualityMetricPayload) => Promise<void> | void;
   onDeleteMetric?: (idPregunta: string) => Promise<void> | void;
   onSaveProtocol?: (protocol: QualityProtocolPayload) => Promise<void> | void;
   onDeleteProtocol?: (idFormulario: string) => Promise<void> | void;
+  onNavigateControlCenterAnalysis?: () => void;
 }
 
 const QUALITY_KPI_CARDS: ReadonlyArray<KpiCardDescriptor<QualityKpiKey>> = [
@@ -221,14 +229,27 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
   parameters,
   rawMetrics = [],
   protocols = [],
+  plants = [],
+  orgNodes = [],
   plantShifts = [],
+  stations = [],
   onEditParameter,
   onSaveMetric,
   onDeleteMetric,
   onSaveProtocol,
   onDeleteProtocol,
+  onNavigateControlCenterAnalysis,
 }) => {
-  const [activeTab, setActiveTab] = useState<'preguntas' | 'formularios'>('preguntas');
+  const [activeTab, setActiveTab] = useState<'preguntas' | 'formularios' | 'calendario' | 'revisiones'>(() => {
+    if (typeof window !== 'undefined') {
+      const requested = window.sessionStorage.getItem('esd_quality_initial_tab');
+      if (requested === 'preguntas' || requested === 'formularios' || requested === 'calendario' || requested === 'revisiones') {
+        window.sessionStorage.removeItem('esd_quality_initial_tab');
+        return requested;
+      }
+    }
+    return 'preguntas';
+  });
   const [metricDraft, setMetricDraft] = useState<QualityMetricPayload | null>(null);
   const [protocolDraft, setProtocolDraft] = useState<QualityProtocolPayload | null>(null);
   const [saving, setSaving] = useState(false);
@@ -470,10 +491,10 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Cabecera con pestañas Banco de Preguntas / Checklists y botones de creación */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Cabecera secuencial estricta 1 → 4: Preguntas → Listas → Calendario → Revisiones */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div
-          className="inline-flex items-center bg-[var(--token-surface-subtle)] p-0.5 rounded-[var(--token-radius-md)] border border-[var(--token-border-subtle)] w-fit"
+          className="inline-flex flex-wrap items-center bg-[var(--token-surface-subtle)] p-1 rounded-[var(--token-radius-md)] border border-[var(--token-border-subtle)] gap-1"
           role="tablist"
         >
           <button
@@ -483,13 +504,12 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
             onClick={() => setActiveTab('preguntas')}
             className={`px-3 py-1.5 rounded-[var(--token-radius-sm)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
               activeTab === 'preguntas'
-                ? 'bg-[var(--token-surface-card)] text-[var(--token-text-primary)] shadow-xs'
+                ? 'bg-[var(--token-brand-primary)] text-white shadow-xs'
                 : 'text-[var(--token-text-muted)] hover:text-[var(--token-text-primary)]'
             }`}
           >
-            <BrandIcon name="clipboardCheck" size={13} />
-            <span>Banco de Preguntas</span>
-            <span className="px-1.5 py-0.2 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-mono tabular-nums">
+            <span>1. Preguntas y Criterios</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums ${activeTab === 'preguntas' ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-700'}`}>
               {parameters.length}
             </span>
           </button>
@@ -500,15 +520,45 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
             onClick={() => setActiveTab('formularios')}
             className={`px-3 py-1.5 rounded-[var(--token-radius-sm)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
               activeTab === 'formularios'
-                ? 'bg-[var(--token-surface-card)] text-[var(--token-text-primary)] shadow-xs'
+                ? 'bg-[var(--token-brand-primary)] text-white shadow-xs'
                 : 'text-[var(--token-text-muted)] hover:text-[var(--token-text-primary)]'
             }`}
           >
-            <BrandIcon name="layers" size={13} />
-            <span>Checklists / Protocolos</span>
-            <span className="px-1.5 py-0.2 rounded-full bg-slate-200/80 text-slate-700 text-[10px] font-mono tabular-nums">
+            <span>2. Listas de Verificación (Checklists)</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums ${activeTab === 'formularios' ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-700'}`}>
               {protocols.length}
             </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'calendario'}
+            onClick={() => setActiveTab('calendario')}
+            className={`px-3 py-1.5 rounded-[var(--token-radius-sm)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              activeTab === 'calendario'
+                ? 'bg-[var(--token-brand-primary)] text-white shadow-xs'
+                : 'text-[var(--token-text-muted)] hover:text-[var(--token-text-primary)]'
+            }`}
+          >
+            <span>3. Calendario y Programación</span>
+            {protocols.length === 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                Paso 2
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'revisiones'}
+            onClick={() => setActiveTab('revisiones')}
+            className={`px-3 py-1.5 rounded-[var(--token-radius-sm)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              activeTab === 'revisiones'
+                ? 'bg-[var(--token-brand-primary)] text-white shadow-xs'
+                : 'text-[var(--token-text-muted)] hover:text-[var(--token-text-primary)]'
+            }`}
+          >
+            <span>4. Historial de Revisiones</span>
           </button>
         </div>
 
@@ -528,13 +578,13 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
               onClick={() => openProtocolEditor()}
               className="px-3.5 py-2 rounded-lg bg-[var(--token-brand-primary)] text-white text-xs font-bold hover:opacity-95 cursor-pointer inline-flex items-center gap-1.5 shadow-xs"
             >
-              <span>+ Nuevo Checklist</span>
+              <span>+ Nueva Lista de Verificación</span>
             </button>
           )}
         </div>
       </div>
 
-      {activeTab === 'preguntas' ? (
+      {activeTab === 'preguntas' && (
         <div className="space-y-3">
           <UnifiedOperationalFilterBar
             moduleLabel="Banco de Preguntas S20.20"
@@ -695,7 +745,9 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
           }
           />
         </div>
-      ) : (
+      )}
+
+      {activeTab === 'formularios' && (
         <div className="space-y-3">
           <UnifiedOperationalFilterBar
             moduleLabel="Calidad y Protocolos"
@@ -795,6 +847,96 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
               ))}
             </Card>
           )}
+        </div>
+      )}
+
+      {activeTab === 'calendario' && (
+        <QualityCalendarSplitView
+          protocols={protocols}
+          plants={plants}
+          orgNodes={orgNodes}
+          shifts={plantShifts}
+          stations={stations}
+          onGoToChecklists={() => setActiveTab('formularios')}
+          onNavigateControlCenterAnalysis={onNavigateControlCenterAnalysis}
+        />
+      )}
+
+      {activeTab === 'revisiones' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <Card className="p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-900">
+                Revisiones de Preguntas y Criterios ({parameters.length})
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Selecciona cualquier criterio para comparar sus revisiones (Rev A → Rev B) y leer la narrativa de auditoría.
+              </p>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {parameters.map((p) => (
+                <div key={p.id_pregunta} className="py-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 truncate">{p.enunciado}</div>
+                    <div className="text-[11px] text-slate-500 font-mono">
+                      {p.id_pregunta} · {p.rango_resumen || p.tipo_respuesta}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRevisionTarget({
+                        entityType: 'QUALITY_METRIC',
+                        entityId: p.id_pregunta,
+                        entityLabel: p.enunciado,
+                        fallbackSnapshot: p as unknown as Record<string, unknown>,
+                      })
+                    }
+                    className="px-2.5 py-1 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-bold cursor-pointer shrink-0"
+                  >
+                    Ver Rev / Diff
+                  </button>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card className="p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-900">
+                Revisiones de Listas de Verificación ({protocols.length})
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Trazabilidad inmutable de cambios aprobados en cuestionarios de Auditoría y Verificación.
+              </p>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {protocols.map((prot) => (
+                <div key={prot.id_formulario} className="py-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 truncate">{prot.nombre_formulario}</div>
+                    <div className="text-[11px] text-slate-500 font-mono">
+                      {prot.id_formulario} · {prot.relaciones?.length || prot.preguntas_ids?.length || 0} criterios
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRevisionTarget({
+                        entityType: 'QUALITY_PROTOCOL',
+                        entityId: prot.id_formulario || prot.nombre_formulario,
+                        entityLabel: prot.nombre_formulario,
+                        fallbackSnapshot: prot as unknown as Record<string, unknown>,
+                      })
+                    }
+                    className="px-2.5 py-1 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-bold cursor-pointer shrink-0"
+                  >
+                    Ver Rev / Diff
+                  </button>
+                </div>
+              ))}
+            </div>
+          </Card>
         </div>
       )}
 

@@ -166,7 +166,7 @@ function normalizeAssetStatus(raw?: string): InventoryAssetItem['estado'] {
   return 'ACTIVO';
 }
 
-type AdminSubTabKey = 'flags' | 'jerarquia' | 'equipos_instrumentos' | 'turnos' | 'usuarios' | 'audit' | 'branding' | 'reportes' | 'ia' | 'sso';
+type AdminSubTabKey = 'flags' | 'jerarquia' | 'equipos_instrumentos' | 'turnos' | 'rotaciones' | 'usuarios' | 'audit' | 'branding' | 'reportes' | 'ia' | 'sso';
 
 const WorkspaceScreen: React.FC<{
   navigateToCommercialRoute: (route: CommercialRoute) => void;
@@ -232,7 +232,7 @@ const WorkspaceScreen: React.FC<{
   const [rcaByTicket, setRcaByTicket] = useState<Record<string, CapaRcaSuggestion[]>>({});
 
   // Admin & Governance State
-  const [adminSubTab, setAdminSubTab] = useState<AdminSubTabKey>('flags');
+  const [adminSubTab, setAdminSubTab] = useState<AdminSubTabKey>('jerarquia');
   const [localModules, setLocalModules] = useState<TenantModuleFlagConfig[]>([]);
   const [isSavingModules, setIsSavingModules] = useState(false);
   const [hasUnsavedModuleChanges, setHasUnsavedModuleChanges] = useState(false);
@@ -1080,8 +1080,17 @@ const WorkspaceScreen: React.FC<{
           parameters={qualityParams}
           rawMetrics={rawMetrics}
           protocols={rawProtocols}
+          plants={effectivePlants}
+          orgNodes={orgNodes}
           plantShifts={effectiveShifts}
+          stations={dashboardStations}
           onEditParameter={() => {}}
+          onNavigateControlCenterAnalysis={() => {
+            if (typeof window !== 'undefined') {
+              window.sessionStorage.setItem('esd_dashboard_initial_tab', 'bi');
+            }
+            setActiveNavId('dashboard');
+          }}
           onSaveMetric={async (metric) => {
             const res = await repositories.quality.saveMetric(metric);
             if (res?.success) {
@@ -1298,38 +1307,143 @@ const WorkspaceScreen: React.FC<{
 
     if (activeNavId === 'admin') {
       const allowedSet = new Set(allowedAdminTabs);
-      const tabs: Array<{ id: AdminSubTabKey; label: string; show?: boolean }> = [
-        { id: 'flags', label: 'Módulos de la Plataforma', show: allowedSet.has('flags') },
-        { id: 'jerarquia', label: 'Estructura Organizacional', show: allowedSet.has('jerarquia') },
-        { id: 'equipos_instrumentos', label: 'Equipos, Escalamiento e Instrumentos', show: allowedSet.has('equipos_instrumentos') },
-        { id: 'turnos', label: 'Turnos y Rotación Operativa', show: allowedSet.has('turnos') },
-        { id: 'usuarios', label: 'Colaboradores y Permisos', show: allowedSet.has('usuarios') },
-        { id: 'audit', label: 'Bitácora de Auditoría ISO', show: allowedSet.has('audit') },
-        { id: 'branding', label: 'Identidad Corporativa', show: allowedSet.has('branding') },
-        { id: 'reportes', label: 'Plantillas de Reportes', show: allowedSet.has('reportes') },
-        { id: 'ia', label: 'Asistente Normativo IA', show: allowedSet.has('ia') },
-        { id: 'sso', label: 'Accesos Corporativos y Seguridad', show: allowedSet.has('sso') },
-      ];
+      const guidedSteps = (
+        [
+          { id: 'jerarquia', step: 1, label: '1. Estructura y Ubicaciones', completed: orgNodes.length > 0, show: allowedSet.has('jerarquia') },
+          { id: 'turnos', step: 2, label: '2. Horarios de Turno', completed: effectiveShifts.length > 0, show: allowedSet.has('turnos') },
+          { id: 'usuarios', step: 3, label: '3. Perfiles, Colaboradores y Activación', completed: true, show: allowedSet.has('usuarios') },
+          { id: 'equipos_instrumentos', step: 4, label: '4. Equipos, Reglas y Medidores', completed: teams.length > 0 || calibratedInstruments.length > 0, show: allowedSet.has('equipos_instrumentos') },
+          { id: 'rotaciones', step: 5, label: '5. Rotaciones de Personal', completed: effectiveShifts.length > 0, show: allowedSet.has('rotaciones') },
+        ] as Array<{ id: AdminSubTabKey; step: number; label: string; completed: boolean; show: boolean }>
+      ).filter((t) => t.show);
+
+      const controlTabs = (
+        [
+          { id: 'flags', label: 'Módulos Activos', show: allowedSet.has('flags') },
+          { id: 'branding', label: 'Identidad Visual', show: allowedSet.has('branding') },
+          { id: 'reportes', label: 'Plantillas de Reportes', show: allowedSet.has('reportes') },
+          { id: 'audit', label: 'Bitácora de Auditoría', show: allowedSet.has('audit') },
+        ] as Array<{ id: AdminSubTabKey; label: string; show: boolean }>
+      ).filter((t) => t.show);
+
+      const itTabs = (
+        [
+          { id: 'sso', label: 'Accesos Corporativos y Google Drive', show: allowedSet.has('sso') },
+          { id: 'ia', label: 'Inteligencia Artificial Propia', show: allowedSet.has('ia') },
+        ] as Array<{ id: AdminSubTabKey; label: string; show: boolean }>
+      ).filter((t) => t.show);
+
+      const completedGuidedCount = guidedSteps.filter((s) => s.completed).length;
+      const guidedPct = guidedSteps.length > 0 ? Math.round((completedGuidedCount / guidedSteps.length) * 100) : 0;
+
+      const openQualityCalendar = () => {
+        if (typeof window !== 'undefined') {
+          window.sessionStorage.setItem('esd_quality_initial_tab', 'calendario');
+        }
+        setActiveNavId('calidad');
+      };
 
       return (
         <div className="space-y-4">
-          <Card className="p-2 flex flex-wrap gap-1.5 w-fit">
-            {tabs
-              .filter((t) => t.show !== false)
-              .map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setAdminSubTab(t.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                    adminSubTab === t.id
-                      ? 'bg-[var(--token-brand-primary)] text-white'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
+          <Card className="p-4 space-y-3">
+            {guidedSteps.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                      Carril 1 · Puesta en Marcha Guiada
+                    </span>
+                    <span className="text-xs text-slate-500">Orden recomendado de izquierda a derecha</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-[11px] font-bold text-slate-700">
+                    <span>
+                      {completedGuidedCount}/{guidedSteps.length} pasos listos ({guidedPct}%)
+                    </span>
+                    <div className="w-24 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-500 transition-all"
+                        style={{ width: `${guidedPct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {guidedSteps.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setAdminSubTab(t.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+                        adminSubTab === t.id
+                          ? 'bg-[var(--token-brand-primary)] text-white shadow-sm'
+                          : 'bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          adminSubTab === t.id
+                            ? 'bg-white'
+                            : t.completed
+                              ? 'bg-emerald-500'
+                              : 'bg-amber-400'
+                        }`}
+                      />
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+              {controlTabs.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                    Carril 2 · Personalización y Control (Libre Orden)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {controlTabs.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setAdminSubTab(t.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                          adminSubTab === t.id
+                            ? 'bg-slate-900 text-white'
+                            : 'text-slate-600 bg-slate-50 border border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {itTabs.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700">
+                    Carril 3 · Conexiones y Seguridad TI (Solo TI)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {itTabs.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setAdminSubTab(t.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                          adminSubTab === t.id
+                            ? 'bg-indigo-700 text-white'
+                            : 'text-indigo-800 bg-indigo-50/70 border border-indigo-200 hover:bg-indigo-100'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           </Card>
 
           {adminSubTab === 'flags' && (
@@ -1439,16 +1553,32 @@ const WorkspaceScreen: React.FC<{
                   await revalidateWorkspace({ forceRefresh: true });
                 }}
               />
+            </div>
+          )}
+
+          {adminSubTab === 'rotaciones' && (
+            <div className="space-y-4">
               <RosterRotationsSchedulesPanel
                 plants={effectivePlants}
                 orgNodes={orgNodes}
                 shifts={effectiveShifts}
                 protocols={rawProtocols}
+                rotationsOnly
+                onOpenQualityCalendar={openQualityCalendar}
               />
             </div>
           )}
+
           {adminSubTab === 'usuarios' && (
-            <EnterpriseIamUsersHubPanel plants={effectivePlants} shifts={effectiveShifts} />
+            <div className="space-y-4">
+              <EnterpriseIamUsersHubPanel plants={effectivePlants} shifts={effectiveShifts} />
+              <AccessAndChatGovernancePanel section="ACTIVATION_PASS" />
+              <QrOnboardingGateConfigPanel
+                plants={effectivePlants}
+                shifts={effectiveShifts}
+                section="LINKS_AND_REQUESTS"
+              />
+            </div>
           )}
           {adminSubTab === 'audit' && <AuditTrailPanel />}
           {adminSubTab === 'branding' && <BrandingIdentityPanel />}
@@ -1460,36 +1590,88 @@ const WorkspaceScreen: React.FC<{
           {adminSubTab === 'ia' && <AiSecurityVaultPanel />}
 
           {adminSubTab === 'sso' && (
-            <div className="space-y-4">
-              <SsoFederationGovernancePanel
-                mappings={ssoMappings}
-                storageConfig={storageConfig}
-                triajePolicy={triajePolicy}
-                availableSites={effectivePlants}
-                onSaveMapping={async (mapping) => {
-                  const res = await repositories.admin.saveSsoGroupMapping(mapping);
-                  if (res?.success) {
-                    toast.success('Regla SSO guardada');
-                    const refreshed = await repositories.admin.getSsoGroupMappings();
-                    if (refreshed?.success) setSsoMappings(refreshed.mappings || []);
-                  }
-                }}
-                onSaveTriajePolicy={async (nextPolicy) => {
-                  if (!repositories.admin.saveTriajePolicy) return;
-                  const res = await repositories.admin.saveTriajePolicy(nextPolicy);
-                  if (res?.success && res.policy) {
-                    setTriajePolicy(res.policy);
-                    toast.success(
-                      res.policy.require_sso_for_qr_report
-                        ? 'Política InfoSec actualizada: /report ahora exige sesión SSO corporativa'
-                        : 'Política actualizada: /report permite QR firmado HMAC sin login (con rate-limiting)'
-                    );
-                  }
-                }}
-              />
-              <AccessAndChatGovernancePanel />
-              <QrOnboardingGateConfigPanel plants={effectivePlants} shifts={effectiveShifts} />
-              <GoogleWorkspaceSsoConfigCard />
+            <div className="space-y-3">
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 px-4 py-3 text-xs text-indigo-950">
+                <strong>Zona Exclusiva de TI y Seguridad:</strong> Expande solo la conexión que necesites configurar.
+                Los pases de activación sin correo y enlaces QR de piso viven ahora en el{' '}
+                <button
+                  type="button"
+                  onClick={() => setAdminSubTab('usuarios')}
+                  className="underline font-bold cursor-pointer"
+                >
+                  Paso 3 · Perfiles, Colaboradores y Activación
+                </button>
+                .
+              </div>
+
+              <details open className="group rounded-xl border border-slate-200 bg-white overflow-hidden">
+                <summary className="px-4 py-3 cursor-pointer flex items-center justify-between bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-900 select-none">
+                  <span>1. Inicio de Sesión Corporativo (Microsoft Entra ID / Google) y Resguardo de Evidencias</span>
+                  <span className="text-[11px] font-semibold text-slate-500">Clic para contraer/expandir</span>
+                </summary>
+                <div className="p-4 border-t border-slate-200">
+                  <SsoFederationGovernancePanel
+                    mappings={ssoMappings}
+                    storageConfig={storageConfig}
+                    triajePolicy={triajePolicy}
+                    availableSites={effectivePlants}
+                    onSaveMapping={async (mapping) => {
+                      const res = await repositories.admin.saveSsoGroupMapping(mapping);
+                      if (res?.success) {
+                        toast.success('Regla de acceso corporativo guardada');
+                        const refreshed = await repositories.admin.getSsoGroupMappings();
+                        if (refreshed?.success) setSsoMappings(refreshed.mappings || []);
+                      }
+                    }}
+                    onSaveTriajePolicy={async (nextPolicy) => {
+                      if (!repositories.admin.saveTriajePolicy) return;
+                      const res = await repositories.admin.saveTriajePolicy(nextPolicy);
+                      if (res?.success && res.policy) {
+                        setTriajePolicy(res.policy);
+                        toast.success(
+                          res.policy.require_sso_for_qr_report
+                            ? 'Política actualizada: el reporte por QR ahora requiere sesión corporativa'
+                            : 'Política actualizada: el reporte por QR permite envío rápido verificado sin contraseña'
+                        );
+                      }
+                    }}
+                  />
+                </div>
+              </details>
+
+              <details className="group rounded-xl border border-slate-200 bg-white overflow-hidden">
+                <summary className="px-4 py-3 cursor-pointer flex items-center justify-between bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-900 select-none">
+                  <span>2. Conexión con Google Workspace (Google Drive, Sheets, Docs y Slides)</span>
+                  <span className="text-[11px] font-semibold text-slate-500">Configuración opcional</span>
+                </summary>
+                <div className="p-4 border-t border-slate-200">
+                  <GoogleWorkspaceSsoConfigCard />
+                </div>
+              </details>
+
+              <details className="group rounded-xl border border-slate-200 bg-white overflow-hidden">
+                <summary className="px-4 py-3 cursor-pointer flex items-center justify-between bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-900 select-none">
+                  <span>3. Inicio Automático, Usuarios Sin Perfil y Alertas a Microsoft Teams / Google Chat</span>
+                  <span className="text-[11px] font-semibold text-slate-500">Configuración opcional</span>
+                </summary>
+                <div className="p-4 border-t border-slate-200">
+                  <AccessAndChatGovernancePanel section="IT_ONLY" />
+                </div>
+              </details>
+
+              <details className="group rounded-xl border border-slate-200 bg-white overflow-hidden">
+                <summary className="px-4 py-3 cursor-pointer flex items-center justify-between bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-900 select-none">
+                  <span>4. Política de Escaneo QR y Seguridad de PIN en Estación</span>
+                  <span className="text-[11px] font-semibold text-slate-500">Seguridad en piso</span>
+                </summary>
+                <div className="p-4 border-t border-slate-200">
+                  <QrOnboardingGateConfigPanel
+                    plants={effectivePlants}
+                    shifts={effectiveShifts}
+                    section="SECURITY_POLICY"
+                  />
+                </div>
+              </details>
             </div>
           )}
         </div>
@@ -1685,16 +1867,17 @@ const WorkspaceScreen: React.FC<{
     const trail: BreadcrumbSegment[] = [];
     if (activeNavId === 'admin') {
       const labels: Record<AdminSubTabKey, string> = {
-        flags: 'Módulos de la Plataforma',
-        jerarquia: 'Estructura Organizacional',
-        equipos_instrumentos: 'Equipos, Escalamiento e Instrumentos',
-        turnos: 'Turnos y Rotación Operativa',
-        usuarios: 'Colaboradores y Permisos',
-        audit: 'Bitácora de Auditoría ISO',
-        branding: 'Identidad Corporativa',
+        flags: 'Módulos Activos',
+        jerarquia: '1. Estructura y Ubicaciones',
+        equipos_instrumentos: '4. Equipos, Reglas y Medidores',
+        turnos: '2. Horarios de Turno',
+        rotaciones: '5. Rotaciones de Personal',
+        usuarios: '3. Perfiles, Colaboradores y Activación',
+        audit: 'Bitácora de Auditoría',
+        branding: 'Identidad Visual',
         reportes: 'Plantillas de Reportes',
-        ia: 'Asistente Normativo IA',
-        sso: 'Accesos Corporativos y Seguridad',
+        ia: 'Inteligencia Artificial Propia',
+        sso: 'Accesos Corporativos y Google Drive',
       };
       trail.push({ label: labels[adminSubTab] });
     }

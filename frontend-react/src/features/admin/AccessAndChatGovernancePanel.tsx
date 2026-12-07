@@ -10,7 +10,9 @@ import type {
 import { BrandIcon, Card, Switch } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 
-export const AccessAndChatGovernancePanel: React.FC = () => {
+export const AccessAndChatGovernancePanel: React.FC<{
+  section?: 'ALL' | 'ACTIVATION_PASS' | 'IT_ONLY';
+}> = ({ section = 'ALL' }) => {
   const { repositories } = useEnterpriseContext();
   const [policy, setPolicy] = useState<AuthAccessGovernancePolicyDto | null>(null);
   const [connectors, setConnectors] = useState<ChatWebhookConnectorDto[]>([]);
@@ -113,10 +115,14 @@ export const AccessAndChatGovernancePanel: React.FC = () => {
     }
   };
 
+  const showItPolicy = section === 'ALL' || section === 'IT_ONLY';
+  const showActivationPass = section === 'ALL' || section === 'ACTIVATION_PASS';
+  const showChatConnectors = section === 'ALL' || section === 'IT_ONLY';
+
   return (
     <div className="space-y-4">
       {/* 1. Política de Acceso Silencioso y Usuarios Corporativos Sin Perfil Asignado */}
-      {policy && (
+      {showItPolicy && policy && (
         <Card className="p-5 space-y-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
             <div>
@@ -226,6 +232,7 @@ export const AccessAndChatGovernancePanel: React.FC = () => {
       )}
 
       {/* 2. Generador de Pase de Activación Sin Correo (QR + Código Corto) */}
+      {showActivationPass && (
       <Card className="p-5 space-y-3 text-xs">
         <div className="border-b border-slate-200 pb-2.5">
           <h3 className="text-sm font-bold text-slate-900">
@@ -294,8 +301,10 @@ export const AccessAndChatGovernancePanel: React.FC = () => {
           </div>
         )}
       </Card>
+      )}
 
       {/* 3. Conector Opcional con Google Chat / Microsoft Teams */}
+      {showChatConnectors && (
       <Card className="p-5 space-y-4 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
           <div>
@@ -424,6 +433,7 @@ export const AccessAndChatGovernancePanel: React.FC = () => {
           })}
         </div>
       </Card>
+      )}
     </div>
   );
 };

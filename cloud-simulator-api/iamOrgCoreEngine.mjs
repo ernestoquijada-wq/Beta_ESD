@@ -520,24 +520,75 @@ export function ensureTenantIamOrgState(db) {
       const defaultNode = tenant.orgHierarchyNodes?.find((n) => n.level_depth >= 3) || null;
       const defaultTeam = tenant.workTeams?.[0] || null;
       const defaultShift = tenant.turnos?.[0] || null;
+      const secondShift = tenant.turnos?.[1] || defaultShift;
       const defaultProtocol = tenant.formularios?.[0] || null;
+      const secondProtocol = tenant.formularios?.[1] || defaultProtocol;
+      const assetIds = (tenant.activos || []).map((a) => a.id_activo);
       tenant.groupAuditSchedules =
         defaultTeam && defaultShift && defaultProtocol
           ? [
               {
                 schedule_id: 'SCH-GRP-001',
                 tenant_id: tenant.tenant_id,
-                nombre: `Ronda ${defaultTeam.nombre} · ${defaultShift.codigo}`,
+                nombre: `Verificación Técnica Rotativa · ${defaultTeam.nombre}`,
+                plan_type: 'VERIFICACION',
                 checklist_id: defaultProtocol.id_formulario,
                 checklist_nombre: defaultProtocol.nombre_formulario,
                 plant_id: defaultPlant,
                 org_node_id: defaultNode?.node_id || null,
                 org_node_path: defaultNode?.path_materialized || null,
+                all_plant: false,
+                assigned_zone_ids: defaultNode ? [defaultNode.node_id] : [],
                 work_team_id: defaultTeam.team_id,
+                assign_mode: 'EQUIPO',
+                assignee_summary: defaultTeam.nombre,
                 shift_id: defaultShift.id_turno,
+                shift_ids: secondShift && secondShift.id_turno !== defaultShift.id_turno
+                  ? [defaultShift.id_turno, secondShift.id_turno]
+                  : [defaultShift.id_turno],
                 recurrence_rule: 'PER_SHIFT',
                 days_of_week: [1, 2, 3, 4, 5],
+                exclude_holidays: true,
+                coverage_mode: 'RANDOM_NO_REPEAT',
+                random_stations_per_shift: Math.min(3, Math.max(1, assetIds.length)),
+                round_audited_asset_ids: assetIds.slice(0, Math.max(1, Math.floor(assetIds.length * 0.6))),
+                current_draw_asset_ids: assetIds.slice(0, Math.min(2, assetIds.length)),
+                round_number: 1,
+                planned_count: 24,
+                executed_count: 23,
                 window_minutes: 120,
+                activo: true,
+                updated_at: nowIso,
+              },
+              {
+                schedule_id: 'SCH-AUD-002',
+                tenant_id: tenant.tenant_id,
+                nombre: 'Auditoría de Proceso S20.20 · Planta Completa',
+                plan_type: 'AUDITORIA',
+                checklist_id: secondProtocol.id_formulario,
+                checklist_nombre: secondProtocol.nombre_formulario,
+                plant_id: defaultPlant,
+                org_node_id: null,
+                org_node_path: 'Toda la planta',
+                all_plant: true,
+                assigned_zone_ids: [],
+                work_team_id: defaultTeam.team_id,
+                assign_mode: 'PERFIL',
+                assigned_role_template_ids: ['TPL-PLANT-SUPERVISOR'],
+                assignee_summary: 'Supervisor de Planta',
+                shift_id: defaultShift.id_turno,
+                shift_ids: [defaultShift.id_turno],
+                recurrence_rule: 'WEEKLY',
+                days_of_week: [3],
+                exclude_holidays: true,
+                coverage_mode: 'FULL',
+                random_stations_per_shift: 3,
+                round_audited_asset_ids: assetIds,
+                current_draw_asset_ids: assetIds,
+                round_number: 1,
+                planned_count: 16,
+                executed_count: 15,
+                window_minutes: 180,
                 activo: true,
                 updated_at: nowIso,
               },

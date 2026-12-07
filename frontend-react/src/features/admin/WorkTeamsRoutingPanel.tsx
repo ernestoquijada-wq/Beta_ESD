@@ -13,12 +13,13 @@ import type {
 } from '../../core/types/domain';
 import { Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
+import { buildPlainSpanishRoutingSentence } from '../../../../src/domain/services/AuditPlanScheduleEngine';
 
 const FAILURE_TRIGGER_OPTIONS: Array<{ value: TeamRoutingTriggerSource; label: string }> = [
   { value: 'AUDIT_FAIL', label: 'Hallazgo o falla en Inspección / Auditoría' },
   { value: 'TRIAJE_QR', label: 'Reporte rápido mediante escaneo QR' },
-  { value: 'CAPA_OVERDUE', label: 'Acción correctiva vencida sin cierre' },
-  { value: 'SOP_GAP', label: 'Brecha de procedimiento o documentación' },
+  { value: 'CAPA_OVERDUE', label: 'Acción Correctiva (CAPA) vencida sin cierre' },
+  { value: 'SOP_GAP', label: 'Brecha en Procedimientos (SOP) o documentación' },
   { value: 'RTLS_ALERT', label: 'Salida de activo fuera de zona autorizada' },
 ];
 
@@ -338,6 +339,27 @@ export const WorkTeamsRoutingPanel: React.FC<{
                   ]}
                 />
               </div>
+            </div>
+
+            {/* Vista previa en frase natural (estilo MaintainX) */}
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 text-[11px] text-indigo-950 leading-relaxed">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 mb-1">
+                Regla activa en lenguaje claro
+              </div>
+              {buildPlainSpanishRoutingSentence({
+                triggerLabel: triggerLabelMap.get(triggerSource) || triggerSource,
+                urgencyLabel: URGENCY_OPTIONS.find((u) => u.value === severityMin)?.label || severityMin,
+                scopeLabel: coverAllPlant
+                  ? 'toda la planta'
+                  : selectedNodeIds.length > 0
+                    ? selectedNodeIds.map((id) => nodeNameMap.get(id) || id).join(', ')
+                    : 'las áreas seleccionadas',
+                teamLabel: nombre.trim() || 'este equipo',
+                hoursLimit: Number(slaHoras || 8),
+                escalateToLabel: escalationTarget
+                  ? teams.find((t) => t.team_id === escalationTarget)?.nombre || 'Gerencia de Calidad / Planta'
+                  : 'Gerencia de Calidad / Planta',
+              })}
             </div>
           </div>
 

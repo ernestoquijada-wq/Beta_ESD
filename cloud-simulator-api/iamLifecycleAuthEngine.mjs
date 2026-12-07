@@ -932,29 +932,80 @@ export function saveGroupAuditScheduleRecord(tenant, payload) {
   tenant.groupAuditSchedules = Array.isArray(tenant.groupAuditSchedules) ? tenant.groupAuditSchedules : [];
   const nombre = String(payload?.nombre || '').trim();
   const checklistId = String(payload?.checklist_id || '').trim();
-  const workTeamId = String(payload?.work_team_id || '').trim();
-  const shiftId = String(payload?.shift_id || '').trim();
+  const assignMode = ['PERFIL', 'EQUIPO', 'PERSONA'].includes(String(payload?.assign_mode || '').toUpperCase())
+    ? String(payload.assign_mode).toUpperCase()
+    : 'EQUIPO';
+  const assignedRoleIds = Array.isArray(payload?.assigned_role_template_ids)
+    ? payload.assigned_role_template_ids.map((v) => String(v || '').trim()).filter(Boolean)
+    : [];
+  const assignedEmps = Array.isArray(payload?.assigned_employee_numbers)
+    ? payload.assigned_employee_numbers.map((v) => String(v || '').trim()).filter(Boolean)
+    : [];
+  const fallbackTeam =
+    assignMode !== 'EQUIPO' && (assignedRoleIds.length > 0 || assignedEmps.length > 0)
+      ? tenant.workTeams?.[0]?.team_id || 'TEAM-GENERAL'
+      : '';
+  const workTeamId = String(payload?.work_team_id || fallbackTeam).trim();
+  const shiftIds = Array.isArray(payload?.shift_ids) && payload.shift_ids.length > 0
+    ? payload.shift_ids.map((s) => String(s || '').trim()).filter(Boolean)
+    : payload?.shift_id
+      ? [String(payload.shift_id).trim()]
+      : [];
+  const shiftId = shiftIds[0] || '';
   if (!nombre || !checklistId || !workTeamId || !shiftId) {
-    return { success: false, error: 'Nombre, Checklist, Grupo Operativo y Turno son obligatorios.' };
+    return { success: false, error: 'Nombre, Lista de Verificación, Responsable y Turno son obligatorios.' };
   }
   const schId = String(payload?.schedule_id || `SCH-GRP-${Date.now().toString().slice(-4)}`).trim();
   const protocol = (tenant.formularios || []).find((f) => f.id_formulario === checklistId);
-  const node = payload?.org_node_id
-    ? (tenant.orgHierarchyNodes || []).find((n) => n.node_id === payload.org_node_id)
+  const assignedZoneIds = Array.isArray(payload?.assigned_zone_ids)
+    ? payload.assigned_zone_ids.map((z) => String(z || '').trim()).filter(Boolean)
+    : payload?.org_node_id
+      ? [String(payload.org_node_id).trim()]
+      : [];
+  const firstZoneId = assignedZoneIds[0] || payload?.org_node_id || null;
+  const node = firstZoneId
+    ? (tenant.orgHierarchyNodes || []).find((n) => n.node_id === firstZoneId)
     : null;
+  const planType = String(payload?.plan_type || '').toUpperCase() === 'AUDITORIA' ? 'AUDITORIA' : 'VERIFICACION';
+  const coverageMode =
+    String(payload?.coverage_mode || '').toUpperCase() === 'RANDOM_NO_REPEAT'
+      ? 'RANDOM_NO_REPEAT'
+      : 'FULL';
+  const existing = tenant.groupAuditSchedules.find((s) => s.schedule_id === schId);
   const rec = {
     schedule_id: schId,
     tenant_id: tenant.tenant_id,
     nombre,
+    plan_type: planType,
     checklist_id: checklistId,
     checklist_nombre: protocol?.nombre_formulario || checklistId,
     plant_id: String(payload?.plant_id || node?.id_planta_ref || tenant.plantas?.[0]?.id_planta || 'PLT-AZT-01').trim(),
-    org_node_id: node?.node_id || payload?.org_node_id || null,
+    org_node_id: node?.node_id || firstZoneId || null,
     org_node_path: node?.path_materialized || null,
+    all_plant: payload?.all_plant === true,
+    assigned_zone_ids: assignedZoneIds,
     work_team_id: workTeamId,
+    assign_mode: assignMode,
+    assigned_role_template_ids: assignedRoleIds,
+    assigned_employee_numbers: assignedEmps,
+    assignee_summary: String(payload?.assignee_summary || '').trim() || undefined,
     shift_id: shiftId,
+    shift_ids: shiftIds,
     recurrence_rule: payload?.recurrence_rule || 'PER_SHIFT',
+    custom_interval_days: payload?.custom_interval_days ? Math.max(1, Number(payload.custom_interval_days)) : undefined,
     days_of_week: Array.isArray(payload?.days_of_week) ? payload.days_of_week.map(Number) : [1, 2, 3, 4, 5],
+    exclude_holidays: payload?.exclude_holidays !== false,
+    coverage_mode: coverageMode,
+    random_stations_per_shift: Math.max(1, Number(payload?.random_stations_per_shift || 3)),
+    round_audited_asset_ids: Array.isArray(payload?.round_audited_asset_ids)
+      ? payload.round_audited_asset_ids
+      : existing?.round_audited_asset_ids || [],
+    current_draw_asset_ids: Array.isArray(payload?.current_draw_asset_ids)
+      ? payload.current_draw_asset_ids
+      : existing?.current_draw_asset_ids || [],
+    round_number: Number(payload?.round_number || existing?.round_number || 1),
+    planned_count: typeof payload?.planned_count === 'number' ? payload.planned_count : existing?.planned_count,
+    executed_count: typeof payload?.executed_count === 'number' ? payload.executed_count : existing?.executed_count,
     window_minutes: Math.max(15, Number(payload?.window_minutes || 120)),
     activo: payload?.activo !== false,
     updated_at: new Date().toISOString(),

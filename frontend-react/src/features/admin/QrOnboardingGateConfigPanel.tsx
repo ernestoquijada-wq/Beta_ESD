@@ -18,7 +18,8 @@ import { QR_GATE_MODE_CATALOG } from '../../../../src/domain/services/Enterprise
 export const QrOnboardingGateConfigPanel: React.FC<{
   plants: WorkspacePlantCatalogItem[];
   shifts: PlantShiftDto[];
-}> = ({ plants, shifts }) => {
+  section?: 'ALL' | 'LINKS_AND_REQUESTS' | 'SECURITY_POLICY';
+}> = ({ plants, shifts, section = 'ALL' }) => {
   const { repositories } = useEnterpriseContext();
   const [policy, setPolicy] = useState<QrOnboardingGatePolicyDto | null>(null);
   const [links, setLinks] = useState<SelfRegistrationLinkDto[]>([]);
@@ -59,7 +60,7 @@ export const QrOnboardingGateConfigPanel: React.FC<{
       const res = await repositories.iamOrg.saveQrGatePolicy(policy);
       if (res?.success && res.qr_gate_policy) {
         setPolicy(res.qr_gate_policy);
-        toast.success('Política QR Smart Onboarding Gate y Blindaje Kiosco guardada');
+        toast.success('Política de acceso por escaneo QR y seguridad en estación guardada');
       }
     } finally {
       setSaving(false);
@@ -91,7 +92,7 @@ export const QrOnboardingGateConfigPanel: React.FC<{
     if (res?.success) {
       toast.success(
         decision === 'APPROVE'
-          ? `Colaborador ${req.employee_number} aprobado y activado con Plantilla RBAC`
+          ? `Colaborador ${req.employee_number} aprobado y activado con Perfil de Permisos`
           : `Solicitud ${req.employee_number} rechazada`
       );
       await loadAll();
@@ -102,9 +103,12 @@ export const QrOnboardingGateConfigPanel: React.FC<{
 
   const pendingRequests = requests.filter((r) => r.status === 'PENDING');
   const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5174';
+  const showSecurityPolicy = section === 'ALL' || section === 'SECURITY_POLICY';
+  const showLinksAndRequests = section === 'ALL' || section === 'LINKS_AND_REQUESTS';
 
   return (
     <div className="space-y-4">
+      {showSecurityPolicy && (
       <Card className="p-5 space-y-4">
         <div className="border-b border-slate-200 pb-3">
           <h3 className="text-sm font-bold text-slate-900">
@@ -204,7 +208,9 @@ export const QrOnboardingGateConfigPanel: React.FC<{
           </button>
         </form>
       </Card>
+      )}
 
+      {showLinksAndRequests && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
         <Card className="lg:col-span-6 p-4 space-y-3">
           <div className="font-bold text-slate-900">Enlaces / QR de Auto-Registro por Planta y Turno</div>
@@ -331,6 +337,7 @@ export const QrOnboardingGateConfigPanel: React.FC<{
           )}
         </Card>
       </div>
+      )}
     </div>
   );
 };

@@ -65,7 +65,7 @@ export const UsersRbacPanel: React.FC<{ plants: WorkspacePlantCatalogItem[] }> =
         activo: true,
       });
       if (res?.success) {
-        toast.success(res.message || 'Usuario RBAC guardado');
+        toast.success(res.message || 'Colaborador guardado');
         setEmail('');
         setNombre('');
         await loadUsers();
@@ -79,8 +79,8 @@ export const UsersRbacPanel: React.FC<{ plants: WorkspacePlantCatalogItem[] }> =
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
       <Card className="lg:col-span-5 p-4 space-y-3">
         <div>
-          <h3 className="text-sm font-bold text-slate-900">Alta / Edición de Usuario RBAC</h3>
-          <p className="text-xs text-slate-500">Asigna rol operativo y alcance de planta (RLS).</p>
+          <h3 className="text-sm font-bold text-slate-900">Alta / Edición de Colaborador</h3>
+          <p className="text-xs text-slate-500">Asigna perfil de permisos y alcance de planta.</p>
         </div>
         <form onSubmit={handleSave} className="space-y-3 text-xs">
           <div>
@@ -106,7 +106,7 @@ export const UsersRbacPanel: React.FC<{ plants: WorkspacePlantCatalogItem[] }> =
           </div>
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Rol RBAC</label>
+              <label className="block font-bold text-slate-700 mb-1">Perfil de Permisos</label>
               <EnterpriseSelect
                 value={rol}
                 onChange={(v) => setRol(v as CorporateRole)}
@@ -124,7 +124,7 @@ export const UsersRbacPanel: React.FC<{ plants: WorkspacePlantCatalogItem[] }> =
                 value={idPlanta}
                 onChange={(v) => setIdPlanta(v)}
                 options={[
-                  { value: 'GLOBAL', label: 'GLOBAL (Todas)', badge: 'MULTI', badgeTone: 'blue' },
+                  { value: 'GLOBAL', label: 'Todas las Plantas', badge: 'MULTI', badgeTone: 'blue' },
                   ...plants.map((pl) => ({ value: pl.id_planta, label: pl.nombre_planta, meta: pl.id_planta })),
                 ]}
               />
@@ -135,7 +135,7 @@ export const UsersRbacPanel: React.FC<{ plants: WorkspacePlantCatalogItem[] }> =
             disabled={saving}
             className="w-full py-2 rounded-lg bg-[var(--token-brand-primary)] text-white font-bold cursor-pointer disabled:opacity-50"
           >
-            {saving ? 'Guardando...' : 'Guardar Usuario RBAC'}
+            {saving ? 'Guardando...' : 'Guardar Colaborador'}
           </button>
         </form>
       </Card>
@@ -307,7 +307,7 @@ export const BrandingIdentityPanel: React.FC = () => {
       });
       if (res?.success) {
         setBrandColor(color);
-        toast.success('Identidad White-Label guardada');
+        toast.success('Identidad visual de la empresa guardada');
         await revalidateWorkspace({ forceRefresh: true });
       }
     } finally {
@@ -318,8 +318,8 @@ export const BrandingIdentityPanel: React.FC = () => {
   return (
     <Card className="p-5 max-w-2xl space-y-4">
       <div>
-        <h3 className="text-sm font-bold text-slate-900">Identidad Corporativa &amp; Tema (White-Label)</h3>
-        <p className="text-xs text-slate-500">Personaliza tokens de marca, color primario y modo visual sin recargar.</p>
+        <h3 className="text-sm font-bold text-slate-900">Identidad Visual y Tema de la Empresa</h3>
+        <p className="text-xs text-slate-500">Personaliza el nombre de tu portal, color corporativo y modo visual al instante.</p>
       </div>
       <form onSubmit={handleSave} className="space-y-4 text-xs">
         <div>
@@ -493,7 +493,7 @@ export const AiSecurityVaultPanel: React.FC = () => {
               </p>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-[11px] font-bold shrink-0">
-              {govPolicy.byom_enabled ? `BYOM: ${govPolicy.byom_provider_type}` : 'Motor Gestionado SaaS'}
+              {govPolicy.byom_enabled ? `Modelo Propio: ${govPolicy.byom_provider_type}` : 'Motor Incluido'}
             </span>
           </div>
 
@@ -553,9 +553,9 @@ export const AiSecurityVaultPanel: React.FC = () => {
 
                 <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 p-3">
                   <div>
-                    <div className="font-bold text-slate-900">Modo Estricto Solo SOPs Internos (Nivel 1)</div>
+                    <div className="font-bold text-slate-900">Responder solo con Procedimientos (SOP) Internos</div>
                     <div className="text-[11px] text-slate-500">
-                      Restringe respuestas cuando no exista un procedimiento N1 indexado para tu empresa.
+                      Restringe respuestas cuando no exista un procedimiento interno autorizado para tu empresa.
                     </div>
                   </div>
                   <Switch
@@ -568,9 +568,9 @@ export const AiSecurityVaultPanel: React.FC = () => {
               <div className="lg:col-span-6 space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <div className="font-bold text-slate-900">BYOM — Conectar Endpoint / Modelo Propio</div>
+                    <div className="font-bold text-slate-900">Conectar Modelo de IA Propio de tu Empresa</div>
                     <div className="text-[11px] text-slate-500">
-                      Usa tu propia instancia (Azure OpenAI, Bedrock, Gemini, OpenAI, Anthropic o vLLM privado HTTPS).
+                      Conecta tu propia cuenta corporativa (Azure OpenAI, Bedrock, Gemini, OpenAI, Anthropic o servidor privado HTTPS).
                     </div>
                   </div>
                   <Switch
@@ -581,7 +581,7 @@ export const AiSecurityVaultPanel: React.FC = () => {
 
                 <div className={govPolicy.byom_enabled ? 'space-y-3' : 'space-y-3 opacity-50 pointer-events-none'}>
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Proveedor BYOM</label>
+                    <label className="block font-bold text-slate-700 mb-1">Proveedor de IA</label>
                     <EnterpriseSelect
                       searchable={false}
                       value={govPolicy.byom_provider_type || ''}
@@ -595,13 +595,13 @@ export const AiSecurityVaultPanel: React.FC = () => {
                       options={AI_PROVIDER_CATALOG.map((p) => ({
                         value: p.provider,
                         label: p.label,
-                        meta: p.requiresEndpointUrl ? 'Requiere URL HTTPS' : 'API Gestionada',
+                        meta: p.requiresEndpointUrl ? 'Requiere dirección HTTPS' : 'Servicio gestionado',
                       }))}
                     />
                   </div>
 
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Identificador de Modelo (model_id)</label>
+                    <label className="block font-bold text-slate-700 mb-1">Nombre / Identificador del Modelo</label>
                     <input
                       type="text"
                       value={govPolicy.byom_model_id || ''}
@@ -612,7 +612,7 @@ export const AiSecurityVaultPanel: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Endpoint URL Privado (HTTPS · Anti-SSRF)</label>
+                    <label className="block font-bold text-slate-700 mb-1">Dirección Segura de Conexión (HTTPS)</label>
                     <input
                       type="url"
                       value={govPolicy.byom_endpoint_url || ''}
@@ -624,7 +624,7 @@ export const AiSecurityVaultPanel: React.FC = () => {
 
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">
-                      Credencial API BYOM (cifrada KMS · nunca se retorna en texto plano)
+                      Clave de Acceso Cifrada (nunca se vuelve a mostrar en texto plano)
                     </label>
                     <input
                       type="password"
@@ -632,8 +632,8 @@ export const AiSecurityVaultPanel: React.FC = () => {
                       onChange={(e) => setByomRawKey(e.target.value)}
                       placeholder={
                         govPolicy.byom_has_api_key
-                          ? `Configurada (${govPolicy.byom_api_key_masked}) — escribe para rotar`
-                          : 'Pega aquí tu API Key o Bearer Token'
+                          ? `Configurada (${govPolicy.byom_api_key_masked}) — escribe para reemplazar`
+                          : 'Pega aquí tu clave de acceso'
                       }
                       className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs"
                     />
@@ -648,7 +648,7 @@ export const AiSecurityVaultPanel: React.FC = () => {
                 disabled={savingGov}
                 className="px-4 py-2 rounded-lg bg-[var(--token-brand-primary)] text-white font-bold cursor-pointer disabled:opacity-50"
               >
-                {savingGov ? 'Guardando Gobernanza IA...' : 'Guardar Gobernanza IA & BYOM'}
+                {savingGov ? 'Guardando configuración...' : 'Guardar Configuración del Asistente IA'}
               </button>
             </div>
           </form>
@@ -658,15 +658,15 @@ export const AiSecurityVaultPanel: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <Card className="lg:col-span-6 p-4 space-y-3">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Bóveda API Key Local (Fallback Demo)</h3>
+            <h3 className="text-sm font-bold text-slate-900">Llave de Respaldo Local para Pruebas</h3>
             <p className="text-xs text-slate-500">
-              Conecta una llave de inferencia local si operas en modo simulador offline. Sin llave, opera el motor determinístico S20.20.
+              Opcional para entornos de prueba sin conexión corporativa. Sin llave, opera el motor normativo local S20.20.
             </p>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs flex items-center justify-between">
             <span>Estado actual:</span>
             <span className={`font-mono font-bold ${apiStatus?.hasKey ? 'text-emerald-700' : 'text-amber-700'}`}>
-              {apiStatus?.hasKey ? `Activa (${apiStatus.maskedKey} · ${apiStatus.source})` : 'Sin API Key (Modo Local S20.20)'}
+              {apiStatus?.hasKey ? `Activa (${apiStatus.maskedKey} · ${apiStatus.source})` : 'Sin llave (Motor Normativo Local S20.20)'}
             </span>
           </div>
           <form onSubmit={handleSaveKey} className="flex gap-2">
@@ -674,7 +674,7 @@ export const AiSecurityVaultPanel: React.FC = () => {
               type="password"
               value={newKey}
               onChange={(e) => setNewKey(e.target.value)}
-              placeholder="API Key..."
+              placeholder="Clave de respaldo..."
               className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
             />
             <button
@@ -682,14 +682,14 @@ export const AiSecurityVaultPanel: React.FC = () => {
               disabled={saving || !newKey.trim()}
               className="px-4 py-2 rounded-lg bg-[var(--token-brand-primary)] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
             >
-              {saving ? '...' : 'Guardar Key'}
+              {saving ? '...' : 'Guardar Clave'}
             </button>
           </form>
         </Card>
 
         <Card className="lg:col-span-6 p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900">Analítica y Sentimiento del Copiloto</h3>
+            <h3 className="text-sm font-bold text-slate-900">Uso y Calidad de Respuestas del Asistente IA</h3>
             <button type="button" onClick={loadAll} className="text-xs font-semibold text-[var(--token-brand-primary)] hover:underline cursor-pointer">
               Actualizar
             </button>
@@ -709,7 +709,7 @@ export const AiSecurityVaultPanel: React.FC = () => {
             </div>
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5">
               <div className="text-lg font-extrabold text-amber-700">{stats?.knowledgeGaps ?? 0}</div>
-              <div className="text-[10px] text-amber-700">Knowledge Gaps</div>
+              <div className="text-[10px] text-amber-700">Sin Procedimiento (SOP)</div>
             </div>
           </div>
         </Card>
@@ -717,7 +717,7 @@ export const AiSecurityVaultPanel: React.FC = () => {
 
       <Card className="overflow-hidden">
         <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-700">
-          Historial de Conversaciones IA (DB_IA_Logs · últimos {logs.length})
+          Historial de Consultas del Asistente IA (últimas {logs.length})
         </div>
         {logs.length === 0 ? (
           <div className="p-6 text-xs text-slate-500 text-center">

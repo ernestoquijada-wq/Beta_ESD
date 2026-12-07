@@ -63,13 +63,13 @@ export const TENANT_ROLE_METADATA: Record<
 > = {
   CLIENT_ADMIN: {
     label: 'CLIENT_ADMIN · Administrador General Empresa',
-    scope: 'Acceso total a los 10 módulos de configuración del Tenant Plane y Facturación',
-    allowedAdminTabs: ['flags', 'jerarquia', 'equipos_instrumentos', 'turnos', 'usuarios', 'audit', 'branding', 'reportes', 'ia', 'sso'],
+    scope: 'Acceso total a los módulos de configuración de la empresa y suscripción',
+    allowedAdminTabs: ['flags', 'jerarquia', 'equipos_instrumentos', 'turnos', 'rotaciones', 'usuarios', 'audit', 'branding', 'reportes', 'ia', 'sso'],
   },
   ADMIN: {
     label: 'ADMIN · Administrador Corporativo',
-    scope: 'Acceso completo a configuración, SSO, plantillas, usuarios y operación',
-    allowedAdminTabs: ['flags', 'jerarquia', 'equipos_instrumentos', 'turnos', 'usuarios', 'audit', 'branding', 'reportes', 'ia', 'sso'],
+    scope: 'Acceso completo a configuración, accesos corporativos, plantillas, usuarios y operación',
+    allowedAdminTabs: ['flags', 'jerarquia', 'equipos_instrumentos', 'turnos', 'rotaciones', 'usuarios', 'audit', 'branding', 'reportes', 'ia', 'sso'],
   },
   ADMIN_SSO_TI: {
     label: 'ADMIN_SSO_TI · Admin TI, SSO & Seguridad',
@@ -88,8 +88,8 @@ export const TENANT_ROLE_METADATA: Record<
   },
   ADMIN_PLANTA: {
     label: 'ADMIN_PLANTA · Admin Planta y Topología',
-    scope: 'Configura Jerarquía, Secuencias por Sede, Turnos, Inventario y Etiquetas N-Up',
-    allowedAdminTabs: ['jerarquia', 'turnos', 'equipos_instrumentos'],
+    scope: 'Configura Jerarquía, Secuencias por Sede, Turnos, Rotaciones, Inventario y Etiquetas N-Up',
+    allowedAdminTabs: ['jerarquia', 'turnos', 'rotaciones', 'equipos_instrumentos'],
   },
   AUDITOR_EXTERNO: {
     label: 'AUDITOR_EXTERNO · Auditor ISO / ANSI (Solo Lectura)',
@@ -116,7 +116,7 @@ export const TENANT_ROLE_METADATA: Record<
 export function resolveAllowedAdminTabsForRole(role: string | null | undefined): ReadonlyArray<string> {
   const upper = String(role || '').trim().toUpperCase();
   if (upper === 'SAAS_OWNER' || upper === 'CLIENT_ADMIN' || upper === 'ADMIN') {
-    return ['flags', 'jerarquia', 'equipos_instrumentos', 'turnos', 'usuarios', 'audit', 'branding', 'reportes', 'ia', 'sso'];
+    return ['flags', 'jerarquia', 'equipos_instrumentos', 'turnos', 'rotaciones', 'usuarios', 'audit', 'branding', 'reportes', 'ia', 'sso'];
   }
   return TENANT_ROLE_METADATA[upper]?.allowedAdminTabs || [];
 }
