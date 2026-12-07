@@ -97,6 +97,9 @@ import { PolymorphicTopologyPanel } from './features/admin/PolymorphicTopologyPa
 import { WorkTeamsRoutingPanel } from './features/admin/WorkTeamsRoutingPanel';
 import { EnterpriseIamUsersHubPanel } from './features/admin/EnterpriseIamUsersHubPanel';
 import { QrOnboardingGateConfigPanel } from './features/admin/QrOnboardingGateConfigPanel';
+import { AccessAndChatGovernancePanel } from './features/admin/AccessAndChatGovernancePanel';
+import { InternalTeamChatDrawer } from './features/chat/InternalTeamChatDrawer';
+import { UNASSIGNED_BASIC_BANNER_STORAGE_KEY } from './features/workspace/EmployeeWebAuthModal';
 import { RosterRotationsSchedulesPanel } from './features/admin/RosterRotationsSchedulesPanel';
 import { ReportTemplatesConfigPanel } from './features/admin/ReportTemplatesConfigPanel';
 import { TeamsAndInstrumentsPanel } from './features/admin/TeamsAndInstrumentsPanel';
@@ -197,6 +200,21 @@ const WorkspaceScreen: React.FC<{
 
   const [activeNavId, setActiveNavId] = useState<string>(initialNavFromUrl.nav);
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatInitialChannel, setChatInitialChannel] = useState<'ADMIN_DIRECT' | 'WORK_TEAM' | 'CORRECTIVE_ACTION'>('ADMIN_DIRECT');
+  const [chatInitialTicketId, setChatInitialTicketId] = useState<string | undefined>(undefined);
+  const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
+  const [unassignedBanner, setUnassignedBanner] = useState<{
+    nombre?: string;
+    message?: string;
+  } | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(UNASSIGNED_BASIC_BANNER_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
   const [selectedKioskAssetId, setSelectedKioskAssetId] = useState<string | undefined>(initialNavFromUrl.asset);
   const [selectedKioskMode, setSelectedKioskMode] = useState<InspectionExecutionMode | undefined>(undefined);
 
@@ -306,6 +324,12 @@ const WorkspaceScreen: React.FC<{
     const isRestrictedControlStaff = isControlPlaneRole(roleUpper) && normalizeControlPlaneRole(roleUpper) !== 'SAAS_OWNER';
     if (isRestrictedControlStaff) {
       await loadNoCodeRuntime();
+      repositories.accessChat
+        .listChatThreads()
+        .then((chatRes) => {
+          if (chatRes?.success) setUnreadChatCount(chatRes.unread_total || 0);
+        })
+        .catch(() => {});
       return;
     }
     try {
@@ -332,6 +356,12 @@ const WorkspaceScreen: React.FC<{
           : Promise.resolve(null),
       ]);
       await loadNoCodeRuntime();
+      repositories.accessChat
+        .listChatThreads()
+        .then((chatRes) => {
+          if (chatRes?.success) setUnreadChatCount(chatRes.unread_total || 0);
+        })
+        .catch(() => {});
 
       if (dashRes?.success) {
         setRawStations(dashRes.activos || []);
@@ -1090,7 +1120,24 @@ const WorkspaceScreen: React.FC<{
     if (activeNavId === 'capa') {
       if (certifyingTicket) {
         return (
-          <CapaWorkItemView
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-2 text-xs">
+              <span className="font-semibold text-sky-950">
+                Seguimiento colaborativo de <strong>{certifyingTicket.id_ticket}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setChatInitialChannel('CORRECTIVE_ACTION');
+                  setChatInitialTicketId(certifyingTicket.id_ticket);
+                  setChatOpen(true);
+                }}
+                className="px-3 py-1 rounded-lg bg-[var(--token-brand-primary)] text-white font-bold text-[11px] cursor-pointer"
+              >
+                Abrir Mensajes del Equipo
+              </button>
+            </div>
+            <CapaWorkItemView
             ticket={certifyingTicket}
             rcaSuggestions={rcaByTicket[certifyingTicket.id_ticket] || []}
             matchedSop={matchedSopByTicket[certifyingTicket.id_ticket] || null}
@@ -1159,6 +1206,7 @@ const WorkspaceScreen: React.FC<{
               }
             }}
           />
+          </div>
         );
       }
 
@@ -1432,6 +1480,7 @@ const WorkspaceScreen: React.FC<{
                   }
                 }}
               />
+              <AccessAndChatGovernancePanel />
               <QrOnboardingGateConfigPanel plants={effectivePlants} shifts={effectiveShifts} />
               <GoogleWorkspaceSsoConfigCard />
             </div>
@@ -1678,9 +1727,21 @@ const WorkspaceScreen: React.FC<{
         onOpenBillingAdmin={() => {
           setActiveNavId('billing');
         }}
+        onOpenAdminChat={() => {
+          setChatInitialChannel('ADMIN_DIRECT');
+          setChatInitialTicketId(undefined);
+          setChatOpen(true);
+        }}
         topBarActions={
           <LocalCloudToolbar
             showCopilotButton={copilotEnabled}
+            unreadChatCount={unreadChatCount}
+            onOpenChat={() => {
+              setChatInitialChannel('ADMIN_DIRECT');
+              setChatInitialTicketId(undefined);
+              setChatOpen(true);
+            }}
+            onOpenQuickFailureReport={() => navigateToReportRoute('/report')}
             onOpenCopilot={() => {
               if (!copilotEnabled) {
                 toast.warning('El Asistente Normativo IA está pausado en la configuración de módulos.');
@@ -1698,8 +1759,52 @@ const WorkspaceScreen: React.FC<{
           />
         }
       >
+        {unassignedBanner && (
+          <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+            <div>
+              <strong>Perfil de Permisos pendiente de asignación</strong> ·{' '}
+              {unassignedBanner.message ||
+                'Puedes consultar información y levantar reportes rápidos de falla mientras el Administrador activa tu perfil.'}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setChatInitialChannel('ADMIN_DIRECT');
+                  setChatOpen(true);
+                }}
+                className="px-3 py-1 rounded-lg bg-amber-900 text-white font-bold text-[11px] cursor-pointer"
+              >
+                Enviar mensaje al Administrador
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sessionStorage.removeItem(UNASSIGNED_BASIC_BANNER_STORAGE_KEY);
+                  setUnassignedBanner(null);
+                }}
+                className="text-amber-800 hover:underline text-[11px] font-semibold cursor-pointer"
+              >
+                Ocultar
+              </button>
+            </div>
+          </div>
+        )}
         {renderMainContent()}
       </EnterpriseAppShell>
+
+      <InternalTeamChatDrawer
+        open={chatOpen}
+        initialChannel={chatInitialChannel}
+        initialTicketId={chatInitialTicketId}
+        plants={effectivePlants}
+        areas={effectiveAreas}
+        onClose={() => setChatOpen(false)}
+        onAccessResolved={async () => {
+          await loadDomainData();
+          await revalidateWorkspace({ forceRefresh: true });
+        }}
+      />
 
       <AgenticCopilotDrawer
         open={copilotOpen}

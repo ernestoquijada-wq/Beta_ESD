@@ -411,6 +411,17 @@ export function createEnterpriseRepositoryContainer(): {
       activateEmployeeWebCredentials: (payload) => adapter.invoke('activateEmployeeWebCredentials', [payload]),
       authenticateWebByEmployeeNumber: (payload) => adapter.invoke('authenticateWebByEmployeeNumber', [payload]),
       verifyEmployeeStepUpMfa: (payload) => adapter.invoke('verifyEmployeeStepUpMfa', [payload])
+    },
+    accessChat: {
+      getAccessGovernancePolicy: () => adapter.invoke('getAccessGovernancePolicy', [], { silent: true }),
+      saveAccessGovernancePolicy: (payload) => adapter.invoke('saveAccessGovernancePolicy', [payload]),
+      listChatThreads: (filters) => adapter.invoke('listInternalChatThreads', [filters || {}], { silent: true }),
+      openOrCreateChatThread: (payload) => adapter.invoke('openOrCreateChatThread', [payload]),
+      postChatMessage: (payload) => adapter.invoke('postInternalChatMessage', [payload]),
+      resolveAccessFromChat: (payload) => adapter.invoke('resolveAccessFromChatThread', [payload]),
+      getChatConnectorsConfig: () => adapter.invoke('getChatConnectorsConfig', [], { silent: true }),
+      saveChatConnectorsConfig: (payload) => adapter.invoke('saveChatConnectorsConfig', [payload]),
+      testChatConnectorWebhook: (provider) => adapter.invoke('testChatConnectorWebhook', [provider])
     }
   };
 

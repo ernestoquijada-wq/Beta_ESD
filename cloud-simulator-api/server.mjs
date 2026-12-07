@@ -214,6 +214,14 @@ import {
   dispatchDomainAreaConfigRpc,
   ensureControlPlaneDomainConfigState
 } from './controlPlaneDomainConfigEngine.mjs';
+import {
+  completeTempPinSetup,
+  dispatchAccessChatRpcOperation,
+  ensureAccessChatState,
+  openOrCreateChatThread,
+  performDualAccessLogin,
+  submitGuidedAccessRequest
+} from './accessChatEngine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '.data');
@@ -3588,6 +3596,13 @@ async function handleRpcOperation(db, operation, args, ctx) {
         }
         return domainDispatched.result;
       }
+      const accessChatDispatched = dispatchAccessChatRpcOperation(db, tenant, session, operation, args);
+      if (accessChatDispatched) {
+        if (accessChatDispatched.persist) {
+          saveDatabase(db);
+        }
+        return accessChatDispatched.result;
+      }
       return { success: false, error: `Operación RPC Cloud no implementada: '${operation}'.` };
     }
   }
@@ -3741,6 +3756,63 @@ const server = http.createServer(async (req, res) => {
       const tenant = db.tenants[body.tenant_id] || Object.values(db.tenants)[0];
       const resLogin = authenticateWebByEmployeeNumber(tenant, body, issueJwtForPersona);
       sendJson(res, resLogin.success ? 200 : 401, resLogin);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/auth/dual-login') {
+      const body = await readJsonBody(req);
+      const tenant = db.tenants[body.tenant_id] || Object.values(db.tenants)[0];
+      ensureAccessChatState(tenant);
+      const resDual = performDualAccessLogin(tenant, body, issueJwtForPersona);
+      saveDatabase(db);
+      sendJson(res, resDual.success ? 200 : 401, resDual);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/auth/temp-pin-setup') {
+      const body = await readJsonBody(req);
+      const tenant = db.tenants[body.tenant_id] || Object.values(db.tenants)[0];
+      const resPin = completeTempPinSetup(tenant, body, issueJwtForPersona);
+      if (resPin.success) saveDatabase(db);
+      sendJson(res, resPin.success ? 200 : 400, resPin);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/auth/request-access') {
+      const body = await readJsonBody(req);
+      const tenant = db.tenants[body.tenant_id] || Object.values(db.tenants)[0];
+      const resReq = submitGuidedAccessRequest(tenant, body);
+      if (resReq.success) saveDatabase(db);
+      sendJson(res, resReq.success ? 200 : 400, resReq);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/chat/admin-direct') {
+      const body = await readJsonBody(req);
+      const tenant = db.tenants[body.tenant_id] || Object.values(db.tenants)[0];
+      const resThread = openOrCreateChatThread(
+        tenant,
+        {
+          channel_type: 'ADMIN_DIRECT',
+          plant_id: body.plant_id || null,
+          plant_name: body.plant_name || null,
+          area_id: body.area_id || null,
+          area_name: body.area_name || null,
+          request_id: body.request_id || null,
+          subject_employee_number: body.employee_number || null,
+          subject_user_name: body.nombre || 'Colaborador',
+          subject_user_email: body.email || null,
+          initial_message: body.message || ''
+        },
+        {
+          nombre: body.nombre || 'Colaborador',
+          employee_number: body.employee_number || null,
+          email: body.email || null,
+          role_label: 'Solicitud de acceso'
+        }
+      );
+      if (resThread.success) saveDatabase(db);
+      sendJson(res, resThread.success ? 200 : 400, resThread);
       return;
     }
 

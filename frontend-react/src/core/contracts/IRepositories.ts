@@ -171,6 +171,12 @@ import {
   DomainStaffMemberDto,
   DomainWorkGroupDto,
   SupportDomainRulesDto,
+  AuthAccessGovernancePolicyDto,
+  InternalChatChannelType,
+  InternalChatAttachmentDto,
+  InternalChatThreadDto,
+  ChatConnectorsConfigDto,
+  ChatWebhookConnectorDto,
 } from '../types/domain';
 
 /**
@@ -1159,6 +1165,89 @@ export interface IIamOrgRepository {
   }): Promise<EmployeeStepUpMfaResult>;
 }
 
+export interface IAccessChatRepository {
+  getAccessGovernancePolicy(): Promise<{
+    success: boolean;
+    policy?: AuthAccessGovernancePolicyDto;
+    error?: string;
+  }>;
+  saveAccessGovernancePolicy(payload: Partial<AuthAccessGovernancePolicyDto>): Promise<{
+    success: boolean;
+    policy?: AuthAccessGovernancePolicyDto;
+    error?: string;
+  }>;
+  listChatThreads(filters?: {
+    channel_type?: InternalChatChannelType;
+    ticket_id?: string;
+    team_id?: string;
+    request_id?: string;
+  }): Promise<{
+    success: boolean;
+    threads: InternalChatThreadDto[];
+    unread_total: number;
+    error?: string;
+  }>;
+  openOrCreateChatThread(payload: {
+    channel_type: InternalChatChannelType;
+    title?: string;
+    plant_id?: string | null;
+    plant_name?: string | null;
+    area_id?: string | null;
+    area_name?: string | null;
+    team_id?: string | null;
+    ticket_id?: string | null;
+    request_id?: string | null;
+    subject_employee_number?: string | null;
+    subject_user_name?: string | null;
+    subject_user_email?: string | null;
+    initial_message?: string;
+  }): Promise<{
+    success: boolean;
+    thread?: InternalChatThreadDto;
+    error?: string;
+  }>;
+  postChatMessage(payload: {
+    thread_id: string;
+    body: string;
+    attachments?: InternalChatAttachmentDto[];
+  }): Promise<{
+    success: boolean;
+    thread?: InternalChatThreadDto;
+    error?: string;
+  }>;
+  resolveAccessFromChat(payload: {
+    thread_id: string;
+    plant_id?: string;
+    area_id?: string;
+    area_name?: string;
+    role_template_id: string;
+    note?: string;
+  }): Promise<{
+    success: boolean;
+    thread?: InternalChatThreadDto;
+    approved_employee_number?: string;
+    error?: string;
+  }>;
+  getChatConnectorsConfig(): Promise<{
+    success: boolean;
+    config?: ChatConnectorsConfigDto;
+    error?: string;
+  }>;
+  saveChatConnectorsConfig(payload: {
+    connectors: ChatWebhookConnectorDto[];
+  }): Promise<{
+    success: boolean;
+    config?: ChatConnectorsConfigDto;
+    error?: string;
+  }>;
+  testChatConnectorWebhook(provider: 'GOOGLE_CHAT' | 'MICROSOFT_TEAMS'): Promise<{
+    success: boolean;
+    message?: string;
+    config?: ChatConnectorsConfigDto;
+    error?: string;
+  }>;
+}
+
 export interface IEnterpriseRepositories {
   auth: IAuthRepository;
   dashboard: IDashboardRepository;
@@ -1180,4 +1269,5 @@ export interface IEnterpriseRepositories {
   nocode: INoCodeOrchestratorRepository;
   revisions: IRevisionLedgerRepository;
   iamOrg: IIamOrgRepository;
+  accessChat: IAccessChatRepository;
 }

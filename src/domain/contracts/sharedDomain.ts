@@ -3932,3 +3932,135 @@ export interface DomainAreaConfigWorkspaceResponse {
   };
   error?: string;
 }
+
+// ============================================================================
+// 🔐 ACCESO DUAL / SILENCIOSO, ACTIVACIÓN SIN CORREO Y CHAT INTERNO CONTEXTUAL
+// ============================================================================
+
+export type UnassignedCorporateUserPolicyMode =
+  | 'WELCOME_BASIC_ACCESS'
+  | 'GUIDED_WAITING_ROOM';
+
+export interface AuthAccessGovernancePolicyDto {
+  tenant_id: string;
+  unassigned_role_mode: UnassignedCorporateUserPolicyMode;
+  silent_sso_enabled: boolean;
+  silent_sso_shift_hours: number;
+  allow_self_registration: boolean;
+  require_pin_change_on_temp_pin: boolean;
+  updated_at: string;
+}
+
+export type DualLoginMethod =
+  | 'EMPLOYEE_PIN'
+  | 'BADGE_QR'
+  | 'CORPORATE_EMAIL'
+  | 'SILENT_SSO';
+
+export type DualLoginOutcome =
+  | 'AUTHENTICATED'
+  | 'REQUIRE_TEMP_PIN_CHANGE'
+  | 'SELF_REGISTER_ALLOWED'
+  | 'SELF_REGISTER_CLOSED'
+  | 'UNASSIGNED_WELCOME_BASIC'
+  | 'UNASSIGNED_WAITING_ROOM'
+  | 'INVALID_CREDENTIALS';
+
+export interface DualLoginRequestDto {
+  tenant_id?: string;
+  method: DualLoginMethod;
+  employee_number?: string;
+  pin?: string;
+  badge_code?: string;
+  email?: string;
+  password?: string;
+  provider?: 'MICROSOFT' | 'GOOGLE';
+  device_is_shared_kiosk?: boolean;
+}
+
+export interface DualLoginResponseDto {
+  success: boolean;
+  outcome: DualLoginOutcome;
+  message: string;
+  session?: CorporateUserSession & {
+    unassigned_basic_mode?: boolean;
+    silent_sso?: boolean;
+    shift_session_hours?: number;
+  };
+  employee_number?: string | null;
+  nombre?: string | null;
+  email?: string | null;
+  can_report_quick_failure?: boolean;
+  available_plants?: Array<{ id_planta: string; nombre_planta: string }>;
+  available_areas?: Array<{ id_area: string; id_planta: string; nombre_area: string }>;
+  available_shifts?: Array<{ id_turno: string; nombre_turno: string }>;
+  pending_request_id?: string | null;
+  error?: string;
+}
+
+export type InternalChatChannelType =
+  | 'ADMIN_DIRECT'
+  | 'WORK_TEAM'
+  | 'CORRECTIVE_ACTION';
+
+export interface InternalChatAttachmentDto {
+  id: string;
+  label: string;
+  url?: string;
+  kind: 'IMAGE' | 'DOCUMENT' | 'LINK';
+}
+
+export interface InternalChatMessageDto {
+  message_id: string;
+  thread_id: string;
+  sender_name: string;
+  sender_employee_number?: string | null;
+  sender_email?: string | null;
+  sender_role_label: string;
+  body: string;
+  mentions: string[];
+  attachments: InternalChatAttachmentDto[];
+  created_at: string;
+  kind: 'TEXT' | 'SYSTEM_ACTION';
+  action_summary?: string | null;
+}
+
+export interface InternalChatThreadDto {
+  thread_id: string;
+  tenant_id: string;
+  channel_type: InternalChatChannelType;
+  title: string;
+  subtitle?: string | null;
+  plant_id?: string | null;
+  plant_name?: string | null;
+  area_id?: string | null;
+  area_name?: string | null;
+  team_id?: string | null;
+  ticket_id?: string | null;
+  request_id?: string | null;
+  subject_employee_number?: string | null;
+  subject_user_name?: string | null;
+  subject_user_email?: string | null;
+  status: 'OPEN' | 'RESOLVED';
+  unread_count: number;
+  messages: InternalChatMessageDto[];
+  updated_at: string;
+}
+
+export interface ChatWebhookConnectorDto {
+  provider: 'GOOGLE_CHAT' | 'MICROSOFT_TEAMS';
+  enabled: boolean;
+  webhook_url: string;
+  channel_name: string;
+  notify_access_requests: boolean;
+  notify_unassigned_messages: boolean;
+  notify_critical_failures: boolean;
+  last_delivery_at?: string | null;
+  last_delivery_status?: 'OK' | 'ERROR' | 'NEVER';
+}
+
+export interface ChatConnectorsConfigDto {
+  tenant_id: string;
+  connectors: ChatWebhookConnectorDto[];
+  updated_at: string;
+}

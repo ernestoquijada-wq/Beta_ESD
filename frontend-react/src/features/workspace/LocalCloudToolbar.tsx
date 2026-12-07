@@ -18,6 +18,9 @@ interface PersonaSummary {
 export interface LocalCloudToolbarProps {
   onOpenCopilot: () => void;
   showCopilotButton?: boolean;
+  onOpenChat?: () => void;
+  unreadChatCount?: number;
+  onOpenQuickFailureReport?: () => void;
   onNavigateCommercial: (route: CommercialRoute) => void;
   onDataChanged: () => Promise<void> | void;
   onOpenAssetInKiosk?: (assetId: string) => void;
@@ -26,6 +29,9 @@ export interface LocalCloudToolbarProps {
 export const LocalCloudToolbar: React.FC<LocalCloudToolbarProps> = ({
   onOpenCopilot,
   showCopilotButton = true,
+  onOpenChat,
+  unreadChatCount = 0,
+  onOpenQuickFailureReport,
   onNavigateCommercial,
   onDataChanged,
   onOpenAssetInKiosk,
@@ -165,8 +171,23 @@ export const LocalCloudToolbar: React.FC<LocalCloudToolbarProps> = ({
         onClick={() => setEmpAuthOpen(true)}
         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-[11px] font-bold text-indigo-800 cursor-pointer"
       >
-        <span>Acceso Corporativo (ID)</span>
+        <span>Iniciar Sesión</span>
       </button>
+
+      {onOpenChat && (
+        <button
+          type="button"
+          onClick={onOpenChat}
+          className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[11px] font-bold text-sky-900 cursor-pointer"
+        >
+          <span>Mensajes</span>
+          {unreadChatCount > 0 && (
+            <span className="px-1.5 py-0.2 rounded-full bg-sky-700 text-white text-[10px] font-extrabold tabular-nums">
+              {unreadChatCount}
+            </span>
+          )}
+        </button>
+      )}
 
       <NotificationsBellPopover onOpenAssetInKiosk={onOpenAssetInKiosk} />
 
@@ -184,6 +205,8 @@ export const LocalCloudToolbar: React.FC<LocalCloudToolbarProps> = ({
         open={empAuthOpen}
         tenantId={session?.tenant_id}
         onClose={() => setEmpAuthOpen(false)}
+        onOpenQuickFailureReport={onOpenQuickFailureReport}
+        onOpenAdminChat={onOpenChat}
       />
     </div>
   );

@@ -42,6 +42,7 @@ export interface EnterpriseAppShellProps {
   topBarActions?: React.ReactNode;
   onNavigateToCheckout?: () => void;
   onOpenBillingAdmin?: () => void;
+  onOpenAdminChat?: () => void;
   children: React.ReactNode;
 }
 
@@ -67,6 +68,7 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
   topBarActions,
   onNavigateToCheckout,
   onOpenBillingAdmin,
+  onOpenAdminChat,
   children,
 }) => {
   const {
@@ -457,26 +459,33 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
         </nav>
 
         {/* Footer Minimalista de Sesión */}
-        <div
-          className={`border-t border-[var(--token-border-subtle)] p-2.5 flex items-center gap-2.5 shrink-0 ${
-            isCollapsed ? 'justify-center' : ''
-          }`}
-        >
-          <div
-            title={session?.email || 'Usuario corporativo'}
-            className="w-[30px] h-[30px] rounded-[var(--token-radius-md)] bg-[var(--token-surface-subtle)] border border-[var(--token-border-strong)] text-[var(--token-text-primary)] text-[11px] font-bold grid place-items-center shrink-0"
-          >
-            {initials}
-          </div>
-          {!isCollapsed && (
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-[var(--token-text-primary)] truncate">
-                {displayName}
-              </div>
-              <div className="text-[11px] text-[var(--token-text-muted)] truncate">
-                {session?.rol || 'ADMIN'} · Sesión SSO
-              </div>
+        <div className="border-t border-[var(--token-border-subtle)] p-2.5 space-y-2 shrink-0">
+          <div className={`flex items-center gap-2.5 ${isCollapsed ? 'justify-center' : ''}`}>
+            <div
+              title={session?.email || 'Usuario corporativo'}
+              className="w-[30px] h-[30px] rounded-[var(--token-radius-md)] bg-[var(--token-surface-subtle)] border border-[var(--token-border-strong)] text-[var(--token-text-primary)] text-[11px] font-bold grid place-items-center shrink-0"
+            >
+              {initials}
             </div>
+            {!isCollapsed && (
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-semibold text-[var(--token-text-primary)] truncate">
+                  {displayName}
+                </div>
+                <div className="text-[11px] text-[var(--token-text-muted)] truncate">
+                  {session?.employee_number || session?.rol || 'Cuenta activa'}
+                </div>
+              </div>
+            )}
+          </div>
+          {!isCollapsed && onOpenAdminChat && activePlaneView === 'TENANT' && (
+            <button
+              type="button"
+              onClick={onOpenAdminChat}
+              className="w-full py-1.5 px-2.5 rounded-[var(--token-radius-sm)] border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] hover:bg-[var(--token-surface-hover)] text-[11px] font-semibold text-[var(--token-text-secondary)] hover:text-[var(--token-text-primary)] transition cursor-pointer text-left truncate"
+            >
+              Hablar con el Administrador
+            </button>
           )}
         </div>
       </aside>
