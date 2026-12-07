@@ -3332,6 +3332,8 @@ export interface TenantWorkTeamDto {
   assigned_shift_ids: string[];
   assigned_plant_ids: string[];
   assigned_node_ids: string[];
+  cover_all_plant?: boolean;
+  responsible_role_template_ids?: string[];
   member_employee_numbers: string[];
   sla_horas_objetivo: number;
   routing_rules: TeamEscalationRoutingRuleDto[];

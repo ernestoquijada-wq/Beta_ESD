@@ -60,10 +60,10 @@ export const SsoFederationGovernancePanel: React.FC<
             <BrandIcon name="lock" size={15} className="text-[var(--token-brand-primary)]" />
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--token-text-primary)]">
-                Mapeo de Grupos Corporativos (Entra ID / Google / Okta)
+                Inicio de Sesión Corporativo (Microsoft Entra ID / Google / Okta)
               </h3>
               <p className="text-[11px] text-[var(--token-text-muted)]">
-                Las bajas y cambios de grupo en tu AD se sincronizan vía JIT y SCIM 2.0.
+                Asocia los grupos de tu directorio corporativo para asignar perfiles y plantas automáticamente al iniciar sesión.
               </p>
             </div>
           </div>

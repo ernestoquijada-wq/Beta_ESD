@@ -115,7 +115,7 @@ export const TenantSupportPortalView: React.FC = () => {
         },
       });
       if (res?.success && res.ticket) {
-        toast.success(`Ticket ${res.ticket.id_ticket_soporte} enviado al Pod ${res.ticket.pod_code}`);
+        toast.success(`Solicitud ${res.ticket.id_ticket_soporte} enviada al Equipo Regional ${res.ticket.pod_code}`);
         setAsunto('');
         setDescripcion('');
         setDynamicAnswers({});
@@ -162,12 +162,12 @@ export const TenantSupportPortalView: React.FC = () => {
       });
       if (res?.success && res.grant) {
         toast.success(
-          `Token JIT ${res.grant.grant_id} autorizado (${jitHours}h · Pod ${res.grant.allowed_pod_code})`
+          `Acceso Temporal Autorizado (${jitHours}h · Equipo Regional ${res.grant.allowed_pod_code})`
         );
         setJitReason('');
         await loadWorkspace();
       } else {
-        toast.error(res?.error || 'No se pudo otorgar el Token JIT.');
+        toast.error(res?.error || 'No se pudo otorgar el acceso temporal.');
       }
     } finally {
       setGrantingJit(false);
@@ -177,7 +177,7 @@ export const TenantSupportPortalView: React.FC = () => {
   const handleRevokeJit = async (grantId: string) => {
     const res = await repositories.support.revokeJitToken(grantId);
     if (res?.success) {
-      toast.success(`Token JIT ${grantId} revocado inmediatamente`);
+      toast.success(`Acceso Temporal ${grantId} revocado inmediatamente`);
       await loadWorkspace();
     }
   };
@@ -193,13 +193,13 @@ export const TenantSupportPortalView: React.FC = () => {
               Soporte Técnico y Solicitudes (Mesa de Ayuda Regional)
             </h2>
             <p className="text-xs text-slate-600 mt-0.5">
-              Atención directa con tu Pod Regional asignado, contexto técnico automático, SLA en vivo y control total sobre Acceso Temporal JIT (máx. 24h).
+              Atención directa con tu Equipo Regional de Soporte, tiempos de respuesta en vivo y control total sobre Accesos Temporales Autorizados (máx. 24h).
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <span className="px-3 py-1 rounded-full bg-sky-50 border border-sky-200 text-[#0F4C81] font-mono text-xs font-bold">
-            Pod Regional: {podCode}
+            Equipo Regional: {podCode}
           </span>
           {canManageJit && (
             <span
@@ -209,7 +209,7 @@ export const TenantSupportPortalView: React.FC = () => {
                   : 'bg-slate-50 border-slate-200 text-slate-600'
               }`}
             >
-              JIT 24h Activos: {activeJitCount}
+              Accesos Temporales (24h) Activos: {activeJitCount}
             </span>
           )}
         </div>
@@ -533,7 +533,7 @@ export const TenantSupportPortalView: React.FC = () => {
               <BrandIcon name="shieldCheck" size={17} duotone badged />
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900">
-                  Acceso Temporal de Soporte Auditado — Token JIT (Máx. 24h · Exclusivo CLIENT_ADMIN)
+                  Acceso Temporal Autorizado para Soporte (Máx. 24h · Exclusivo Administrador)
                 </h3>
                 <p className="text-xs text-slate-600 mt-0.5">
                   Ningún ingeniero SaaS puede inspeccionar tu planta sin un pase explícito emitido aquí. Puedes revocarlo en 1 clic y revisar cada acción en la bitácora inmutable.
@@ -541,7 +541,7 @@ export const TenantSupportPortalView: React.FC = () => {
               </div>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 font-mono text-[10px] font-bold">
-              ZERO STANDING ACCESS · POD {podCode}
+              SOLO CON TU AUTORIZACIÓN · REGIÓN {podCode}
             </span>
           </div>
 
@@ -550,7 +550,7 @@ export const TenantSupportPortalView: React.FC = () => {
             className="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-xs items-end bg-slate-50/70 p-3 rounded-xl border border-slate-200"
           >
             <div className="md:col-span-3">
-              <label className="block font-bold text-slate-700 mb-1">Nivel de Permiso JIT</label>
+              <label className="block font-bold text-slate-700 mb-1">Tipo de Permiso Temporal</label>
               <EnterpriseSelect
                 searchable={false}
                 value={jitScope}

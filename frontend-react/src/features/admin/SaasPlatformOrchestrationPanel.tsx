@@ -549,7 +549,7 @@ export const SaasPlatformOrchestrationPanel: React.FC<{
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <Card className="lg:col-span-5 p-4 space-y-3">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">Alta / Edición de Pod Regional</h3>
+                <h3 className="text-sm font-bold text-slate-900">Equipos Regionales de Atención</h3>
                 <p className="text-xs text-slate-500">
                   Segmenta la atención de Soporte L1/L2 por territorio (iniciales: MX-NORTE, MX-BAJIO, LATAM, NA-EU).
                 </p>
@@ -647,7 +647,7 @@ export const SaasPlatformOrchestrationPanel: React.FC<{
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <Card className="lg:col-span-5 p-4 space-y-3">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">Alta / Asignación de Staff SaaS</h3>
+                <h3 className="text-sm font-bold text-slate-900">Personal de la Plataforma</h3>
                 <p className="text-xs text-slate-500">
                   Estas cuentas operan exclusivamente en el Control Plane y son invisibles para cualquier `CLIENT_ADMIN`.
                 </p>

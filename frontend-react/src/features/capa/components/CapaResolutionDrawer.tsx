@@ -181,7 +181,7 @@ export const CapaResolutionDrawer: React.FC<CapaResolutionDrawerProps> = ({
     if (!ticket) return;
 
     if (!gateResult.passed) {
-      toast.error('Bloqueado por AI Quality Gatekeeper', {
+      toast.error('Revisión de calidad incompleta', {
         description: gateResult.issues[0] || 'Completa los 4 campos estructurados y la evidencia técnica.',
       });
       return;
@@ -460,7 +460,7 @@ export const CapaResolutionDrawer: React.FC<CapaResolutionDrawerProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-extrabold">
-                    AI Quality Gatekeeper · Puntaje de Calidad: {gateResult.score}/100
+                    Validación Automática de Calidad · Puntaje: {gateResult.score}/100
                   </span>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
@@ -554,7 +554,7 @@ export const CapaResolutionDrawer: React.FC<CapaResolutionDrawerProps> = ({
                   )}
                   {typeof ticket.ai_quality_score === 'number' && (
                     <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-[10px] font-bold text-indigo-800">
-                      AI Gatekeeper: {ticket.ai_quality_score}/100
+                      Calidad del Cierre: {ticket.ai_quality_score}/100
                     </span>
                   )}
                 </div>

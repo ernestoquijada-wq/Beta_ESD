@@ -165,7 +165,7 @@ export const OnboardingAccountsView: React.FC = () => {
         .map(([k, v]) => `${k.toUpperCase()}: ${v}`)
         .join(' · ') || 'Todas las cuentas',
       generatedAt: new Date().toLocaleString('es-MX'),
-      columns: ['Tenant ID', 'Razón Social', 'Región / Pod', 'Plan', 'Estado', 'Plantas', 'Activos', 'MRR USD', 'Onboarding %', 'Admin Email'],
+      columns: ['ID Empresa', 'Razón Social', 'Región', 'Plan', 'Estado', 'Plantas', 'Equipos', 'Ingreso Mensual USD', 'Avance Alta %', 'Correo Admin'],
       rows: filteredAccounts.map((a) => [
         a.tenant_id,
         a.razon_social,
@@ -278,7 +278,7 @@ export const OnboardingAccountsView: React.FC = () => {
         subtitle="Filtra cuentas dinámicamente por Región/Pod, Plan comercial, Estado de suscripción o avance de Onboarding."
         searchValue={searchTerm}
         onSearchChange={setSearchTerm}
-        searchPlaceholder="Buscar empresa, correo admin, tenant ID..."
+        searchPlaceholder="Buscar empresa, correo administrador o ID..."
         facets={[
           { key: 'pod', label: 'Región / Pod', value: facetFilters.pod, options: dynamicPodOptions },
           {

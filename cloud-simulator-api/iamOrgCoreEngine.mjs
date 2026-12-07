@@ -713,6 +713,13 @@ export function saveTenantWorkTeamRecord(tenant, payload, actor = {}) {
     assigned_node_ids: Array.isArray(payload?.assigned_node_ids)
       ? payload.assigned_node_ids.map(String)
       : existing?.assigned_node_ids || [],
+    cover_all_plant:
+      typeof payload?.cover_all_plant === 'boolean'
+        ? payload.cover_all_plant
+        : existing?.cover_all_plant ?? !(payload?.assigned_node_ids?.length > 0),
+    responsible_role_template_ids: Array.isArray(payload?.responsible_role_template_ids)
+      ? payload.responsible_role_template_ids.map(String)
+      : existing?.responsible_role_template_ids || [],
     member_employee_numbers: Array.isArray(payload?.member_employee_numbers)
       ? payload.member_employee_numbers.map(normalizeEmployeeNumber).filter(Boolean)
       : existing?.member_employee_numbers || [],

@@ -231,8 +231,8 @@ export const LabelTemplateStudioModal: React.FC<LabelTemplateStudioModalProps> =
       const plan = await printLabelsBatch(batchAssets, draft, impositionOptions);
       toast.success(
         plan?.mode === 'SHEET'
-          ? `Impresión N-Up lista (${batchAssets.length} etiq. en ${plan.totalPages} hoja(s) · ${plan.cols}×${plan.rows})`
-          : `Impresión térmica 1-Up abierta (${batchAssets.length} etiqueta(s))`
+          ? `Hoja Multi-Etiqueta lista (${batchAssets.length} etiq. en ${plan.totalPages} hoja(s) · ${plan.cols}×${plan.rows})`
+          : `Impresión térmica lista (${batchAssets.length} etiqueta(s))`
       );
     } finally {
       setExporting(false);

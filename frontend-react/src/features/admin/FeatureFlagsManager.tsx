@@ -142,7 +142,7 @@ export const FeatureFlagsManager: React.FC<FeatureFlagsManagerProps> = ({
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2 border-b border-[var(--token-border-subtle)]">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-xs font-bold text-[var(--token-text-primary)]">
-            Módulos Operativos del Tenant
+            Módulos Activos de tu Empresa
           </span>
           <span className="px-2 py-0.5 rounded-[var(--token-radius-md)] bg-[var(--token-surface-subtle)] text-[var(--token-text-secondary)] text-xs font-semibold tabular-nums">
             {filteredItems.length} de {modules.length}

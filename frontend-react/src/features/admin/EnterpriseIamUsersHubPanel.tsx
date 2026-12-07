@@ -25,6 +25,13 @@ interface ScopeDraft {
   role_template_id: string;
 }
 
+const STATUS_LABEL_ES: Record<string, string> = {
+  ACTIVE: 'Activo',
+  PENDING_APPROVAL: 'Pendiente de aprobación',
+  SUSPENDED: 'Suspendido',
+  OFFBOARDED: 'Baja',
+};
+
 export const EnterpriseIamUsersHubPanel: React.FC<{
   plants: WorkspacePlantCatalogItem[];
   shifts: PlantShiftDto[];
@@ -38,7 +45,6 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
   const [pendingRequests, setPendingRequests] = useState<PendingUserChangeRequestDto[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Formulario Alta / Edición por employee_number
   const defaultPlant = plants[0]?.id_planta || 'PLT-AZT-01';
   const [empNum, setEmpNum] = useState('');
   const [nombre, setNombre] = useState('');
@@ -93,7 +99,7 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
         })),
       });
       if (res?.success) {
-        toast.success(`Colaborador ${res.user?.employee_number} guardado (alcances multi-planta activos)`);
+        toast.success(`Colaborador ${res.user?.nombre || empNum} guardado correctamente`);
         setEmpNum('');
         setNombre('');
         setEmail('');
@@ -101,7 +107,7 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
         setBadgeNfc('');
         await loadAll();
       } else {
-        toast.error(res?.error || 'No se pudo guardar el usuario');
+        toast.error(res?.error || 'No se pudo guardar el colaborador');
       }
     } finally {
       setSaving(false);
@@ -116,7 +122,7 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
         token: res.onboarding_token,
         qr: res.qr_activation_payload || '',
       });
-      toast.success(`Token único de onboarding Web + TOTP emitido para ${targetEmp}`);
+      toast.success(`Código de activación web generado para ${targetEmp}`);
     }
   };
 
@@ -125,27 +131,29 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
     const res = await repositories.iamOrg.syncPayrollSiteFromExternalIdp({
       employee_number: u.employee_number,
       new_payroll_site_id: altPlant,
-      provider: 'MICROSOFT_ENTRA_OIDC',
+      provider: 'Directorio Corporativo',
     });
     if (res?.success) {
-      toast.success(`Nómina sincronizada (${res.previous_payroll_site_id} → ${res.new_payroll_site_id})`, {
-        description: 'Sus plantas operativas actuales se conservaron intactas y se notificó al Tenant Admin.',
+      toast.success(`Planta de contratación actualizada (${res.previous_payroll_site_id} → ${res.new_payroll_site_id})`, {
+        description: 'Sus permisos en las plantas donde trabaja se conservaron intactos y se envió aviso al administrador.',
       });
       await loadAll();
     }
   };
 
   const pendingCount = pendingRequests.filter((r) => r.status === 'PENDING' || r.status === 'PARTIALLY_RESOLVED').length;
+  const tplNameById = new Map(templates.map((t) => [t.template_id, t.nombre]));
+  const plantNameById = new Map(plants.map((p) => [p.id_planta, p.nombre_planta]));
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2 text-xs">
         {(
           [
-            { id: 'directory', label: `Padrón por ID Empleado (${users.length})` },
-            { id: 'templates', label: `Plantillas RBAC Multi-Planta (${templates.length})` },
-            { id: 'bulk', label: 'Importador Masivo Excel / CSV' },
-            { id: 'lifecycle', label: `Bajas, Handover & Diff (${pendingCount})` },
+            { id: 'directory', label: `Personas (${users.length})` },
+            { id: 'templates', label: `Perfiles de Acceso (${templates.length})` },
+            { id: 'bulk', label: 'Subir desde Excel' },
+            { id: 'lifecycle', label: `Bajas y Cambios (${pendingCount})` },
           ] as Array<{ id: HubTab; label: string }>
         ).map((tab) => (
           <button
@@ -165,10 +173,11 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
         <Card className="p-3.5 bg-indigo-50 border-indigo-200 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div>
             <div className="font-bold text-indigo-950">
-              Token / QR Único de Activación Web + TOTP/Passkey — {activationModalInfo.emp}
+              Código Único para Activar Acceso Web — {activationModalInfo.emp}
             </div>
-            <div className="font-mono text-[11px] text-indigo-800 mt-0.5">
-              Token: <strong>{activationModalInfo.token}</strong> · QR: {activationModalInfo.qr}
+            <div className="text-[11px] text-indigo-800 mt-0.5">
+              Comparte este código temporal con el colaborador para que cree su contraseña y enlace su app de verificación:{' '}
+              <strong className="font-mono bg-white px-1.5 py-0.5 rounded border border-indigo-200">{activationModalInfo.token}</strong>
             </div>
           </div>
           <button
@@ -185,15 +194,15 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
           <Card className="lg:col-span-5 p-4 space-y-3">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Identidad por Número de Empleado (Sin Correo Obligatorio)</h3>
+              <h3 className="text-sm font-bold text-slate-900">Datos del Colaborador</h3>
               <p className="text-[11px] text-slate-500">
-                Separa la Planta de Nómina (AD/RH) de las Plantas Operativas con Plantilla RBAC por sede.
+                Registra personal de piso o supervisores con su número de empleado (el correo es opcional) y elige en qué plantas puede trabajar.
               </p>
             </div>
             <form onSubmit={handleSaveUser} className="space-y-2.5">
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">ID Empleado *</label>
+                  <label className="block font-bold text-slate-700 mb-1">Núm. Empleado *</label>
                   <input
                     type="text"
                     required
@@ -223,12 +232,12 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Vacío para operador piso"
+                    placeholder="Opcional para personal de piso"
                     className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Planta de Nómina (RH/AD)</label>
+                  <label className="block font-bold text-slate-700 mb-1">Planta de Contratación</label>
                   <EnterpriseSelect
                     value={payrollSite}
                     onChange={setPayrollSite}
@@ -239,36 +248,36 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Grupo Operativo</label>
+                  <label className="block font-bold text-slate-700 mb-1">Equipo de Trabajo</label>
                   <EnterpriseSelect
                     value={workTeamId}
                     onChange={setWorkTeamId}
-                    options={[{ value: '', label: 'Sin grupo' }, ...teams.map((t) => ({ value: t.team_id, label: t.nombre }))]}
+                    options={[{ value: '', label: 'Sin equipo asignado' }, ...teams.map((t) => ({ value: t.team_id, label: t.nombre }))]}
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Turno Base</label>
+                  <label className="block font-bold text-slate-700 mb-1">Turno Habitual</label>
                   <EnterpriseSelect
                     value={shiftId}
                     onChange={setShiftId}
-                    options={[{ value: '', label: 'Sin turno' }, ...shifts.map((s) => ({ value: s.id_turno, label: `${s.codigo_turno} · ${s.nombre_turno}` }))]}
+                    options={[{ value: '', label: 'Sin turno fijo' }, ...shifts.map((s) => ({ value: s.id_turno, label: `${s.codigo_turno} · ${s.nombre_turno}` }))]}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">PIN Kiosco (4-8 dígitos)</label>
+                  <label className="block font-bold text-slate-700 mb-1">PIN de Acceso en Kiosco</label>
                   <input
                     type="password"
                     value={initialPin}
                     onChange={(e) => setInitialPin(e.target.value)}
-                    placeholder="Opcional (ej. 4829)"
+                    placeholder="4 a 8 dígitos (ej. 4829)"
                     className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">UID Gafete NFC / QR</label>
+                  <label className="block font-bold text-slate-700 mb-1">Código de Gafete o Tarjeta</label>
                   <input
                     type="text"
                     value={badgeNfc}
@@ -281,7 +290,7 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
 
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-800">Matriz Multi-Planta (Prevalece sobre SSO)</span>
+                  <span className="font-bold text-slate-800">¿En qué plantas puede trabajar y con qué perfil?</span>
                   <button
                     type="button"
                     onClick={() => setScopes((p) => [...p, { plant_id: defaultPlant, role_template_id: 'TPL-READ-ONLY' }])}
@@ -298,7 +307,7 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
                         value={sc.plant_id}
                         onChange={(v) => setScopes((prev) => prev.map((x, i) => (i === idx ? { ...x, plant_id: v } : x)))}
                         options={[
-                          { value: 'GLOBAL', label: 'GLOBAL' },
+                          { value: 'GLOBAL', label: 'Todas las plantas' },
                           ...plants.map((p) => ({ value: p.id_planta, label: p.nombre_planta })),
                         ]}
                       />
@@ -327,20 +336,20 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
                 disabled={saving}
                 className="w-full py-2 rounded-lg bg-[var(--token-brand-primary)] text-white font-bold cursor-pointer"
               >
-                {saving ? 'Guardando...' : 'Guardar Colaborador IAM'}
+                {saving ? 'Guardando...' : 'Guardar Colaborador'}
               </button>
             </form>
           </Card>
 
           <Card className="lg:col-span-7 overflow-hidden">
             <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between font-bold text-slate-700">
-              <span>Padrón Unificado ({users.length} colaboradores)</span>
+              <span>Directorio de Personas ({users.length})</span>
               <span className="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                Llave Maestra: employee_number
+                Acceso por Número de Empleado
               </span>
             </div>
             {loading ? (
-              <div className="p-4 text-slate-500">Cargando padrón...</div>
+              <div className="p-4 text-slate-500">Cargando directorio...</div>
             ) : (
               <div className="divide-y divide-slate-100 max-h-[540px] overflow-y-auto">
                 {users.map((u) => (
@@ -351,7 +360,7 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
                         <span className="font-bold text-slate-800">{u.nombre}</span>
                         {!u.email && (
                           <span className="ml-1.5 px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-bold">
-                            SIN CORREO (PISO)
+                            Personal de Piso
                           </span>
                         )}
                       </div>
@@ -364,19 +373,21 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
                               : 'bg-amber-100 text-amber-800'
                         }`}
                       >
-                        {u.status} {u.offboarding_reason ? `(${u.offboarding_reason})` : ''}
+                        {STATUS_LABEL_ES[u.status] || u.status}
                       </span>
                     </div>
                     <div className="text-[11px] text-slate-600 flex flex-wrap gap-x-3 gap-y-0.5">
-                      <span>Nómina: <strong className="font-mono">{u.payroll_site_id}</strong></span>
-                      <span>PIN: <strong>{u.has_pin_configured ? 'Configurado' : 'Pendiente'}</strong></span>
-                      <span>Web MFA: <strong>{u.totp_enabled ? 'TOTP Activo' : u.passkey_enrolled ? 'Passkey' : 'Sin activar'}</strong></span>
-                      {u.email && <span className="font-mono text-slate-500">{u.email}</span>}
+                      <span>Contratado en: <strong>{plantNameById.get(u.payroll_site_id) || u.payroll_site_id}</strong></span>
+                      <span>PIN Kiosco: <strong>{u.has_pin_configured ? 'Listo' : 'Pendiente'}</strong></span>
+                      <span>Acceso Web: <strong>{u.totp_enabled || u.passkey_enrolled ? 'Activado' : 'Sin activar'}</strong></span>
+                      {u.email && <span className="text-slate-500">{u.email}</span>}
                     </div>
                     <div className="flex flex-wrap gap-1">
                       {u.operational_scopes.map((s) => (
-                        <span key={s.scope_id} className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[10px] text-slate-700">
-                          {s.plant_id} → {s.role_template_id} {s.rotation_id ? '[ROTACIÓN]' : ''}
+                        <span key={s.scope_id} className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] text-slate-700 font-semibold">
+                          {s.plant_id === 'GLOBAL' ? 'Todas las plantas' : plantNameById.get(s.plant_id) || s.plant_id} →{' '}
+                          {tplNameById.get(s.role_template_id) || s.role_template_id}{' '}
+                          {s.rotation_id ? '(Préstamo temporal)' : ''}
                         </span>
                       ))}
                     </div>
@@ -406,14 +417,14 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
                         onClick={() => handleIssueWebActivationToken(u.employee_number)}
                         className="px-2 py-0.5 rounded border border-indigo-300 text-indigo-700 text-[10px] font-bold hover:bg-indigo-50 cursor-pointer"
                       >
-                        Emitir Token/QR Web+TOTP
+                        Activar Acceso Web
                       </button>
                       <button
                         type="button"
                         onClick={() => handleSimulatePayrollTransfer(u)}
                         className="px-2 py-0.5 rounded border border-amber-300 text-amber-800 text-[10px] font-bold hover:bg-amber-50 cursor-pointer"
                       >
-                        Simular Sync Nómina AD
+                        Probar Cambio de Planta
                       </button>
                     </div>
                   </div>

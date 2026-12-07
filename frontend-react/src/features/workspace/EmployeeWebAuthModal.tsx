@@ -99,9 +99,9 @@ export const EmployeeWebAuthModal: React.FC<EmployeeWebAuthModalProps> = ({
       <Card className="w-full max-w-md p-5 space-y-4 text-xs bg-white shadow-2xl">
         <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-3">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Acceso Web por Número de Empleado (TOTP / Passkey)</h3>
+            <h3 className="text-sm font-bold text-slate-900">Acceso Web por Número de Empleado</h3>
             <p className="text-[11px] text-slate-500">
-              Sin correo corporativo obligatorio · Listo para Step-Up MFA en cierres CAPA y aprobaciones SOP.
+              Inicia sesión o activa tu cuenta sin necesidad de correo corporativo usando tu código de verificación en el celular.
             </p>
           </div>
           <button type="button" onClick={onClose} className="text-slate-500 hover:text-slate-900 font-bold text-sm cursor-pointer">
@@ -117,7 +117,7 @@ export const EmployeeWebAuthModal: React.FC<EmployeeWebAuthModalProps> = ({
               tab === 'login' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
             }`}
           >
-            Iniciar Sesión (TOTP / Passkey)
+            Iniciar Sesión
           </button>
           <button
             type="button"
@@ -126,7 +126,7 @@ export const EmployeeWebAuthModal: React.FC<EmployeeWebAuthModalProps> = ({
               tab === 'activate' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
             }`}
           >
-            Activar Token/QR Único
+            Activar Cuenta con Código
           </button>
         </div>
 

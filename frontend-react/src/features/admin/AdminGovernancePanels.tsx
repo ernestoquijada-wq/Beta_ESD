@@ -230,7 +230,7 @@ export const AuditTrailPanel: React.FC = () => {
   return (
     <Card className="overflow-hidden">
       <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs font-bold text-slate-800">Bitácora Inmutable ISO / Audit Trail ({visible.length})</div>
+        <div className="text-xs font-bold text-slate-800">Historial de Actividad y Auditoría ISO ({visible.length})</div>
         <div className="flex items-center gap-2">
           <input
             type="text"
@@ -436,10 +436,10 @@ export const AiSecurityVaultPanel: React.FC = () => {
       if (res?.success && res.policy) {
         setGovPolicy(res.policy);
         setByomRawKey('');
-        toast.success('Gobernanza IA (Capa Cliente + BYOM) guardada', {
+        toast.success('Configuración del Asistente IA guardada', {
           description: res.policy.byom_enabled
-            ? `Enrutamiento BYOM activo hacia ${res.policy.byom_provider_type} (${res.policy.byom_model_id}).`
-            : 'Usando motor Multi-Modelo gestionado por la plataforma bajo FORCE RLS.',
+            ? `Conectado a tu modelo corporativo ${res.policy.byom_provider_type} (${res.policy.byom_model_id}).`
+            : 'Usando el Asistente IA gestionado con datos protegidos por empresa.',
         });
       } else {
         toast.error(res?.error || 'No se pudo guardar la configuración IA.');
@@ -486,10 +486,10 @@ export const AiSecurityVaultPanel: React.FC = () => {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200">
             <div>
               <h3 className="text-sm font-bold text-slate-900">
-                Gobernanza IA Corporativa — Capa Cliente &amp; BYOM (Bring Your Own Model)
+                Configuración del Asistente IA y Conexión de Modelo Propio
               </h3>
               <p className="text-xs text-slate-500">
-                Controla qué roles usan el Copiloto, el tono operativo y opcionalmente conecta tu propio endpoint corporativo HTTPS. El motor gestionado y las cuotas globales (Capa 1) son gobernados en el Control Plane.
+                Elige qué perfiles pueden usar el Asistente IA, el estilo de sus respuestas y, si tu empresa lo prefiere, conecta tu propio servicio de IA corporativo.
               </p>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-[11px] font-bold shrink-0">
@@ -502,7 +502,7 @@ export const AiSecurityVaultPanel: React.FC = () => {
               <div className="lg:col-span-6 space-y-3">
                 <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 p-3">
                   <div>
-                    <div className="font-bold text-slate-900">Habilitar Copiloto IA en este Tenant</div>
+                    <div className="font-bold text-slate-900">Activar Asistente IA en la Empresa</div>
                     <div className="text-[11px] text-slate-500">Interruptor maestro de visibilidad para todas las plantas.</div>
                   </div>
                   <Switch

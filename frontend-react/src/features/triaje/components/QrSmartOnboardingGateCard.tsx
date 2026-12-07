@@ -123,10 +123,10 @@ export const QrSmartOnboardingGateCard: React.FC<QrSmartOnboardingGateCardProps>
     <Card className="p-4 border-sky-200 bg-sky-50/40 space-y-3 text-xs">
       <div>
         <div className="font-bold text-sky-950">
-          QR Smart Onboarding Gate — Acceso Operativo por Número de Empleado ({assetCode})
+          Acceso Rápido de Colaborador por Número de Empleado ({assetCode})
         </div>
         <div className="text-[11px] text-slate-600">
-          ¿Eres colaborador de planta y deseas auditar este equipo o solicitar acceso? Ingresa tu Número de Empleado sin exponer datos sensibles.
+          ¿Trabajas en planta y quieres auditar este equipo o pedir acceso? Ingresa tu número de empleado para continuar de forma segura.
         </div>
       </div>
 

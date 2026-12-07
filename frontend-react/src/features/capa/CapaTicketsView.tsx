@@ -356,7 +356,7 @@ export const CapaTicketsView: React.FC<CapaTicketsViewProps> = ({
                     <span
                       role="button"
                       tabIndex={0}
-                      title="Ver Revisiones Inmutables, Git Diff y Narrativa de Auditoría"
+                      title="Ver Historial de Cambios, Comparar Versiones y Resumen para Auditoría"
                       onClick={(e) => {
                         e.stopPropagation();
                         setRevisionTarget(t);
@@ -369,7 +369,7 @@ export const CapaTicketsView: React.FC<CapaTicketsViewProps> = ({
                       }}
                       className="px-2 py-0.5 rounded-md border border-slate-300 bg-white hover:border-[#0078D4] hover:bg-sky-50 text-[#0F4C81] font-mono text-[10px] font-extrabold cursor-pointer"
                     >
-                      Rev / Diff
+                      Historial
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${

@@ -395,7 +395,7 @@ export const TeamsAndInstrumentsPanel: React.FC<{
           </Card>
 
           <Card className="lg:col-span-7 p-4 space-y-2.5">
-            <h3 className="text-sm font-extrabold text-slate-900">Catálogo Metrológico por Planta</h3>
+            <h3 className="text-sm font-extrabold text-slate-900">Instrumentos de Medición por Planta</h3>
             <div className="divide-y divide-slate-100">
               {instruments.map((inst) => (
                 <div key={inst.id_instrumento} className="py-2.5 flex items-center justify-between gap-2 text-xs">
@@ -488,7 +488,7 @@ export const TeamsAndInstrumentsPanel: React.FC<{
           </Card>
 
           <Card className="lg:col-span-7 p-4 space-y-2.5">
-            <h3 className="text-sm font-extrabold text-slate-900">Campos Activos en el Tenant</h3>
+            <h3 className="text-sm font-extrabold text-slate-900">Campos Personalizados de tu Empresa</h3>
             <div className="divide-y divide-slate-100">
               {fields.map((f) => (
                 <div key={f.field_id} className="py-2.5 flex items-center justify-between gap-2 text-xs">

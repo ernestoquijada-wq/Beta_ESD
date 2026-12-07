@@ -122,7 +122,7 @@ export const AssetLifecycleDrawer: React.FC<AssetLifecycleDrawerProps> = ({
       title={
         <span className="inline-flex items-center gap-2">
           <BrandIcon name="activity" size={16} className="text-[var(--token-brand-primary)]" />
-          <span>Hoja de Vida del Activo · RUL & MTBF {assetId ? `(${assetId})` : ''}</span>
+          <span>Hoja de Vida y Vida Útil Estimada {assetId ? `(${assetId})` : ''}</span>
         </span>
       }
       subtitle={
@@ -133,7 +133,7 @@ export const AssetLifecycleDrawer: React.FC<AssetLifecycleDrawerProps> = ({
     >
       {loading ? (
         <div className="py-10 text-center text-xs text-[var(--token-text-muted)]">
-          Calculando regresión de deriva log10, RUL y MTBF por componente...
+          Calculando historial de desgaste y vida útil estimada por componente...
         </div>
       ) : !profile ? (
         <div className="py-10 text-center text-xs text-[var(--token-text-muted)]">
@@ -189,7 +189,7 @@ export const AssetLifecycleDrawer: React.FC<AssetLifecycleDrawerProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <Card className="p-3">
               <span className="block text-[10px] uppercase tracking-wider text-[var(--token-text-muted)]">
-                RUL Estimado
+                Vida Útil Estimada
               </span>
               <span className="text-lg font-extrabold font-mono text-[var(--token-text-primary)]">
                 {profile.rul_dias_estimados !== null ? `${profile.rul_dias_estimados} d` : 'Estable'}

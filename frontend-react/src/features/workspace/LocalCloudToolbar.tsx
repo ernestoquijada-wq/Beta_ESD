@@ -147,7 +147,7 @@ export const LocalCloudToolbar: React.FC<LocalCloudToolbarProps> = ({
         rel="noreferrer"
         className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700"
       >
-        <span>Landing Pública</span>
+        <span>Sitio Web</span>
       </a>
 
       <button
@@ -155,7 +155,7 @@ export const LocalCloudToolbar: React.FC<LocalCloudToolbarProps> = ({
         onClick={() => onNavigateCommercial('/pricing')}
         className="hidden md:inline-flex items-center px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700"
       >
-        /pricing
+        Planes y Precios
       </button>
 
       <button
@@ -163,7 +163,7 @@ export const LocalCloudToolbar: React.FC<LocalCloudToolbarProps> = ({
         onClick={() => setEmpAuthOpen(true)}
         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-[11px] font-bold text-indigo-800 cursor-pointer"
       >
-        <span>ID Empleado · TOTP</span>
+        <span>Acceso por ID</span>
       </button>
 
       <NotificationsBellPopover onOpenAssetInKiosk={onOpenAssetInKiosk} />
@@ -173,7 +173,7 @@ export const LocalCloudToolbar: React.FC<LocalCloudToolbarProps> = ({
         onClick={onOpenCopilot}
         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1e40af] hover:bg-[#1e3a8a] text-white text-xs font-bold shadow-xs"
       >
-        <span>Copiloto IA</span>
+        <span>Asistente IA</span>
       </button>
 
       <EmployeeWebAuthModal

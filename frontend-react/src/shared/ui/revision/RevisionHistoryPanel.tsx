@@ -176,9 +176,9 @@ export const RevisionHistoryPanel: React.FC<RevisionHistoryPanelProps> = ({
           <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 font-bold text-[11px]">
             {(
               [
-                ['story', 'Analista Narrativo'],
-                ['diff', 'Comparador Git Diff'],
-                ['timeline', `Revisiones (${history.revisions.length})`],
+                ['story', 'Resumen para Auditoría'],
+                ['diff', 'Comparar Versiones (Antes vs. Después)'],
+                ['timeline', `Historial de Cambios (${history.revisions.length})`],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -212,7 +212,7 @@ export const RevisionHistoryPanel: React.FC<RevisionHistoryPanelProps> = ({
           <Card className="p-4 border-l-4 border-l-[#0F4C81] bg-gradient-to-r from-sky-50/70 via-white to-white space-y-2">
             <div className="flex items-center gap-2 text-[#0F4C81] font-extrabold text-xs uppercase tracking-wider">
               <BrandIcon name="sparkles" size={14} />
-              <span>Analista Inteligente · Historia de Cambios para Auditoría</span>
+              <span>Resumen para Auditoría · Historial de Cambios</span>
             </div>
             <div className="text-sm font-extrabold text-slate-900">{story.headline}</div>
             <p className="text-xs text-slate-700 leading-relaxed">{story.executive_narrative}</p>
@@ -321,7 +321,7 @@ export const RevisionHistoryPanel: React.FC<RevisionHistoryPanelProps> = ({
             </Card>
           )}
           {loadingDiff ? (
-            <Card className="p-5 text-center text-xs text-slate-500">Calculando Diff campo por campo...</Card>
+            <Card className="p-5 text-center text-xs text-slate-500">Comparando versiones campo por campo...</Card>
           ) : (
             <RevisionDiffViewer diff={activeDiff} />
           )}

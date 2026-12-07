@@ -56,7 +56,7 @@ export const TriajeFindingsPanel: React.FC<TriajeFindingsPanelProps> = ({
           </span>
           <div>
             <h3 className="text-xs font-extrabold text-[var(--token-text-primary)]">
-              Bandeja de Hallazgos Inter-Áreas (/report Triaje QR) · {openFindings.length} pendientes
+              Reportes Rápidos QR Recibidos · {openFindings.length} pendientes
             </h3>
             <p className="text-[11px] text-[var(--token-text-muted)]">
               Activos reportados fuera de su zona EPA o con daño físico. Devuélvelos a estación o conviértelos a CAPA en 1 clic.
@@ -74,7 +74,7 @@ export const TriajeFindingsPanel: React.FC<TriajeFindingsPanelProps> = ({
 
       {visible.length === 0 ? (
         <p className="text-xs text-[var(--token-text-muted)] py-1">
-          No hay hallazgos de triaje pendientes por atender.
+          No hay reportes rápidos QR pendientes por atender.
         </p>
       ) : (
         <div className="space-y-2">
@@ -141,7 +141,7 @@ export const TriajeFindingsPanel: React.FC<TriajeFindingsPanelProps> = ({
                             className="w-12 h-12 rounded object-cover border border-slate-200 bg-white"
                           />
                           <span className="text-[11px] font-semibold text-[#0f4c81] pr-1">
-                            Ver evidencia en Vault WORM ↗
+                            Ver evidencia en Archivo Certificado ↗
                           </span>
                         </a>
                       )}

@@ -189,7 +189,7 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
       {
         id: `d-${ticket.id_ticket}`,
         author: 'Sistema de Auditoría ESD',
-        role: ticket.origen || 'Interlock Automático',
+        role: ticket.origen || 'Bloqueo Preventivo Automático',
         body: ticket.notas || 'Desviación detectada en estación EPA; bloqueada hasta certificación post-reparación.',
         timestamp: ticket.fecha_creacion,
       },
@@ -343,7 +343,7 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
       return;
     }
     if (!gateResult.passed) {
-      toast.error(gateResult.issues[0] || 'Completa todos los criterios técnicos del AI Gatekeeper.');
+      toast.error(gateResult.issues[0] || 'Completa todos los criterios de la Validación Automática de Calidad.');
       return;
     }
     setSaving(true);
@@ -409,7 +409,7 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
               {
                 id: `d-${ticket.id_ticket}`,
                 author: 'Sistema de Auditoría ESD',
-                role: ticket.origen || 'Interlock Automático',
+                role: ticket.origen || 'Bloqueo Preventivo Automático',
                 body: ticket.notas || 'Desviación detectada en estación EPA; bloqueada hasta certificación post-reparación.',
                 timestamp: ticket.fecha_creacion,
               },
@@ -418,7 +418,7 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
             setDiscussion((prev) => [res.comment!, ...prev]);
           }
           setNoteInput('');
-          toast.success('Nota persistida en la discusión del Work Item');
+          toast.success('Nota guardada en el seguimiento de la acción correctiva');
         } else {
           toast.error(res?.error || 'No se pudo guardar la nota.');
         }
@@ -438,7 +438,7 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
       ...prev,
     ]);
     setNoteInput('');
-    toast.success('Nota añadida a la discusión del Work Item');
+    toast.success('Nota añadida al seguimiento de la acción correctiva');
   };
 
   return (
@@ -474,7 +474,7 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
                     : 'bg-sky-50 text-sky-800 border-sky-200'
                 }`}
               >
-                AI Gatekeeper: {gateResult.score}/100
+                Validación de Calidad: {gateResult.score}/100
               </span>
             )}
           </div>
@@ -523,7 +523,7 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
               onClick={() => onOpenAssetLifecycle(ticket.id_activo)}
               className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
             >
-              Hoja de Vida RUL/MTBF
+              Vida Útil Estimada e Historial
             </button>
           )}
           {isOpen && (
@@ -605,7 +605,7 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
                   {(ticket.evidencias || []).length > 0 && (
                     <div className="space-y-2 pt-2 border-t border-slate-100">
                       <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
-                        Evidencia Fotográfica en Bóveda WORM ({(ticket.evidencias || []).length})
+                        Evidencia Fotográfica en Archivo Certificado Protegido ({(ticket.evidencias || []).length})
                       </h3>
                       <div className="flex flex-wrap gap-3">
                         {(ticket.evidencias || []).map((evUrl, idx) => (
@@ -938,7 +938,7 @@ export const CapaWorkItemView: React.FC<CapaWorkItemViewProps> = ({
                     <div className="py-2.5 flex items-center justify-between">
                       <span className="font-mono font-bold text-emerald-700">{ticket.fecha_cierre} · CERTIFICACIÓN</span>
                       <span className="text-emerald-800 font-semibold">
-                        Estación liberada · Puntaje Gatekeeper: {ticket.ai_quality_score ?? 'N/D'}/100
+                        Estación liberada · Puntaje de Calidad: {ticket.ai_quality_score ?? 'N/D'}/100
                       </span>
                     </div>
                   )}

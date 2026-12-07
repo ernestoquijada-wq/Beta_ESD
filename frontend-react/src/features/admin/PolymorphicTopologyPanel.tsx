@@ -11,10 +11,10 @@ import {
 const LEVEL_COLORS = ['#0f172a', '#1e40af', '#0f766e', '#0284c7', '#7c3aed', '#b45309', '#be123c', '#334155'];
 
 export const PolymorphicTopologyPanel: React.FC<{
-  onSchemaSaved?: () => Promise<void> | void;
+  onSchemaSaved?: (schema: TenantTopologySchemaDto) => Promise<void> | void;
 }> = ({ onSchemaSaved }) => {
   const { repositories } = useEnterpriseContext();
-  const [schemaName, setSchemaName] = useState('Topología Industrial Estándar');
+  const [schemaName, setSchemaName] = useState('Estructura Industrial Estándar');
   const [presetCode, setPresetCode] = useState<TenantTopologySchemaDto['preset_code']>('INDUSTRIAL_5');
   const [levels, setLevels] = useState<TopologyLevelSpecDto[]>(TOPOLOGY_PRESET_LEVELS.INDUSTRIAL_5);
   const [loading, setLoading] = useState(true);
@@ -43,10 +43,10 @@ export const PolymorphicTopologyPanel: React.FC<{
     setLevels(TOPOLOGY_PRESET_LEVELS[code].map((l) => ({ ...l })));
     setSchemaName(
       code === 'COMPACT_3'
-        ? 'Topología Compacta (3 Niveles)'
+        ? 'Estructura Compacta (3 Niveles)'
         : code === 'CORPORATE_7'
-          ? 'Topología Corporativa Multi-Planta (7 Niveles)'
-          : 'Topología Industrial Estándar (5 Niveles)'
+          ? 'Estructura Corporativa Multi-Planta (7 Niveles)'
+          : 'Estructura Industrial Estándar (5 Niveles)'
     );
   };
 
@@ -73,7 +73,7 @@ export const PolymorphicTopologyPanel: React.FC<{
 
   const removeLevel = (idx: number) => {
     if (levels.length <= 2) {
-      toast.warning('Mínimo 2 niveles requeridos en la topología.');
+      toast.warning('Debes mantener al menos 2 niveles en la estructura de tu empresa.');
       return;
     }
     setPresetCode('CUSTOM');
@@ -91,21 +91,21 @@ export const PolymorphicTopologyPanel: React.FC<{
     e.preventDefault();
     const check = validateTopologySchema(levels);
     if (!check.valid) {
-      toast.error(check.error || 'Esquema de topología inválido');
+      toast.error(check.error || 'Revisa los niveles configurados');
       return;
     }
     setSaving(true);
     try {
       const res = await repositories.iamOrg.saveTopologySchema({
-        schema_name: schemaName.trim() || `Topología ${levels.length} Niveles`,
+        schema_name: schemaName.trim() || `Estructura de ${levels.length} Niveles`,
         preset_code: presetCode,
         levels,
       });
-      if (res?.success) {
-        toast.success(`Topología polimórfica (${levels.length} niveles) propagada a UI, N-Up, Kiosco y BI`);
-        await onSchemaSaved?.();
+      if (res?.success && res.topology_schema) {
+        toast.success(`Niveles de tu empresa actualizados (${levels.length} niveles) y reflejados en todo el sistema`);
+        await onSchemaSaved?.(res.topology_schema);
       } else {
-        toast.error(res?.error || 'No se pudo guardar la topología');
+        toast.error(res?.error || 'No se pudieron guardar los niveles');
       }
     } finally {
       setSaving(false);
@@ -113,7 +113,7 @@ export const PolymorphicTopologyPanel: React.FC<{
   };
 
   if (loading) {
-    return <Card className="p-4 text-xs text-slate-500">Cargando esquema de topología polimórfica...</Card>;
+    return <Card className="p-4 text-xs text-slate-500">Cargando niveles de tu empresa...</Card>;
   }
 
   return (
@@ -121,10 +121,10 @@ export const PolymorphicTopologyPanel: React.FC<{
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
         <div>
           <h3 className="text-sm font-bold text-slate-900">
-            Topología Física Polimórfica (2 a N Niveles · Autoservicio Tenant)
+            1. Niveles de tu Empresa (De 2 hasta 10 niveles)
           </h3>
           <p className="text-xs text-slate-500">
-            Define la profundidad exacta de tu empresa y en qué niveles se anclan Activos y Auditorías. Se propaga automáticamente a etiquetas N-Up, Kiosco, CAPA y BI 360°.
+            Define cómo está organizada físicamente tu operación. Estos niveles se usan automáticamente en el árbol de ubicaciones, etiquetas, Kiosco y reportes.
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5 text-[11px]">
@@ -144,7 +144,7 @@ export const PolymorphicTopologyPanel: React.FC<{
               presetCode === 'INDUSTRIAL_5' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300'
             }`}
           >
-            5 Niveles (Industrial)
+            5 Niveles (Planta Industrial)
           </button>
           <button
             type="button"
@@ -153,7 +153,7 @@ export const PolymorphicTopologyPanel: React.FC<{
               presetCode === 'CORPORATE_7' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300'
             }`}
           >
-            7 Niveles (Corporativo)
+            7 Niveles (Corporativo Multi-Planta)
           </button>
         </div>
       </div>
@@ -161,7 +161,7 @@ export const PolymorphicTopologyPanel: React.FC<{
       <form onSubmit={handleSave} className="space-y-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex-1 min-w-[220px]">
-            <label className="block font-bold text-slate-700 mb-1">Nombre del Esquema Organizacional</label>
+            <label className="block font-bold text-slate-700 mb-1">Nombre de esta Estructura</label>
             <input
               type="text"
               value={schemaName}
@@ -183,13 +183,13 @@ export const PolymorphicTopologyPanel: React.FC<{
               disabled={saving}
               className="px-4 py-1.5 rounded-lg bg-[var(--token-brand-primary)] text-white font-bold cursor-pointer disabled:opacity-50"
             >
-              {saving ? 'Propagando...' : 'Guardar y Propagar Topología'}
+              {saving ? 'Guardando...' : 'Guardar Niveles'}
             </button>
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-mono text-slate-700 overflow-x-auto">
-          Ruta resultante: {levels.map((l) => l.label).join(' → ')}
+        <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-700 overflow-x-auto">
+          Jerarquía activa: <span className="text-slate-900">{levels.map((l) => l.label).join(' → ')}</span>
         </div>
 
         <div className="overflow-x-auto border border-slate-200 rounded-xl">
@@ -197,13 +197,13 @@ export const PolymorphicTopologyPanel: React.FC<{
             <thead className="bg-slate-50 text-slate-600 uppercase">
               <tr>
                 <th className="px-3 py-2">Nivel</th>
-                <th className="px-3 py-2">Nombre Visible</th>
-                <th className="px-3 py-2">Código</th>
-                <th className="px-3 py-2 text-center">Ancla Activos</th>
-                <th className="px-3 py-2 text-center">Ancla Auditorías</th>
-                <th className="px-3 py-2 text-center">N-Up</th>
-                <th className="px-3 py-2 text-center">Kiosco</th>
-                <th className="px-3 py-2 text-center">BI 360°</th>
+                <th className="px-3 py-2">Nombre del Nivel</th>
+                <th className="px-3 py-2">Clave Corta</th>
+                <th className="px-3 py-2 text-center">¿Tiene equipos?</th>
+                <th className="px-3 py-2 text-center">¿Se audita aquí?</th>
+                <th className="px-3 py-2 text-center">En Etiquetas</th>
+                <th className="px-3 py-2 text-center">En Kiosco</th>
+                <th className="px-3 py-2 text-center">En Reportes</th>
                 <th className="px-3 py-2 text-right">Acción</th>
               </tr>
             </thead>
@@ -215,7 +215,7 @@ export const PolymorphicTopologyPanel: React.FC<{
                       className="inline-block w-2.5 h-2.5 rounded-full mr-1.5"
                       style={{ backgroundColor: lvl.color_hex }}
                     />
-                    N{lvl.depth}
+                    Nivel {lvl.depth}
                   </td>
                   <td className="px-3 py-2">
                     <input

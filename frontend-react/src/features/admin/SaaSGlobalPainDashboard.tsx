@@ -139,7 +139,7 @@ export const SaaSGlobalPainDashboard: React.FC<SaaSGlobalPainDashboardProps> = (
         <MetricCard
           label="Knowledge Gaps"
           value={counts.KNOWLEDGE_GAP}
-          subtitle="Consultas Copiloto sin SOP"
+          subtitle="Consultas al Asistente IA sin manual"
           icon="bot"
           statusColor="blue"
           active={activeFilter === 'KNOWLEDGE_GAP'}
@@ -267,7 +267,7 @@ export const SaaSGlobalPainDashboard: React.FC<SaaSGlobalPainDashboardProps> = (
         <div className="px-4 pt-3">
           <ModuleCollectionHeader
             title="Mapa de Calor Operativo & Brechas Documentales"
-            subtitle={`${visibleClusters.length} clústeres globales anonimizados`}
+            subtitle={`${visibleClusters.length} patrones detectados en plantas (anónimos)`}
             searchValue={searchQuery}
             onSearchChange={setSearchQuery}
             searchPlaceholder="Buscar por tipo de activo, vertical o patrón técnico..."

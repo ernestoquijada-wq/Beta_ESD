@@ -17,7 +17,6 @@ import type {
 import { Card, Switch } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import {
-  APPROVAL_GUARDED_FIELD_CATALOG,
   buildBulkUsersTemplateCsv,
   mapMatrixToBulkUserRows,
   parseBulkUsersCsv,
@@ -25,22 +24,33 @@ import {
 } from '../../../../src/domain/services/EnterpriseIamOrgService';
 import { downloadXlsxWorkbook } from '../../shared/utils/xlsxExporter';
 
-const ALL_PERMISSIONS: RbacPermissionCode[] = [
-  'KIOSK_AUDIT',
-  'TRIAJE_REPORT',
-  'CAPA_VIEW',
-  'CAPA_RESOLVE',
-  'CAPA_CLOSE_MFA',
-  'ASSETS_VIEW',
-  'ASSETS_EDIT',
-  'QUALITY_EDIT',
-  'SOPS_VIEW',
-  'SOPS_APPROVE',
-  'BI_VIEW',
-  'ADMIN_CONFIG',
-  'READ_ONLY',
-  'NO_ACCESS',
+const PERMISSION_LABELS: ReadonlyArray<{ code: RbacPermissionCode; label: string }> = [
+  { code: 'KIOSK_AUDIT', label: 'Hacer auditorías en Kiosco' },
+  { code: 'TRIAJE_REPORT', label: 'Levantar reporte rápido QR' },
+  { code: 'CAPA_VIEW', label: 'Ver acciones correctivas' },
+  { code: 'CAPA_RESOLVE', label: 'Atender fallas y reparaciones' },
+  { code: 'CAPA_CLOSE_MFA', label: 'Firmar y cerrar fallas' },
+  { code: 'ASSETS_VIEW', label: 'Ver inventario de equipos' },
+  { code: 'ASSETS_EDIT', label: 'Crear y editar equipos' },
+  { code: 'QUALITY_EDIT', label: 'Editar checklists y normas' },
+  { code: 'SOPS_VIEW', label: 'Consultar manuales' },
+  { code: 'SOPS_APPROVE', label: 'Aprobar manuales' },
+  { code: 'BI_VIEW', label: 'Ver reportes e indicadores' },
+  { code: 'ADMIN_CONFIG', label: 'Configurar planta' },
+  { code: 'READ_ONLY', label: 'Solo consulta' },
+  { code: 'NO_ACCESS', label: 'Sin acceso a esta planta' },
 ];
+
+const GUARDED_FIELD_LABELS: ReadonlyArray<{ key: ApprovalGuardedFieldKey; label: string }> = [
+  { key: 'operational_scopes', label: 'Cambio de planta donde trabaja' },
+  { key: 'rbac_template', label: 'Cambio de perfil de permisos' },
+  { key: 'work_team_id', label: 'Cambio de equipo de trabajo' },
+  { key: 'payroll_site_id', label: 'Cambio de planta de contratación' },
+  { key: 'base_shift_id', label: 'Cambio de turno habitual' },
+  { key: 'status', label: 'Suspensión o baja del colaborador' },
+];
+
+const PERM_LABEL_MAP = new Map(PERMISSION_LABELS.map((p) => [p.code, p.label]));
 
 export const RbacTemplatesSubpanel: React.FC<{
   templates: RbacRoleTemplateDto[];
@@ -71,13 +81,13 @@ export const RbacTemplatesSubpanel: React.FC<{
         permissions: perms,
       });
       if (res?.success) {
-        toast.success(`Plantilla RBAC '${res.template?.nombre}' guardada`);
+        toast.success(`Perfil de acceso '${res.template?.nombre}' guardado`);
         setCode('');
         setNombre('');
         setDescripcion('');
         await onRefresh();
       } else {
-        toast.error(res?.error || 'Error guardando plantilla');
+        toast.error(res?.error || 'No se pudo guardar el perfil');
       }
     } finally {
       setSaving(false);
@@ -87,7 +97,10 @@ export const RbacTemplatesSubpanel: React.FC<{
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
       <Card className="lg:col-span-5 p-4 space-y-3">
-        <div className="font-bold text-slate-900">Nueva Plantilla de Rol RBAC Multi-Planta</div>
+        <div className="font-bold text-slate-900">Crear Nuevo Perfil de Acceso</div>
+        <p className="text-[11px] text-slate-500">
+          Crea perfiles reutilizables (ej. Auditor de Piso, Supervisor de Calidad, Solo Consulta) para asignarlos en 1 clic por planta.
+        </p>
         <form onSubmit={handleSave} className="space-y-2.5">
           <div className="grid grid-cols-3 gap-2">
             <input
@@ -95,7 +108,7 @@ export const RbacTemplatesSubpanel: React.FC<{
               required
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="CALIDAD_B"
+              placeholder="CLAVE"
               className="rounded-lg border border-slate-300 px-2 py-1.5 font-mono uppercase"
             />
             <input
@@ -103,7 +116,7 @@ export const RbacTemplatesSubpanel: React.FC<{
               required
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
-              placeholder="Nombre Plantilla *"
+              placeholder="Nombre del Perfil (ej. Inspector Línea A) *"
               className="col-span-2 rounded-lg border border-slate-300 px-2.5 py-1.5"
             />
           </div>
@@ -111,62 +124,67 @@ export const RbacTemplatesSubpanel: React.FC<{
             type="text"
             value={descripcion}
             onChange={(e) => setDescripcion(e.target.value)}
-            placeholder="Descripción operativa..."
+            placeholder="¿Qué puede hacer una persona con este perfil?"
             className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
           />
           <EnterpriseSelect
             value={baseRole}
             onChange={(v) => setBaseRole(v as TenantPlaneRole)}
             options={[
-              { value: 'AUDITOR', label: 'Rol Base: AUDITOR' },
-              { value: 'SUPERVISOR', label: 'Rol Base: SUPERVISOR' },
-              { value: 'TECNICO_CAPA', label: 'Rol Base: TECNICO_CAPA' },
-              { value: 'ADMIN_CALIDAD', label: 'Rol Base: ADMIN_CALIDAD' },
-              { value: 'ADMIN_PLANTA', label: 'Rol Base: ADMIN_PLANTA' },
-              { value: 'AUDITOR_EXTERNO', label: 'Rol Base: AUDITOR_EXTERNO (Lectura)' },
+              { value: 'AUDITOR', label: 'Nivel base: Auditor de Piso' },
+              { value: 'SUPERVISOR', label: 'Nivel base: Supervisor Operativo' },
+              { value: 'TECNICO_CAPA', label: 'Nivel base: Técnico de Mantenimiento / Fallas' },
+              { value: 'ADMIN_CALIDAD', label: 'Nivel base: Ingeniero / Admin de Calidad' },
+              { value: 'ADMIN_PLANTA', label: 'Nivel base: Administrador de Planta' },
+              { value: 'AUDITOR_EXTERNO', label: 'Nivel base: Solo Consulta / Auditor Externo' },
             ]}
           />
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {ALL_PERMISSIONS.map((p) => {
-              const active = perms.includes(p);
-              return (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => togglePerm(p)}
-                  className={`px-2 py-1 rounded-md border font-mono text-[10px] font-bold cursor-pointer ${
-                    active ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-300'
-                  }`}
-                >
-                  {p}
-                </button>
-              );
-            })}
+          <div className="space-y-1">
+            <div className="font-semibold text-slate-700">Permisos incluidos:</div>
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {PERMISSION_LABELS.map((p) => {
+                const active = perms.includes(p.code);
+                return (
+                  <button
+                    key={p.code}
+                    type="button"
+                    onClick={() => togglePerm(p.code)}
+                    className={`px-2 py-1 rounded-md border text-[10px] font-bold cursor-pointer ${
+                      active ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-300'
+                    }`}
+                  >
+                    {active ? '✓ ' : '+ '}
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           <button
             type="submit"
             disabled={saving}
             className="w-full py-2 rounded-lg bg-[var(--token-brand-primary)] text-white font-bold cursor-pointer"
           >
-            {saving ? 'Guardando...' : 'Guardar Plantilla RBAC'}
+            {saving ? 'Guardando...' : 'Guardar Perfil de Acceso'}
           </button>
         </form>
       </Card>
 
       <Card className="lg:col-span-7 p-4 space-y-2.5">
-        <div className="font-bold text-slate-900">Plantillas RBAC Disponibles ({templates.length})</div>
+        <div className="font-bold text-slate-900">Perfiles de Acceso Disponibles ({templates.length})</div>
         <div className="space-y-2 max-h-96 overflow-y-auto">
           {templates.map((t) => (
             <div key={t.template_id} className="rounded-xl border border-slate-200 p-3 flex items-start justify-between gap-2">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100">{t.code}</span>
                   <span className="font-bold text-slate-900">{t.nombre}</span>
-                  {t.is_no_access && <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">BLOQUEO SSO</span>}
-                  {t.is_read_only && !t.is_no_access && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">SOLO LECTURA</span>}
+                  {t.is_no_access && <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">Bloquea acceso</span>}
+                  {t.is_read_only && !t.is_no_access && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">Solo consulta</span>}
                 </div>
                 <div className="text-[11px] text-slate-500">{t.descripcion}</div>
-                <div className="text-[10px] font-mono text-slate-600">{t.permissions.join(' · ')}</div>
+                <div className="text-[10px] text-slate-600">
+                  {t.permissions.map((p) => PERM_LABEL_MAP.get(p) || p).join(' · ')}
+                </div>
               </div>
               {!t.is_system_default && (
                 <button
@@ -216,9 +234,9 @@ export const BulkUsersImportSubpanel: React.FC<{
       setParsedRows(rows);
       const res = await repositories.iamOrg.previewBulkUsersImport(rows);
       setPreview(res);
-      toast.info(`Archivo ${file.name} analizado: ${rows.length} filas`);
+      toast.info(`Archivo ${file.name} revisado: ${rows.length} personas encontradas`);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Error leyendo archivo Excel/CSV');
+      toast.error(err instanceof Error ? err.message : 'No se pudo leer el archivo Excel/CSV');
     }
     e.target.value = '';
   };
@@ -242,7 +260,7 @@ export const BulkUsersImportSubpanel: React.FC<{
       const res = await repositories.iamOrg.commitBulkUsersImport(rows, { source: 'BULK_EXCEL' });
       if (res?.success) {
         toast.success(
-          `Carga masiva aplicada: ${res.created_count} altas, ${res.updated_count} actualizaciones directas, ${res.queued_approval_count} enviadas a Bandeja Diff`
+          `Listo: ${res.created_count} personas nuevas, ${res.updated_count} actualizadas y ${res.queued_approval_count} enviadas a Bajas y Cambios para aprobación`
         );
         setPreview(null);
         await onRefresh();
@@ -253,9 +271,9 @@ export const BulkUsersImportSubpanel: React.FC<{
   };
 
   const handleDownloadXlsxTemplate = () => {
-    downloadXlsxWorkbook('Plantilla_Usuarios_IAM_ESD.xlsx', [
+    downloadXlsxWorkbook('Plantilla_Colaboradores_ESD.xlsx', [
       {
-        name: 'Usuarios_IAM',
+        name: 'Colaboradores',
         headers: ['ID Empleado', 'Nombre', 'Correo (Opcional)', 'Planta Nómina', 'Plantas Operativas', 'Plantilla RBAC', 'Grupo Operativo', 'Turno', 'PIN Inicial', 'NFC'],
         rows: [
           ['EMP-2001', 'Ana Sofía Morales', 'ana.morales@empresa.com', defaultPlant, `${defaultPlant}:QUALITY_ENG`, 'QUALITY_ENG', 'TEAM-CALIDAD', 'T1', '4829', 'NFC-2001'],
@@ -265,13 +283,21 @@ export const BulkUsersImportSubpanel: React.FC<{
     ]);
   };
 
+  const ACTION_LABEL: Record<string, string> = {
+    CREATE: 'Nuevo ingreso',
+    UPDATE_DIRECT: 'Actualización directa',
+    UPDATE_PENDING_APPROVAL: 'Requiere aprobación',
+    UNCHANGED: 'Sin cambios',
+    ERROR: 'Revisar error',
+  };
+
   return (
     <Card className="p-4 space-y-3 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="font-bold text-slate-900">Importación y Actualización Masiva Excel (.xlsx) / CSV</div>
+          <div className="font-bold text-slate-900">Subir o Actualizar Personas desde Excel (.xlsx) o CSV</div>
           <div className="text-[11px] text-slate-500">
-            Soporta altas y actualizaciones masivas por `ID Empleado`. Los cambios protegidos por política caen automáticamente a la Bandeja de Aprobación Selectiva con Diff.
+            Da de alta o actualiza decenas o miles de colaboradores en un solo archivo. Los cambios sensibles pasarán primero por tu aprobación en "Bajas y Cambios".
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -280,10 +306,10 @@ export const BulkUsersImportSubpanel: React.FC<{
             onClick={handleDownloadXlsxTemplate}
             className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-bold cursor-pointer"
           >
-            Descargar Plantilla .XLSX
+            Descargar Plantilla Excel
           </button>
           <label className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold cursor-pointer">
-            Subir .XLSX / .CSV
+            Subir Archivo Excel / CSV
             <input type="file" accept=".xlsx,.csv,.txt" onChange={handleFileUpload} className="hidden" />
           </label>
         </div>
@@ -303,7 +329,7 @@ export const BulkUsersImportSubpanel: React.FC<{
           disabled={working}
           className="px-4 py-1.5 rounded-lg border border-sky-600 text-sky-700 font-bold cursor-pointer"
         >
-          1. Validar y Previsualizar Diff
+          1. Revisar Archivo Antes de Guardar
         </button>
         {preview && (
           <button
@@ -312,7 +338,7 @@ export const BulkUsersImportSubpanel: React.FC<{
             disabled={working}
             className="px-4 py-1.5 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer"
           >
-            2. Confirmar Carga Masiva ({preview.summary.creates} Altas · {preview.summary.direct_updates + preview.summary.pending_approval_updates} Updates)
+            2. Confirmar Carga ({preview.summary.creates} nuevos · {preview.summary.direct_updates + preview.summary.pending_approval_updates} cambios)
           </button>
         )}
       </div>
@@ -320,20 +346,20 @@ export const BulkUsersImportSubpanel: React.FC<{
       {preview && (
         <div className="space-y-2 pt-2 border-t border-slate-200">
           <div className="flex flex-wrap gap-2 text-[11px] font-bold">
-            <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">Altas: {preview.summary.creates}</span>
-            <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-800">Directos: {preview.summary.direct_updates}</span>
-            <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800">Requieren Aprobación Diff: {preview.summary.pending_approval_updates}</span>
-            <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800">Errores: {preview.summary.errors}</span>
+            <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">Nuevos: {preview.summary.creates}</span>
+            <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-800">Actualizaciones: {preview.summary.direct_updates}</span>
+            <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800">Requieren aprobación: {preview.summary.pending_approval_updates}</span>
+            <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800">Con error: {preview.summary.errors}</span>
           </div>
           <div className="overflow-x-auto border border-slate-200 rounded-xl">
             <table className="w-full text-left text-[11px]">
               <thead className="bg-slate-50 text-slate-600">
                 <tr>
                   <th className="px-3 py-1.5">Fila</th>
-                  <th className="px-3 py-1.5">ID Empleado</th>
+                  <th className="px-3 py-1.5">Núm. Empleado</th>
                   <th className="px-3 py-1.5">Nombre</th>
-                  <th className="px-3 py-1.5">Acción</th>
-                  <th className="px-3 py-1.5">Detalle / Diff (Antes → Después)</th>
+                  <th className="px-3 py-1.5">Resultado</th>
+                  <th className="px-3 py-1.5">Cambios detectados (Antes → Después)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -342,13 +368,13 @@ export const BulkUsersImportSubpanel: React.FC<{
                     <td className="px-3 py-1.5 font-mono">{r.row_number}</td>
                     <td className="px-3 py-1.5 font-mono font-bold">{r.employee_number}</td>
                     <td className="px-3 py-1.5">{r.nombre}</td>
-                    <td className="px-3 py-1.5 font-bold">{r.action}</td>
+                    <td className="px-3 py-1.5 font-bold">{ACTION_LABEL[r.action] || r.action}</td>
                     <td className="px-3 py-1.5">
                       {r.errors.length > 0 && <div className="text-rose-700">{r.errors.join('; ')}</div>}
                       {r.diffs.map((d) => (
-                        <div key={d.field} className="font-mono text-[10px]">
-                          <strong>{d.label}:</strong> {d.before_value || '—'} → <span className="text-sky-700">{d.after_value}</span>
-                          {d.requires_approval && <span className="ml-1 text-amber-700 font-bold">[DIFF APPROVAL]</span>}
+                        <div key={d.field} className="text-[11px]">
+                          <strong>{d.label}:</strong> {d.before_value || '—'} → <span className="text-sky-700 font-semibold">{d.after_value}</span>
+                          {d.requires_approval && <span className="ml-1 text-amber-700 font-bold">(Requiere aprobación)</span>}
                         </div>
                       ))}
                     </td>
@@ -389,7 +415,7 @@ export const LifecycleDiffInboxSubpanel: React.FC<{
   const handleSavePolicy = async () => {
     const res = await repositories.iamOrg.saveLifecyclePolicy(policy);
     if (res?.success) {
-      toast.success('Políticas de bajas, handover y aprobación selectiva guardadas');
+      toast.success('Reglas de bajas y aprobación de cambios guardadas');
       await onRefresh();
     }
   };
@@ -405,8 +431,8 @@ export const LifecycleDiffInboxSubpanel: React.FC<{
     if (res?.success) {
       toast.success(
         res.mode_executed === 'IMMEDIATE_AUTO'
-          ? `Baja aplicada (${offReason}) · Handover a ${res.handover?.target_leader_name} (${res.handover?.reassigned_open_capas.length || 0} CAPAs reasignados)`
-          : `Baja enviada a Bandeja de Confirmación (${res.pending_request_id})`
+          ? `Baja aplicada · Sus pendientes pasaron a ${res.handover?.target_leader_name} (${res.handover?.reassigned_open_capas.length || 0} acciones abiertas reasignadas)`
+          : `Baja enviada a tu bandeja de confirmación`
       );
       setOffEmp('');
       await onRefresh();
@@ -416,7 +442,7 @@ export const LifecycleDiffInboxSubpanel: React.FC<{
   const handleApplyDiffDecisions = async (req: PendingUserChangeRequestDto) => {
     const map = decisionsByReq[req.request_id] || {};
     if (Object.keys(map).length === 0) {
-      toast.warning('Selecciona Aprobar o Rechazar en al menos un campo del Diff.');
+      toast.warning('Elige Aprobar o Rechazar en al menos un cambio.');
       return;
     }
     const res = await repositories.iamOrg.resolveSelectiveChangeDiff({
@@ -425,7 +451,7 @@ export const LifecycleDiffInboxSubpanel: React.FC<{
     });
     if (res?.success) {
       toast.success(
-        `Diff aplicado: ${res.approved_fields?.length || 0} aprobados, ${res.rejected_fields?.length || 0} rechazados (registrado en UniversalRevisionLedger)`
+        `Cambios procesados: ${res.approved_fields?.length || 0} aprobados y ${res.rejected_fields?.length || 0} rechazados`
       );
       await onRefresh();
     }
@@ -437,29 +463,29 @@ export const LifecycleDiffInboxSubpanel: React.FC<{
     <div className="space-y-4 text-xs">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <Card className="lg:col-span-7 p-4 space-y-3">
-          <div className="font-bold text-slate-900">Políticas Configurables de Bajas y Aprobación Selectiva (Diff)</div>
+          <div className="font-bold text-slate-900">Reglas de Bajas y Aprobación de Cambios</div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
-              <label className="block font-semibold text-slate-600 mb-1">Modo de Bajas (AD/Google o Excel)</label>
+              <label className="block font-semibold text-slate-600 mb-1">¿Cómo procesar una baja de personal?</label>
               <EnterpriseSelect
                 value={policy.offboarding_mode}
                 onChange={(v) => setPolicy({ ...policy, offboarding_mode: v as 'IMMEDIATE_AUTO' | 'CONFIRMATION_INBOX' })}
                 options={[
-                  { value: 'CONFIRMATION_INBOX', label: 'Bandeja de Confirmación de Baja' },
-                  { value: 'IMMEDIATE_AUTO', label: 'Baja Automática Inmediata + Handover' },
+                  { value: 'CONFIRMATION_INBOX', label: 'Pedir confirmación del administrador primero' },
+                  { value: 'IMMEDIATE_AUTO', label: 'Aplicar baja automática y pasar pendientes al líder' },
                 ]}
               />
             </div>
             <div className="flex flex-col justify-center gap-2 pt-2">
               <div className="flex items-center justify-between">
-                <span>Preservar operación al cambiar nómina</span>
+                <span>Mantener plantas donde trabaja si cambia de nómina</span>
                 <Switch
                   checked={policy.preserve_operational_scopes_on_payroll_sync}
                   onChange={(v) => setPolicy({ ...policy, preserve_operational_scopes_on_payroll_sync: v })}
                 />
               </div>
               <div className="flex items-center justify-between">
-                <span>Auto-Handover al Líder del Grupo</span>
+                <span>Pasar pendientes al líder del equipo al dar de baja</span>
                 <Switch
                   checked={policy.auto_handover_to_team_leader}
                   onChange={(v) => setPolicy({ ...policy, auto_handover_to_team_leader: v })}
@@ -469,9 +495,9 @@ export const LifecycleDiffInboxSubpanel: React.FC<{
           </div>
 
           <div>
-            <div className="font-semibold text-slate-700 mb-1.5">Campos que exigen Aprobación Selectiva con Diff:</div>
+            <div className="font-semibold text-slate-700 mb-1.5">¿Qué cambios deben pasar por tu aprobación antes de aplicarse?</div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-              {APPROVAL_GUARDED_FIELD_CATALOG.map((f) => {
+              {GUARDED_FIELD_LABELS.map((f) => {
                 const active = policy.approval_required_fields.includes(f.key);
                 return (
                   <button
@@ -491,21 +517,24 @@ export const LifecycleDiffInboxSubpanel: React.FC<{
           </div>
 
           <button type="button" onClick={handleSavePolicy} className="px-4 py-1.5 rounded-lg bg-slate-900 text-white font-bold cursor-pointer">
-            Guardar Política de Ciclo de Vida
+            Guardar Reglas
           </button>
         </Card>
 
         <Card className="lg:col-span-5 p-4 space-y-3">
-          <div className="font-bold text-slate-900">Ejecutar Baja con Motivo &amp; Handover de Trabajo Huérfano</div>
+          <div className="font-bold text-slate-900">Registrar Baja y Reasignar Pendientes</div>
+          <p className="text-[11px] text-slate-500">
+            El historial firmado del colaborador se conserva intacto; sus acciones abiertas y auditorías pendientes se transfieren automáticamente.
+          </p>
           <form onSubmit={handleOffboard} className="space-y-2.5">
             <EnterpriseSelect
               value={offEmp}
               onChange={setOffEmp}
               searchable
-              placeholder="Selecciona colaborador activo..."
+              placeholder="Selecciona a la persona..."
               options={users
                 .filter((u) => u.status === 'ACTIVE')
-                .map((u) => ({ value: u.employee_number, label: `${u.employee_number} · ${u.nombre}` }))}
+                .map((u) => ({ value: u.employee_number, label: `${u.nombre} (${u.employee_number})` }))}
             />
             <EnterpriseSelect
               value={offReason}
@@ -517,10 +546,10 @@ export const LifecycleDiffInboxSubpanel: React.FC<{
               onChange={setOffDelegate}
               searchable
               options={[
-                { value: '', label: 'Automático → Líder del Grupo Operativo' },
+                { value: '', label: 'Automático → Líder de su equipo de trabajo' },
                 ...users
                   .filter((u) => u.status === 'ACTIVE' && u.employee_number !== offEmp)
-                  .map((u) => ({ value: u.employee_number, label: `Receptor: ${u.employee_number} · ${u.nombre}` })),
+                  .map((u) => ({ value: u.employee_number, label: `Entregar pendientes a: ${u.nombre}` })),
               ]}
             />
             <button
@@ -529,8 +558,8 @@ export const LifecycleDiffInboxSubpanel: React.FC<{
               className="w-full py-2 rounded-lg bg-rose-600 text-white font-bold cursor-pointer disabled:opacity-40"
             >
               {policy.offboarding_mode === 'IMMEDIATE_AUTO'
-                ? 'Aplicar Baja Inmediata + Handover'
-                : 'Enviar a Bandeja de Confirmación de Baja'}
+                ? 'Dar de Baja y Reasignar Pendientes'
+                : 'Enviar a Confirmación de Baja'}
             </button>
           </form>
         </Card>
@@ -538,14 +567,14 @@ export const LifecycleDiffInboxSubpanel: React.FC<{
 
       <Card className="p-4 space-y-3">
         <div className="flex items-center justify-between">
-          <div className="font-bold text-slate-900">Bandeja de Aprobación Selectiva con Comparativo Diff (Antes → Después)</div>
+          <div className="font-bold text-slate-900">Bandeja de Cambios por Aprobar (Antes vs. Después)</div>
           <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px]">
             {openRequests.length} pendientes
           </span>
         </div>
         {openRequests.length === 0 ? (
           <div className="rounded-lg border border-dashed border-slate-200 p-4 text-center text-slate-500">
-            No hay solicitudes de cambio o confirmaciones de baja pendientes.
+            No tienes cambios ni bajas pendientes de revisión.
           </div>
         ) : (
           <div className="space-y-3">
@@ -555,10 +584,10 @@ export const LifecycleDiffInboxSubpanel: React.FC<{
                 <div key={req.request_id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <span className="font-mono font-bold text-slate-900">{req.employee_number}</span> ·{' '}
-                      <span className="font-bold text-slate-800">{req.employee_name}</span>
+                      <span className="font-bold text-slate-900">{req.employee_name}</span>{' '}
+                      <span className="font-mono text-slate-500">({req.employee_number})</span>
                       <span className="ml-2 px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">
-                        {req.request_kind} · {req.source}
+                        {req.request_kind === 'OFFBOARDING_CONFIRMATION' ? 'Confirmación de Baja' : 'Cambio Propuesto'}
                       </span>
                     </div>
                     <button
@@ -566,7 +595,7 @@ export const LifecycleDiffInboxSubpanel: React.FC<{
                       onClick={() => handleApplyDiffDecisions(req)}
                       className="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[11px] cursor-pointer"
                     >
-                      Aplicar Decisiones Seleccionadas
+                      Aplicar Decisiones
                     </button>
                   </div>
                   <div className="space-y-1.5">
@@ -576,10 +605,10 @@ export const LifecycleDiffInboxSubpanel: React.FC<{
                         <div key={ch.change_id} className="rounded-lg border border-slate-200 bg-white px-3 py-2 flex flex-wrap items-center justify-between gap-2">
                           <div className="min-w-0">
                             <div className="font-bold text-slate-800">{ch.label}</div>
-                            <div className="font-mono text-[11px] flex flex-wrap items-center gap-1.5 mt-0.5">
-                              <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 line-through">{ch.before_value || '—'}</span>
+                            <div className="text-[11px] flex flex-wrap items-center gap-1.5 mt-0.5">
+                              <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 line-through">{ch.before_value || 'Sin dato'}</span>
                               <span>→</span>
-                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 font-bold">{ch.after_value || '—'}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 font-bold">{ch.after_value || 'Sin dato'}</span>
                             </div>
                           </div>
                           {ch.status === 'PENDING' ? (
@@ -614,7 +643,9 @@ export const LifecycleDiffInboxSubpanel: React.FC<{
                               </button>
                             </div>
                           ) : (
-                            <span className="font-mono text-[10px] font-bold text-slate-500">{ch.status}</span>
+                            <span className="text-[10px] font-bold text-slate-500">
+                              {ch.status === 'APPROVED' ? 'Aprobado' : 'Rechazado'}
+                            </span>
                           )}
                         </div>
                       );

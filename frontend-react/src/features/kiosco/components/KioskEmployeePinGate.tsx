@@ -107,8 +107,8 @@ export const KioskEmployeePinGate: React.FC<KioskEmployeePinGateProps> = ({
       <Card className="p-3 bg-emerald-50/70 border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="space-y-0.5">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="px-2 py-0.5 rounded-full bg-emerald-700 text-white font-mono text-[10px] font-bold">
-              ALCOA+ VERIFICADO · {activeOperator.auth_method}
+            <span className="px-2 py-0.5 rounded-full bg-emerald-700 text-white text-[10px] font-bold">
+              OPERADOR VERIFICADO
             </span>
             <span className="font-bold text-emerald-950">
               {activeOperator.nombre} ({activeOperator.employee_number})
@@ -123,7 +123,7 @@ export const KioskEmployeePinGate: React.FC<KioskEmployeePinGateProps> = ({
         </div>
         <div className="flex items-center gap-2">
           <span className="font-mono text-[11px] px-2 py-1 rounded bg-white border border-emerald-300 text-emerald-900 font-bold">
-            Auto-Lock: {secondsLeft}s
+            Cierre automático: {secondsLeft}s
           </span>
           <button
             type="button"
@@ -142,10 +142,10 @@ export const KioskEmployeePinGate: React.FC<KioskEmployeePinGateProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="font-bold text-slate-900">
-            Identificación Anti-Suplantación de Piso (ALCOA+ · ID Empleado + PIN / Gafete NFC-QR)
+            Identificación del Operador en Kiosco (Número de Empleado + PIN o Gafete)
           </div>
           <div className="text-[11px] text-slate-500">
-            Bloqueo temporal tras 3 intentos fallidos · Auto-Lock 45s por inactividad y cierre automático al finalizar auditoría. (Demo piso: <code className="font-mono">EMP-9001</code> / PIN <code className="font-mono">2468</code>)
+            Se bloquea temporalmente tras 3 intentos fallidos y cierra sesión automáticamente tras 45s sin actividad o al terminar la auditoría. (Prueba rápida: <code className="font-mono">EMP-9001</code> / PIN <code className="font-mono">2468</code>)
           </div>
         </div>
         <div className="flex gap-1">

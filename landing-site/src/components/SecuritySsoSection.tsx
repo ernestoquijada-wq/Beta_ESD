@@ -10,7 +10,7 @@ const SECURITY_PILLARS = [
   },
   {
     icon: Lock,
-    title: 'Aislamiento Multi-Tenant (RLS)',
+    title: 'Privacidad y Separación por Empresa',
     description:
       'Cada planta y organización opera bajo fronteras lógicas estrictas para que ningún usuario de piso acceda a datos de otras plantas ni a paneles de facturación.'
   },
@@ -41,7 +41,7 @@ export const SecuritySsoSection: React.FC = () => {
               Seguridad diseñada para pasar el escrutinio de TI, Legal y Calidad
             </h2>
             <p className="text-base text-slate-300">
-              Separación arquitectónica estricta entre superficie pública, Control Plane, gobierno de suscripción y
+              Separación estricta entre sitio público, administración central, suscripción y
               operación diaria en piso.
             </p>
           </div>

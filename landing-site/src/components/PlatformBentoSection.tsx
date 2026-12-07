@@ -126,7 +126,7 @@ export const PlatformBentoSection: React.FC = () => {
             <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {[
                 { title: 'OIDC / SAML 2.0', sub: 'Entra ID & Google' },
-                { title: 'Tenant Isolation', sub: 'RLS por Planta' },
+                { title: 'Privacidad Total', sub: 'Datos por Empresa' },
                 { title: 'SHA-256 Evidencia', sub: 'Custodia BYOS' },
                 { title: 'Zero Ruido Comercial', sub: 'Piso 100% Operativo' }
               ].map((badge) => (

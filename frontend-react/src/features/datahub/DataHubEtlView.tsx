@@ -143,10 +143,10 @@ export const DataHubEtlView: React.FC<{
           </span>
           <div>
             <h2 className="text-sm font-extrabold text-[var(--token-text-primary)]">
-              Motor DataHub ETL · BI &amp; Report Builder · Webhooks
+              Importar / Exportar Reportes, Tablero de Indicadores y Conexiones
             </h2>
             <p className="text-xs text-[var(--token-text-muted)]">
-              Exporta sábanas S20.20, configura gráficas/reportes del Tenant Plane o emite Push Events JSON vía Webhook.
+              Descarga reportes normativos en Excel o PDF, arma tableros de indicadores para tu empresa o envía notificaciones automáticas a otros sistemas.
             </p>
           </div>
         </div>
@@ -155,13 +155,13 @@ export const DataHubEtlView: React.FC<{
           <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs font-bold">
             {(
               [
-                { id: 'audit_pack', label: 'Expediente Auditoría S20.20' },
-                { id: 'etl', label: 'Exportación ETL' },
-                { id: 'bi_canvas', label: 'BI Canvas 360° & Token' },
-                { id: 'bi_builder', label: 'BI & Report Builder' },
-                { id: 'report_policy', label: 'Política Reportes PDF/Excel' },
-                { id: 'webhooks', label: 'Conexiones Webhook' },
-                ...(rtlsEnabled ? [{ id: 'rtls' as const, label: 'RTLS IoT & Simulador' }] : []),
+                { id: 'audit_pack', label: 'Expediente para Auditoría' },
+                { id: 'etl', label: 'Exportar Excel / CSV' },
+                { id: 'bi_canvas', label: 'Tablero de Indicadores' },
+                { id: 'bi_builder', label: 'Constructor de Reportes' },
+                { id: 'report_policy', label: 'Formato de Reportes PDF/Excel' },
+                { id: 'webhooks', label: 'Notificaciones a Otros Sistemas' },
+                ...(rtlsEnabled ? [{ id: 'rtls' as const, label: 'Sensores y Rastreo en Planta' }] : []),
               ] as const
             ).map((tab) => (
               <button
@@ -203,7 +203,7 @@ export const DataHubEtlView: React.FC<{
 
       {/* Barra Homologada de Filtros Jerárquicos para DataHub / BI 360° */}
       <UnifiedOperationalFilterBar
-        moduleLabel="DataHub ETL y BI 360°"
+        moduleLabel="Reportes e Indicadores"
         filters={unifiedFilters}
         onChange={(next) => {
           setUnifiedFilters(next);

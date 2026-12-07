@@ -108,10 +108,10 @@ export const QrOnboardingGateConfigPanel: React.FC<{
       <Card className="p-5 space-y-4">
         <div className="border-b border-slate-200 pb-3">
           <h3 className="text-sm font-bold text-slate-900">
-            QR Smart Onboarding Gate &amp; Blindaje Anti-Suplantación en Piso (ALCOA+)
+            Acceso al Escanear Código QR y Seguridad del Kiosco en Piso
           </h3>
           <p className="text-xs text-slate-500">
-            Define cómo responde el sistema cuando un colaborador nuevo o sin sesión escanea el QR de un activo en planta, más reglas de bloqueo de Kiosco por inactividad e intentos fallidos de PIN.
+            Elige qué sucede cuando una persona nueva escanea el código QR de un equipo y configura el cierre automático de sesión por inactividad en los Kioscos.
           </p>
         </div>
 
@@ -145,7 +145,7 @@ export const QrOnboardingGateConfigPanel: React.FC<{
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Auto-Lock Kiosco (segundos)</label>
+              <label className="block font-bold text-slate-700 mb-1">Cerrar Kiosco por inactividad (seg.)</label>
               <input
                 type="number"
                 min={15}
@@ -179,14 +179,14 @@ export const QrOnboardingGateConfigPanel: React.FC<{
             </div>
             <div className="flex flex-col justify-between gap-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-700">Auto-Lock al cerrar auditoría</span>
+                <span className="font-semibold text-slate-700">Cerrar sesión al terminar auditoría</span>
                 <Switch
                   checked={policy.auto_lock_after_audit}
                   onChange={(next) => setPolicy({ ...policy, auto_lock_after_audit: next })}
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-700">Triaje en espera (sin firmas)</span>
+                <span className="font-semibold text-slate-700">Permitir reporte rápido mientras se aprueba</span>
                 <Switch
                   checked={policy.allow_pending_triaje_only}
                   onChange={(next) => setPolicy({ ...policy, allow_pending_triaje_only: next })}
@@ -200,7 +200,7 @@ export const QrOnboardingGateConfigPanel: React.FC<{
             disabled={saving}
             className="px-4 py-2 rounded-lg bg-[var(--token-brand-primary)] text-white font-bold cursor-pointer disabled:opacity-50"
           >
-            {saving ? 'Guardando...' : 'Guardar Política QR Gate y Blindaje Kiosco'}
+            {saving ? 'Guardando...' : 'Guardar Reglas de Acceso QR y Kiosco'}
           </button>
         </form>
       </Card>
@@ -277,7 +277,7 @@ export const QrOnboardingGateConfigPanel: React.FC<{
 
         <Card className="lg:col-span-6 p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="font-bold text-slate-900">Bandeja de Aprobación 1-Clic (Onboarding QR)</span>
+            <span className="font-bold text-slate-900">Solicitudes de Alta por QR Pendientes</span>
             <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px]">
               {pendingRequests.length} pendientes
             </span>

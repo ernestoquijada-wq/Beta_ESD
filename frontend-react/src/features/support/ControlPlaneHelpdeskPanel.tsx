@@ -228,8 +228,8 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
     const cols = [
       'Folio',
       'Asunto',
-      'Tenant',
-      'Pod',
+      'Empresa',
+      'Equipo Regional',
       'Plan',
       'Categoría',
       'Severidad',
@@ -269,7 +269,7 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
         { label: 'Tickets Filtrados', value: filteredTickets.length, accent: 'indigo' },
         { label: 'SLA Incumplido', value: breached, accent: 'rose' },
         { label: 'SLA En Riesgo', value: atRisk, accent: 'amber' },
-        { label: 'Auto-Escalados L2', value: filteredTickets.filter((t) => t.auto_escalated_l2).length, accent: 'blue' },
+        { label: 'Escalados a Especialista', value: filteredTickets.filter((t) => t.auto_escalated_l2).length, accent: 'blue' },
       ],
     });
     if (!res.requiresGoogleSetup) {
@@ -349,10 +349,10 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
     });
     if (res?.success) {
       if (res.diagnostic_snapshot) setJitSnapshot(res.diagnostic_snapshot);
-      toast.success(`Acción JIT (${actionCode}) ejecutada y sellada en bitácora legal inmutable`);
+      toast.success(`Acción de soporte remoto registrada con respaldo legal de autorización`);
       await loadQueue();
     } else {
-      toast.error(res?.error || 'Acción JIT rechazada.');
+      toast.error(res?.error || 'Acción remota rechazada.');
     }
   };
 
@@ -360,10 +360,10 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
     const res = await repositories.support.revokeJitToken(grantId);
     if (res?.success) {
       if (jitSnapshot) setJitSnapshot(null);
-      toast.success(`Token JIT ${grantId} revocado inmediatamente`);
+      toast.success(`Acceso Temporal ${grantId} revocado inmediatamente`);
       await loadQueue();
     } else {
-      toast.error(res?.error || 'No se pudo revocar el Token JIT.');
+      toast.error(res?.error || 'No se pudo revocar el acceso temporal.');
     }
   };
 
@@ -520,7 +520,7 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
         <div className="space-y-3">
           <SmartFilterExportBar
             title="Filtro Inteligente de Soporte"
-            subtitle="Filtra tickets por Pod regional, estado SLA, severidad, categoría, plan comercial, fechas y campos dinámicos configurados en formularios."
+            subtitle="Filtra solicitudes por Equipo Regional, tiempo de respuesta, prioridad, categoría, plan y fechas."
             searchValue={ticketSearch}
             onSearchChange={setTicketSearch}
             searchPlaceholder="Buscar folio, asunto, empresa o descripción..."

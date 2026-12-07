@@ -153,10 +153,10 @@ export const RosterRotationsSchedulesPanel: React.FC<{
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              Rotación Dinámica entre Turnos, Proyectos y Plantas (Con Auto-Retorno)
+              Rotación de Turnos y Préstamo Temporal de Personal (Con Regreso Automático)
             </h3>
             <p className="text-xs text-slate-500">
-              Asigna apoyo temporal con fecha de inicio y fin (1 clic o Excel semanal). Al vencer la fecha fin, el sistema restaura automáticamente su turno, grupo y alcance base.
+              Cambia temporalmente a una persona o grupo a otro turno, área o planta con fecha de inicio y fin. Al terminar el periodo, regresa automáticamente a su turno original.
             </p>
           </div>
           <button
@@ -278,10 +278,10 @@ export const RosterRotationsSchedulesPanel: React.FC<{
       <Card className="p-5 space-y-4">
         <div className="border-b border-slate-200 pb-3">
           <h3 className="text-sm font-bold text-slate-900">
-            Programación de Auditorías por Grupo Operativo (Estilo Ease · Herencia Automática)
+            Rondas Automáticas de Auditoría por Equipo de Trabajo
           </h3>
           <p className="text-xs text-slate-500">
-            Vincula Checklist + Nodo/Cuadrante + Grupo Operativo + Turno. Cualquier alta, baja o rotación hereda o transfiere automáticamente las auditorías del grupo sin reasignación manual.
+            Asocia un Checklist a un Área, Equipo y Turno. Si entra gente nueva o alguien rota de equipo, recibe sus rondas automáticamente sin reasignar a mano.
           </p>
         </div>
 
@@ -352,7 +352,7 @@ export const RosterRotationsSchedulesPanel: React.FC<{
 
             <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-sky-950">Vista Previa de Herencia Dinámica por Colaborador</span>
+                <span className="font-bold text-sky-950">Rondas asignadas actualmente a esta persona</span>
                 <div className="w-56">
                   <EnterpriseSelect
                     size="xs"

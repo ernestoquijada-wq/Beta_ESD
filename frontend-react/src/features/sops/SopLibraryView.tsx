@@ -162,7 +162,7 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
       {
         value: 'GLOBAL',
         label: 'Todas las plantas del corporativo (GLOBAL)',
-        description: 'Visible para todos los sitios del tenant bajo FORCE RLS',
+        description: 'Visible únicamente para las plantas de tu empresa',
         badge: 'CORP',
         badgeTone: 'blue',
       },
@@ -277,8 +277,8 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
       });
 
       if (res?.success) {
-        toast.success(`SOP ${codigoDocumento.toUpperCase()} indexado en RAG Nivel 1`, {
-          description: `${res.chunks_indexed || 1} fragmentos vectoriales aislados por FORCE RLS.`,
+        toast.success(`Manual ${codigoDocumento.toUpperCase()} listo en el Asistente IA`, {
+          description: `${res.chunks_indexed || 1} secciones disponibles para consulta interna protegida.`,
         });
         setDrawerOpen(false);
         await loadSops();
@@ -308,10 +308,10 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
         toast.success(`SOP ${doc.codigo_documento} actualizado a ${nextStatus}`, {
           description:
             nextStatus === 'APROBADO'
-              ? `Indexado automáticamente en Copiloto IA (${idxCount ?? doc.total_chunks} fragmentos RAG Nivel 1).`
+              ? `Disponible automáticamente en el Asistente IA (${idxCount ?? doc.total_chunks} secciones activas).`
               : nextStatus === 'OBSOLETO'
-                ? 'Retirado del índice activo del Copiloto IA.'
-                : 'En revisión documental (aún no visible en Copiloto IA).',
+                ? 'Retirado de las consultas del Asistente IA.'
+                : 'En revisión documental (aún no visible en el Asistente IA).',
         });
         await loadSops();
       } else {
@@ -331,7 +331,7 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
     try {
       const res = await repositories.ai.deleteTenantSop(doc.id_sop_doc);
       if (res?.success) {
-        toast.success(`SOP ${doc.codigo_documento} eliminado del índice RAG`);
+        toast.success(`Manual ${doc.codigo_documento} eliminado del Asistente IA`);
         await loadSops();
       } else {
         throw new Error(res?.error || 'No se pudo eliminar el documento.');
@@ -347,7 +347,7 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
     <div className="mwg-module-scope w-full max-w-full space-y-4">
       <ModuleCollectionHeader
         title="Procesos y SOPs Internos"
-        subtitle="Biblioteca controlada de Work Instructions con ciclo de vida documental (Borrador → Revisión → Aprobado → Obsoleto), prioridad Nivel 1 en el Copiloto IA y aislamiento estricto FORCE RLS por empresa."
+        subtitle="Biblioteca controlada de manuales e instrucciones de trabajo (Borrador → Revisión → Aprobado → Obsoleto), con prioridad máxima en el Asistente IA y privacidad total por empresa."
         actions={
           canManage ? (
             <button
@@ -372,9 +372,9 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
           statusColor="emerald"
         />
         <MetricCard
-          label="Fragmentos Semánticos"
+          label="Secciones en Asistente IA"
           value={totalChunks}
-          subtitle="Índice Semántico RAG (N1–N4)"
+          subtitle="Listas para consulta rápida"
           icon="sparkles"
           statusColor="blue"
         />
@@ -386,9 +386,9 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
           statusColor="slate"
         />
         <MetricCard
-          label="Aislamiento Tenant"
-          value="FORCE RLS"
-          subtitle={`Tenant ${session?.tenant_id || 'aislado'} · Cero cruces`}
+          label="Privacidad de Documentos"
+          value="Protegido"
+          subtitle="Datos protegidos por empresa"
           icon="lock"
           statusColor="emerald"
         />
@@ -401,10 +401,10 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
             <BrandIcon name="shieldCheck" size={16} className="text-emerald-600 shrink-0" />
             <div className="text-xs">
               <span className="font-bold text-[var(--token-text-primary)]">
-                Autoridad RAG Híbrida de 4 Niveles activa:
+                Prioridad de Manuales Internos en el Asistente IA:
               </span>{' '}
               <span className="text-[var(--token-text-secondary)]">
-                Tus SOPs internos siempre prevalecen sobre la norma general y se citan explícitamente en Copiloto y CAPA.
+                Tus manuales aprobados siempre tienen prioridad sobre la norma general y se citan automáticamente en el Asistente IA y al cerrar fallas.
               </span>
             </div>
           </div>
@@ -561,7 +561,7 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
                   </span>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-800 font-semibold">
                     <BrandIcon name="sparkles" size={11} />
-                    <span>{doc.total_chunks} fragmentos RAG</span>
+                    <span>{doc.total_chunks} secciones en Asistente IA</span>
                   </span>
                   {doc.storage_uri && doc.storage_uri.startsWith('/v1/vault/') && (
                     <a
@@ -571,7 +571,7 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold hover:bg-emerald-100"
                     >
                       <BrandIcon name="download" size={11} />
-                      <span>Archivo WORM ↗</span>
+                      <span>Archivo Certificado Protegido ↗</span>
                     </a>
                   )}
                 </div>
@@ -620,7 +620,7 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
                     onClick={() => setExpandedDocId(isExpanded ? null : doc.id_sop_doc)}
                     className="inline-flex items-center gap-1 font-bold text-[var(--token-brand-primary)] hover:underline cursor-pointer shrink-0"
                   >
-                    <span>{isExpanded ? 'Ocultar secciones' : 'Ver chunks indexados'}</span>
+                    <span>{isExpanded ? 'Ocultar secciones' : 'Ver secciones disponibles'}</span>
                     <BrandIcon name={isExpanded ? 'chevronDown' : 'chevronRight'} size={12} />
                   </button>
                 </div>
@@ -655,8 +655,8 @@ export const SopLibraryView: React.FC<SopLibraryViewProps> = ({ plants, canManag
       <DrawerDialog
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        title="Subir e Indexar SOP Interno (RAG Nivel 1)"
-        subtitle="Fragmentación semántica + pgvector con aislamiento estricto FORCE RLS por empresa"
+        title="Subir Manual o Procedimiento Interno"
+        subtitle="Disponible automáticamente para consulta en el Asistente IA con datos protegidos por empresa"
       >
         <form onSubmit={handleSubmitSop} className="space-y-4">
           {/* Selector de archivo opcional */}

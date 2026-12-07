@@ -92,7 +92,7 @@ export const HeroSection: React.FC = () => {
                 <span className="h-2.5 w-2.5 rounded-full bg-slate-700" />
                 <span className="h-2.5 w-2.5 rounded-full bg-slate-700" />
                 <span className="ml-2 font-mono text-[11px] text-slate-400">
-                  Planta Norte · Celda SMT-A · Tenant Plane
+                  Planta Norte · Celda SMT-A · Operación en Vivo
                 </span>
               </div>
               <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-[11px]">

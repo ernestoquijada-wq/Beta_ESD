@@ -283,7 +283,7 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
         return;
       }
       toast.success(`Trial de ${activePlan?.trial_days || 14} días activado para ${companyName.trim()}`, {
-        description: `Tenant ${res.tenant_id} provisionado en saas_control.`,
+        description: `Espacio empresarial ${res.tenant_id} listo para comenzar.`,
       });
       await revalidateWorkspace({ forceRefresh: true });
       await onCompleteToWorkspace();
@@ -380,7 +380,7 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
         <div className="w-full max-w-[1440px] mx-auto flex flex-wrap items-end justify-between gap-5">
           <div className="space-y-1.5">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-400/15 border border-sky-400/35 text-sky-200 font-mono text-[10px] font-bold uppercase tracking-wider">
-              Catálogo Vivo · FORCE RLS · ANSI/ESD S20.20
+              Catálogo Vigente · Datos Protegidos por Empresa · ANSI/ESD S20.20
             </span>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
               {currentRoute === '/pricing' && 'Planes industriales escalables por planta'}
@@ -510,7 +510,7 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
                       Alta de Organización + Clickwrap Legal
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Aprovisionamiento inmediato con aislamiento FORCE RLS y 14 días sin cobro.
+                      Activación inmediata con datos privados por empresa y 14 días sin cobro.
                     </p>
                   </div>
                 </div>
@@ -608,7 +608,7 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
                     />
                     <span>
                       Acepto el{' '}
-                      <strong>Data Processing Addendum / DPA ({legalVersions.dpa_version})</strong> para tratamiento aislado multi-tenant.
+                      <strong>Acuerdo de Protección de Datos / DPA ({legalVersions.dpa_version})</strong> con resguardo privado por empresa.
                     </span>
                   </label>
                 </div>
@@ -619,7 +619,7 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
                   className="w-full py-2.5 px-4 rounded-lg bg-[#0F4C81] hover:bg-[#0B3B64] text-white text-xs font-extrabold disabled:opacity-45 transition cursor-pointer"
                 >
                   {submitting
-                    ? 'Aprovisionando Tenant en saas_control...'
+                    ? 'Activando tu cuenta empresarial...'
                     : `Crear cuenta y comenzar Trial de ${activePlan?.trial_days || 14} días`}
                 </button>
               </form>

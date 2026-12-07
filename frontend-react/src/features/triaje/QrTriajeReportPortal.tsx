@@ -175,7 +175,7 @@ export const QrTriajeReportPortal: React.FC<QrTriajeReportPortalProps> = ({
                 Reporte Rápido de Hallazgo ESD
               </h1>
               <p className="text-[11px] text-[var(--token-text-muted)]">
-                Triaje Inter-Áreas · Activo Encontrado o Daño Visible
+                Reporte Rápido QR · Equipo Fuera de Lugar o Daño Visible
               </p>
             </div>
           </div>
