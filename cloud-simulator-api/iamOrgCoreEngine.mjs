@@ -468,6 +468,22 @@ export function ensureTenantIamOrgState(db) {
     if (!Array.isArray(tenant.iamUsers) || tenant.iamUsers.length === 0) {
       tenant.iamUsers = migrateLegacyUsersToIam(tenant, nowIso);
       dirty = true;
+    } else {
+      for (const u of tenant.iamUsers) {
+        if (!Array.isArray(u.operational_scopes)) {
+          u.operational_scopes = [];
+          dirty = true;
+          continue;
+        }
+        const seenScopeIds = new Set();
+        u.operational_scopes.forEach((sc, idx) => {
+          if (!sc.scope_id || seenScopeIds.has(sc.scope_id)) {
+            sc.scope_id = `SCP-${u.employee_number}-${sc.plant_id || 'PL'}-${idx}-${crypto.randomBytes(2).toString('hex')}`;
+            dirty = true;
+          }
+          seenScopeIds.add(sc.scope_id);
+        });
+      }
     }
     if (!tenant.qrOnboardingGatePolicy) {
       tenant.qrOnboardingGatePolicy = {
@@ -1071,7 +1087,7 @@ function buildNormalizedScopes(tenant, rawScopes, fallbackPlant, fallbackTplId, 
   return list.map((s, idx) => {
     const tpl = findTemplateByCodeOrId(tenant, s.role_template_id) || findTemplateByCodeOrId(tenant, fallbackTplId) || tenant.rbacRoleTemplates[0];
     return {
-      scope_id: s.scope_id || `SCP-${Date.now()}-${idx}`,
+      scope_id: s.scope_id || `SCP-${Date.now()}-${idx}-${crypto.randomBytes(2).toString('hex')}`,
       plant_id: String(s.plant_id || fallbackPlant || 'PLT-AZT-01').trim(),
       org_node_id: s.org_node_id || null,
       role_template_id: tpl?.template_id || 'TPL-FLOOR-AUDITOR',

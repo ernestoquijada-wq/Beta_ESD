@@ -352,8 +352,8 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
               <div className="p-4 text-slate-500">Cargando directorio...</div>
             ) : (
               <div className="divide-y divide-slate-100 max-h-[540px] overflow-y-auto">
-                {users.map((u) => (
-                  <div key={u.employee_number} className="p-3.5 space-y-1.5">
+                {users.map((u, uIdx) => (
+                  <div key={u.employee_number || `iam-user-${uIdx}`} className="p-3.5 space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <span className="font-mono font-bold text-slate-900 mr-1.5">{u.employee_number}</span>
@@ -383,8 +383,11 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
                       {u.email && <span className="text-slate-500">{u.email}</span>}
                     </div>
                     <div className="flex flex-wrap gap-1">
-                      {u.operational_scopes.map((s) => (
-                        <span key={s.scope_id} className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] text-slate-700 font-semibold">
+                      {(u.operational_scopes || []).map((s, sIdx) => (
+                        <span
+                          key={`${u.employee_number}-${s.scope_id || `${s.plant_id}-${s.role_template_id}`}-${sIdx}`}
+                          className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] text-slate-700 font-semibold"
+                        >
                           {s.plant_id === 'GLOBAL' ? 'Todas las plantas' : plantNameById.get(s.plant_id) || s.plant_id} →{' '}
                           {tplNameById.get(s.role_template_id) || s.role_template_id}{' '}
                           {s.rotation_id ? '(Préstamo temporal)' : ''}
