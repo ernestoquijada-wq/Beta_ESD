@@ -21,6 +21,7 @@ import {
 } from '../../shared/utils/multiFormatReportExporter';
 import { SaasPlatformOrchestrationPanel } from '../admin/SaasPlatformOrchestrationPanel';
 import { ControlPlaneHelpdeskPanel } from '../support/ControlPlaneHelpdeskPanel';
+import { AiFinOpsQuotaMonitorPanel } from './AiFinOpsQuotaMonitorPanel';
 import { computeGrossMarginPct } from '../../../../src/domain/services/ControlPlaneExecutiveService';
 
 const ITEM_TYPE_OPTIONS: EnterpriseSelectOption[] = [
@@ -1171,7 +1172,7 @@ export const MasterCatalogSuppliersView: React.FC<{
  * ============================================================================
  */
 export const RulesAiConsolidatedView: React.FC = () => {
-  const [section, setSection] = useState<'ai' | 'sla_forms'>('ai');
+  const [section, setSection] = useState<'ai' | 'finops' | 'sla_forms'>('ai');
 
   return (
     <div className="w-full space-y-4">
@@ -1181,11 +1182,11 @@ export const RulesAiConsolidatedView: React.FC = () => {
           <div>
             <h2 className="text-base font-extrabold text-slate-900">Reglas, Flujos y Motores IA</h2>
             <p className="text-xs text-slate-600 mt-0.5">
-              Configura los modelos de inteligencia artificial activos por plan, los tiempos de respuesta de soporte y los formularios dinámicos.
+              Configura modelos de IA activos, cuotas globales y personalizadas por empresa (FinOps), tiempos de respuesta y formularios dinámicos.
             </p>
           </div>
         </div>
-        <div className="flex gap-1.5 bg-slate-100 p-1 rounded-lg">
+        <div className="flex flex-wrap gap-1.5 bg-slate-100 p-1 rounded-lg">
           <button
             type="button"
             onClick={() => setSection('ai')}
@@ -1194,6 +1195,15 @@ export const RulesAiConsolidatedView: React.FC = () => {
             }`}
           >
             Motores de Inteligencia (IA)
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('finops')}
+            className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
+              section === 'finops' ? 'bg-indigo-700 text-white' : 'text-slate-700 hover:bg-white'
+            }`}
+          >
+            ⚡ FinOps y Cuotas IA
           </button>
           <button
             type="button"
@@ -1207,9 +1217,13 @@ export const RulesAiConsolidatedView: React.FC = () => {
         </div>
       </Card>
 
-      {section === 'ai' ? (
+      {section === 'ai' && (
         <SaasPlatformOrchestrationPanel key="exec-rules-ai" initialTab="ai_registry" />
-      ) : (
+      )}
+      {section === 'finops' && (
+        <AiFinOpsQuotaMonitorPanel mode="master" />
+      )}
+      {section === 'sla_forms' && (
         <ControlPlaneHelpdeskPanel key="exec-rules-sla" focusSection="sla_forms" initialSubTab="sla_forms" />
       )}
     </div>

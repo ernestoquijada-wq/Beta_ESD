@@ -353,7 +353,23 @@ export function createEnterpriseRepositoryContainer(): {
       deleteDomainWorkGroup: (domain, groupId) =>
         adapter.invoke('deleteDomainWorkGroup', [domain, groupId]),
       saveDomainModuleRules: (domain, rulesPatch) =>
-        adapter.invoke('saveDomainModuleRules', [domain, rulesPatch])
+        adapter.invoke('saveDomainModuleRules', [domain, rulesPatch]),
+      getCommercialAiRadarWorkspace: () =>
+        adapter.invoke('getCommercialAiRadarWorkspace', [], { silent: true }),
+      createQuoteFromAiSignal: (payload) =>
+        adapter.invoke('createQuoteFromAiSignal', [payload]),
+      createAiQuotaActivationOrder: (payload) =>
+        adapter.invoke('createAiQuotaActivationOrder', [payload]),
+      getSupportAiActivationQueue: () =>
+        adapter.invoke('getSupportAiActivationQueue', [], { silent: true }),
+      resolveAiQuotaActivationOrder: (payload) =>
+        adapter.invoke('resolveAiQuotaActivationOrder', [payload]),
+      getAiFinOpsMonitorWorkspace: () =>
+        adapter.invoke('getAiFinOpsMonitorWorkspace', [], { silent: true }),
+      saveAiPlanQuotaDefaults: (payload) =>
+        adapter.invoke('saveAiPlanQuotaDefaults', [payload]),
+      setTenantCustomAiQuota: (payload) =>
+        adapter.invoke('setTenantCustomAiQuota', [payload])
     },
     nocode: {
       getRuntimeWorkspace: () =>

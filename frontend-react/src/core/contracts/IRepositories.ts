@@ -2,8 +2,11 @@ import {
   AdminDirectoryResponse,
   AdminUserSavePayload,
   AiApiConfigResponse,
+  AiFinOpsOverviewResponse,
   AiModelRegistryEntryDto,
+  AiPlanQuotaDefaultsDto,
   AiPlatformPolicyDto,
+  AiQuotaActivationOrderDto,
   ApiOperationResult,
   AssetLifecycleProfileDto,
   AssetSequenceScopeConfigDto,
@@ -33,6 +36,8 @@ import {
   CertificateRequestPayload,
   CmsLandingVersionDto,
   CmsMediaAssetDto,
+  CommercialAiRadarWorkspaceResponse,
+  CommercialAiSignalDto,
   CommercialCheckoutRequest,
   CommercialLeadCrmStatus,
   CommercialPlanTier,
@@ -40,8 +45,13 @@ import {
   ConsolidatedAuditPackDto,
   ConsolidatedAuditPackFilters,
   CopilotAnalyticsLogsResponse,
+  CopilotQuotaSnapshotDto,
   CopilotRagQueryRequest,
+  CreateAiQuotaActivationOrderPayload,
   CustomFieldDefinitionDto,
+  ResolveAiQuotaActivationOrderPayload,
+  SetTenantCustomAiQuotaPayload,
+  SupportActivationQueueResponse,
   MultidisciplinaryDiscipline,
   MultidisciplinaryTeamDto,
   CopilotRagQueryResponse,
@@ -934,6 +944,50 @@ export interface IExecutiveControlRepository {
     domain: Exclude<ControlPlaneGovernanceDomain, 'MASTER'>,
     rulesPatch: Partial<CommercialDomainRulesDto | SupportDomainRulesDto | CorporateDomainRulesDto>
   ): Promise<{ success: boolean; domain?: string; rules?: unknown; error?: string }>;
+  getCommercialAiRadarWorkspace?(): Promise<CommercialAiRadarWorkspaceResponse>;
+  createQuoteFromAiSignal?(payload: {
+    signal_id: string;
+    item_id?: string;
+    cantidad?: number;
+    moneda?: SupportedCurrency;
+    notas_comerciales?: string;
+  }): Promise<{
+    success: boolean;
+    signal?: CommercialAiSignalDto;
+    order?: SaasCustomerOrderDto;
+    error?: string;
+  }>;
+  createAiQuotaActivationOrder?(payload: CreateAiQuotaActivationOrderPayload): Promise<{
+    success: boolean;
+    order?: AiQuotaActivationOrderDto;
+    error?: string;
+  }>;
+  getSupportAiActivationQueue?(): Promise<SupportActivationQueueResponse>;
+  resolveAiQuotaActivationOrder?(payload: ResolveAiQuotaActivationOrderPayload): Promise<{
+    success: boolean;
+    order?: AiQuotaActivationOrderDto;
+    quota_snapshot?: CopilotQuotaSnapshotDto;
+    escalated?: boolean;
+    escalated_to_master?: boolean;
+    error?: string;
+  }>;
+  getAiFinOpsMonitorWorkspace?(): Promise<AiFinOpsOverviewResponse>;
+  saveAiPlanQuotaDefaults?(payload: {
+    STARTER_EPA: number;
+    PRO_MULTI_SITE: number;
+    ENTERPRISE_AI: number;
+    reason: string;
+  }): Promise<{
+    success: boolean;
+    plan_defaults?: AiPlanQuotaDefaultsDto;
+    error?: string;
+  }>;
+  setTenantCustomAiQuota?(payload: SetTenantCustomAiQuotaPayload): Promise<{
+    success: boolean;
+    tenant_id?: string;
+    quota_snapshot?: CopilotQuotaSnapshotDto;
+    error?: string;
+  }>;
 }
 
 export interface INoCodeOrchestratorRepository {

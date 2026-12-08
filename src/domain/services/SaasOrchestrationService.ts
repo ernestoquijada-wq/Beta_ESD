@@ -3,6 +3,7 @@ import type {
   AiModelRegistryEntryDto,
   AiModelTaskTier,
   AiPlatformPolicyDto,
+  AiQuotaOrderActionType,
   CanonicalControlPlaneRole,
   ControlPlaneCapability,
   ControlPlaneRole,
@@ -413,4 +414,26 @@ export function resolveEffectiveAiModelForTenant(params: {
   }
 
   return null;
+}
+
+/**
+ * Reglas de gobierno de Órdenes de Activación IA (Ventas -> Soporte -> Admin Maestro):
+ * - Los paquetes estándar de catálogo (`TOPUP_500`, `TOPUP_2500`, `UPGRADE_PLAN`) pueden aplicarse
+ *   en 1 clic desde Mesa de Soporte (`SAAS_SUPPORT_L1`, `SAAS_SUPPORT_L2`) o `SAAS_OWNER`.
+ * - Las excepciones fuera de catálogo (`CUSTOM_QUOTA_OVERRIDE`) requieren autorización
+ *   exclusiva del Administrador Maestro (`SAAS_OWNER`).
+ */
+export function isCatalogExceptionQuotaAction(action: AiQuotaOrderActionType | string): boolean {
+  return String(action || '').toUpperCase() === 'CUSTOM_QUOTA_OVERRIDE';
+}
+
+export function canRoleResolveActivationOrder(
+  role: CorporateRole | string | null | undefined,
+  isCatalogException: boolean
+): boolean {
+  const canonical = normalizeControlPlaneRole(role);
+  if (!canonical) return false;
+  if (canonical === 'SAAS_OWNER') return true;
+  if (isCatalogException) return false;
+  return canonical === 'SAAS_SUPPORT_L1' || canonical === 'SAAS_SUPPORT_L2';
 }

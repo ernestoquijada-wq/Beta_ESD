@@ -10,6 +10,7 @@ import {
   detectRayitoNavigationActions,
   isLiveTelemetryQuery,
   lookupRayitoSemanticCache,
+  recordRayitoCacheHit,
   resolveRayitoQuotaSnapshot,
   scrubStrictZeroPiiText,
   selectComplexityRoutingTier,
@@ -1024,7 +1025,7 @@ export async function runAgenticCopilot(db, tenant, session, payload = {}) {
   const apiKey = resolveGeminiApiKey(db);
   const activeModule = String(payload.modulo_contexto || 'dashboard');
   const liveTelemetry = isLiveTelemetryQuery(query, ctx);
-  const quotaPreCheck = resolveRayitoQuotaSnapshot(tenant, { increment: false });
+  const quotaPreCheck = resolveRayitoQuotaSnapshot(tenant, { increment: false, db });
   const suggestedActions = detectRayitoNavigationActions(query, activeModule, ctx);
   const routingTier = selectComplexityRoutingTier(query, ctx);
   let result = null;
@@ -1042,6 +1043,7 @@ export async function runAgenticCopilot(db, tenant, session, payload = {}) {
       cacheVariant
     );
     if (cached) {
+      recordRayitoCacheHit(tenant);
       result = {
         ...cached,
         suggested_actions: suggestedActions,
@@ -1187,6 +1189,7 @@ export async function runAgenticCopilot(db, tenant, session, payload = {}) {
 
   const finalQuota = resolveRayitoQuotaSnapshot(tenant, {
     increment: !result.cache_hit && !quotaPreCheck.force_local_fallback,
+    db,
   });
   result.quota_snapshot = {
     used_queries: finalQuota.used_queries,

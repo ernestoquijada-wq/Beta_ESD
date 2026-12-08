@@ -13,6 +13,7 @@ import {
 } from '../../shared/utils/multiFormatReportExporter';
 import { UxFrictionDashboardPanel } from '../support/UxFrictionDashboardPanel';
 import { SelfServiceBiCanvasPanel } from '../bi/SelfServiceBiCanvasPanel';
+import { AiFinOpsQuotaMonitorPanel } from './AiFinOpsQuotaMonitorPanel';
 
 function fmtUsd(v: number): string {
   return `$${Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
@@ -28,6 +29,7 @@ export const RevenueSubscriptionsView: React.FC = () => {
   const [overview, setOverview] = useState<ExecutiveDirectionOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [revSearch, setRevSearch] = useState('');
+  const [revTab, setRevTab] = useState<'revenue' | 'ai_finops'>('revenue');
   const [revFacets, setRevFacets] = useState<Record<string, string>>({
     pod: 'ALL',
     actividad: 'ALL',
@@ -99,12 +101,39 @@ export const RevenueSubscriptionsView: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <Card className="p-4">
-        <h2 className="text-base font-extrabold text-slate-900">Ingresos y Suscripciones</h2>
-        <p className="text-xs text-slate-600 mt-0.5">
-          Resumen ejecutivo de ingresos recurrentes, cuentas activas, ventas de catálogo y crecimiento por región comercial.
-        </p>
+      <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-extrabold text-slate-900">Ingresos y Suscripciones</h2>
+          <p className="text-xs text-slate-600 mt-0.5">
+            Resumen ejecutivo de ingresos recurrentes, cuentas activas, ventas de catálogo, crecimiento regional y costos/margen IA.
+          </p>
+        </div>
+        <div className="flex gap-1.5 bg-slate-100 p-1 rounded-lg">
+          <button
+            type="button"
+            onClick={() => setRevTab('revenue')}
+            className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
+              revTab === 'revenue' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'
+            }`}
+          >
+            Ingresos y Regiones
+          </button>
+          <button
+            type="button"
+            onClick={() => setRevTab('ai_finops')}
+            className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
+              revTab === 'ai_finops' ? 'bg-indigo-700 text-white' : 'text-slate-700 hover:bg-white'
+            }`}
+          >
+            ⚡ Monitor FinOps IA
+          </button>
+        </div>
       </Card>
+
+      {revTab === 'ai_finops' ? (
+        <AiFinOpsQuotaMonitorPanel mode="executive" />
+      ) : (
+        <>
 
       <SmartFilterExportBar
         title="Filtro Ejecutivo"
@@ -203,6 +232,8 @@ export const RevenueSubscriptionsView: React.FC = () => {
           </tbody>
         </table>
       </Card>
+        </>
+      )}
     </div>
   );
 };

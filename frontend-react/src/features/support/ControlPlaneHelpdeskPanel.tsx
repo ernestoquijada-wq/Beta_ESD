@@ -35,8 +35,9 @@ import {
   SUPPORT_TICKET_CATEGORIES,
   SUPPORT_TICKET_SEVERITIES,
 } from '../../../../src/domain/services/SupportUxOrchestrationService';
+import { SupportAiActivationQueuePanel } from './SupportAiActivationQueuePanel';
 
-type HelpdeskSubTab = 'queue' | 'sla_forms';
+type HelpdeskSubTab = 'queue' | 'ai_activations' | 'sla_forms';
 export type HelpdeskExecutiveFocus = 'inbox' | 'assist' | 'remote' | 'sla_forms';
 
 const FOCUS_TITLES: Record<HelpdeskExecutiveFocus, { title: string; subtitle: string }> = {
@@ -91,6 +92,7 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
   const [subTab, setSubTab] = useState<HelpdeskSubTab>(
     focusSection === 'sla_forms' ? 'sla_forms' : initialSubTab
   );
+  const [pendingAiActivations, setPendingAiActivations] = useState<number>(0);
 
   useEffect(() => {
     setSubTab(focusSection === 'sla_forms' ? 'sla_forms' : initialSubTab);
@@ -465,17 +467,31 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
               </span>
             ))}
           </div>
-          {isOwner && (
-            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => setSubTab('queue')}
-                className={`px-3 py-1 rounded-md cursor-pointer ${
-                  subTab === 'queue' ? 'bg-slate-900 text-white' : 'text-slate-600'
-                }`}
-              >
-                Bandeja y Asistente
-              </button>
+          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setSubTab('queue')}
+              className={`px-3 py-1 rounded-md cursor-pointer ${
+                subTab === 'queue' ? 'bg-slate-900 text-white' : 'text-slate-600'
+              }`}
+            >
+              Bandeja y Asistente
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('ai_activations')}
+              className={`px-3 py-1 rounded-md cursor-pointer flex items-center gap-1.5 ${
+                subTab === 'ai_activations' ? 'bg-indigo-700 text-white' : 'text-slate-700 hover:bg-white'
+              }`}
+            >
+              <span>⚡ Órdenes de Activación IA</span>
+              {pendingAiActivations > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold">
+                  {pendingAiActivations}
+                </span>
+              )}
+            </button>
+            {isOwner && (
               <button
                 type="button"
                 onClick={() => setSubTab('sla_forms')}
@@ -485,10 +501,14 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
               >
                 Tiempos de Respuesta y Formularios
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </Card>
+
+      {subTab === 'ai_activations' && (
+        <SupportAiActivationQueuePanel onPendingCountChange={setPendingAiActivations} />
+      )}
 
       {focusSection === 'remote' && subTab === 'queue' && (
         <Card className="p-3.5 border-indigo-200 bg-indigo-50/40 flex flex-wrap items-center justify-between gap-2 text-xs">

@@ -125,6 +125,7 @@ import {
 } from './features/executive/MasterCatalogSuppliersView';
 import { NoCodeOrchestratorStudioView } from './features/executive/NoCodeOrchestratorStudioView';
 import { DomainAreaConfigView } from './features/executive/DomainAreaConfigView';
+import { CommercialAiRadarPanel } from './features/executive/CommercialAiRadarPanel';
 import { DynamicWorkflowRunnerView } from './features/nocode/DynamicWorkflowRunnerView';
 import {
   canRoleAccessExecutiveView,
@@ -302,6 +303,7 @@ const WorkspaceScreen: React.FC<{
   const [radarEntries, setRadarEntries] = useState<RadarSaludTenant[]>([]);
   const [commercialLeads, setCommercialLeads] = useState<B2BCommercialLead[]>([]);
   const [dualCommercialRadar, setDualCommercialRadar] = useState<DualCommercialRadarResponse | null>(null);
+  const [opportunitiesSubView, setOpportunitiesSubView] = useState<'ai_radar' | 'plant_pain'>('ai_radar');
 
   // CAPA Resolution Drawer & Asset Lifecycle Drawer state
   const [certifyingTicket, setCertifyingTicket] = useState<CapaTicketRecord | null>(null);
@@ -898,12 +900,37 @@ const WorkspaceScreen: React.FC<{
       if (effectiveExecView === 'cp_opportunities') {
         return (
           <div className="space-y-4">
-            <Card className="p-4">
-              <h2 className="text-base font-extrabold text-slate-900">Oportunidades Detectadas en Plantas</h2>
-              <p className="text-xs text-slate-600 mt-0.5">
-                Necesidades comerciales originadas en fallas recurrentes de planta para ofrecer consumibles, equipos RTLS o consultoría.
-              </p>
+            <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900">Oportunidades Comerciales y Radar IA</h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Señales estructuradas de Rayito ⚡ (Zero-Prompt-Leak) y necesidades originadas en fallas recurrentes de planta.
+                </p>
+              </div>
+              <div className="flex gap-1.5 bg-slate-100 p-1 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setOpportunitiesSubView('ai_radar')}
+                  className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
+                    opportunitiesSubView === 'ai_radar' ? 'bg-indigo-700 text-white' : 'text-slate-700 hover:bg-white'
+                  }`}
+                >
+                  ⚡ Radar de Oportunidades IA
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpportunitiesSubView('plant_pain')}
+                  className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
+                    opportunitiesSubView === 'plant_pain' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'
+                  }`}
+                >
+                  Dolor Operativo en Plantas
+                </button>
+              </div>
             </Card>
+            {opportunitiesSubView === 'ai_radar' ? (
+              <CommercialAiRadarPanel onNavigateOrders={() => setActiveNavId('cp_orders')} />
+            ) : (
             <SaaSGlobalPainDashboard
               clusters={clusters}
               solutionsCatalog={solutionsCatalog}
@@ -944,6 +971,7 @@ const WorkspaceScreen: React.FC<{
                 }
               }}
             />
+            )}
           </div>
         );
       }

@@ -13,8 +13,10 @@ import { Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import { openRevisionLedgerDrawer } from '../../shared/ui/revision/RevisionHistoryPanel';
 import { DomainAreaRulesSubpanel } from './DomainAreaRulesSubpanel';
+import { CommercialAiRadarPanel } from './CommercialAiRadarPanel';
+import { AiFinOpsQuotaMonitorPanel } from './AiFinOpsQuotaMonitorPanel';
 
-type AreaTabKey = 'members' | 'profiles' | 'groups' | 'rules';
+type AreaTabKey = 'members' | 'profiles' | 'groups' | 'rules' | 'ai_radar' | 'ai_finops';
 
 const PERM_ACTION_LABELS: ReadonlyArray<{ action: DomainPermissionAction; label: string }> = [
   { action: 'VIEW', label: 'Ver' },
@@ -303,11 +305,17 @@ export const DomainAreaConfigView: React.FC<DomainAreaConfigViewProps> = ({
           <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-200 text-xs">
             {(
               [
-                { id: 'members', label: `Equipo y Colaboradores (${members.length})` },
-                { id: 'profiles', label: `Perfiles de Acceso (${profiles.length})` },
-                { id: 'groups', label: `Grupos y Zonas de Atención (${groups.length})` },
-                { id: 'rules', label: 'Reglas del Módulo' },
-              ] as Array<{ id: AreaTabKey; label: string }>
+                ...(activeDomain === 'COMMERCIAL'
+                  ? [{ id: 'ai_radar' as AreaTabKey, label: '⚡ Radar de Oportunidades IA' }]
+                  : []),
+                ...(activeDomain === 'CORPORATE'
+                  ? [{ id: 'ai_finops' as AreaTabKey, label: '⚡ Monitor FinOps IA' }]
+                  : []),
+                { id: 'members' as AreaTabKey, label: `Equipo y Colaboradores (${members.length})` },
+                { id: 'profiles' as AreaTabKey, label: `Perfiles de Acceso (${profiles.length})` },
+                { id: 'groups' as AreaTabKey, label: `Grupos y Zonas de Atención (${groups.length})` },
+                { id: 'rules' as AreaTabKey, label: 'Reglas del Módulo' },
+              ]
             ).map((t) => (
               <button
                 key={t.id}
@@ -833,6 +841,23 @@ export const DomainAreaConfigView: React.FC<DomainAreaConfigViewProps> = ({
           corporateRules={workspace?.corporate_rules}
           onSaved={() => loadWorkspace(activeDomain)}
         />
+      )}
+
+      {/* PESTAÑA RADAR DE OPORTUNIDADES IA (COMERCIAL Y VENTAS) */}
+      {operationalDomain === 'COMMERCIAL' && activeTab === 'ai_radar' && (
+        <CommercialAiRadarPanel
+          onNavigateOrders={() => onNavigateExecutiveView?.('cp_orders')}
+        />
+      )}
+
+      {/* PESTAÑA MONITOR FINOPS IA (DIRECCIÓN CORPORATIVA) */}
+      {operationalDomain === 'CORPORATE' && activeTab === 'ai_finops' && (
+        <AiFinOpsQuotaMonitorPanel mode="executive" />
+      )}
+
+      {/* MONITOR FINOPS Y CUOTAS PERSONALIZADAS EN PANEL MAESTRO */}
+      {activeDomain === 'MASTER' && (
+        <AiFinOpsQuotaMonitorPanel mode="master" />
       )}
     </div>
   );

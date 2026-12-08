@@ -588,8 +588,166 @@ export interface CommercialAiSignalDto {
   structured_summary: string;
   occurrences: number;
   status: 'NEW' | 'QUOTED' | 'SENT_TO_SUPPORT' | 'ACTIVATED' | 'DISMISSED';
+  linked_quote_order_id?: string | null;
+  linked_activation_order_id?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export type AiQuotaOrderActionType =
+  | 'TOPUP_500'
+  | 'TOPUP_2500'
+  | 'UPGRADE_PLAN'
+  | 'CUSTOM_QUOTA_OVERRIDE';
+
+export type AiQuotaActivationOrderStatus =
+  | 'PENDING_SUPPORT'
+  | 'ESCALATED_MASTER'
+  | 'APPLIED'
+  | 'REJECTED';
+
+export interface AiQuotaActivationOrderDto {
+  order_id: string;
+  tenant_id: string;
+  tenant_name: string;
+  pod_code: string;
+  source_signal_id?: string | null;
+  source_quote_order_id?: string | null;
+  requested_action: AiQuotaOrderActionType;
+  action_label: string;
+  topup_queries_delta?: number;
+  target_plan_codigo?: string | null;
+  custom_quota_value?: number | null;
+  is_catalog_exception: boolean;
+  commercial_notes: string;
+  requested_by_email: string;
+  requested_by_name: string;
+  status: AiQuotaActivationOrderStatus;
+  resolved_by_email?: string | null;
+  resolution_notes?: string | null;
+  created_at: string;
+  updated_at: string;
+  applied_at?: string | null;
+}
+
+export interface AiPlanQuotaDefaultsDto {
+  STARTER_EPA: number;
+  PRO_MULTI_SITE: number;
+  ENTERPRISE_AI: number;
+  updated_at?: string;
+  updated_by?: string;
+  last_reason?: string;
+}
+
+export interface AiActivationNotificationDto {
+  id: string;
+  audience: 'SALES' | 'TENANT' | 'SUPPORT' | 'MASTER';
+  tenant_id: string;
+  tenant_name?: string;
+  order_id?: string | null;
+  message: string;
+  created_at: string;
+}
+
+export interface AiFinOpsTenantRowDto {
+  tenant_id: string;
+  tenant_name: string;
+  pod_code: string;
+  plan_codigo: string;
+  base_quota: number;
+  custom_quota: number | null;
+  custom_quota_reason: string | null;
+  topup_balance: number;
+  total_quota: number;
+  used_queries: number;
+  pct: number;
+  billing_mode: AiQuotaBillingMode;
+  alert_level: 'OK' | 'WARNING_80' | 'LIMIT_100';
+  byom_enabled: boolean;
+  cache_hits_month: number;
+  estimated_cost_usd: number;
+  estimated_savings_usd: number;
+  plan_mrr_usd: number;
+  ai_margin_pct: number;
+}
+
+export interface CommercialAiRadarWorkspaceResponse {
+  success: boolean;
+  signals: CommercialAiSignalDto[];
+  activation_orders: AiQuotaActivationOrderDto[];
+  sales_notifications: AiActivationNotificationDto[];
+  tenants_catalog: Array<{ tenant_id: string; tenant_name: string; plan_codigo: string; pod_code: string }>;
+  summary: {
+    total_signals: number;
+    high_urgency: number;
+    calibration_count: number;
+    consumable_count: number;
+    quota_count: number;
+    module_count: number;
+    consulting_count: number;
+    orders_pending: number;
+    orders_applied: number;
+  };
+  error?: string;
+}
+
+export interface SupportActivationQueueResponse {
+  success: boolean;
+  orders: AiQuotaActivationOrderDto[];
+  can_approve_master_exceptions: boolean;
+  summary: {
+    pending_support: number;
+    escalated_master: number;
+    applied: number;
+    rejected: number;
+  };
+  error?: string;
+}
+
+export interface AiFinOpsOverviewResponse {
+  success: boolean;
+  month_key: string;
+  can_manage_quotas: boolean;
+  can_view_cost_margins: boolean;
+  plan_defaults: AiPlanQuotaDefaultsDto;
+  summary: {
+    total_queries_month: number;
+    total_cache_hits_month: number;
+    cache_savings_pct: number;
+    byom_tenants_count: number;
+    alert_80_count: number;
+    limit_100_count: number;
+    estimated_ai_cost_usd: number;
+    estimated_cache_savings_usd: number;
+    pending_master_escalations: number;
+  };
+  tenants: AiFinOpsTenantRowDto[];
+  pending_escalations: AiQuotaActivationOrderDto[];
+  recent_notifications: AiActivationNotificationDto[];
+  error?: string;
+}
+
+export interface CreateAiQuotaActivationOrderPayload {
+  tenant_id: string;
+  source_signal_id?: string | null;
+  source_quote_order_id?: string | null;
+  requested_action: AiQuotaOrderActionType;
+  target_plan_codigo?: string | null;
+  custom_quota_value?: number | null;
+  commercial_notes: string;
+}
+
+export interface ResolveAiQuotaActivationOrderPayload {
+  order_id: string;
+  decision: 'APPROVE_APPLY' | 'ESCALATE_TO_MASTER' | 'REJECT';
+  resolution_notes?: string;
+}
+
+export interface SetTenantCustomAiQuotaPayload {
+  tenant_id: string;
+  custom_quota: number | null;
+  reason: string;
+  topup_delta?: number;
 }
 
 export interface AgenticStructuredResponse {

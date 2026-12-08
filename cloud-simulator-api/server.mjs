@@ -92,6 +92,16 @@ import {
   recordAutoRevisionForOperation
 } from './revisionLedgerEngine.mjs';
 import {
+  createAiQuotaActivationOrder,
+  createQuoteFromAiSignal,
+  getAiFinOpsMonitorWorkspace,
+  getCommercialAiRadarWorkspace,
+  getSupportAiActivationQueue,
+  resolveAiQuotaActivationOrder,
+  saveAiPlanQuotaDefaults,
+  setTenantCustomAiQuota,
+} from './rayitoAssistantEngine.mjs';
+import {
   assertTenantUserMutationAllowed,
   deleteAiModelRegistryEntryRecord,
   ensureOla5ControlPlaneState,
@@ -3389,6 +3399,72 @@ async function handleRpcOperation(db, operation, args, ctx) {
     case 'getExecutiveDirectionOverview': {
       assertRole(session, ['SAAS_OWNER', 'SAAS_CORPORATE_DIRECTOR']);
       return getExecutiveDirectionOverviewRecord(db, session);
+    }
+
+    /* ── Entrega 2 (Bloque C): Radar IA Comercial -> Soporte -> FinOps & Cuotas ── */
+    case 'getCommercialAiRadarWorkspace': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B', 'SAAS_MARKETING_GROWTH']);
+      return getCommercialAiRadarWorkspace(db, session);
+    }
+
+    case 'createQuoteFromAiSignal': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
+      const res = createQuoteFromAiSignal(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'createAiQuotaActivationOrder': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SALES_B2B']);
+      const res = createAiQuotaActivationOrder(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'getSupportAiActivationQueue': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SUPPORT_L1', 'SAAS_SUPPORT_L2', 'SAAS_SUPPORT', 'SAAS_OPS']);
+      return getSupportAiActivationQueue(db, session);
+    }
+
+    case 'resolveAiQuotaActivationOrder': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_SUPPORT_L1', 'SAAS_SUPPORT_L2', 'SAAS_SUPPORT', 'SAAS_OPS']);
+      const res = resolveAiQuotaActivationOrder(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'getAiFinOpsMonitorWorkspace': {
+      assertRole(session, ['SAAS_OWNER', 'SAAS_CORPORATE_DIRECTOR', 'SAAS_PRODUCT_ANALYST', 'SAAS_CS_ANALYST']);
+      return getAiFinOpsMonitorWorkspace(db, session);
+    }
+
+    case 'saveAiPlanQuotaDefaults': {
+      assertRole(session, ['SAAS_OWNER']);
+      const res = saveAiPlanQuotaDefaults(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
+    }
+
+    case 'setTenantCustomAiQuota': {
+      assertRole(session, ['SAAS_OWNER']);
+      const res = setTenantCustomAiQuota(db, session, args[0] || {});
+      if (res.success) {
+        db.syncVersion = Date.now();
+        saveDatabase(db);
+      }
+      return res;
     }
 
     /* ── No-Code Module Orchestrator & Dynamic Workflow Runner (Sprint B) ── */
