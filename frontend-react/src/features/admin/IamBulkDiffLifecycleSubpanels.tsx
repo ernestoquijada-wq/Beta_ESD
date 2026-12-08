@@ -17,6 +17,7 @@ import type {
 import { Card, Switch } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import {
+  buildBulkUserErrorWorkbookSheets,
   buildBulkUsersTemplateCsv,
   mapMatrixToBulkUserRows,
   parseBulkUsersCsv,
@@ -216,6 +217,18 @@ export const BulkUsersImportSubpanel: React.FC<{
   const [parsedRows, setParsedRows] = useState<BulkUserImportRowInput[]>([]);
   const [preview, setPreview] = useState<BulkUserImportPreviewResult | null>(null);
   const [working, setWorking] = useState(false);
+  const [rowFilter, setRowFilter] = useState<'ACTIONABLE' | 'ALL' | 'CREATE' | 'UPDATE' | 'UNCHANGED' | 'ERROR'>('ACTIONABLE');
+  const [selectedMissingEmpNums, setSelectedMissingEmpNums] = useState<string[]>([]);
+
+  const applyPreviewResult = (res: BulkUserImportPreviewResult | null) => {
+    setPreview(res);
+    setSelectedMissingEmpNums([]); // Nunca preseleccionar bajas por seguridad
+    if (res && res.summary.creates + res.summary.direct_updates + res.summary.pending_approval_updates + res.summary.errors === 0) {
+      setRowFilter('ALL');
+    } else {
+      setRowFilter('ACTIONABLE');
+    }
+  };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -233,8 +246,8 @@ export const BulkUsersImportSubpanel: React.FC<{
       }
       setParsedRows(rows);
       const res = await repositories.iamOrg.previewBulkUsersImport(rows);
-      setPreview(res);
-      toast.info(`Archivo ${file.name} revisado: ${rows.length} personas encontradas`);
+      applyPreviewResult(res);
+      toast.info(`Archivo ${file.name} revisado: ${rows.length} colaboradores analizados`);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'No se pudo leer el archivo Excel/CSV');
     }
@@ -247,22 +260,45 @@ export const BulkUsersImportSubpanel: React.FC<{
       const rows = parseBulkUsersCsv(csvText);
       setParsedRows(rows);
       const res = await repositories.iamOrg.previewBulkUsersImport(rows);
-      setPreview(res);
+      applyPreviewResult(res);
     } finally {
       setWorking(false);
     }
+  };
+
+  const handleDownloadErrorWorkbook = () => {
+    if (!preview) return;
+    const errorRows = preview.rows.filter((r) => r.action === 'ERROR');
+    if (errorRows.length === 0) return;
+    const sheets = buildBulkUserErrorWorkbookSheets(errorRows);
+    downloadXlsxWorkbook('Errores_Carga_Colaboradores.xlsx', sheets);
+    toast.success(`Excel de errores descargado (${errorRows.length} fila(s) con motivo)`);
+  };
+
+  const toggleMissingSelection = (empNum: string) => {
+    setSelectedMissingEmpNums((prev) =>
+      prev.includes(empNum) ? prev.filter((x) => x !== empNum) : [...prev, empNum]
+    );
   };
 
   const handleCommit = async () => {
     const rows = parsedRows.length > 0 ? parsedRows : parseBulkUsersCsv(csvText);
     setWorking(true);
     try {
-      const res = await repositories.iamOrg.commitBulkUsersImport(rows, { source: 'BULK_EXCEL' });
+      const res = await repositories.iamOrg.commitBulkUsersImport(rows, {
+        source: 'BULK_EXCEL',
+        confirm_missing_offboarding_employee_numbers: selectedMissingEmpNums,
+      });
       if (res?.success) {
+        const offMsg =
+          res.offboarding_queued_count && res.offboarding_queued_count > 0
+            ? `, ${res.offboarding_queued_count} posibles bajas enviadas a revisión`
+            : '';
         toast.success(
-          `Listo: ${res.created_count} personas nuevas, ${res.updated_count} actualizadas y ${res.queued_approval_count} enviadas a Bajas y Cambios para aprobación`
+          `Conciliación completada: ${res.created_count} nuevos, ${res.updated_count} actualizados, ${res.queued_approval_count} en aprobación${offMsg}`
         );
         setPreview(null);
+        setSelectedMissingEmpNums([]);
         await onRefresh();
       }
     } finally {
@@ -283,33 +319,42 @@ export const BulkUsersImportSubpanel: React.FC<{
     ]);
   };
 
-  const ACTION_LABEL: Record<string, string> = {
-    CREATE: 'Nuevo ingreso',
-    UPDATE_DIRECT: 'Actualización directa',
-    UPDATE_PENDING_APPROVAL: 'Requiere aprobación',
-    UNCHANGED: 'Sin cambios',
-    ERROR: 'Revisar error',
+  const ACTION_META: Record<string, { label: string; cls: string }> = {
+    CREATE: { label: 'NUEVO', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+    UPDATE_DIRECT: { label: 'ACTUALIZACIÓN', cls: 'bg-sky-100 text-sky-800 border-sky-200' },
+    UPDATE_PENDING_APPROVAL: { label: 'ACTUALIZACIÓN (APROBACIÓN)', cls: 'bg-amber-100 text-amber-900 border-amber-200' },
+    UNCHANGED: { label: 'SIN CAMBIOS', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
+    ERROR: { label: 'ERROR / DUPLICADO', cls: 'bg-rose-100 text-rose-800 border-rose-200' },
   };
+
+  const filteredPreviewRows = (preview?.rows || []).filter((r) => {
+    if (rowFilter === 'ALL') return true;
+    if (rowFilter === 'ACTIONABLE') return r.action !== 'UNCHANGED';
+    if (rowFilter === 'UPDATE') return r.action === 'UPDATE_DIRECT' || r.action === 'UPDATE_PENDING_APPROVAL';
+    return r.action === rowFilter;
+  });
+
+  const missingActiveUsers = preview?.missing_active_users || [];
 
   return (
     <Card className="p-4 space-y-3 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="font-bold text-slate-900">Carga y Actualización Masiva de Colaboradores (Excel / CSV)</div>
+          <div className="font-bold text-slate-900">Conciliación y Carga Masiva de Colaboradores (Excel / CSV)</div>
           <div className="text-[11px] text-slate-500">
-            Da de alta o actualiza decenas o miles de colaboradores en un solo archivo. Los cambios sensibles pasarán primero por tu aprobación en "Bajas y Cambios".
+            Revisa altas, cambios Antes → Después, filas sin cambios, duplicados y posibles bajas antes de guardar. Ningún colaborador se desactiva sin tu confirmación explícita.
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={handleDownloadXlsxTemplate}
-            className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-bold cursor-pointer"
+            className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-bold cursor-pointer hover:bg-slate-50"
           >
-            Descargar Plantilla Excel
+            ↓ Descargar Plantilla Excel
           </button>
-          <label className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold cursor-pointer">
-            Subir Archivo Excel / CSV
+          <label className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold cursor-pointer hover:bg-slate-800">
+            ↑ Subir Archivo Excel / CSV
             <input type="file" accept=".xlsx,.csv,.txt" onChange={handleFileUpload} className="hidden" />
           </label>
         </div>
@@ -322,35 +367,97 @@ export const BulkUsersImportSubpanel: React.FC<{
         className="w-full rounded-xl border border-slate-300 p-2.5 font-mono text-[11px]"
       />
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={handlePreviewCsv}
           disabled={working}
-          className="px-4 py-1.5 rounded-lg border border-sky-600 text-sky-700 font-bold cursor-pointer"
+          className="px-4 py-1.5 rounded-lg border border-sky-600 text-sky-700 font-bold cursor-pointer hover:bg-sky-50"
         >
           1. Revisar Archivo Antes de Guardar
         </button>
+        {preview && preview.summary.errors > 0 && (
+          <button
+            type="button"
+            onClick={handleDownloadErrorWorkbook}
+            className="px-3.5 py-1.5 rounded-lg border border-rose-300 bg-rose-50 text-rose-800 font-bold cursor-pointer hover:bg-rose-100"
+          >
+            ↓ Descargar Excel con {preview.summary.errors} error(es)
+          </button>
+        )}
         {preview && (
           <button
             type="button"
             onClick={handleCommit}
             disabled={working}
-            className="px-4 py-1.5 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer"
+            className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
           >
-            2. Confirmar Carga ({preview.summary.creates} nuevos · {preview.summary.direct_updates + preview.summary.pending_approval_updates} cambios)
+            2. Confirmar Carga ({preview.summary.creates} nuevos · {preview.summary.direct_updates + preview.summary.pending_approval_updates} cambios
+            {selectedMissingEmpNums.length > 0 ? ` · ${selectedMissingEmpNums.length} bajas a revisión` : ''})
           </button>
         )}
       </div>
 
       {preview && (
-        <div className="space-y-2 pt-2 border-t border-slate-200">
-          <div className="flex flex-wrap gap-2 text-[11px] font-bold">
-            <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">Nuevos: {preview.summary.creates}</span>
-            <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-800">Actualizaciones: {preview.summary.direct_updates}</span>
-            <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800">Requieren aprobación: {preview.summary.pending_approval_updates}</span>
-            <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800">Con error: {preview.summary.errors}</span>
+        <div className="space-y-3 pt-2 border-t border-slate-200">
+          {/* KPIs interactivos para filtrar la vista previa */}
+          <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => setRowFilter('ACTIONABLE')}
+              className={`px-2.5 py-1 rounded-full border cursor-pointer ${
+                rowFilter === 'ACTIONABLE' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200'
+              }`}
+            >
+              Con acción ({preview.summary.total_rows - preview.summary.unchanged})
+            </button>
+            <button
+              type="button"
+              onClick={() => setRowFilter('CREATE')}
+              className={`px-2.5 py-1 rounded-full border cursor-pointer ${
+                rowFilter === 'CREATE' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              }`}
+            >
+              Nuevos: {preview.summary.creates}
+            </button>
+            <button
+              type="button"
+              onClick={() => setRowFilter('UPDATE')}
+              className={`px-2.5 py-1 rounded-full border cursor-pointer ${
+                rowFilter === 'UPDATE' ? 'bg-sky-700 text-white border-sky-700' : 'bg-sky-50 text-sky-800 border-sky-200'
+              }`}
+            >
+              Actualizaciones: {preview.summary.direct_updates + preview.summary.pending_approval_updates}
+            </button>
+            <button
+              type="button"
+              onClick={() => setRowFilter('UNCHANGED')}
+              className={`px-2.5 py-1 rounded-full border cursor-pointer ${
+                rowFilter === 'UNCHANGED' ? 'bg-slate-700 text-white border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'
+              }`}
+            >
+              Sin cambios (omitidos): {preview.summary.unchanged}
+            </button>
+            <button
+              type="button"
+              onClick={() => setRowFilter('ERROR')}
+              className={`px-2.5 py-1 rounded-full border cursor-pointer ${
+                rowFilter === 'ERROR' ? 'bg-rose-700 text-white border-rose-700' : 'bg-rose-50 text-rose-800 border-rose-200'
+              }`}
+            >
+              Duplicados / Errores: {preview.summary.errors}
+            </button>
+            <button
+              type="button"
+              onClick={() => setRowFilter('ALL')}
+              className={`px-2.5 py-1 rounded-full border cursor-pointer ${
+                rowFilter === 'ALL' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-500 border-slate-200'
+              }`}
+            >
+              Ver todas ({preview.summary.total_rows})
+            </button>
           </div>
+
           <div className="overflow-x-auto border border-slate-200 rounded-xl">
             <table className="w-full text-left text-[11px]">
               <thead className="bg-slate-50 text-slate-600">
@@ -358,31 +465,109 @@ export const BulkUsersImportSubpanel: React.FC<{
                   <th className="px-3 py-1.5">Fila</th>
                   <th className="px-3 py-1.5">Núm. Empleado</th>
                   <th className="px-3 py-1.5">Nombre</th>
-                  <th className="px-3 py-1.5">Resultado</th>
-                  <th className="px-3 py-1.5">Cambios detectados (Antes → Después)</th>
+                  <th className="px-3 py-1.5">Clasificación</th>
+                  <th className="px-3 py-1.5">Detalle / Cambios (Antes → Después)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {preview.rows.map((r) => (
-                  <tr key={`${r.row_number}-${r.employee_number}`}>
-                    <td className="px-3 py-1.5 font-mono">{r.row_number}</td>
-                    <td className="px-3 py-1.5 font-mono font-bold">{r.employee_number}</td>
-                    <td className="px-3 py-1.5">{r.nombre}</td>
-                    <td className="px-3 py-1.5 font-bold">{ACTION_LABEL[r.action] || r.action}</td>
-                    <td className="px-3 py-1.5">
-                      {r.errors.length > 0 && <div className="text-rose-700">{r.errors.join('; ')}</div>}
-                      {r.diffs.map((d) => (
-                        <div key={d.field} className="text-[11px]">
-                          <strong>{d.label}:</strong> {d.before_value || '—'} → <span className="text-sky-700 font-semibold">{d.after_value}</span>
-                          {d.requires_approval && <span className="ml-1 text-amber-700 font-bold">(Requiere aprobación)</span>}
-                        </div>
-                      ))}
+                {filteredPreviewRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-3 py-4 text-center text-slate-500">
+                      No hay filas en esta categoría.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  filteredPreviewRows.map((r) => {
+                    const meta = ACTION_META[r.action] || ACTION_META.UNCHANGED;
+                    return (
+                      <tr key={`${r.row_number}-${r.employee_number}`}>
+                        <td className="px-3 py-1.5 font-mono">{r.row_number}</td>
+                        <td className="px-3 py-1.5 font-mono font-bold">{r.employee_number}</td>
+                        <td className="px-3 py-1.5">{r.nombre}</td>
+                        <td className="px-3 py-1.5">
+                          <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${meta.cls}`}>
+                            {r.is_duplicate ? 'DUPLICADO' : meta.label}
+                          </span>
+                        </td>
+                        <td className="px-3 py-1.5">
+                          {r.errors.length > 0 && <div className="text-rose-700 font-semibold">{r.errors.join('; ')}</div>}
+                          {r.warnings.length > 0 && <div className="text-amber-700">{r.warnings.join('; ')}</div>}
+                          {r.action === 'CREATE' && (
+                            <div className="text-emerald-700">
+                              Alta lista con sede {r.normalized?.payroll_site_id || defaultPlant}
+                              {r.normalized?.base_shift_code ? ` · Turno ${r.normalized.base_shift_code}` : ''}
+                              {r.normalized?.role_template_code ? ` · Perfil ${r.normalized.role_template_code}` : ''}
+                            </div>
+                          )}
+                          {r.action === 'UNCHANGED' && (
+                            <span className="text-slate-400">Sin diferencias detectadas (se omitirá al guardar)</span>
+                          )}
+                          {r.diffs.map((d) => (
+                            <div key={d.field} className="text-[11px]">
+                              <strong>{d.label}:</strong> {d.before_value || '—'} →{' '}
+                              <span className="text-sky-700 font-semibold">{d.after_value}</span>
+                              {d.requires_approval && (
+                                <span className="ml-1 text-amber-700 font-bold">(Requiere aprobación)</span>
+                              )}
+                            </div>
+                          ))}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
+
+          {/* DETECCIÓN SEGURA DE POSIBLES BAJAS (NO VIENEN EN ESTE ARCHIVO) */}
+          {missingActiveUsers.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div className="text-xs font-extrabold text-amber-950">
+                    ⚠️ No vienen en este archivo — Posibles Bajas ({missingActiveUsers.length})
+                  </div>
+                  <p className="text-[11px] text-amber-800 mt-0.5">
+                    Protección activa: <strong>ningún colaborador se elimina ni desactiva automáticamente</strong>. Marca únicamente a quienes desees enviar a revisión explícita en &quot;Bajas y Cambios&quot;.
+                  </p>
+                </div>
+                <span className="px-2 py-0.5 rounded-full bg-white border border-amber-300 text-amber-900 text-[10px] font-bold">
+                  {selectedMissingEmpNums.length} marcado(s) para revisión
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-48 overflow-y-auto">
+                {missingActiveUsers.map((mu) => {
+                  const checked = selectedMissingEmpNums.includes(mu.employee_number);
+                  return (
+                    <label
+                      key={mu.employee_number}
+                      className={`flex items-start gap-2 p-2 rounded-lg border cursor-pointer transition ${
+                        checked ? 'bg-amber-100/80 border-amber-400' : 'bg-white border-amber-200/80'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleMissingSelection(mu.employee_number)}
+                        className="mt-0.5"
+                      />
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 truncate">
+                          {mu.nombre} <span className="font-mono text-slate-500">({mu.employee_number})</span>
+                        </div>
+                        <div className="text-[10px] text-slate-600">
+                          Sede: {mu.payroll_site_id}
+                          {mu.work_team_name ? ` · Grupo: ${mu.work_team_name}` : ''}
+                          {mu.base_shift_name ? ` · Turno: ${mu.base_shift_name}` : ''}
+                        </div>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </Card>

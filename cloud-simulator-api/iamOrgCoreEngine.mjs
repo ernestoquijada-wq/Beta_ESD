@@ -1394,8 +1394,18 @@ function computeBulkUserDiffs(tenant, existing, row, parsedScopes, teamId, shift
 export function previewBulkUsersImportRecord(tenant, rowsInput) {
   const rows = Array.isArray(rowsInput) ? rowsInput : [];
   const defaultPlant = tenant.plantas?.[0]?.id_planta || 'PLT-AZT-01';
-  const summary = { total_rows: rows.length, creates: 0, direct_updates: 0, pending_approval_updates: 0, unchanged: 0, errors: 0 };
+  const summary = {
+    total_rows: rows.length,
+    creates: 0,
+    direct_updates: 0,
+    pending_approval_updates: 0,
+    unchanged: 0,
+    errors: 0,
+    duplicates: 0,
+    missing_active_count: 0,
+  };
   const previewRows = [];
+  const seenEmpNumbers = new Map();
 
   rows.forEach((raw, idx) => {
     const rowNumber = Number(raw?.row_number || idx + 2);
@@ -1404,11 +1414,19 @@ export function previewBulkUsersImportRecord(tenant, rowsInput) {
     const payrollSite = String(raw?.payroll_site_id || defaultPlant).trim();
     const errors = [];
     const warnings = [];
+    let isDuplicate = false;
 
     if (!empNum) errors.push('Falta ID Empleado obligatorio.');
     if (!nombre) errors.push('Falta Nombre Completo.');
     if (raw?.initial_pin && String(raw.initial_pin).trim().length < 4) {
       errors.push('PIN inicial debe tener al menos 4 dígitos.');
+    }
+
+    if (empNum && seenEmpNumbers.has(empNum)) {
+      isDuplicate = true;
+      errors.push(`ID Empleado '${empNum}' duplicado en este archivo (ya apareció en la fila ${seenEmpNumbers.get(empNum)}).`);
+    } else if (empNum) {
+      seenEmpNumbers.set(empNum, rowNumber);
     }
 
     const parsedScopes = parseOperationalScopesRaw(tenant, raw?.operational_scopes_raw, payrollSite, raw?.role_template_code);
@@ -1419,7 +1437,18 @@ export function previewBulkUsersImportRecord(tenant, rowsInput) {
 
     if (errors.length > 0) {
       summary.errors++;
-      previewRows.push({ row_number: rowNumber, employee_number: empNum || '(VACÍO)', nombre: nombre || '—', action: 'ERROR', errors, warnings, diffs: [] });
+      if (isDuplicate) summary.duplicates++;
+      previewRows.push({
+        row_number: rowNumber,
+        employee_number: empNum || '(VACÍO)',
+        nombre: nombre || '—',
+        action: 'ERROR',
+        is_duplicate: isDuplicate,
+        errors,
+        warnings,
+        diffs: [],
+        raw_row: raw,
+      });
       return;
     }
 
@@ -1431,10 +1460,12 @@ export function previewBulkUsersImportRecord(tenant, rowsInput) {
         employee_number: empNum,
         nombre,
         action: 'CREATE',
+        is_duplicate: false,
         errors,
         warnings,
         diffs: [],
         normalized: { ...raw, row_number: rowNumber, employee_number: empNum, nombre, payroll_site_id: payrollSite },
+        raw_row: raw,
       });
       return;
     }
@@ -1442,7 +1473,17 @@ export function previewBulkUsersImportRecord(tenant, rowsInput) {
     const diffs = computeBulkUserDiffs(tenant, existing, { ...raw, nombre, payroll_site_id: payrollSite }, parsedScopes, teamId, shiftId);
     if (diffs.length === 0) {
       summary.unchanged++;
-      previewRows.push({ row_number: rowNumber, employee_number: empNum, nombre, action: 'UNCHANGED', errors, warnings, diffs: [] });
+      previewRows.push({
+        row_number: rowNumber,
+        employee_number: empNum,
+        nombre,
+        action: 'UNCHANGED',
+        is_duplicate: false,
+        errors,
+        warnings,
+        diffs: [],
+        raw_row: raw,
+      });
       return;
     }
 
@@ -1455,18 +1496,43 @@ export function previewBulkUsersImportRecord(tenant, rowsInput) {
       employee_number: empNum,
       nombre,
       action: needsApproval ? 'UPDATE_PENDING_APPROVAL' : 'UPDATE_DIRECT',
+      is_duplicate: false,
       errors,
       warnings,
       diffs: diffs.map(({ proposed_payload: _p, ...clean }) => clean),
       normalized: { ...raw, row_number: rowNumber, employee_number: empNum, nombre, payroll_site_id: payrollSite },
+      raw_row: raw,
     });
   });
 
-  return { success: true, summary, rows: previewRows };
+  // Detección segura de posibles bajas (colaboradores activos que NO vienen en este archivo)
+  // Jamás se borran ni desactivan automáticamente sin confirmación explícita del administrador.
+  const teamsById = new Map((tenant.workTeams || []).map((t) => [t.team_id, t.nombre]));
+  const shiftsById = new Map((tenant.turnos || []).map((s) => [s.id_turno, s.nombre]));
+  const missingActiveUsers =
+    seenEmpNumbers.size > 0
+      ? (tenant.iamUsers || [])
+          .filter((u) => u.status === 'ACTIVE' && u.employee_number && !seenEmpNumbers.has(u.employee_number))
+          .map((u) => ({
+            employee_number: u.employee_number,
+            nombre: u.nombre,
+            email: u.email || null,
+            payroll_site_id: u.payroll_site_id || defaultPlant,
+            work_team_id: u.work_team_id || null,
+            work_team_name: u.work_team_id ? teamsById.get(u.work_team_id) || u.work_team_id : null,
+            base_shift_id: u.base_shift_id || null,
+            base_shift_name: u.base_shift_id ? shiftsById.get(u.base_shift_id) || u.base_shift_id : null,
+            status: u.status,
+          }))
+      : [];
+  summary.missing_active_count = missingActiveUsers.length;
+
+  return { success: true, summary, rows: previewRows, missing_active_users: missingActiveUsers };
 }
 
 /**
- * 7. Ejecutar Importación / Actualización Masiva (crea altas, aplica cambios directos y encola Diffs protegidos).
+ * 7. Ejecutar Importación / Actualización Masiva (crea altas, aplica cambios directos, encola Diffs protegidos
+ *    y opcionalmente encola solicitudes de baja SOLO para los ausentes confirmados explícitamente por el admin).
  */
 export function commitBulkUsersImportRecord(tenant, rowsInput, options = {}, actor = {}) {
   const rows = Array.isArray(rowsInput) ? rowsInput : [];
@@ -1475,18 +1541,25 @@ export function commitBulkUsersImportRecord(tenant, rowsInput, options = {}, act
   let createdCount = 0;
   let updatedCount = 0;
   let queuedApprovalCount = 0;
+  let offboardingQueuedCount = 0;
   let skippedErrorCount = 0;
   let payrollChangeAlerts = 0;
   const createdChangeRequestIds = [];
+  const seenCommitEmp = new Set();
 
   for (const raw of rows) {
     const empNum = normalizeEmployeeNumber(raw?.employee_number);
     const nombre = String(raw?.nombre || '').trim();
     const payrollSite = String(raw?.payroll_site_id || defaultPlant).trim();
-    if (!empNum || !nombre) {
+    if (!empNum || !nombre || seenCommitEmp.has(empNum)) {
       skippedErrorCount++;
       continue;
     }
+    if (raw?.initial_pin && String(raw.initial_pin).trim().length < 4) {
+      skippedErrorCount++;
+      continue;
+    }
+    seenCommitEmp.add(empNum);
 
     const parsedScopes = parseOperationalScopesRaw(tenant, raw?.operational_scopes_raw, payrollSite, raw?.role_template_code);
     const teamId = resolveTeamIdFromCode(tenant, raw?.work_team_code);
@@ -1572,11 +1645,58 @@ export function commitBulkUsersImportRecord(tenant, rowsInput, options = {}, act
     }
   }
 
+  // Solo si el administrador marcó EXPLÍCITAMENTE colaboradores ausentes para revisión de baja:
+  // jamás borra ni desactiva automáticamente — encola solicitud formal de OFFBOARDING en Bajas y Cambios.
+  const confirmedMissingList = Array.isArray(options?.confirm_missing_offboarding_employee_numbers)
+    ? options.confirm_missing_offboarding_employee_numbers.map((x) => normalizeEmployeeNumber(x)).filter(Boolean)
+    : [];
+  if (confirmedMissingList.length > 0) {
+    tenant.pendingChangeRequests = Array.isArray(tenant.pendingChangeRequests) ? tenant.pendingChangeRequests : [];
+    for (const missingEmp of new Set(confirmedMissingList)) {
+      if (seenCommitEmp.has(missingEmp)) continue;
+      const targetUser = (tenant.iamUsers || []).find(
+        (u) => u.employee_number === missingEmp && u.status === 'ACTIVE'
+      );
+      if (!targetUser) continue;
+      const reqId = `OFF-${Date.now()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+      tenant.pendingChangeRequests.unshift({
+        request_id: reqId,
+        tenant_id: tenant.tenant_id,
+        request_kind: 'OFFBOARDING_REQUEST',
+        source,
+        employee_number: targetUser.employee_number,
+        employee_name: targetUser.nombre,
+        offboarding_reason: 'AUSENTE_EN_CONCILIACION_MASIVA',
+        changes: [
+          {
+            change_id: `${reqId}-F1`,
+            field: 'status',
+            label: 'Posible baja (Ausente en archivo de conciliación masiva)',
+            before_value: 'ACTIVE',
+            after_value: 'OFFBOARDED',
+            proposed_payload: 'OFFBOARDED',
+            status: 'PENDING',
+            decided_by: null,
+            decided_at: null,
+          },
+        ],
+        status: 'PENDING',
+        created_at: new Date().toISOString(),
+        resolved_at: null,
+        resolved_by: null,
+      });
+      createdChangeRequestIds.push(reqId);
+      offboardingQueuedCount++;
+      queuedApprovalCount++;
+    }
+  }
+
   return {
     success: true,
     created_count: createdCount,
     updated_count: updatedCount,
     queued_approval_count: queuedApprovalCount,
+    offboarding_queued_count: offboardingQueuedCount,
     skipped_error_count: skippedErrorCount,
     created_change_request_ids: createdChangeRequestIds,
     payroll_change_alerts: payrollChangeAlerts,

@@ -30,7 +30,6 @@ import type {
   QualityProtocolRelation,
   QualityQuestionOption,
   QualityValidationRule,
-  RecurrenceRuleConfig,
   RevisionEntityType,
   WorkspacePlantCatalogItem,
 } from '../../core/types/domain';
@@ -38,10 +37,24 @@ import type { PlanStationRef } from '../../../../src/domain/services/AuditPlanSc
 import { describeRecurrenceRule } from '../../../../src/domain/services/RecurrenceScheduler';
 import { QualityCalendarSplitView } from './components/QualityCalendarSplitView';
 import { TwoLevelModuleNav } from '../../shared/ui/TwoLevelModuleNav';
-import {
-  DEFAULT_RECURRENCE_RULE,
-  RecurrenceConfigEditor,
-} from './components/RecurrenceConfigEditor';
+
+type ChecklistScopeMode = 'AUDITORIA' | 'VERIFICACION' | 'AMBAS';
+
+function resolveChecklistScopeMode(relaciones?: QualityProtocolRelation[]): ChecklistScopeMode {
+  const list = Array.isArray(relaciones) ? relaciones : [];
+  if (list.length === 0) return 'AMBAS';
+  const hasAud = list.some((r) => r.aplica_auditoria);
+  const hasVer = list.some((r) => r.aplica_verificacion);
+  if (hasAud && !hasVer) return 'AUDITORIA';
+  if (!hasAud && hasVer) return 'VERIFICACION';
+  return 'AMBAS';
+}
+
+function formatChecklistScopeLabel(mode: ChecklistScopeMode): string {
+  if (mode === 'AUDITORIA') return 'Auditoría de Proceso';
+  if (mode === 'VERIFICACION') return 'Verificación Técnica';
+  return 'Ambas (Auditoría y Verificación)';
+}
 
 export type QualityResponseType =
   | 'CIENTIFICA'
@@ -758,14 +771,31 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
                       )}
                     </div>
                     <p className="text-xs text-[var(--token-text-muted)] mt-0.5">
-                      {prot.descripcion || 'Protocolo ANSI/ESD S20.20'} · Programación:{' '}
+                      {prot.descripcion || 'Protocolo ANSI/ESD S20.20'} · Tipo:{' '}
                       <strong className="text-indigo-700">
-                        {prot.recurrencia ? describeRecurrenceRule(prot.recurrencia) : `Cada ${prot.frecuencia_dias || 7} días`}
+                        {formatChecklistScopeLabel(resolveChecklistScopeMode(prot.relaciones))}
                       </strong>{' '}
                       · <strong>{(prot.relaciones?.length || prot.preguntas_ids?.length || 0)} parámetros</strong>
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveTab('calendario');
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.stopPropagation();
+                          setActiveTab('calendario');
+                        }
+                      }}
+                      className="px-2.5 py-0.5 rounded-md border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[10px] font-extrabold cursor-pointer"
+                    >
+                      Programar en Calendario →
+                    </span>
                     <span
                       role="button"
                       tabIndex={0}
@@ -1359,19 +1389,6 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
                 );
               })()}
 
-              <RecurrenceConfigEditor
-                title="Recurrencia y Notificaciones de esta Pregunta"
-                value={metricDraft.recurrencia || metricDraft.config?.recurrencia || DEFAULT_RECURRENCE_RULE}
-                plantShifts={plantShifts}
-                onChange={(nextRec: RecurrenceRuleConfig) =>
-                  setMetricDraft({
-                    ...metricDraft,
-                    recurrencia: nextRec,
-                    config: { ...(metricDraft.config || {}), recurrencia: nextRec },
-                  })
-                }
-              />
-
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Instrucción / Ayuda Visual (Opcional)</label>
                 <input
@@ -1439,10 +1456,24 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
         title={protocolDraft?.id_formulario ? `Editar Checklist · ${protocolDraft.id_formulario}` : 'Nuevo Checklist Normativo'}
         subtitle="Asigna parámetros del catálogo, define iteraciones, tolerancias y modos de ejecución."
       >
-        {protocolDraft && (
+        {protocolDraft && (() => {
+          const activeScopeMode = resolveChecklistScopeMode(protocolDraft.relaciones);
+          const applyScopeModeToAll = (nextMode: ChecklistScopeMode) => {
+            const aplicaAud = nextMode === 'AUDITORIA' || nextMode === 'AMBAS';
+            const aplicaVer = nextMode === 'VERIFICACION' || nextMode === 'AMBAS';
+            setProtocolDraft({
+              ...protocolDraft,
+              relaciones: (protocolDraft.relaciones || []).map((r) => ({
+                ...r,
+                aplica_auditoria: aplicaAud,
+                aplica_verificacion: aplicaVer,
+              })),
+            });
+          };
+          return (
           <form onSubmit={handleSaveProtocolSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="sm:col-span-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Nombre del Checklist *</label>
                 <input
                   type="text"
@@ -1454,26 +1485,45 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Frecuencia (días)</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Descripción / Alcance</label>
                 <input
-                  type="number"
-                  min={1}
-                  value={protocolDraft.frecuencia_dias || 7}
-                  onChange={(e) => setProtocolDraft({ ...protocolDraft, frecuencia_dias: Number(e.target.value) })}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono text-center"
+                  type="text"
+                  value={protocolDraft.descripcion || ''}
+                  onChange={(e) => setProtocolDraft({ ...protocolDraft, descripcion: e.target.value })}
+                  placeholder="Ej. Verificación periódica ANSI/ESD S20.20"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                 />
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Descripción / Alcance</label>
-              <input
-                type="text"
-                value={protocolDraft.descripcion || ''}
-                onChange={(e) => setProtocolDraft({ ...protocolDraft, descripcion: e.target.value })}
-                placeholder="Ej. Verificación periódica ANSI/ESD S20.20"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              />
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700">Tipo de Lista (Aplica a todo el Checklist)</label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: 'AUDITORIA', label: 'Auditoría de Proceso', desc: 'Evaluación integral por área o línea' },
+                    { id: 'VERIFICACION', label: 'Verificación Técnica', desc: 'Medición rápida en Kiosco/estación' },
+                    { id: 'AMBAS', label: 'Ambas', desc: 'Disponible para Auditoría y Verificación' },
+                  ] as ReadonlyArray<{ id: ChecklistScopeMode; label: string; desc: string }>
+                ).map((opt) => {
+                  const selected = activeScopeMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => applyScopeModeToAll(opt.id)}
+                      className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                        selected
+                          ? 'border-[#0F4C81] bg-sky-50 text-sky-950 ring-1 ring-[#0F4C81]'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="text-xs font-extrabold">{opt.label}</div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">{opt.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -1494,7 +1544,7 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
                 }}
                 className="px-3 py-1.5 rounded-lg bg-[#0F4C81] hover:bg-[#0c3c66] text-white text-xs font-bold cursor-pointer shrink-0"
               >
-                Ir a 3. Calendario y Programación →
+                Programar en Calendario (Paso 3) →
               </button>
             </div>
 
@@ -1518,8 +1568,8 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
                         limite_inferior: m?.valor_min != null ? String(m.valor_min) : '',
                         limite_superior: m?.valor_max != null ? String(m.valor_max) : '',
                         tolerancia: 0.85,
-                        aplica_auditoria: true,
-                        aplica_verificacion: true,
+                        aplica_auditoria: activeScopeMode === 'AUDITORIA' || activeScopeMode === 'AMBAS',
+                        aplica_verificacion: activeScopeMode === 'VERIFICACION' || activeScopeMode === 'AMBAS',
                       };
                       setProtocolDraft({
                         ...protocolDraft,
@@ -1615,33 +1665,6 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
                             />
                           </div>
                         </div>
-
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={rel.aplica_auditoria}
-                              onChange={(e) => {
-                                const next = [...(protocolDraft.relaciones || [])];
-                                next[idx] = { ...next[idx], aplica_auditoria: e.target.checked };
-                                setProtocolDraft({ ...protocolDraft, relaciones: next });
-                              }}
-                            />
-                            <span>Auditoría Completa</span>
-                          </label>
-                          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={rel.aplica_verificacion}
-                              onChange={(e) => {
-                                const next = [...(protocolDraft.relaciones || [])];
-                                next[idx] = { ...next[idx], aplica_verificacion: e.target.checked };
-                                setProtocolDraft({ ...protocolDraft, relaciones: next });
-                              }}
-                            />
-                            <span>Verificación Rápida</span>
-                          </label>
-                        </div>
                       </div>
                     );
                   })}
@@ -1683,7 +1706,8 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
               </div>
             </div>
           </form>
-        )}
+          );
+        })()}
       </DrawerDialog>
 
       <RevisionHistoryDrawer

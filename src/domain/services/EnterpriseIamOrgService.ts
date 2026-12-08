@@ -691,6 +691,51 @@ export function buildBulkUsersTemplateCsv(defaultPlantId = 'PLT-AZT-01'): string
   ].join('\n');
 }
 
+/**
+ * Construye una hoja Excel lista para descarga conteniendo únicamente las filas con error
+ * o duplicadas, preservando sus columnas originales + la columna `Motivo_Error`.
+ */
+export function buildBulkUserErrorWorkbookSheets(
+  errorRows: ReadonlyArray<{
+    row_number: number;
+    employee_number: string;
+    nombre: string;
+    errors: string[];
+    raw_row?: BulkUserImportRowInput;
+  }>
+): Array<{ name: string; headers: string[]; rows: Array<Array<string | number>> }> {
+  const headers = [
+    'ID Empleado',
+    'Nombre',
+    'Correo (Opcional)',
+    'Planta Nómina',
+    'Plantas Operativas',
+    'Plantilla RBAC',
+    'Grupo Operativo',
+    'Turno',
+    'PIN Inicial',
+    'NFC',
+    'Motivo_Error',
+  ];
+  const rows = errorRows.map((err) => {
+    const raw = err.raw_row;
+    return [
+      raw?.employee_number ?? (err.employee_number === '(VACÍO)' ? '' : err.employee_number),
+      raw?.nombre ?? (err.nombre === '—' ? '' : err.nombre),
+      raw?.email ?? '',
+      raw?.payroll_site_id ?? '',
+      raw?.operational_scopes_raw ?? '',
+      raw?.role_template_code ?? '',
+      raw?.work_team_code ?? '',
+      raw?.base_shift_code ?? '',
+      raw?.initial_pin ?? '',
+      raw?.badge_nfc_uid ?? '',
+      (err.errors || []).join(' | ') || `Fila ${err.row_number}: Revisar datos`,
+    ];
+  });
+  return [{ name: 'Errores_Colaboradores', headers, rows }];
+}
+
 export function buildBulkRotationsTemplateCsv(defaultPlantId = 'PLT-AZT-01'): string {
   const start = new Date().toISOString().slice(0, 10);
   const end = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);

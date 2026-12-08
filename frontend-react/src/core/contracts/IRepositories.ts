@@ -1113,7 +1113,10 @@ export interface IIamOrgRepository {
   previewBulkUsersImport(rows: BulkUserImportRowInput[]): Promise<BulkUserImportPreviewResult>;
   commitBulkUsersImport(
     rows: BulkUserImportRowInput[],
-    options?: { source?: 'BULK_EXCEL' | 'SSO_SYNC' }
+    options?: {
+      source?: 'BULK_EXCEL' | 'SSO_SYNC';
+      confirm_missing_offboarding_employee_numbers?: string[];
+    }
   ): Promise<BulkUserImportCommitResult>;
   saveQrGatePolicy(payload: Partial<QrOnboardingGatePolicyDto>): Promise<{
     success: boolean;

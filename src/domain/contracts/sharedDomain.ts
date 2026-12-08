@@ -3751,15 +3751,29 @@ export interface BulkUserDiffFieldDto {
   requires_approval: boolean;
 }
 
+export interface BulkUserMissingActiveDto {
+  employee_number: string;
+  nombre: string;
+  email?: string | null;
+  payroll_site_id: string;
+  work_team_id?: string | null;
+  work_team_name?: string | null;
+  base_shift_id?: string | null;
+  base_shift_name?: string | null;
+  status: string;
+}
+
 export interface BulkUserPreviewRowDto {
   row_number: number;
   employee_number: string;
   nombre: string;
   action: 'CREATE' | 'UPDATE_DIRECT' | 'UPDATE_PENDING_APPROVAL' | 'UNCHANGED' | 'ERROR';
+  is_duplicate?: boolean;
   errors: string[];
   warnings: string[];
   diffs: BulkUserDiffFieldDto[];
   normalized?: BulkUserImportRowInput;
+  raw_row?: BulkUserImportRowInput;
 }
 
 export interface BulkUserImportPreviewResult {
@@ -3771,8 +3785,11 @@ export interface BulkUserImportPreviewResult {
     pending_approval_updates: number;
     unchanged: number;
     errors: number;
+    duplicates?: number;
+    missing_active_count?: number;
   };
   rows: BulkUserPreviewRowDto[];
+  missing_active_users?: BulkUserMissingActiveDto[];
   error?: string;
 }
 
@@ -3781,6 +3798,7 @@ export interface BulkUserImportCommitResult {
   created_count: number;
   updated_count: number;
   queued_approval_count: number;
+  offboarding_queued_count?: number;
   skipped_error_count: number;
   created_change_request_ids: string[];
   payroll_change_alerts: number;

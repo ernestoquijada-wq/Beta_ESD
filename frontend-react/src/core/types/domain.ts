@@ -321,6 +321,7 @@ export type {
   TenantIamUserSavePayload,
   BulkUserImportRowInput,
   BulkUserDiffFieldDto,
+  BulkUserMissingActiveDto,
   BulkUserPreviewRowDto,
   BulkUserImportPreviewResult,
   BulkUserImportCommitResult,
