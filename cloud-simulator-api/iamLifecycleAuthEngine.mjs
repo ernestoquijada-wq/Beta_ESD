@@ -1155,7 +1155,7 @@ export function evaluateScheduleDeadlineRecord(sch, shifts = [], nowDate = new D
 export function evaluateTenantScheduleDeadlines(tenant, nowDate = new Date()) {
   const schedules = Array.isArray(tenant?.groupAuditSchedules) ? tenant.groupAuditSchedules : [];
   const shifts = Array.isArray(tenant?.turnos) ? tenant.turnos : [];
-  const dayKey = nowDate.toISOString().slice(0, 10);
+  const dayKey = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(nowDate.getDate()).padStart(2, '0')}`;
   const events = [];
 
   for (const sch of schedules) {

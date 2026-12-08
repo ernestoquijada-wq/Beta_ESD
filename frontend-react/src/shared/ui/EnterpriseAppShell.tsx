@@ -320,10 +320,10 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
             {!isCollapsed && (
               <>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-xs font-semibold text-[var(--token-text-primary)] truncate">
+                  <span className="block text-xs font-semibold text-[var(--token-text-primary)] leading-snug break-words">
                     {activePlaneView === 'CONTROL' ? 'Centro Corporativo' : activeSite?.label || 'Planta Activa'}
                   </span>
-                  <span className="block text-[10px] text-[var(--token-text-muted)] truncate">
+                  <span className="block text-[10px] text-[var(--token-text-muted)] leading-tight break-words">
                     {activePlaneView === 'CONTROL'
                       ? 'Gestión Corporativa SaaS'
                       : `Planta · ${activeSite?.organization || session?.tenant_id || 'Org'}`}
@@ -335,7 +335,7 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
           </button>
 
           {isSwitcherOpen && (
-            <div className="absolute left-2.5 top-[calc(100%+4px)] w-[232px] bg-[var(--token-surface-elevated)] border border-[var(--token-border-strong)] rounded-[var(--token-radius-md)] shadow-[var(--token-shadow-popover)] p-1.5 z-50">
+            <div className="absolute left-2.5 top-[calc(100%+4px)] w-[252px] bg-[var(--token-surface-elevated)] border border-[var(--token-border-strong)] rounded-[var(--token-radius-md)] shadow-[var(--token-shadow-popover)] p-1.5 z-50">
               {planeScope === 'CONTROL' && (
                 <>
                   <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--token-text-muted)]">
@@ -356,7 +356,7 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
                     <span className="w-5 h-5 rounded-[var(--token-radius-sm)] bg-slate-900 text-white grid place-items-center text-[9px] font-bold">
                       HQ
                     </span>
-                    <span className="truncate flex-1">Centro Corporativo SaaS</span>
+                    <span className="flex-1 leading-snug break-words">Centro Corporativo SaaS</span>
                   </button>
                   <div className="my-1 h-px bg-[var(--token-border-subtle)]" />
                 </>
@@ -395,10 +395,10 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
                               : 'text-[var(--token-text-primary)]'
                           }`}
                         >
-                          <span className="w-5 h-5 rounded-[var(--token-radius-sm)] bg-[var(--token-brand-tint)] text-[var(--token-brand-primary)] grid place-items-center text-[9px] font-bold">
+                          <span className="w-5 h-5 rounded-[var(--token-radius-sm)] bg-[var(--token-brand-tint)] text-[var(--token-brand-primary)] grid place-items-center text-[9px] font-bold shrink-0">
                             {site.shortCode}
                           </span>
-                          <span className="truncate flex-1">{site.label}</span>
+                          <span className="flex-1 leading-snug break-words">{site.label}</span>
                         </button>
                       );
                     })
@@ -442,9 +442,9 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
                       </span>
                       {!isCollapsed && (
                         <>
-                          <span className="truncate flex-1">{item.label}</span>
+                          <span className="flex-1 whitespace-normal break-words leading-snug">{item.label}</span>
                           {typeof item.badgeCount === 'number' && item.badgeCount > 0 && (
-                            <span className="text-[11px] font-bold tabular-nums px-1.5 py-0.5 rounded-[var(--token-radius-sm)] bg-[var(--token-status-danger-bg)] text-[var(--token-status-danger)] border border-[var(--token-status-danger-border)]">
+                            <span className="text-[11px] font-bold tabular-nums px-1.5 py-0.5 rounded-[var(--token-radius-sm)] bg-[var(--token-status-danger-bg)] text-[var(--token-status-danger)] border border-[var(--token-status-danger-border)] shrink-0">
                               {item.badgeCount}
                             </span>
                           )}
@@ -482,7 +482,7 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
             <button
               type="button"
               onClick={onOpenAdminChat}
-              className="w-full py-1.5 px-2.5 rounded-[var(--token-radius-sm)] border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] hover:bg-[var(--token-surface-hover)] text-[11px] font-semibold text-[var(--token-text-secondary)] hover:text-[var(--token-text-primary)] transition cursor-pointer text-left truncate"
+              className="w-full py-1.5 px-2.5 rounded-[var(--token-radius-sm)] border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] hover:bg-[var(--token-surface-hover)] text-[11px] font-semibold text-[var(--token-text-secondary)] hover:text-[var(--token-text-primary)] transition cursor-pointer text-left leading-snug"
             >
               Hablar con el Administrador
             </button>
@@ -492,30 +492,30 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
 
       {/* Área Principal (100% Full-Bleed Fluid Width) */}
       <div className="min-w-0 w-full max-w-full flex flex-col">
-        <header className="min-h-[54px] bg-[var(--token-surface-elevated)] border-b border-[var(--token-border-subtle)] px-4 md:px-5 py-2 flex items-center justify-between gap-3 shrink-0">
-          <nav aria-label="Ruta jerárquica" className="flex items-center gap-2 min-w-0 flex-wrap">
+        <header className="min-h-[54px] bg-[var(--token-surface-elevated)] border-b border-[var(--token-border-subtle)] px-4 md:px-5 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 shrink-0">
+          <nav aria-label="Ruta jerárquica" className="flex items-center gap-1.5 min-w-[240px] flex-1 flex-wrap">
             <button
               type="button"
               onClick={() => setIsMobileOpen(true)}
               aria-label="Abrir navegación"
-              className="md:hidden w-8 h-8 rounded-[var(--token-radius-sm)] border border-[var(--token-border-subtle)] bg-[var(--token-surface-canvas)] text-[var(--token-text-primary)] grid place-items-center"
+              className="md:hidden w-8 h-8 rounded-[var(--token-radius-sm)] border border-[var(--token-border-subtle)] bg-[var(--token-surface-canvas)] text-[var(--token-text-primary)] grid place-items-center shrink-0"
             >
               ☰
             </button>
-            <span className="px-2 py-0.5 rounded-[var(--token-radius-sm)] bg-[var(--token-surface-subtle)] border border-[var(--token-border-subtle)] text-[11px] font-semibold text-[var(--token-text-secondary)] truncate">
+            <span className="px-2 py-0.5 rounded-[var(--token-radius-sm)] bg-[var(--token-surface-subtle)] border border-[var(--token-border-subtle)] text-[11px] font-semibold text-[var(--token-text-secondary)] whitespace-nowrap">
               {activePlaneView === 'CONTROL'
                 ? 'Centro Corporativo SaaS'
                 : activeSite?.organization || session?.tenant_id || 'Corporativo'}
             </span>
             <span className="text-[var(--token-text-muted)] text-xs">/</span>
-            <span className="text-xs font-medium text-[var(--token-text-secondary)] truncate">
+            <span className="text-xs font-medium text-[var(--token-text-secondary)] whitespace-nowrap">
               {activePlaneView === 'CONTROL'
                 ? activeGroupAndItem.groupLabel || 'Gestión'
                 : activeSite?.label || 'Planta Activa'}
             </span>
             <span className="text-[var(--token-text-muted)] text-xs">/</span>
             <span
-              className={`text-[13px] truncate ${
+              className={`text-[13px] leading-snug ${
                 breadcrumbTrail.length > 0
                   ? 'font-medium text-[var(--token-text-secondary)]'
                   : 'font-bold text-[var(--token-text-primary)]'
@@ -532,12 +532,12 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
                     <button
                       type="button"
                       onClick={seg.onClick}
-                      className="text-xs font-medium text-[var(--token-brand-primary)] hover:underline cursor-pointer truncate"
+                      className="text-xs font-medium text-[var(--token-brand-primary)] hover:underline cursor-pointer leading-snug"
                     >
                       {seg.label}
                     </button>
                   ) : (
-                    <span className="text-[13px] font-bold text-[var(--token-text-primary)] truncate">
+                    <span className="text-[13px] font-bold text-[var(--token-text-primary)] leading-snug">
                       {seg.label}
                     </span>
                   )}
@@ -546,7 +546,7 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
             })}
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setIsCmdkOpen(true)}

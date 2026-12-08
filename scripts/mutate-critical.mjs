@@ -406,7 +406,8 @@ export function runCriticalMutationAudit(options = {}) {
     for (const mutant of CRITICAL_MUTANTS) {
       const filePath = path.join(tmpDir, mutant.file);
       const original = fs.readFileSync(filePath, 'utf8');
-      if (!original.includes(mutant.target)) {
+      const normalized = original.replace(/\r\n/g, '\n');
+      if (!normalized.includes(mutant.target)) {
         results.push({
           id: mutant.id,
           module: mutant.module,
@@ -417,7 +418,7 @@ export function runCriticalMutationAudit(options = {}) {
         continue;
       }
 
-      const mutated = original.replace(mutant.target, mutant.replacement);
+      const mutated = normalized.replace(mutant.target, mutant.replacement);
       const testFiles = resolveExistingTestFiles(tmpDir, mutant.suite);
 
       try {

@@ -87,7 +87,7 @@ const ModuleFlagRow: React.FC<ModuleRowProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h3
-                className={`text-sm font-semibold truncate ${
+                className={`text-sm font-semibold leading-snug break-words ${
                   mod.enabled
                     ? 'text-[var(--token-text-primary)]'
                     : 'text-[var(--token-text-muted)]'
@@ -112,7 +112,7 @@ const ModuleFlagRow: React.FC<ModuleRowProps> = ({
                 </span>
               )}
             </div>
-            <p className="text-xs text-[var(--token-text-muted)] mt-0.5 line-clamp-2">
+            <p className="text-xs text-[var(--token-text-muted)] mt-0.5 leading-relaxed break-words">
               {mod.description}
             </p>
           </div>
