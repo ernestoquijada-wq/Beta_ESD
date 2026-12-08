@@ -105,10 +105,10 @@ export function TwoLevelModuleNav<
         {rightSlot && <div className="pb-2 shrink-0">{rightSlot}</div>}
       </div>
 
-      {/* Nivel 2: Subpestañas Dinámicas (únicamente las de la pestaña activa) */}
+      {/* Nivel 2: Subpestañas Dinámicas con degradado sutil para separación visual */}
       {activeTab.subtabs.length > 0 && (
         <div
-          className="px-4 py-2 bg-slate-50/90 flex items-center gap-1.5 overflow-x-auto"
+          className="px-4 py-2 bg-gradient-to-r from-[#eef4fb] via-[#f4f7fb] to-[#eef4fb] border-t border-slate-200/70 flex items-center gap-1.5 overflow-x-auto"
           role="tablist"
           aria-label="Subsecciones"
         >

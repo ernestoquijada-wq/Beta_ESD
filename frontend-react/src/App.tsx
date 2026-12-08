@@ -1446,14 +1446,26 @@ const WorkspaceScreen: React.FC<{
 
           {adminSubTab === 'jerarquia' && (
             <div className="space-y-4">
-              <PolymorphicTopologyPanel
-                onSchemaSaved={async (savedSchema) => {
-                  setTopologyLevels(savedSchema.levels);
-                  setSchemaSyncKey((k) => k + 1);
-                  await loadDomainData();
-                  await revalidateWorkspace({ forceRefresh: true });
-                }}
-              />
+              <details className="group rounded-xl border border-slate-200 bg-white overflow-hidden">
+                <summary className="px-4 py-3 cursor-pointer flex items-center justify-between bg-gradient-to-r from-[#eef4fb] via-[#f4f7fb] to-[#eef4fb] hover:brightness-95 text-xs font-bold text-slate-900 select-none">
+                  <span>
+                    Configuración de Niveles de Estructura ({topologyLevels?.length || 5} niveles activos)
+                  </span>
+                  <span className="text-[11px] font-semibold text-[#0F4C81]">
+                    Clic para expandir / editar niveles
+                  </span>
+                </summary>
+                <div className="p-4 border-t border-slate-200">
+                  <PolymorphicTopologyPanel
+                    onSchemaSaved={async (savedSchema) => {
+                      setTopologyLevels(savedSchema.levels);
+                      setSchemaSyncKey((k) => k + 1);
+                      await loadDomainData();
+                      await revalidateWorkspace({ forceRefresh: true });
+                    }}
+                  />
+                </div>
+              </details>
               <OrgHierarchySequencesPanel
                 plants={effectivePlants}
                 topologyLevels={topologyLevels}
