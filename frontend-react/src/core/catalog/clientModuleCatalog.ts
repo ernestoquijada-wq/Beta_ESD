@@ -396,7 +396,7 @@ export function buildClientSidebarGroups(
     featureFlags,
     dynamicModules,
     disabledOrchestratorKeys
-  ).filter((item) => item.enabled);
+  ).filter((item) => item.enabled && item.id !== 'copiloto_ia');
 
   return CLIENT_MODULE_CATEGORIES.map((cat) => ({
     id: cat.id,

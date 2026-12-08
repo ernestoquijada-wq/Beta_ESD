@@ -34,18 +34,12 @@ import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import { BiBoardStudioPanel } from './components/BiBoardStudioPanel';
 import { ConsolidatedAuditPackPanel } from './components/ConsolidatedAuditPackPanel';
 import { DataHubBiReportBuilderPanel } from './components/DataHubBiReportBuilderPanel';
-import { DataHubReportPolicyPanel } from './components/DataHubReportPolicyPanel';
-import { DataHubWebhooksPanel } from './components/DataHubWebhooksPanel';
-import { RtlsHardwareConfigPanel } from '../rtls/RtlsHardwareConfigPanel';
 
 type DataHubSectionTab =
   | 'board_studio'
-  | 'audit_pack'
   | 'tabular_queries'
-  | 'scheduled_reports'
-  | 'report_policy'
-  | 'webhooks'
-  | 'rtls';
+  | 'audit_pack'
+  | 'scheduled_reports';
 
 const DATASETS = [
   { id: 'MASTER_EAV_PIVOT', label: 'Registros de Auditorías', desc: 'Lecturas y dictámenes normativos S20.20' },
@@ -69,7 +63,6 @@ export interface DataHubEtlViewProps {
 }
 
 export const DataHubEtlView: React.FC<DataHubEtlViewProps> = ({
-  rtlsEnabled = true,
   orgNodes = [],
   orgLevelLabels,
   stations = [],
@@ -310,26 +303,23 @@ export const DataHubEtlView: React.FC<DataHubEtlViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex flex-wrap items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs font-bold gap-0.5">
+          <div className="inline-flex flex-wrap items-center rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs font-bold gap-1">
             {(
               [
-                { id: 'board_studio', label: 'Constructor de Tableros' },
-                { id: 'tabular_queries', label: 'Consultas y Tablas' },
-                { id: 'audit_pack', label: 'Expediente de Auditoría' },
-                { id: 'scheduled_reports', label: 'Entregas Programadas' },
-                { id: 'report_policy', label: 'Reglas de Exportación' },
-                { id: 'webhooks', label: 'Integraciones' },
-                ...(rtlsEnabled ? [{ id: 'rtls' as const, label: 'Rastreo de Activos' }] : []),
+                { id: 'board_studio', label: '1. Constructor de Tableros' },
+                { id: 'tabular_queries', label: '2. Consultas y Tablas' },
+                { id: 'audit_pack', label: '3. Expediente de Auditoría' },
+                { id: 'scheduled_reports', label: '4. Entregas Programadas' },
               ] as const
             ).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setSectionTab(tab.id)}
-                className={`px-3 py-1.5 rounded-md cursor-pointer transition ${
+                className={`px-3.5 py-1.5 rounded-lg cursor-pointer transition ${
                   sectionTab === tab.id
-                    ? 'bg-[var(--token-brand-primary)] text-white shadow-xs'
-                    : 'text-slate-700 hover:text-slate-950'
+                    ? 'bg-[#0F4C81] text-white shadow-xs'
+                    : 'text-slate-700 hover:text-slate-950 hover:bg-white/70'
                 }`}
               >
                 {tab.label}
@@ -338,23 +328,14 @@ export const DataHubEtlView: React.FC<DataHubEtlViewProps> = ({
           </div>
 
           {sectionTab === 'tabular_queries' && (
-            <>
-              <button
-                type="button"
-                disabled={savingProfile}
-                onClick={handleSaveProfile}
-                className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-              >
-                {savingProfile ? 'Guardando...' : 'Guardar Consulta'}
-              </button>
-              <button
-                type="button"
-                onClick={handleExport}
-                className="px-3.5 py-1.5 rounded-lg bg-[var(--token-brand-primary)] text-white text-xs font-bold cursor-pointer"
-              >
-                {destination === 'JSON_DOWNLOAD' ? 'Descargar JSON' : 'Descargar CSV'}
-              </button>
-            </>
+            <button
+              type="button"
+              disabled={savingProfile}
+              onClick={handleSaveProfile}
+              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              {savingProfile ? 'Guardando...' : 'Guardar Consulta'}
+            </button>
           )}
         </div>
       </Card>
@@ -407,12 +388,6 @@ export const DataHubEtlView: React.FC<DataHubEtlViewProps> = ({
       )}
 
       {sectionTab === 'scheduled_reports' && <DataHubBiReportBuilderPanel />}
-
-      {sectionTab === 'report_policy' && <DataHubReportPolicyPanel />}
-
-      {sectionTab === 'webhooks' && <DataHubWebhooksPanel />}
-
-      {sectionTab === 'rtls' && <RtlsHardwareConfigPanel />}
 
       {sectionTab === 'tabular_queries' && (
         <div className="space-y-4">

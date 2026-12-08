@@ -22,7 +22,13 @@ const DEFAULT_REPORT_POLICY: ReportExportPolicy = {
   },
 };
 
-export const DataHubReportPolicyPanel: React.FC = () => {
+interface DataHubReportPolicyPanelProps {
+  onPolicySaved?: (policy: ReportExportPolicy) => void;
+}
+
+export const DataHubReportPolicyPanel: React.FC<DataHubReportPolicyPanelProps> = ({
+  onPolicySaved,
+}) => {
   const { repositories } = useEnterpriseContext();
   const [policy, setPolicy] = useState<ReportExportPolicy>(DEFAULT_REPORT_POLICY);
   const [loading, setLoading] = useState(true);
@@ -65,7 +71,8 @@ export const DataHubReportPolicyPanel: React.FC = () => {
       const res = await repositories.admin.saveReportExportPolicy(policy);
       if (res?.success && res.policy) {
         setPolicy(res.policy);
-        toast.success('Política de Reportes PDF/Excel guardada en DataHub');
+        onPolicySaved?.(res.policy);
+        toast.success('Política de Reportes PDF/Excel guardada correctamente');
       } else {
         toast.error(res?.error || 'No se pudo guardar la política de reportes.');
       }
@@ -96,7 +103,7 @@ export const DataHubReportPolicyPanel: React.FC = () => {
             Política Corporativa de Reportes y Expedientes (PDF / Excel)
           </h3>
           <p className="text-xs text-[var(--token-text-muted)]">
-            Centralizada en DataHub ETL: controla el formato, alcance histórico y trazabilidad de los expedientes técnicos.
+            Gobierno centralizado en Configuración Organizacional: controla el formato, alcance histórico y trazabilidad de los expedientes técnicos.
           </p>
         </div>
         <button

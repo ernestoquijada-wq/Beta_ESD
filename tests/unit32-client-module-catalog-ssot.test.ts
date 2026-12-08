@@ -91,15 +91,18 @@ describe('Unit 32 — Fuente Única de Verdad de Módulos del Cliente y Sincroni
     );
 
     const flatSidebar = sidebarGroups.flatMap((g) => g.items);
-    assert.equal(flatSidebar.length, catalog.length);
+    // copiloto_ia permanece en el catálogo maestro (FeatureFlags), pero vive como agente flotante Rayito (fuera del menú lateral)
+    const expectedSidebarCatalog = catalog.filter((m) => m.id !== 'copiloto_ia');
     assert.equal(catalog.length, 13); // 11 estándar + 2 corporativos TENANT (excluye CONTROL)
+    assert.equal(flatSidebar.length, expectedSidebarCatalog.length);
+    assert.equal(flatSidebar.some((m) => m.id === 'copiloto_ia'), false);
 
-    for (let i = 0; i < catalog.length; i++) {
-      assert.equal(flatSidebar[i].id, catalog[i].id);
-      assert.equal(flatSidebar[i].label, catalog[i].label);
-      assert.equal(flatSidebar[i].description, catalog[i].description);
-      assert.equal(flatSidebar[i].icon, catalog[i].icon);
-      assert.equal(flatSidebar[i].category, catalog[i].category);
+    for (let i = 0; i < expectedSidebarCatalog.length; i++) {
+      assert.equal(flatSidebar[i].id, expectedSidebarCatalog[i].id);
+      assert.equal(flatSidebar[i].label, expectedSidebarCatalog[i].label);
+      assert.equal(flatSidebar[i].description, expectedSidebarCatalog[i].description);
+      assert.equal(flatSidebar[i].icon, expectedSidebarCatalog[i].icon);
+      assert.equal(flatSidebar[i].category, expectedSidebarCatalog[i].category);
     }
 
     assert.deepEqual(

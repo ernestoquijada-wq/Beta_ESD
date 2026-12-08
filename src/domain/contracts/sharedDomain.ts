@@ -535,6 +535,63 @@ export interface AgenticB2BRecommendation {
   cta_label: string;
 }
 
+export type CopilotNavigationActionKind = 'NAVIGATE' | 'OPEN_ASSET' | 'OPEN_TICKET' | 'START_AUDIT';
+
+export interface CopilotNavigationActionDto {
+  id: string;
+  label: string;
+  target_module: ModuleId;
+  target_subtab?: string;
+  target_entity_id?: string;
+  action_kind: CopilotNavigationActionKind;
+}
+
+export type CopilotRoutingTier =
+  | 'FAST_TIER'
+  | 'REASONING_TIER'
+  | 'SEMANTIC_CACHE'
+  | 'LOCAL_ENGINE'
+  | 'BYOM';
+
+export type AiQuotaBillingMode =
+  | 'MANAGED_INCLUDED'
+  | 'TOPUP_PACK'
+  | 'BYOM_UNLIMITED'
+  | 'LOCAL_FALLBACK';
+
+export interface CopilotQuotaSnapshotDto {
+  used_queries: number;
+  max_queries: number;
+  topup_remaining: number;
+  pct: number;
+  billing_mode: AiQuotaBillingMode;
+  alert_level: 'OK' | 'WARNING_80' | 'LIMIT_100';
+}
+
+export type CommercialAiSignalCategory =
+  | 'CALIBRATION_NEED'
+  | 'CONSUMABLE_SPIKE'
+  | 'QUOTA_EXPANSION'
+  | 'MODULE_UPSELL'
+  | 'CONSULTING_AUDIT_GAP';
+
+export interface CommercialAiSignalDto {
+  signal_id: string;
+  tenant_id: string;
+  tenant_name: string;
+  plan_codigo: string;
+  pod_code?: string;
+  category: CommercialAiSignalCategory;
+  category_label: string;
+  urgency: 'ALTA' | 'MEDIA' | 'BAJA';
+  recommended_sku: string;
+  structured_summary: string;
+  occurrences: number;
+  status: 'NEW' | 'QUOTED' | 'SENT_TO_SUPPORT' | 'ACTIVATED' | 'DISMISSED';
+  created_at: string;
+  updated_at: string;
+}
+
 export interface AgenticStructuredResponse {
   summary_markdown: string;
   severity_badge: AgenticSeverityBadge;
@@ -545,6 +602,14 @@ export interface AgenticStructuredResponse {
   cache_hit: boolean;
   is_knowledge_gap: boolean;
   b2b_recommendation?: AgenticB2BRecommendation | null;
+  suggested_actions?: CopilotNavigationActionDto[];
+  routing_tier?: CopilotRoutingTier;
+  quota_snapshot?: CopilotQuotaSnapshotDto;
+  commercial_signal_emitted?: {
+    signal_id: string;
+    category: CommercialAiSignalCategory;
+    urgency: 'ALTA' | 'MEDIA' | 'BAJA';
+  } | null;
 }
 
 export interface CopilotStructuredResponse extends AgenticStructuredResponse {

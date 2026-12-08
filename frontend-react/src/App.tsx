@@ -31,6 +31,7 @@ import type {
   QualityMetricPayload,
   QualityProtocolPayload,
   RadarSaludTenant,
+  ReportExportPolicy,
   SsoGroupMapping,
   TenantStorageConfig,
   TopologyLevelSpecDto,
@@ -102,6 +103,9 @@ import { InternalTeamChatDrawer } from './features/chat/InternalTeamChatDrawer';
 import { UNASSIGNED_BASIC_BANNER_STORAGE_KEY } from './features/workspace/EmployeeWebAuthModal';
 import { RosterRotationsSchedulesPanel } from './features/admin/RosterRotationsSchedulesPanel';
 import { ReportTemplatesConfigPanel } from './features/admin/ReportTemplatesConfigPanel';
+import { DataHubReportPolicyPanel } from './features/datahub/components/DataHubReportPolicyPanel';
+import { DataHubWebhooksPanel } from './features/datahub/components/DataHubWebhooksPanel';
+import { RayitoFloatingWidget } from './features/copilot/RayitoFloatingWidget';
 import { TeamsAndInstrumentsPanel } from './features/admin/TeamsAndInstrumentsPanel';
 import { TenantSupportPortalView } from './features/support/TenantSupportPortalView';
 import { ControlPlaneHelpdeskPanel } from './features/support/ControlPlaneHelpdeskPanel';
@@ -139,7 +143,6 @@ import {
   normalizeControlPlaneRole,
   resolveAllowedAdminTabsForRole,
 } from '../../src/domain/services/SaasOrchestrationService';
-import { AgenticCopilotDrawer } from './features/copilot/AgenticCopilotDrawer';
 import { LocalCloudToolbar } from './features/workspace/LocalCloudToolbar';
 import { TwoLevelModuleNav, type TwoLevelMainTabItem } from './shared/ui/TwoLevelModuleNav';
 import type { CommercialRoute } from './features/commercial/CommercialOnboardingPortal';
@@ -270,8 +273,10 @@ const WorkspaceScreen: React.FC<{
     jerarquia: 'niveles',
     usuarios: 'iam_users',
     equipos_instrumentos: 'teams_routing',
+    reportes: 'report_templates',
     sso: 'sso_entra',
   });
+  const [reportExportPolicy, setReportExportPolicy] = useState<ReportExportPolicy | undefined>(undefined);
   const [localModules, setLocalModules] = useState<TenantModuleFlagConfig[]>([]);
   const [isSavingModules, setIsSavingModules] = useState(false);
   const [hasUnsavedModuleChanges, setHasUnsavedModuleChanges] = useState(false);
@@ -315,6 +320,19 @@ const WorkspaceScreen: React.FC<{
       setAdminSubTab(allowedAdminTabs[0] as AdminSubTabKey);
     }
   }, [allowedAdminTabs, adminSubTab]);
+
+  // Hidrata la política corporativa de reportes PDF/Excel para Centro de Control y exportaciones
+  useEffect(() => {
+    let active = true;
+    repositories.admin.getReportExportPolicy?.().then((res) => {
+      if (active && res?.success && res.policy) {
+        setReportExportPolicy(res.policy);
+      }
+    }).catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [repositories, session?.tenant_id]);
 
   // Aviso por rol cuando el usuario intenta exportar a Google Workspace y TI aún no lo activa en SSO
   useEffect(() => {
@@ -1054,7 +1072,10 @@ const WorkspaceScreen: React.FC<{
             await loadDomainData();
             await revalidateWorkspace({ forceRefresh: true });
           }}
-          onOpenCopilot={() => setCopilotOpen(true)}
+          onOpenCopilot={(assetId) => {
+            if (assetId) setSelectedKioskAssetId(assetId);
+            setCopilotOpen(true);
+          }}
           onOpenCapaTicket={(ticketId) => {
             const found = capaTickets.find((t) => t.id_ticket === ticketId);
             if (found) {
@@ -1405,11 +1426,16 @@ const WorkspaceScreen: React.FC<{
             badge: `${calibratedInstruments.length}`,
           },
         ],
+        reportes: [
+          { id: 'report_templates', label: 'Plantillas y Formato PDF/Docs' },
+          { id: 'report_policy', label: 'Política de Exportación y Dossier' },
+        ],
         sso: [
           { id: 'sso_entra', label: '1. SSO Corporativo y Evidencias' },
           { id: 'sso_gws', label: '2. Google Workspace (Drive / Sheets)' },
           { id: 'sso_chat', label: '3. Alertas Teams / Google Chat' },
           { id: 'sso_qr_pin', label: '4. Política QR y PIN en Estación' },
+          { id: 'sso_webhooks', label: '5. Webhooks ERP / MES' },
         ],
       };
 
@@ -1642,9 +1668,16 @@ const WorkspaceScreen: React.FC<{
           {adminSubTab === 'audit' && <AuditTrailPanel />}
           {adminSubTab === 'branding' && <BrandingIdentityPanel />}
           {adminSubTab === 'reportes' && (
-            <ReportTemplatesConfigPanel
-              onOpenSsoSettings={canConfigureSso ? () => setAdminSubTab('sso') : undefined}
-            />
+            <div className="space-y-4">
+              {activeAdminSection === 'report_templates' && (
+                <ReportTemplatesConfigPanel
+                  onOpenSsoSettings={canConfigureSso ? () => setAdminSubTab('sso') : undefined}
+                />
+              )}
+              {activeAdminSection === 'report_policy' && (
+                <DataHubReportPolicyPanel onPolicySaved={(saved) => setReportExportPolicy(saved)} />
+              )}
+            </div>
           )}
           {adminSubTab === 'ia' && <AiSecurityVaultPanel />}
 
@@ -1705,6 +1738,8 @@ const WorkspaceScreen: React.FC<{
                   section="SECURITY_POLICY"
                 />
               )}
+
+              {activeAdminSection === 'sso_webhooks' && <DataHubWebhooksPanel />}
             </div>
           )}
         </div>
@@ -1723,6 +1758,7 @@ const WorkspaceScreen: React.FC<{
         orgNodes={orgNodes}
         orgLevelLabels={orgLevelLabels}
         plantShifts={effectiveShifts}
+        reportExportPolicy={reportExportPolicy}
         nextConsecutiveId={nextConsecutiveId}
         predictiveRisks={predictiveRisks}
         prescriptiveRecommendations={recommendations}
@@ -2021,13 +2057,34 @@ const WorkspaceScreen: React.FC<{
         }}
       />
 
-      <AgenticCopilotDrawer
+      <RayitoFloatingWidget
         open={copilotOpen}
-        onClose={() => setCopilotOpen(false)}
+        enabled={copilotEnabled && activePlaneView === 'TENANT'}
+        onToggleOpen={setCopilotOpen}
         activeModule={activeNavId}
-        activeAssetId={selectedKioskAssetId}
+        activeAssetId={lifecycleAssetId || certifyingTicket?.id_activo || selectedKioskAssetId}
         onAskCopilot={(payload) => repositories.ai.queryAgenticCopilot(payload)}
         onSubmitQuoteRequest={(quote) => repositories.leads.submitB2BQuoteRequest(quote)}
+        onExecuteNavigationAction={(action) => {
+          if (action.action_kind === 'OPEN_ASSET' && action.target_entity_id) {
+            setLifecycleAssetId(action.target_entity_id);
+            return;
+          }
+          if (action.action_kind === 'START_AUDIT' && action.target_entity_id) {
+            setSelectedKioskAssetId(action.target_entity_id);
+            setSelectedKioskMode('VERIFICACION');
+            setActiveNavId('kiosco');
+            setCopilotOpen(false);
+            return;
+          }
+          if (action.target_module === 'calidad' && action.target_subtab === 'calendario') {
+            if (typeof window !== 'undefined') {
+              window.sessionStorage.setItem('esd_quality_initial_tab', 'calendario');
+            }
+          }
+          setActiveNavId(action.target_module);
+          setCopilotOpen(false);
+        }}
       />
 
       <CapaResolutionDrawer

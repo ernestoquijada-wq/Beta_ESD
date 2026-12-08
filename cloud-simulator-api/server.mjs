@@ -2300,7 +2300,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
     }
 
     case 'queryAgenticCopilot': {
-      assertPlanQuotaAllowed(db, tenant, 'ai');
+      // Cuota administrada con degradación inteligente al motor local S20.20 al 100% (nunca bloquea al operador en piso)
       const result = await runAgenticCopilot(db, tenant, session, args[0] || {});
       saveDatabase(db);
       return result;

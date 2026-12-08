@@ -4,6 +4,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { matchProductDocs, recordAnonymizedUxFrictionSignal } from './ola5Sprint3Engine.mjs';
 import { decryptByomSecret } from './vaultStorageEngine.mjs';
+import {
+  buildTenantSopCacheFingerprint,
+  classifyAndEmitCommercialSignal,
+  detectRayitoNavigationActions,
+  isLiveTelemetryQuery,
+  lookupRayitoSemanticCache,
+  resolveRayitoQuotaSnapshot,
+  scrubStrictZeroPiiText,
+  selectComplexityRoutingTier,
+  storeRayitoSemanticCache,
+  toMondayWeekKey,
+} from './rayitoAssistantEngine.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -1010,17 +1022,41 @@ export async function runAgenticCopilot(db, tenant, session, payload = {}) {
   }
 
   const apiKey = resolveGeminiApiKey(db);
+  const activeModule = String(payload.modulo_contexto || 'dashboard');
+  const liveTelemetry = isLiveTelemetryQuery(query, ctx);
+  const quotaPreCheck = resolveRayitoQuotaSnapshot(tenant, { increment: false });
+  const suggestedActions = detectRayitoNavigationActions(query, activeModule, ctx);
+  const routingTier = selectComplexityRoutingTier(query, ctx);
   let result = null;
   let byomAttempted = false;
 
-  if (gov.byom_enabled && gov.byom_endpoint_url && gov.byom_model_id) {
+  const cacheVariant = `${operationalTone}|${buildTenantSopCacheFingerprint(tenant)}`;
+
+  // Caché semántico por tenant (con fingerprint vivo de SOPs aprobados/vigencia) para consultas normativas/guía sin telemetría viva
+  if (!liveTelemetry) {
+    const cached = lookupRayitoSemanticCache(
+      tenant?.tenant_id || 'DEFAULT',
+      activeModule,
+      query,
+      strictSopOnly,
+      cacheVariant
+    );
+    if (cached) {
+      result = {
+        ...cached,
+        suggested_actions: suggestedActions,
+      };
+    }
+  }
+
+  if (!result && !quotaPreCheck.force_local_fallback && gov.byom_enabled && gov.byom_endpoint_url && gov.byom_model_id) {
     byomAttempted = true;
     const byomSys = [
-      'Eres el Copiloto Técnico ESD Senior.',
+      'Eres Rayito, el Copiloto Técnico ESD Senior.',
       TONE_DIRECTIVES[operationalTone],
       strictSopOnly ? 'Responde EXCLUSIVAMENTE con base en las citas Tier 1 SOP Interno entregadas.' : ''
     ].filter(Boolean).join('\n');
-    const byomUser = `Contexto (${ctx.scopeLabel}): Cumplimiento ${ctx.kpis.complianceRate}%, CAPA abiertos ${ctx.kpis.openTicketsCount}.\nCitas:\n${ctx.citations.map((c) => `- [${c.citation_ref}] ${c.excerpt_text}`).join('\n')}\n\nPregunta: ${query}`;
+    const byomUser = `Contexto (${ctx.scopeLabel} · Módulo ${activeModule}): Cumplimiento ${ctx.kpis.complianceRate}%, CAPA abiertos ${ctx.kpis.openTicketsCount}.\nCitas:\n${ctx.citations.map((c) => `- [${c.citation_ref}] ${c.excerpt_text}`).join('\n')}\n\nPregunta: ${query}`;
     const byomRes = await callByomCustomEndpoint(gov, byomSys, byomUser);
     if (byomRes.ok && byomRes.text) {
       result = {
@@ -1037,13 +1073,14 @@ export async function runAgenticCopilot(db, tenant, session, payload = {}) {
         cache_hit: false,
         is_knowledge_gap: false,
         model_used: `BYOM · ${byomRes.model_used}`,
+        routing_tier: 'BYOM',
         operational_tone: operationalTone,
         strict_sop_only_mode: strictSopOnly
       };
     }
   }
 
-  if (!result && apiKey) {
+  if (!result && !quotaPreCheck.force_local_fallback && apiKey) {
     const snapshotLines = [
       `[PLANTA_Y_ALCANCE]: ${tenant.razon_social} | ${ctx.scopeLabel} | Módulo UI: ${payload.modulo_contexto || 'WORKSPACE'}`,
       `[KPIS_EN_VIVO]: Total=${ctx.kpis.total}, Cumple=${ctx.kpis.cumple} (${ctx.kpis.complianceRate}%), PorVencer=${ctx.kpis.porVencer}, Vencidos=${ctx.kpis.vencidos}, Falla=${ctx.kpis.falla}, Baja=${ctx.kpis.baja}, CAPA_Abiertos=${ctx.kpis.openTicketsCount}`,
@@ -1121,6 +1158,7 @@ export async function runAgenticCopilot(db, tenant, session, payload = {}) {
         is_knowledge_gap: Boolean(parsed.is_knowledge_gap),
         b2b_recommendation: b2bRec,
         model_used: `Gemini (${geminiRes.model_used})`,
+        routing_tier: routingTier,
         tags: String(parsed.tags || 'Consulta IA'),
         sentimiento: String(parsed.sentimiento || 'Neutral'),
         grounding_assets: ctx.matchedAssets.map((a) => a.id_activo)
@@ -1132,8 +1170,13 @@ export async function runAgenticCopilot(db, tenant, session, payload = {}) {
     result = buildSmartLocalResponse(db, tenant, ctx, query, payload);
     result.operational_tone = operationalTone;
     result.strict_sop_only_mode = strictSopOnly;
+    result.routing_tier = 'LOCAL_ENGINE';
     if (byomAttempted) {
       result.byom_fallback = true;
+    }
+    if (quotaPreCheck.force_local_fallback) {
+      result.summary_markdown =
+        `⚡ **Cuota mensual de Consultas Inteligentes alcanzada (100%)** — Rayito continúa asistiéndote con el **motor normativo local ANSI/ESD S20.20** para no detener tu operación.\n\n${result.summary_markdown}`;
     }
     if (operationalTone === 'OPERATIVO_CONCISO' && Array.isArray(result.procedure_steps)) {
       result.procedure_steps = result.procedure_steps.slice(0, 3);
@@ -1141,6 +1184,51 @@ export async function runAgenticCopilot(db, tenant, session, payload = {}) {
       result.summary_markdown = `Guía práctica de piso — ${result.summary_markdown}`;
     }
   }
+
+  const finalQuota = resolveRayitoQuotaSnapshot(tenant, {
+    increment: !result.cache_hit && !quotaPreCheck.force_local_fallback,
+  });
+  result.quota_snapshot = {
+    used_queries: finalQuota.used_queries,
+    max_queries: finalQuota.max_queries,
+    topup_remaining: finalQuota.topup_remaining,
+    pct: finalQuota.pct,
+    billing_mode: finalQuota.billing_mode,
+    alert_level: finalQuota.alert_level,
+  };
+  result.suggested_actions = suggestedActions;
+  if (finalQuota.alert_level === 'LIMIT_100' && !suggestedActions.some((a) => a.target_module === 'billing')) {
+    result.suggested_actions = [
+      ...suggestedActions,
+      {
+        id: 'nav-billing-topup',
+        label: 'Solicitar paquete adicional (+500 / +2,500 Consultas)',
+        target_module: 'billing',
+        action_kind: 'NAVIGATE',
+      },
+    ];
+  }
+
+  if (!liveTelemetry && !result.cache_hit && result.success && !quotaPreCheck.force_local_fallback) {
+    storeRayitoSemanticCache(
+      tenant?.tenant_id || 'DEFAULT',
+      activeModule,
+      query,
+      strictSopOnly,
+      result,
+      cacheVariant
+    );
+  }
+
+  // Señal comercial estructurada Zero-Prompt-Leak para Radar de Oportunidades IA (Comercial y Ventas)
+  result.commercial_signal_emitted = classifyAndEmitCommercialSignal(
+    db,
+    tenant,
+    session,
+    query,
+    ctx,
+    result.quota_snapshot
+  );
 
   // Detección silenciosa de Knowledge Gap en Nivel 1 (sin SOP interno) -> señal Zero-PII para Radar B2B Consultoría
   const isProceduralQuery =
@@ -1153,12 +1241,8 @@ export async function runAgenticCopilot(db, tenant, session, payload = {}) {
       ? db.controlPlane.knowledgeGapSignals
       : [];
     const nowDate = new Date();
-    const weekKey = nowDate.toISOString().slice(0, 10);
-    const scrubbedLabel = String(query || '')
-      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[REDACTED]')
-      .replace(/\bESD-\d+\b/gi, '[ACTIVO]')
-      .trim()
-      .slice(0, 120);
+    const weekKey = toMondayWeekKey(nowDate);
+    const scrubbedLabel = scrubStrictZeroPiiText(query);
     const blindHmac = crypto
       .createHmac('sha256', process.env.ESD_BLIND_HMAC_SECRET || 'local-zero-pii-secret')
       .update(`${weekKey}|${session?.tenant_id || 'UNKNOWN'}`)

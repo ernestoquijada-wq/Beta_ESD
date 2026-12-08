@@ -296,8 +296,8 @@ describe('Unit 18 — Ola 5 Sprint 1: Aislamiento Tenant/SaaS, RBAC Departamenta
     });
   });
 
-  describe('5. Limpieza Arquitectónica de Módulos (Configuración & SSO vs. DataHub ETL)', () => {
-    it('elimina controles de reportes de FeatureFlagsManager y los centraliza en DataHubEtlView', () => {
+  describe('5. Limpieza Arquitectónica de Módulos (Configuración Organizacional vs. Reportes e Inteligencia)', () => {
+    it('elimina controles de reportes de FeatureFlagsManager, mantiene DataHub Lean y ubica DataHubReportPolicyPanel en Configuración Organizacional', () => {
       const flagsSrc = fs.readFileSync(
         path.join(ROOT, 'frontend-react/src/features/admin/FeatureFlagsManager.tsx'),
         'utf8'
@@ -306,9 +306,14 @@ describe('Unit 18 — Ola 5 Sprint 1: Aislamiento Tenant/SaaS, RBAC Departamenta
         path.join(ROOT, 'frontend-react/src/features/datahub/DataHubEtlView.tsx'),
         'utf8'
       );
+      const appSrc = fs.readFileSync(
+        path.join(ROOT, 'frontend-react/src/App.tsx'),
+        'utf8'
+      );
       assert.equal(flagsSrc.includes("adminSubView === 'reportes'"), false);
       assert.equal(flagsSrc.includes('Motor de Reportes'), false);
-      assert.ok(dataHubSrc.includes('DataHubReportPolicyPanel'));
+      assert.equal(dataHubSrc.includes('DataHubReportPolicyPanel'), false);
+      assert.ok(appSrc.includes('DataHubReportPolicyPanel'));
 
       const db = createInitialDatabase();
       ensureOla5ControlPlaneState(db);
