@@ -207,6 +207,8 @@ const WorkspaceScreen: React.FC<{
   const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
   const [unassignedBanner, setUnassignedBanner] = useState<{
     nombre?: string;
+    email?: string | null;
+    employee_number?: string | null;
     message?: string;
   } | null>(() => {
     try {
@@ -216,6 +218,34 @@ const WorkspaceScreen: React.FC<{
       return null;
     }
   });
+
+  useEffect(() => {
+    if (!unassignedBanner || !session) return;
+    const assignedRoles = new Set([
+      'SAAS_OWNER',
+      'SAAS_SUPPORT',
+      'SAAS_CS_ANALYST',
+      'CLIENT_ADMIN',
+      'ADMIN_PLANTA',
+      'SUPERVISOR',
+      'AUDITOR',
+      'TECNICO_CAPA',
+      'AUDITOR_EXTERNO',
+    ]);
+    const roleUpper = String(session.rol || '').trim().toUpperCase();
+    const emailMismatch =
+      Boolean(unassignedBanner.email) &&
+      Boolean(session.email) &&
+      unassignedBanner.email?.toLowerCase() !== session.email?.toLowerCase();
+    const empMismatch =
+      Boolean(unassignedBanner.employee_number) &&
+      Boolean(session.employee_number) &&
+      unassignedBanner.employee_number !== session.employee_number;
+    if (assignedRoles.has(roleUpper) || emailMismatch || empMismatch) {
+      sessionStorage.removeItem(UNASSIGNED_BASIC_BANNER_STORAGE_KEY);
+      setUnassignedBanner(null);
+    }
+  }, [session, unassignedBanner]);
   const [selectedKioskAssetId, setSelectedKioskAssetId] = useState<string | undefined>(initialNavFromUrl.asset);
   const [selectedKioskMode, setSelectedKioskMode] = useState<InspectionExecutionMode | undefined>(undefined);
 
@@ -1941,7 +1971,6 @@ const WorkspaceScreen: React.FC<{
         }}
         topBarActions={
           <LocalCloudToolbar
-            showCopilotButton={copilotEnabled}
             unreadChatCount={unreadChatCount}
             onOpenChat={() => {
               setChatInitialChannel('ADMIN_DIRECT');
@@ -1949,13 +1978,6 @@ const WorkspaceScreen: React.FC<{
               setChatOpen(true);
             }}
             onOpenQuickFailureReport={() => navigateToReportRoute('/report')}
-            onOpenCopilot={() => {
-              if (!copilotEnabled) {
-                toast.warning('El Asistente Normativo IA está pausado en la configuración de módulos.');
-                return;
-              }
-              setCopilotOpen(true);
-            }}
             onNavigateCommercial={navigateToCommercialRoute}
             onDataChanged={loadDomainData}
             onOpenAssetInKiosk={(assetId) => {

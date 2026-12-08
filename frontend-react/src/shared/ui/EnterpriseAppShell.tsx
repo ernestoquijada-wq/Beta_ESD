@@ -3,6 +3,7 @@ import { ModuleId, PlaneScope } from '../../core/types/domain';
 import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
 import { CommandPaletteModal, type CommandPaletteItem } from './CommandPaletteModal';
 import { BrandIcon } from './primitives/BrandIcon';
+import { formatCorporateRoleLabel } from '../utils/roleDisplayLabel';
 
 export interface WorkspaceSiteOption {
   id: string;
@@ -459,41 +460,38 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
         </nav>
 
         {/* Footer Minimalista de Sesión */}
-        <div className="border-t border-[var(--token-border-subtle)] p-2.5 space-y-2 shrink-0">
-          <div className={`flex items-center gap-2.5 ${isCollapsed ? 'justify-center' : ''}`}>
+        <div className="border-t border-[var(--token-border-subtle)] p-2.5 shrink-0">
+          <div className={`flex items-center gap-2.5 px-1 py-0.5 ${isCollapsed ? 'justify-center' : ''}`}>
             <div
               title={session?.email || 'Usuario corporativo'}
-              className="w-[30px] h-[30px] rounded-[var(--token-radius-md)] bg-[var(--token-surface-subtle)] border border-[var(--token-border-strong)] text-[var(--token-text-primary)] text-[11px] font-bold grid place-items-center shrink-0"
+              className="w-[30px] h-[30px] rounded-[var(--token-radius-md)] bg-[#eef4fb] border border-blue-200 text-[#0F4C81] text-[11px] font-bold grid place-items-center shrink-0"
             >
               {initials}
             </div>
             {!isCollapsed && (
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-semibold text-[var(--token-text-primary)] truncate">
-                  {displayName}
+              <>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-bold text-[var(--token-text-primary)] truncate">
+                    {displayName}
+                  </div>
+                  <div className="text-[11px] text-[var(--token-text-muted)] truncate">
+                    {session?.employee_number || formatCorporateRoleLabel(session?.rol)}
+                  </div>
                 </div>
-                <div className="text-[11px] text-[var(--token-text-muted)] truncate">
-                  {session?.employee_number || session?.rol || 'Cuenta activa'}
-                </div>
-              </div>
+                <span
+                  className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"
+                  title="Sesión activa"
+                />
+              </>
             )}
           </div>
-          {!isCollapsed && onOpenAdminChat && activePlaneView === 'TENANT' && (
-            <button
-              type="button"
-              onClick={onOpenAdminChat}
-              className="w-full py-1.5 px-2.5 rounded-[var(--token-radius-sm)] border border-[var(--token-border-subtle)] bg-[var(--token-surface-subtle)] hover:bg-[var(--token-surface-hover)] text-[11px] font-semibold text-[var(--token-text-secondary)] hover:text-[var(--token-text-primary)] transition cursor-pointer text-left leading-snug"
-            >
-              Hablar con el Administrador
-            </button>
-          )}
         </div>
       </aside>
 
       {/* Área Principal (100% Full-Bleed Fluid Width) */}
       <div className="min-w-0 w-full max-w-full flex flex-col">
-        <header className="min-h-[54px] bg-[var(--token-surface-elevated)] border-b border-[var(--token-border-subtle)] px-4 md:px-5 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 shrink-0">
-          <nav aria-label="Ruta jerárquica" className="flex items-center gap-1.5 min-w-[240px] flex-1 flex-wrap">
+        <header className="min-h-[52px] bg-[var(--token-surface-elevated)] border-b border-[var(--token-border-subtle)] px-4 md:px-5 py-1.5 flex items-center justify-between gap-3 shrink-0">
+          <nav aria-label="Ruta jerárquica" className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
             <button
               type="button"
               onClick={() => setIsMobileOpen(true)}
@@ -502,20 +500,14 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
             >
               ☰
             </button>
-            <span className="px-2 py-0.5 rounded-[var(--token-radius-sm)] bg-[var(--token-surface-subtle)] border border-[var(--token-border-subtle)] text-[11px] font-semibold text-[var(--token-text-secondary)] whitespace-nowrap">
+            <span className="px-2 py-0.5 rounded-[var(--token-radius-sm)] bg-[var(--token-surface-subtle)] border border-[var(--token-border-subtle)] text-[11px] font-semibold text-[var(--token-text-secondary)] whitespace-nowrap shrink-0">
               {activePlaneView === 'CONTROL'
                 ? 'Centro Corporativo SaaS'
-                : activeSite?.organization || session?.tenant_id || 'Corporativo'}
+                : activeSite?.label || activeSite?.organization || session?.tenant_id || 'Planta Activa'}
             </span>
-            <span className="text-[var(--token-text-muted)] text-xs">/</span>
-            <span className="text-xs font-medium text-[var(--token-text-secondary)] whitespace-nowrap">
-              {activePlaneView === 'CONTROL'
-                ? activeGroupAndItem.groupLabel || 'Gestión'
-                : activeSite?.label || 'Planta Activa'}
-            </span>
-            <span className="text-[var(--token-text-muted)] text-xs">/</span>
+            <span className="text-[var(--token-text-muted)] text-xs shrink-0">/</span>
             <span
-              className={`text-[13px] leading-snug ${
+              className={`text-[13px] leading-snug truncate ${
                 breadcrumbTrail.length > 0
                   ? 'font-medium text-[var(--token-text-secondary)]'
                   : 'font-bold text-[var(--token-text-primary)]'
@@ -527,17 +519,17 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
               const isLast = idx === breadcrumbTrail.length - 1;
               return (
                 <React.Fragment key={`${seg.label}-${idx}`}>
-                  <span className="text-[var(--token-text-muted)] text-xs">/</span>
+                  <span className="text-[var(--token-text-muted)] text-xs shrink-0">/</span>
                   {seg.onClick && !isLast ? (
                     <button
                       type="button"
                       onClick={seg.onClick}
-                      className="text-xs font-medium text-[var(--token-brand-primary)] hover:underline cursor-pointer leading-snug"
+                      className="text-xs font-medium text-[var(--token-brand-primary)] hover:underline cursor-pointer leading-snug truncate"
                     >
                       {seg.label}
                     </button>
                   ) : (
-                    <span className="text-[13px] font-bold text-[var(--token-text-primary)] leading-snug">
+                    <span className="text-[13px] font-bold text-[var(--token-text-primary)] leading-snug truncate">
                       {seg.label}
                     </span>
                   )}
@@ -546,17 +538,17 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
             })}
           </nav>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setIsCmdkOpen(true)}
               title="Búsqueda rápida global (Ctrl+K)"
-              className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-[var(--token-radius-md)] border border-[var(--token-border-strong)] bg-[var(--token-surface-canvas)] hover:border-[var(--token-brand-bright)] hover:bg-[var(--token-surface-card)] text-xs text-[var(--token-text-secondary)] transition cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:border-slate-300 hover:bg-white text-xs text-slate-500 transition cursor-pointer"
             >
-              <BrandIcon name="search" size={13} className="text-[var(--token-text-muted)]" />
-              <span className="hidden lg:inline">Buscar estación, CAPA, SOP...</span>
+              <BrandIcon name="search" size={13} className="text-slate-400" />
+              <span className="hidden lg:inline">Buscar en plataforma...</span>
               <span className="lg:hidden">Buscar...</span>
-              <kbd className="px-1.5 py-0.5 rounded border border-[var(--token-border-subtle)] bg-[var(--token-surface-card)] font-mono text-[10.5px] font-semibold text-[var(--token-text-secondary)]">
+              <kbd className="px-1.5 py-0.5 rounded border border-slate-200 bg-white font-mono text-[10px] font-semibold text-slate-500">
                 Ctrl+K
               </kbd>
             </button>
