@@ -141,6 +141,7 @@ import {
 } from '../../src/domain/services/SaasOrchestrationService';
 import { AgenticCopilotDrawer } from './features/copilot/AgenticCopilotDrawer';
 import { LocalCloudToolbar } from './features/workspace/LocalCloudToolbar';
+import { TwoLevelModuleNav, type TwoLevelMainTabItem } from './shared/ui/TwoLevelModuleNav';
 import type { CommercialRoute } from './features/commercial/CommercialOnboardingPortal';
 
 function mapDashboardStatus(raw: string): DashboardStationSummary['estado_auditoria'] {
@@ -1344,108 +1345,51 @@ const WorkspaceScreen: React.FC<{
         setActiveNavId('calidad');
       };
 
+      const adminTwoLevelTabs: TwoLevelMainTabItem<'setup' | 'control' | 'ti', AdminSubTabKey>[] = [];
+      if (guidedSteps.length > 0) {
+        adminTwoLevelTabs.push({
+          id: 'setup',
+          label: 'Puesta en Marcha (1→5)',
+          badge: `${completedGuidedCount}/${guidedSteps.length} listos`,
+          badgeTone: 'emerald',
+          subtabs: guidedSteps.map((s) => ({
+            id: s.id,
+            label: s.label,
+            statusDot: s.completed ? 'done' : 'pending',
+          })),
+        });
+      }
+      if (controlTabs.length > 0) {
+        adminTwoLevelTabs.push({
+          id: 'control',
+          label: 'Personalización y Control',
+          subtabs: controlTabs.map((t) => ({ id: t.id, label: t.label })),
+        });
+      }
+      if (itTabs.length > 0) {
+        adminTwoLevelTabs.push({
+          id: 'ti',
+          label: 'Conexiones y Seguridad TI',
+          badge: 'Solo TI',
+          badgeTone: 'indigo',
+          subtabs: itTabs.map((t) => ({ id: t.id, label: t.label })),
+        });
+      }
+
+      const activeAdminMainTab: 'setup' | 'control' | 'ti' =
+        adminTwoLevelTabs.find((t) => t.subtabs.some((s) => s.id === adminSubTab))?.id ||
+        adminTwoLevelTabs[0]?.id ||
+        'setup';
+
       return (
         <div className="space-y-4">
-          <Card className="p-4 space-y-3">
-            {guidedSteps.length > 0 && (
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
-                      Carril 1 · Puesta en Marcha Guiada
-                    </span>
-                    <span className="text-xs text-slate-500">Orden recomendado de izquierda a derecha</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-[11px] font-bold text-slate-700">
-                    <span>
-                      {completedGuidedCount}/{guidedSteps.length} pasos listos ({guidedPct}%)
-                    </span>
-                    <div className="w-24 h-1.5 rounded-full bg-slate-200 overflow-hidden">
-                      <div
-                        className="h-full bg-emerald-500 transition-all"
-                        style={{ width: `${guidedPct}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {guidedSteps.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setAdminSubTab(t.id)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-                        adminSubTab === t.id
-                          ? 'bg-[var(--token-brand-primary)] text-white shadow-sm'
-                          : 'bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      <span
-                        className={`w-2 h-2 rounded-full ${
-                          adminSubTab === t.id
-                            ? 'bg-white'
-                            : t.completed
-                              ? 'bg-emerald-500'
-                              : 'bg-amber-400'
-                        }`}
-                      />
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-              {controlTabs.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                    Carril 2 · Personalización y Control (Libre Orden)
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {controlTabs.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setAdminSubTab(t.id)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                          adminSubTab === t.id
-                            ? 'bg-slate-900 text-white'
-                            : 'text-slate-600 bg-slate-50 border border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {t.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {itTabs.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700">
-                    Carril 3 · Conexiones y Seguridad TI (Solo TI)
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {itTabs.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setAdminSubTab(t.id)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                          adminSubTab === t.id
-                            ? 'bg-indigo-700 text-white'
-                            : 'text-indigo-800 bg-indigo-50/70 border border-indigo-200 hover:bg-indigo-100'
-                        }`}
-                      >
-                        {t.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </Card>
+          <TwoLevelModuleNav
+            tabs={adminTwoLevelTabs}
+            activeTabId={activeAdminMainTab}
+            activeSubtabId={adminSubTab}
+            onSelectTab={(_tabId, firstSubId) => setAdminSubTab(firstSubId)}
+            onSelectSubtab={(subId) => setAdminSubTab(subId)}
+          />
 
           {adminSubTab === 'flags' && (
             <FeatureFlagsManager

@@ -24,6 +24,7 @@ import {
 import type { ChartCaptureRegistry } from '../../shared/analytics/HighResEChartCard';
 import { exportExecutiveAnalysis } from '../../shared/analytics/executiveAnalyticsExporter';
 import type { PlanComplianceSummary } from '../../../../src/domain/services/AuditPlanScheduleEngine';
+import { TwoLevelModuleNav } from '../../shared/ui/TwoLevelModuleNav';
 import {
   ModuleCollectionScaffold,
   type KpiCardDescriptor,

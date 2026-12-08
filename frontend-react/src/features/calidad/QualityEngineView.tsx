@@ -37,6 +37,7 @@ import type {
 import type { PlanStationRef } from '../../../../src/domain/services/AuditPlanScheduleEngine';
 import { describeRecurrenceRule } from '../../../../src/domain/services/RecurrenceScheduler';
 import { QualityCalendarSplitView } from './components/QualityCalendarSplitView';
+import { TwoLevelModuleNav } from '../../shared/ui/TwoLevelModuleNav';
 import {
   DEFAULT_RECURRENCE_RULE,
   RecurrenceConfigEditor,
@@ -491,98 +492,53 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Cabecera secuencial estricta 1 → 4: Preguntas → Listas → Calendario → Revisiones */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-        <div
-          className="inline-flex flex-wrap items-center bg-[var(--token-surface-subtle)] p-1 rounded-[var(--token-radius-md)] border border-[var(--token-border-subtle)] gap-1"
-          role="tablist"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'preguntas'}
-            onClick={() => setActiveTab('preguntas')}
-            className={`px-3 py-1.5 rounded-[var(--token-radius-sm)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-              activeTab === 'preguntas'
-                ? 'bg-[var(--token-brand-primary)] text-white shadow-xs'
-                : 'text-[var(--token-text-muted)] hover:text-[var(--token-text-primary)]'
-            }`}
-          >
-            <span>1. Preguntas y Criterios</span>
-            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums ${activeTab === 'preguntas' ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-700'}`}>
-              {parameters.length}
-            </span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'formularios'}
-            onClick={() => setActiveTab('formularios')}
-            className={`px-3 py-1.5 rounded-[var(--token-radius-sm)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-              activeTab === 'formularios'
-                ? 'bg-[var(--token-brand-primary)] text-white shadow-xs'
-                : 'text-[var(--token-text-muted)] hover:text-[var(--token-text-primary)]'
-            }`}
-          >
-            <span>2. Listas de Verificación (Checklists)</span>
-            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums ${activeTab === 'formularios' ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-700'}`}>
-              {protocols.length}
-            </span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'calendario'}
-            onClick={() => setActiveTab('calendario')}
-            className={`px-3 py-1.5 rounded-[var(--token-radius-sm)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-              activeTab === 'calendario'
-                ? 'bg-[var(--token-brand-primary)] text-white shadow-xs'
-                : 'text-[var(--token-text-muted)] hover:text-[var(--token-text-primary)]'
-            }`}
-          >
-            <span>3. Calendario y Programación</span>
-            {protocols.length === 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
-                Paso 2
-              </span>
+      {/* Cabecera jerárquica de 2 niveles manteniendo secuencia 1 → 4 */}
+      <TwoLevelModuleNav<'diseno' | 'programacion', 'preguntas' | 'formularios' | 'calendario' | 'revisiones'>
+        tabs={[
+          {
+            id: 'diseno',
+            label: 'Diseño Normativo (1→2)',
+            subtabs: [
+              { id: 'preguntas', label: '1. Preguntas y Criterios', badge: String(parameters.length) },
+              { id: 'formularios', label: '2. Listas de Verificación (Checklists)', badge: String(protocols.length) },
+            ],
+          },
+          {
+            id: 'programacion',
+            label: 'Programación y Control (3→4)',
+            subtabs: [
+              { id: 'calendario', label: '3. Calendario y Programación', badge: protocols.length === 0 ? 'Paso 2' : undefined },
+              { id: 'revisiones', label: '4. Historial de Revisiones' },
+            ],
+          },
+        ]}
+        activeTabId={activeTab === 'calendario' || activeTab === 'revisiones' ? 'programacion' : 'diseno'}
+        activeSubtabId={activeTab}
+        onSelectTab={(_tabId, firstSub) => setActiveTab(firstSub)}
+        onSelectSubtab={(subId) => setActiveTab(subId)}
+        rightSlot={
+          <div className="flex items-center gap-2">
+            {activeTab === 'preguntas' && onSaveMetric && (
+              <button
+                type="button"
+                onClick={() => openMetricEditor()}
+                className="px-3.5 py-1.5 rounded-lg bg-[#0F4C81] hover:bg-[#0c3c66] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>+ Nueva Pregunta</span>
+              </button>
             )}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'revisiones'}
-            onClick={() => setActiveTab('revisiones')}
-            className={`px-3 py-1.5 rounded-[var(--token-radius-sm)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-              activeTab === 'revisiones'
-                ? 'bg-[var(--token-brand-primary)] text-white shadow-xs'
-                : 'text-[var(--token-text-muted)] hover:text-[var(--token-text-primary)]'
-            }`}
-          >
-            <span>4. Historial de Revisiones</span>
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {activeTab === 'preguntas' && onSaveMetric && (
-            <button
-              type="button"
-              onClick={() => openMetricEditor()}
-              className="px-3.5 py-2 rounded-lg bg-[var(--token-brand-primary)] text-white text-xs font-bold hover:opacity-95 cursor-pointer inline-flex items-center gap-1.5 shadow-xs"
-            >
-              <span>+ Nueva Pregunta</span>
-            </button>
-          )}
-          {activeTab === 'formularios' && onSaveProtocol && (
-            <button
-              type="button"
-              onClick={() => openProtocolEditor()}
-              className="px-3.5 py-2 rounded-lg bg-[var(--token-brand-primary)] text-white text-xs font-bold hover:opacity-95 cursor-pointer inline-flex items-center gap-1.5 shadow-xs"
-            >
-              <span>+ Nueva Lista de Verificación</span>
-            </button>
-          )}
-        </div>
-      </div>
+            {activeTab === 'formularios' && onSaveProtocol && (
+              <button
+                type="button"
+                onClick={() => openProtocolEditor()}
+                className="px-3.5 py-1.5 rounded-lg bg-[#0F4C81] hover:bg-[#0c3c66] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>+ Nueva Lista de Verificación</span>
+              </button>
+            )}
+          </div>
+        }
+      />
 
       {activeTab === 'preguntas' && (
         <div className="space-y-3">
