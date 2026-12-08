@@ -40,13 +40,13 @@ export function createDefaultOrgLevelLabels() {
   };
 }
 
-function recomputeAllMaterializedPaths(nodes) {
+export function recomputeAllMaterializedPaths(nodes) {
   const byId = new Map((nodes || []).map((n) => [n.node_id, n]));
   for (const node of nodes || []) {
     const segs = [];
     const seen = new Set();
     let cur = node;
-    while (cur && !seen.has(cur.node_id) && segs.length < 6) {
+    while (cur && !seen.has(cur.node_id) && segs.length < 12) {
       seen.add(cur.node_id);
       segs.unshift(String(cur.codigo_unico || cur.node_id).trim().toUpperCase());
       cur = cur.parent_node_id ? byId.get(cur.parent_node_id) : null;

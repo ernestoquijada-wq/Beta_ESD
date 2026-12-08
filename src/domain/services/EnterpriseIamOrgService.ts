@@ -546,10 +546,62 @@ async function inflateZipEntry(bytes: Uint8Array, compressionMethod: number): Pr
   throw new Error(`Compresión ZIP no soportada (${compressionMethod}). Guarda el archivo como CSV o XLSX estándar.`);
 }
 
+function findZipEndOfCentralDirectory(bytes: Uint8Array, view: DataView): number {
+  const minPos = Math.max(0, bytes.length - 65557);
+  for (let i = bytes.length - 22; i >= minPos; i--) {
+    if (view.getUint32(i, true) === 0x06054b50) return i;
+  }
+  return -1;
+}
+
+async function extractZipEntriesFromCentralDirectory(
+  bytes: Uint8Array,
+  view: DataView,
+  decoder: TextDecoder,
+  eocdPos: number
+): Promise<Map<string, string>> {
+  const entries = new Map<string, string>();
+  const cdCount = view.getUint16(eocdPos + 10, true);
+  const cdOffset = view.getUint32(eocdPos + 16, true);
+  let pos = cdOffset;
+  for (let i = 0; i < cdCount && pos + 46 <= bytes.length; i++) {
+    if (view.getUint32(pos, true) !== 0x02014b50) break;
+    const method = view.getUint16(pos + 10, true);
+    const compSize = view.getUint32(pos + 20, true);
+    const nameLen = view.getUint16(pos + 28, true);
+    const extraLen = view.getUint16(pos + 30, true);
+    const commentLen = view.getUint16(pos + 32, true);
+    const localHeaderOffset = view.getUint32(pos + 42, true);
+    const fileName = decoder.decode(bytes.subarray(pos + 46, pos + 46 + nameLen));
+    pos += 46 + nameLen + extraLen + commentLen;
+
+    if (!fileName.endsWith('.xml')) continue;
+    if (localHeaderOffset + 30 > bytes.length) continue;
+    if (view.getUint32(localHeaderOffset, true) !== 0x04034b50) continue;
+    const localNameLen = view.getUint16(localHeaderOffset + 26, true);
+    const localExtraLen = view.getUint16(localHeaderOffset + 28, true);
+    const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+    const dataEnd = dataStart + compSize;
+    if (dataEnd > bytes.length) continue;
+    const inflated = await inflateZipEntry(bytes.subarray(dataStart, dataEnd), method);
+    entries.set(fileName, decoder.decode(inflated));
+  }
+  return entries;
+}
+
 async function extractZipEntries(buffer: ArrayBuffer): Promise<Map<string, string>> {
   const view = new DataView(buffer);
   const bytes = new Uint8Array(buffer);
   const decoder = new TextDecoder('utf-8');
+
+  // Preferir Central Directory (soporta streaming data descriptors bit-3 de Excel y Google Sheets)
+  const eocdPos = findZipEndOfCentralDirectory(bytes, view);
+  if (eocdPos >= 0) {
+    const cdEntries = await extractZipEntriesFromCentralDirectory(bytes, view, decoder, eocdPos);
+    if (cdEntries.size > 0) return cdEntries;
+  }
+
+  // Fallback secuencial por Local File Headers
   const entries = new Map<string, string>();
   let offset = 0;
   while (offset + 30 <= bytes.length) {

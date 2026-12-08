@@ -12,8 +12,8 @@ import {
   getEsdAssetCategoryMeta,
   normalizeEsdAssetCategory,
 } from '../../shared/ui/EsdAssetIcon';
-import { EsdIconGlossary } from '../../shared/ui/EsdIconGlossary';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
+import { BulkAssetsImportModal } from './components/BulkAssetsImportModal';
 import { UnifiedOperationalFilterBar } from '../../shared/ui/UnifiedOperationalFilterBar';
 import { RevisionHistoryDrawer } from '../../shared/ui/revision/RevisionHistoryPanel';
 import {
@@ -104,6 +104,7 @@ export interface AssetsInventoryViewProps {
   onOpenAssetLifecycle?: (assetId: string) => void;
   onSaveEntity?: (table: TopologyTableName, item: EstructuraEntityPayload, idField: string) => Promise<string | void> | string | void;
   onDeleteEntity?: (table: TopologyTableName, idValue: string) => Promise<void> | void;
+  onBulkImportCompleted?: () => Promise<void> | void;
 }
 
 const INV_KPI_CARDS: ReadonlyArray<KpiCardDescriptor<InventoryKpiKey>> = [
@@ -156,6 +157,7 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
   onOpenAssetLifecycle,
   onSaveEntity,
   onDeleteEntity,
+  onBulkImportCompleted,
 }) => {
   const { repositories } = useEnterpriseContext();
   const [activeTab, setActiveTab] = useState<'activos' | 'plantas' | 'areas' | 'rtls'>('activos');
@@ -175,6 +177,7 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
   const [labelStudioOpen, setLabelStudioOpen] = useState(false);
   const [labelStudioAssets, setLabelStudioAssets] = useState<LabelAssetData[]>([]);
   const [labelStudioSymbology, setLabelStudioSymbology] = useState<LabelSymbologyMode | undefined>(undefined);
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
 
   // Drawer state
   const [modalKind, setModalKind] = useState<ModalKind | null>(null);
@@ -474,6 +477,13 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
                   {selectedAssetIds.length > 0
                     ? `Imprimir Etiquetas QR/128 (${selectedAssetIds.length})`
                     : 'Plantillas Etiquetas QR / 128'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBulkImportOpen(true)}
+                  className="px-3.5 py-2 rounded-lg border border-[#0F4C81]/30 bg-[#eef4fb] hover:bg-blue-100 text-[#0F4C81] text-xs font-bold cursor-pointer shadow-xs"
+                >
+                  ↑ Importar Excel / CSV
                 </button>
                 <button
                   type="button"
@@ -1254,6 +1264,35 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
           </form>
         )}
       </DrawerDialog>
+
+      {/* ASISTENTE DE CARGA Y ACTUALIZACIÓN MASIVA DE ACTIVOS (EXCEL / CSV) */}
+      <BulkAssetsImportModal
+        open={bulkImportOpen}
+        orgNodes={orgNodes}
+        protocols={protocols}
+        customFieldDefs={customFieldDefs}
+        onClose={() => setBulkImportOpen(false)}
+        onCommitted={async () => {
+          if (onBulkImportCompleted) await onBulkImportCompleted();
+        }}
+        onOpenLabelStudioForAssets={(committed) => {
+          const mapped: LabelAssetData[] = committed.map((st) => ({
+            id_activo: st.id_activo,
+            descripcion: st.descripcion,
+            tipo_activo: st.tipo_activo || 'MESA_EPA',
+            planta: plantNameMap.get(st.id_planta || '') || st.id_planta || 'Planta',
+            area_epa: st.nombre_area || st.org_node_path || 'Área EPA',
+            protocolo:
+              st.protocolo_nombre ||
+              protocols.find((p) => p.id_formulario === st.id_formulario_default)?.nombre_formulario ||
+              'ANSI/ESD S20.20',
+            proxima_auditoria: st.proxima_auditoria || undefined,
+            nombre_empresa: companyName,
+            logo_empresa: companyLogoUrl,
+          }));
+          openLabelStudioFor(mapped);
+        }}
+      />
 
       {/* EDITOR VISUAL DE PLANTILLAS DE ETIQUETAS QR / CODE 128 / HÍBRIDO E IMPRESIÓN EN LOTE */}
       <LabelTemplateStudioModal

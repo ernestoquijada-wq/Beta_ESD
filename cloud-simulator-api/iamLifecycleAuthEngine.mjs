@@ -1233,6 +1233,28 @@ export function evaluateTenantScheduleDeadlines(tenant, nowDate = new Date()) {
   return events;
 }
 
+function expandOrgNodeSubtreeIds(orgNodes, seedIds) {
+  const expanded = new Set((seedIds || []).filter(Boolean));
+  const queue = Array.from(expanded);
+  const byParent = new Map();
+  for (const n of orgNodes || []) {
+    if (!n?.parent_node_id) continue;
+    const arr = byParent.get(n.parent_node_id) || [];
+    arr.push(n.node_id);
+    byParent.set(n.parent_node_id, arr);
+  }
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    for (const childId of byParent.get(cur) || []) {
+      if (!expanded.has(childId)) {
+        expanded.add(childId);
+        queue.push(childId);
+      }
+    }
+  }
+  return expanded;
+}
+
 /**
  * Evalúa y actualiza la puntualidad (`EN_TIEMPO` vs `FUERA_DE_TIEMPO`) al registrar una inspección en Kiosco.
  * Si la programación tiene política `BLOCK_AND_ESCALATE` y ya venció, rechaza la entrega tardía explícita.
@@ -1240,19 +1262,21 @@ export function evaluateTenantScheduleDeadlines(tenant, nowDate = new Date()) {
 export function recordAuditCompletionAgainstSchedules(tenant, { asset, mode, checklistId, scheduleId, nowDate = new Date() }) {
   const schedules = Array.isArray(tenant?.groupAuditSchedules) ? tenant.groupAuditSchedules : [];
   const shifts = Array.isArray(tenant?.turnos) ? tenant.turnos : [];
+  const orgNodes = Array.isArray(tenant?.orgHierarchyNodes) ? tenant.orgHierarchyNodes : [];
   const targetType = String(mode || '').toUpperCase() === 'AUDITORIA' ? 'AUDITORIA' : 'VERIFICACION';
 
   const matched = scheduleId
     ? schedules.find((s) => s.schedule_id === scheduleId && s.activo !== false)
-    : schedules.find(
-        (s) =>
-          s.activo !== false &&
-          (s.plan_type || 'VERIFICACION') === targetType &&
-          (!checklistId || s.checklist_id === checklistId) &&
-          (s.all_plant === true ||
-            !s.assigned_zone_ids?.length ||
-            (asset?.org_node_id && s.assigned_zone_ids.includes(asset.org_node_id)))
-      );
+    : schedules.find((s) => {
+        if (s.activo === false) return false;
+        if ((s.plan_type || 'VERIFICACION') !== targetType) return false;
+        if (checklistId && s.checklist_id !== checklistId) return false;
+        if (s.plant_id && asset?.id_planta && s.plant_id !== asset.id_planta) return false;
+        if (s.all_plant === true || !s.assigned_zone_ids?.length) return true;
+        if (!asset?.org_node_id) return false;
+        const allowedZoneSet = expandOrgNodeSubtreeIds(orgNodes, s.assigned_zone_ids);
+        return allowedZoneSet.has(asset.org_node_id);
+      });
 
   if (!matched) {
     return { allowed: true, puntualidad: 'EN_TIEMPO', schedule_id: null };

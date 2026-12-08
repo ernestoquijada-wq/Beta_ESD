@@ -20,6 +20,10 @@ import {
   BiReadOnlyTokenCreateResult,
   BiReadOnlyTokenDto,
   BrandingThemeResponse,
+  BulkAssetImportCommitResult,
+  BulkAssetImportOptionsDto,
+  BulkAssetImportPreviewResult,
+  BulkAssetImportRowInput,
   CalibratedInstrumentDto,
   CapaRcaSuggestion,
   CapaRcaSuggestionRequest,
@@ -230,6 +234,14 @@ export interface IAssetRepository {
     idPlanta: string,
     configObj: FloorplanConfigPayload
   ): Promise<ApiOperationResult>;
+  previewBulkAssetsImport?: (payload: {
+    rows: BulkAssetImportRowInput[];
+    options?: BulkAssetImportOptionsDto;
+  }) => Promise<BulkAssetImportPreviewResult>;
+  commitBulkAssetsImport?: (payload: {
+    rows: BulkAssetImportRowInput[];
+    options?: BulkAssetImportOptionsDto;
+  }) => Promise<BulkAssetImportCommitResult>;
   getLifecycleProfile(idActivo: string): Promise<{
     success: boolean;
     profile?: AssetLifecycleProfileDto;

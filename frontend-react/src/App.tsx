@@ -1110,6 +1110,10 @@ const WorkspaceScreen: React.FC<{
               await revalidateWorkspace({ forceRefresh: true });
             }
           }}
+          onBulkImportCompleted={async () => {
+            await loadDomainData();
+            await revalidateWorkspace({ forceRefresh: true });
+          }}
         />
       );
     }

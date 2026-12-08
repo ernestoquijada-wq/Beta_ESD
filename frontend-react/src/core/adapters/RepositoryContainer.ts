@@ -53,7 +53,11 @@ export function createEnterpriseRepositoryContainer(): {
       schedulePreventiveOrder: (payload) =>
         adapter.invoke('schedulePreventiveOrder', [payload]),
       getSignedTriajeLink: (idActivo) =>
-        adapter.invoke('getSignedTriajeLink', [idActivo], { silent: true })
+        adapter.invoke('getSignedTriajeLink', [idActivo], { silent: true }),
+      previewBulkAssetsImport: (payload) =>
+        adapter.invoke('previewBulkAssetsImport', [payload]),
+      commitBulkAssetsImport: (payload) =>
+        adapter.invoke('commitBulkAssetsImport', [payload]),
     },
     quality: {
       getCatalog: () => adapter.invoke('getCalidadData'),

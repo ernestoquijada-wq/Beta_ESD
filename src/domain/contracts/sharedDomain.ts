@@ -4171,3 +4171,115 @@ export interface ChatConnectorsConfigDto {
   connectors: ChatWebhookConnectorDto[];
   updated_at: string;
 }
+
+// ============================================================================
+// 📦 ALTA Y ACTUALIZACIÓN MASIVA DE ACTIVOS (EXCEL / CSV · 2 A 10 NIVELES)
+// ============================================================================
+
+export type BulkAssetImportAction = 'CREATE' | 'UPDATE' | 'UNCHANGED' | 'ERROR';
+
+export interface BulkAssetImportRowInput {
+  row_number?: number;
+  id_activo?: string;
+  descripcion?: string;
+  tipo_activo?: string;
+  level_values?: Record<string, string>;
+  org_node_path?: string;
+  id_planta?: string;
+  id_area?: string;
+  protocolo?: string;
+  id_formulario_default?: string;
+  frecuencia_dias?: number | string;
+  estado?: string;
+  standard_pack_code?: string;
+  coord_x?: number | string;
+  coord_y?: number | string;
+  custom_attributes?: Record<string, string | number | boolean>;
+  raw_cells?: Record<string, string>;
+}
+
+export interface BulkAssetDiffFieldDto {
+  field: string;
+  label: string;
+  before: string;
+  after: string;
+}
+
+export interface BulkAssetMatchedPlanDto {
+  schedule_id: string;
+  nombre: string;
+  plan_type: 'AUDITORIA' | 'VERIFICACION';
+  checklist_id: string;
+  checklist_name?: string;
+  match_reason: string;
+}
+
+export interface BulkAssetPreviewRowDto {
+  row_number: number;
+  action: BulkAssetImportAction;
+  input_id_activo: string;
+  resolved_id_activo: string;
+  auto_generated_id: boolean;
+  descripcion: string;
+  tipo_activo: string;
+  estado: 'ACTIVO' | 'MANTENIMIENTO' | 'BAJA';
+  frecuencia_dias: number;
+  id_planta: string;
+  planta_nombre: string;
+  id_area: string;
+  area_nombre: string;
+  org_node_id: string | null;
+  org_node_path: string;
+  missing_location_nodes?: Array<{ depth: number; label: string; value: string; parent_label: string }>;
+  id_formulario_default: string;
+  protocolo_nombre: string;
+  checklist_auto_assigned: boolean;
+  matched_plans: BulkAssetMatchedPlanDto[];
+  diffs: BulkAssetDiffFieldDto[];
+  warnings: string[];
+  errors: string[];
+  raw_row: BulkAssetImportRowInput;
+}
+
+export interface BulkAssetImportOptionsDto {
+  auto_create_missing_locations?: boolean;
+  auto_assign_plan_checklist?: boolean;
+}
+
+export interface BulkAssetImportPreviewResult {
+  success: boolean;
+  can_auto_create_locations: boolean;
+  quota: {
+    current_active: number;
+    max_assets: number | null;
+    projected_active: number;
+    exceeded: boolean;
+  };
+  summary: {
+    total_rows: number;
+    create_count: number;
+    update_count: number;
+    unchanged_count: number;
+    error_count: number;
+    plans_linked_count: number;
+    missing_locations_to_create: number;
+  };
+  rows: BulkAssetPreviewRowDto[];
+  error?: string;
+}
+
+export interface BulkAssetImportCommitResult {
+  success: boolean;
+  batch_id: string;
+  created_count: number;
+  updated_count: number;
+  unchanged_count: number;
+  skipped_error_count: number;
+  created_nodes_count: number;
+  plans_linked_count: number;
+  created_assets: DashboardStationDto[];
+  updated_assets: DashboardStationDto[];
+  committed_assets: DashboardStationDto[];
+  error_rows: BulkAssetPreviewRowDto[];
+  error?: string;
+}

@@ -217,6 +217,10 @@ import {
   ensureControlPlaneDomainConfigState
 } from './controlPlaneDomainConfigEngine.mjs';
 import {
+  commitBulkAssetsImportRecord,
+  previewBulkAssetsImportRecord
+} from './bulkAssetImportEngine.mjs';
+import {
   completeTempPinSetup,
   dispatchAccessChatRpcOperation,
   ensureAccessChatState,
@@ -530,6 +534,8 @@ const TENANT_PLANE_DATA_OPS = new Set([
   'getEstructuraData',
   'saveEstructuraItem',
   'deleteEstructuraItem',
+  'previewBulkAssetsImport',
+  'commitBulkAssetsImport',
   'getCalidadData',
   'saveKioskAudit',
   'getTicketsData',
@@ -669,7 +675,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
       };
 
     case 'saveEstructuraItem': {
-      assertRole(session, ['SUPERVISOR']);
+      assertRole(session, ['SUPERVISOR', 'ADMIN_PLANTA', 'ADMIN_CALIDAD']);
       assertTenantWritable(tenant);
       const [tabla, item = {}, idField = 'id_activo'] = args;
       const mapTable = { DB_Activos: 'activos', DB_Areas: 'areas', DB_Plantas: 'plantas' };
@@ -751,8 +757,33 @@ async function handleRpcOperation(db, operation, args, ctx) {
       };
     }
 
+    case 'previewBulkAssetsImport': {
+      assertRole(session, ['SUPERVISOR', 'ADMIN_PLANTA', 'ADMIN_CALIDAD']);
+      const [payload = {}] = args;
+      const rows = Array.isArray(payload) ? payload : payload.rows || [];
+      const options = Array.isArray(payload) ? {} : payload.options || {};
+      return previewBulkAssetsImportRecord(db, tenant, session, rows, options);
+    }
+
+    case 'commitBulkAssetsImport': {
+      assertRole(session, ['SUPERVISOR', 'ADMIN_PLANTA', 'ADMIN_CALIDAD']);
+      assertTenantWritable(tenant);
+      const [payload = {}] = args;
+      const rows = Array.isArray(payload) ? payload : payload.rows || [];
+      const options = Array.isArray(payload) ? {} : payload.options || {};
+      const res = commitBulkAssetsImportRecord(db, tenant, session, rows, options, recordAuditEvent);
+      db.syncVersion = Date.now();
+      saveDatabase(db);
+      return {
+        ...res,
+        created_assets: (res.created_assets || []).map((a) => enrichAssetForUi(a, tenant)),
+        updated_assets: (res.updated_assets || []).map((a) => enrichAssetForUi(a, tenant)),
+        committed_assets: (res.committed_assets || []).map((a) => enrichAssetForUi(a, tenant)),
+      };
+    }
+
     case 'deleteEstructuraItem': {
-      assertRole(session, ['SUPERVISOR']);
+      assertRole(session, ['SUPERVISOR', 'ADMIN_PLANTA', 'ADMIN_CALIDAD']);
       assertTenantWritable(tenant);
       const [tabla, idVal] = args;
       if (tabla === 'DB_Activos') {
