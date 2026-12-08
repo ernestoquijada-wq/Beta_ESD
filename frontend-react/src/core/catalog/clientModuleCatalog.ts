@@ -129,8 +129,8 @@ export const CLIENT_STANDARD_MODULES: readonly ClientModuleDefinition[] = [
   {
     id: 'kiosco',
     moduleId: 'kiosco',
-    label: 'Inspecciones y Auditorías',
-    description: 'Evaluaciones en piso y verificación de estaciones',
+    label: 'Verificaciones y Auditorías',
+    description: 'Verificaciones técnicas y auditorías de proceso en piso',
     icon: 'qr',
     category: 'OPERACION',
     essential: true,

@@ -192,7 +192,8 @@ describe('Unit 38 — Tiempos Límite, Semáforo de Vencimiento, Prioridad Kiosc
     });
     assert.equal(saveLate.success, true);
 
-    const afternoon = new Date(2026, 11, 8, 13, 30, 0);
+    // Fecha hábil futura determinista (lunes 10-jun-2030 13:30) para evitar colisión con la evaluación inicial de hoy
+    const afternoon = new Date(2030, 5, 10, 13, 30, 0);
     const events1 = evaluateTenantScheduleDeadlines(tenant, afternoon);
     assert.ok(events1.some((e: any) => e.schedule_id === 'SCH-BLK-TEST' && e.escalated === true));
     assert.ok(

@@ -545,7 +545,7 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
                   </div>
                   <div className="min-w-0">
                     <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-white leading-tight">
-                      Inspecciones y Auditorías en Piso
+                      Verificaciones y Auditorías en Piso
                     </h2>
                     <p className="text-[11px] text-slate-300 mt-0.5">
                       Escanea el código QR / Code 128 o escribe el folio del equipo para iniciar la verificación ANSI/ESD S20.20.

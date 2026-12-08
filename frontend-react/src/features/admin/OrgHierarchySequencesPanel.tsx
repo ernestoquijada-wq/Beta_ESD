@@ -24,8 +24,9 @@ export const OrgHierarchySequencesPanel: React.FC<{
   plants: WorkspacePlantCatalogItem[];
   topologyLevels?: TopologyLevelSpecDto[];
   schemaSyncKey?: number;
+  section?: 'all' | 'tree' | 'sequences';
   onHierarchyChanged?: () => Promise<void> | void;
-}> = ({ plants, topologyLevels, schemaSyncKey = 0, onHierarchyChanged }) => {
+}> = ({ plants, topologyLevels, schemaSyncKey = 0, section = 'all', onHierarchyChanged }) => {
   const { repositories } = useEnterpriseContext();
   const [loadedLevels, setLoadedLevels] = useState<TopologyLevelSpecDto[]>(TOPOLOGY_PRESET_LEVELS.INDUSTRIAL_5);
   const [nodes, setNodes] = useState<OrgHierarchyNodeDto[]>([]);
@@ -243,9 +244,13 @@ export const OrgHierarchySequencesPanel: React.FC<{
     })),
   ];
 
+  const showTree = section === 'all' || section === 'tree';
+  const showSequences = section === 'all' || section === 'sequences';
+
   return (
     <div className="space-y-4">
       {/* 2. Árbol de Ubicaciones conectado 100% a los Niveles de arriba */}
+      {showTree && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <Card className="lg:col-span-5 p-4 space-y-3">
           <div>
@@ -405,8 +410,10 @@ export const OrgHierarchySequencesPanel: React.FC<{
           )}
         </Card>
       </div>
+      )}
 
       {/* 3. Folios Automáticos para Equipos por Planta o Ubicación */}
+      {showSequences && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <Card className="lg:col-span-5 p-4 space-y-3">
           <div>
@@ -549,6 +556,7 @@ export const OrgHierarchySequencesPanel: React.FC<{
           </div>
         </Card>
       </div>
+      )}
     </div>
   );
 };

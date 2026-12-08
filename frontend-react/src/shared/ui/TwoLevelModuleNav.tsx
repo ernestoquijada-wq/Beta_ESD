@@ -1,32 +1,46 @@
 import React from 'react';
 
-export interface TwoLevelSubTabItem<TSubId extends string = string> {
+export interface TwoLevelSectionItem<TSectionId extends string = string> {
+  id: TSectionId;
+  label: string;
+  badge?: string;
+}
+
+export interface TwoLevelSubTabItem<
+  TSubId extends string = string,
+  TSectionId extends string = string,
+> {
   id: TSubId;
   label: string;
   badge?: string;
   statusDot?: 'done' | 'pending';
+  sections?: ReadonlyArray<TwoLevelSectionItem<TSectionId>>;
 }
 
 export interface TwoLevelMainTabItem<
   TTabId extends string = string,
   TSubId extends string = string,
+  TSectionId extends string = string,
 > {
   id: TTabId;
   label: string;
   badge?: string;
   badgeTone?: 'emerald' | 'indigo' | 'sky' | 'slate';
-  subtabs: ReadonlyArray<TwoLevelSubTabItem<TSubId>>;
+  subtabs: ReadonlyArray<TwoLevelSubTabItem<TSubId, TSectionId>>;
 }
 
 export interface TwoLevelModuleNavProps<
   TTabId extends string = string,
   TSubId extends string = string,
+  TSectionId extends string = string,
 > {
-  tabs: ReadonlyArray<TwoLevelMainTabItem<TTabId, TSubId>>;
+  tabs: ReadonlyArray<TwoLevelMainTabItem<TTabId, TSubId, TSectionId>>;
   activeTabId: TTabId;
   activeSubtabId: TSubId;
   onSelectTab: (tabId: TTabId, firstSubtabId: TSubId) => void;
   onSelectSubtab: (subtabId: TSubId) => void;
+  activeSectionId?: TSectionId;
+  onSelectSection?: (sectionId: TSectionId) => void;
   rightSlot?: React.ReactNode;
   className?: string;
 }
@@ -46,17 +60,26 @@ const BADGE_TONE_CLS: Record<'emerald' | 'indigo' | 'sky' | 'slate', string> = {
 export function TwoLevelModuleNav<
   TTabId extends string = string,
   TSubId extends string = string,
+  TSectionId extends string = string,
 >({
   tabs,
   activeTabId,
   activeSubtabId,
   onSelectTab,
   onSelectSubtab,
+  activeSectionId,
+  onSelectSection,
   rightSlot,
   className = '',
-}: TwoLevelModuleNavProps<TTabId, TSubId>): React.ReactElement | null {
+}: TwoLevelModuleNavProps<TTabId, TSubId, TSectionId>): React.ReactElement | null {
   if (tabs.length === 0) return null;
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
+  const activeSubtab =
+    activeTab.subtabs.find((s) => s.id === activeSubtabId) || activeTab.subtabs[0];
+  const activeSections = activeSubtab?.sections || [];
+  const effectiveSectionId =
+    activeSections.find((sec) => sec.id === activeSectionId)?.id || activeSections[0]?.id;
+  const activeSectionIdx = activeSections.findIndex((sec) => sec.id === effectiveSectionId);
 
   return (
     <div
@@ -143,6 +166,51 @@ export function TwoLevelModuleNav<
               </button>
             );
           })}
+        </div>
+      )}
+
+      {/* Nivel 3 (Opcional): Subsecciones internas para evitar bloques largos apilados */}
+      {activeSections.length > 0 && onSelectSection && (
+        <div
+          className="px-4 py-2 bg-gradient-to-r from-[#f8fafc] via-[#f1f5f9] to-[#f8fafc] border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2"
+          role="tablist"
+          aria-label="Secciones internas"
+        >
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            {activeSections.map((sec) => {
+              const isSecActive = sec.id === effectiveSectionId;
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSecActive}
+                  onClick={() => onSelectSection(sec.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+                    isSecActive
+                      ? 'bg-[#0F4C81] text-white shadow-xs'
+                      : 'bg-white text-slate-600 border border-slate-200/80 hover:text-slate-900 hover:border-slate-300'
+                  }`}
+                >
+                  <span>{sec.label}</span>
+                  {sec.badge && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                        isSecActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {sec.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {activeSectionIdx >= 0 && (
+            <span className="text-[11px] font-semibold text-slate-500 hidden sm:inline">
+              Sección {activeSectionIdx + 1} de {activeSections.length}
+            </span>
+          )}
         </div>
       )}
     </div>

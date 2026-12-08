@@ -106,7 +106,7 @@ describe('Unit 32 — Fuente Única de Verdad de Módulos del Cliente y Sincroni
       CLIENT_STANDARD_MODULES.map((m) => m.label),
       [
         'Centro de Control',
-        'Inspecciones y Auditorías',
+        'Verificaciones y Auditorías',
         'Acciones Correctivas',
         'Inventario de Activos',
         'Protocolos y Criterios',

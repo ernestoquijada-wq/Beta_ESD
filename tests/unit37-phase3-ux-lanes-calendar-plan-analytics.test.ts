@@ -232,7 +232,7 @@ describe('Unit 37 — Fase 3: Carriles de Configuración, Calendario Split-View 
     assert.deepEqual(resolveAllowedAdminTabsForRole('AUDITOR_EXTERNO'), ['audit']);
 
     const appSrc = fs.readFileSync(path.join(ROOT, 'frontend-react/src/App.tsx'), 'utf8');
-    assert.ok(appSrc.includes('Puesta en Marcha (1→5)'));
+    assert.ok(appSrc.includes('Estructura Operativa'));
     assert.ok(appSrc.includes('Personalización y Control'));
     assert.ok(appSrc.includes('Conexiones y Seguridad TI'));
     assert.ok(appSrc.includes('rotationsOnly'));

@@ -30,7 +30,7 @@ const BADGE_STYLE: Record<AuditPlanWindowStatus, string> = {
 };
 
 /**
- * Cola prioritaria en Kiosco ("Inspecciones y Auditorías"):
+ * Cola prioritaria en Kiosco ("Verificaciones y Auditorías"):
  * Coloca arriba las revisiones `Vencidas` y `Por Vencer` del turno activo
  * respetando la política al vencer (`Permitir entrega tardía` vs `Bloquear y escalar`).
  */

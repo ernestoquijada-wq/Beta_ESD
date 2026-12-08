@@ -234,6 +234,14 @@ const WorkspaceScreen: React.FC<{
 
   // Admin & Governance State
   const [adminSubTab, setAdminSubTab] = useState<AdminSubTabKey>('jerarquia');
+  const [adminSectionBySubTab, setAdminSectionBySubTab] = useState<
+    Partial<Record<AdminSubTabKey, string>>
+  >({
+    jerarquia: 'niveles',
+    usuarios: 'iam_users',
+    equipos_instrumentos: 'teams_routing',
+    sso: 'sso_entra',
+  });
   const [localModules, setLocalModules] = useState<TenantModuleFlagConfig[]>([]);
   const [isSavingModules, setIsSavingModules] = useState(false);
   const [hasUnsavedModuleChanges, setHasUnsavedModuleChanges] = useState(false);
@@ -1345,17 +1353,62 @@ const WorkspaceScreen: React.FC<{
         setActiveNavId('calidad');
       };
 
+      const adminSectionsBySubTab: Partial<
+        Record<AdminSubTabKey, Array<{ id: string; label: string; badge?: string }>>
+      > = {
+        jerarquia: [
+          {
+            id: 'niveles',
+            label: '1.1 Niveles de Estructura',
+            badge: `${topologyLevels?.length || 5} niveles`,
+          },
+          {
+            id: 'mapa',
+            label: '1.2 Árbol y Mapa de Ubicaciones',
+            badge: `${orgNodes.length}`,
+          },
+          {
+            id: 'folios',
+            label: '1.3 Reglas de Foliado Automático',
+          },
+        ],
+        usuarios: [
+          { id: 'iam_users', label: '3.1 Perfiles y Colaboradores' },
+          { id: 'activation_pass', label: '3.2 Pases de Activación Sin Correo' },
+          { id: 'qr_links', label: '3.3 Enlaces QR y Solicitudes' },
+        ],
+        equipos_instrumentos: [
+          {
+            id: 'teams_routing',
+            label: '4.1 Equipos y Reglas de Enrutamiento',
+            badge: `${teams.length}`,
+          },
+          {
+            id: 'instruments',
+            label: '4.2 Catálogo de Medidores / Instrumentos',
+            badge: `${calibratedInstruments.length}`,
+          },
+        ],
+        sso: [
+          { id: 'sso_entra', label: '1. SSO Corporativo y Evidencias' },
+          { id: 'sso_gws', label: '2. Google Workspace (Drive / Sheets)' },
+          { id: 'sso_chat', label: '3. Alertas Teams / Google Chat' },
+          { id: 'sso_qr_pin', label: '4. Política QR y PIN en Estación' },
+        ],
+      };
+
       const adminTwoLevelTabs: TwoLevelMainTabItem<'setup' | 'control' | 'ti', AdminSubTabKey>[] = [];
       if (guidedSteps.length > 0) {
         adminTwoLevelTabs.push({
           id: 'setup',
-          label: 'Puesta en Marcha (1→5)',
-          badge: `${completedGuidedCount}/${guidedSteps.length} listos`,
+          label: 'Estructura Operativa',
+          badge: `${completedGuidedCount}/${guidedSteps.length} configurados`,
           badgeTone: 'emerald',
           subtabs: guidedSteps.map((s) => ({
             id: s.id,
             label: s.label,
             statusDot: s.completed ? 'done' : 'pending',
+            sections: adminSectionsBySubTab[s.id],
           })),
         });
       }
@@ -1363,7 +1416,11 @@ const WorkspaceScreen: React.FC<{
         adminTwoLevelTabs.push({
           id: 'control',
           label: 'Personalización y Control',
-          subtabs: controlTabs.map((t) => ({ id: t.id, label: t.label })),
+          subtabs: controlTabs.map((t) => ({
+            id: t.id,
+            label: t.label,
+            sections: adminSectionsBySubTab[t.id],
+          })),
         });
       }
       if (itTabs.length > 0) {
@@ -1372,7 +1429,11 @@ const WorkspaceScreen: React.FC<{
           label: 'Conexiones y Seguridad TI',
           badge: 'Solo TI',
           badgeTone: 'indigo',
-          subtabs: itTabs.map((t) => ({ id: t.id, label: t.label })),
+          subtabs: itTabs.map((t) => ({
+            id: t.id,
+            label: t.label,
+            sections: adminSectionsBySubTab[t.id],
+          })),
         });
       }
 
@@ -1380,6 +1441,12 @@ const WorkspaceScreen: React.FC<{
         adminTwoLevelTabs.find((t) => t.subtabs.some((s) => s.id === adminSubTab))?.id ||
         adminTwoLevelTabs[0]?.id ||
         'setup';
+
+      const activeSubTabSections = adminSectionsBySubTab[adminSubTab] || [];
+      const activeAdminSection =
+        activeSubTabSections.find((sec) => sec.id === adminSectionBySubTab[adminSubTab])?.id ||
+        activeSubTabSections[0]?.id ||
+        '';
 
       return (
         <div className="space-y-4">
@@ -1389,6 +1456,10 @@ const WorkspaceScreen: React.FC<{
             activeSubtabId={adminSubTab}
             onSelectTab={(_tabId, firstSubId) => setAdminSubTab(firstSubId)}
             onSelectSubtab={(subId) => setAdminSubTab(subId)}
+            activeSectionId={activeAdminSection}
+            onSelectSection={(sectionId) =>
+              setAdminSectionBySubTab((prev) => ({ ...prev, [adminSubTab]: sectionId }))
+            }
           />
 
           {adminSubTab === 'flags' && (
@@ -1446,58 +1517,67 @@ const WorkspaceScreen: React.FC<{
 
           {adminSubTab === 'jerarquia' && (
             <div className="space-y-4">
-              <details className="group rounded-xl border border-slate-200 bg-white overflow-hidden">
-                <summary className="px-4 py-3 cursor-pointer flex items-center justify-between bg-gradient-to-r from-[#eef4fb] via-[#f4f7fb] to-[#eef4fb] hover:brightness-95 text-xs font-bold text-slate-900 select-none">
-                  <span>
-                    Configuración de Niveles de Estructura ({topologyLevels?.length || 5} niveles activos)
-                  </span>
-                  <span className="text-[11px] font-semibold text-[#0F4C81]">
-                    Clic para expandir / editar niveles
-                  </span>
-                </summary>
-                <div className="p-4 border-t border-slate-200">
-                  <PolymorphicTopologyPanel
-                    onSchemaSaved={async (savedSchema) => {
-                      setTopologyLevels(savedSchema.levels);
-                      setSchemaSyncKey((k) => k + 1);
-                      await loadDomainData();
-                      await revalidateWorkspace({ forceRefresh: true });
-                    }}
-                  />
-                </div>
-              </details>
-              <OrgHierarchySequencesPanel
-                plants={effectivePlants}
-                topologyLevels={topologyLevels}
-                schemaSyncKey={schemaSyncKey}
-                onHierarchyChanged={async () => {
-                  await loadDomainData();
-                  await revalidateWorkspace({ forceRefresh: true });
-                }}
-              />
+              {activeAdminSection === 'niveles' && (
+                <PolymorphicTopologyPanel
+                  onSchemaSaved={async (savedSchema) => {
+                    setTopologyLevels(savedSchema.levels);
+                    setSchemaSyncKey((k) => k + 1);
+                    await loadDomainData();
+                    await revalidateWorkspace({ forceRefresh: true });
+                  }}
+                />
+              )}
+              {activeAdminSection === 'mapa' && (
+                <OrgHierarchySequencesPanel
+                  plants={effectivePlants}
+                  topologyLevels={topologyLevels}
+                  schemaSyncKey={schemaSyncKey}
+                  section="tree"
+                  onHierarchyChanged={async () => {
+                    await loadDomainData();
+                    await revalidateWorkspace({ forceRefresh: true });
+                  }}
+                />
+              )}
+              {activeAdminSection === 'folios' && (
+                <OrgHierarchySequencesPanel
+                  plants={effectivePlants}
+                  topologyLevels={topologyLevels}
+                  schemaSyncKey={schemaSyncKey}
+                  section="sequences"
+                  onHierarchyChanged={async () => {
+                    await loadDomainData();
+                    await revalidateWorkspace({ forceRefresh: true });
+                  }}
+                />
+              )}
             </div>
           )}
 
           {adminSubTab === 'equipos_instrumentos' && (
             <div className="space-y-4">
-              <WorkTeamsRoutingPanel
-                plants={effectivePlants}
-                orgNodes={orgNodes}
-                shifts={effectiveShifts}
-                onTeamsChanged={async () => {
-                  await loadDomainData();
-                  await revalidateWorkspace({ forceRefresh: true });
-                }}
-              />
-              <TeamsAndInstrumentsPanel
-                plants={effectivePlants}
-                orgNodes={orgNodes}
-                initialSection="instruments"
-                onCatalogChanged={async () => {
-                  await loadDomainData();
-                  await revalidateWorkspace({ forceRefresh: true });
-                }}
-              />
+              {activeAdminSection === 'teams_routing' && (
+                <WorkTeamsRoutingPanel
+                  plants={effectivePlants}
+                  orgNodes={orgNodes}
+                  shifts={effectiveShifts}
+                  onTeamsChanged={async () => {
+                    await loadDomainData();
+                    await revalidateWorkspace({ forceRefresh: true });
+                  }}
+                />
+              )}
+              {activeAdminSection === 'instruments' && (
+                <TeamsAndInstrumentsPanel
+                  plants={effectivePlants}
+                  orgNodes={orgNodes}
+                  initialSection="instruments"
+                  onCatalogChanged={async () => {
+                    await loadDomainData();
+                    await revalidateWorkspace({ forceRefresh: true });
+                  }}
+                />
+              )}
             </div>
           )}
 
@@ -1528,13 +1608,19 @@ const WorkspaceScreen: React.FC<{
 
           {adminSubTab === 'usuarios' && (
             <div className="space-y-4">
-              <EnterpriseIamUsersHubPanel plants={effectivePlants} shifts={effectiveShifts} />
-              <AccessAndChatGovernancePanel section="ACTIVATION_PASS" />
-              <QrOnboardingGateConfigPanel
-                plants={effectivePlants}
-                shifts={effectiveShifts}
-                section="LINKS_AND_REQUESTS"
-              />
+              {activeAdminSection === 'iam_users' && (
+                <EnterpriseIamUsersHubPanel plants={effectivePlants} shifts={effectiveShifts} />
+              )}
+              {activeAdminSection === 'activation_pass' && (
+                <AccessAndChatGovernancePanel section="ACTIVATION_PASS" />
+              )}
+              {activeAdminSection === 'qr_links' && (
+                <QrOnboardingGateConfigPanel
+                  plants={effectivePlants}
+                  shifts={effectiveShifts}
+                  section="LINKS_AND_REQUESTS"
+                />
+              )}
             </div>
           )}
           {adminSubTab === 'audit' && <AuditTrailPanel />}
@@ -1547,9 +1633,9 @@ const WorkspaceScreen: React.FC<{
           {adminSubTab === 'ia' && <AiSecurityVaultPanel />}
 
           {adminSubTab === 'sso' && (
-            <div className="space-y-3">
-              <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 px-4 py-3 text-xs text-indigo-950">
-                <strong>Zona Exclusiva de TI y Seguridad:</strong> Expande solo la conexión que necesites configurar.
+            <div className="space-y-4">
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 px-4 py-2.5 text-xs text-indigo-950">
+                <strong>Zona Exclusiva de TI y Seguridad:</strong> Selecciona arriba la conexión que necesites configurar.
                 Los pases de activación sin correo y enlaces QR de piso viven ahora en el{' '}
                 <button
                   type="button"
@@ -1561,74 +1647,48 @@ const WorkspaceScreen: React.FC<{
                 .
               </div>
 
-              <details open className="group rounded-xl border border-slate-200 bg-white overflow-hidden">
-                <summary className="px-4 py-3 cursor-pointer flex items-center justify-between bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-900 select-none">
-                  <span>1. Inicio de Sesión Corporativo (Microsoft Entra ID / Google) y Resguardo de Evidencias</span>
-                  <span className="text-[11px] font-semibold text-slate-500">Clic para contraer/expandir</span>
-                </summary>
-                <div className="p-4 border-t border-slate-200">
-                  <SsoFederationGovernancePanel
-                    mappings={ssoMappings}
-                    storageConfig={storageConfig}
-                    triajePolicy={triajePolicy}
-                    availableSites={effectivePlants}
-                    onSaveMapping={async (mapping) => {
-                      const res = await repositories.admin.saveSsoGroupMapping(mapping);
-                      if (res?.success) {
-                        toast.success('Regla de acceso corporativo guardada');
-                        const refreshed = await repositories.admin.getSsoGroupMappings();
-                        if (refreshed?.success) setSsoMappings(refreshed.mappings || []);
-                      }
-                    }}
-                    onSaveTriajePolicy={async (nextPolicy) => {
-                      if (!repositories.admin.saveTriajePolicy) return;
-                      const res = await repositories.admin.saveTriajePolicy(nextPolicy);
-                      if (res?.success && res.policy) {
-                        setTriajePolicy(res.policy);
-                        toast.success(
-                          res.policy.require_sso_for_qr_report
-                            ? 'Política actualizada: el reporte por QR ahora requiere sesión corporativa'
-                            : 'Política actualizada: el reporte por QR permite envío rápido verificado sin contraseña'
-                        );
-                      }
-                    }}
-                  />
-                </div>
-              </details>
+              {activeAdminSection === 'sso_entra' && (
+                <SsoFederationGovernancePanel
+                  mappings={ssoMappings}
+                  storageConfig={storageConfig}
+                  triajePolicy={triajePolicy}
+                  availableSites={effectivePlants}
+                  onSaveMapping={async (mapping) => {
+                    const res = await repositories.admin.saveSsoGroupMapping(mapping);
+                    if (res?.success) {
+                      toast.success('Regla de acceso corporativo guardada');
+                      const refreshed = await repositories.admin.getSsoGroupMappings();
+                      if (refreshed?.success) setSsoMappings(refreshed.mappings || []);
+                    }
+                  }}
+                  onSaveTriajePolicy={async (nextPolicy) => {
+                    if (!repositories.admin.saveTriajePolicy) return;
+                    const res = await repositories.admin.saveTriajePolicy(nextPolicy);
+                    if (res?.success && res.policy) {
+                      setTriajePolicy(res.policy);
+                      toast.success(
+                        res.policy.require_sso_for_qr_report
+                          ? 'Política actualizada: el reporte por QR ahora requiere sesión corporativa'
+                          : 'Política actualizada: el reporte por QR permite envío rápido verificado sin contraseña'
+                      );
+                    }
+                  }}
+                />
+              )}
 
-              <details className="group rounded-xl border border-slate-200 bg-white overflow-hidden">
-                <summary className="px-4 py-3 cursor-pointer flex items-center justify-between bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-900 select-none">
-                  <span>2. Conexión con Google Workspace (Google Drive, Sheets, Docs y Slides)</span>
-                  <span className="text-[11px] font-semibold text-slate-500">Configuración opcional</span>
-                </summary>
-                <div className="p-4 border-t border-slate-200">
-                  <GoogleWorkspaceSsoConfigCard />
-                </div>
-              </details>
+              {activeAdminSection === 'sso_gws' && <GoogleWorkspaceSsoConfigCard />}
 
-              <details className="group rounded-xl border border-slate-200 bg-white overflow-hidden">
-                <summary className="px-4 py-3 cursor-pointer flex items-center justify-between bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-900 select-none">
-                  <span>3. Inicio Automático, Usuarios Sin Perfil y Alertas a Microsoft Teams / Google Chat</span>
-                  <span className="text-[11px] font-semibold text-slate-500">Configuración opcional</span>
-                </summary>
-                <div className="p-4 border-t border-slate-200">
-                  <AccessAndChatGovernancePanel section="IT_ONLY" />
-                </div>
-              </details>
+              {activeAdminSection === 'sso_chat' && (
+                <AccessAndChatGovernancePanel section="IT_ONLY" />
+              )}
 
-              <details className="group rounded-xl border border-slate-200 bg-white overflow-hidden">
-                <summary className="px-4 py-3 cursor-pointer flex items-center justify-between bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-900 select-none">
-                  <span>4. Política de Escaneo QR y Seguridad de PIN en Estación</span>
-                  <span className="text-[11px] font-semibold text-slate-500">Seguridad en piso</span>
-                </summary>
-                <div className="p-4 border-t border-slate-200">
-                  <QrOnboardingGateConfigPanel
-                    plants={effectivePlants}
-                    shifts={effectiveShifts}
-                    section="SECURITY_POLICY"
-                  />
-                </div>
-              </details>
+              {activeAdminSection === 'sso_qr_pin' && (
+                <QrOnboardingGateConfigPanel
+                  plants={effectivePlants}
+                  shifts={effectiveShifts}
+                  section="SECURITY_POLICY"
+                />
+              )}
             </div>
           )}
         </div>
