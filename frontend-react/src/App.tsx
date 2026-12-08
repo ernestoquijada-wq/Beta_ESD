@@ -1169,24 +1169,7 @@ const WorkspaceScreen: React.FC<{
     if (activeNavId === 'capa') {
       if (certifyingTicket) {
         return (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-2 text-xs">
-              <span className="font-semibold text-sky-950">
-                Seguimiento colaborativo de <strong>{certifyingTicket.id_ticket}</strong>
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setChatInitialChannel('CORRECTIVE_ACTION');
-                  setChatInitialTicketId(certifyingTicket.id_ticket);
-                  setChatOpen(true);
-                }}
-                className="px-3 py-1 rounded-lg bg-[var(--token-brand-primary)] text-white font-bold text-[11px] cursor-pointer"
-              >
-                Abrir Mensajes del Equipo
-              </button>
-            </div>
-            <CapaWorkItemView
+          <CapaWorkItemView
             ticket={certifyingTicket}
             rcaSuggestions={rcaByTicket[certifyingTicket.id_ticket] || []}
             matchedSop={matchedSopByTicket[certifyingTicket.id_ticket] || null}
@@ -1255,7 +1238,6 @@ const WorkspaceScreen: React.FC<{
               }
             }}
           />
-          </div>
         );
       }
 

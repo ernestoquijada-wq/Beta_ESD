@@ -159,37 +159,55 @@ export const StickyAnalyticsFilterBar: React.FC<StickyAnalyticsFilterBarProps> =
 
   const hasAnyFilter = appliedChips.length > 0;
 
+  const activeAdvancedCount =
+    (filters.plantId !== 'ALL' ? 1 : 0) +
+    (filters.areaId !== 'ALL' ? 1 : 0) +
+    (filters.shift !== 'ALL' ? 1 : 0) +
+    (filters.team !== 'ALL' ? 1 : 0) +
+    (filters.status !== 'ALL' ? 1 : 0) +
+    (filters.protocol !== 'ALL' ? 1 : 0) +
+    Object.keys(filters.orgLevels).length;
+
   return (
-    <div className="sticky top-0 z-20 -mx-1 px-1 py-1.5 bg-[var(--token-surface-canvas)]/92 backdrop-blur-md">
-      <div className="rounded-xl border border-slate-200/90 bg-white shadow-sm px-3.5 py-2.5 space-y-2.5">
-        {/* Fila 1: Rango de fechas + Búsqueda rápida + Contador + Exportar Análisis */}
+    <div className="sticky top-0 z-20 -mx-1 px-1 py-1 bg-[var(--token-surface-canvas)]/92 backdrop-blur-md">
+      <div className="rounded-xl border border-slate-200/90 bg-white shadow-xs px-3.5 py-2.5 space-y-2.5">
+        {/* Fila única Lean: Buscador + Periodo + Botón Filtros Avanzados + Contador + Exportar */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <div
-              className="inline-flex flex-wrap items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 gap-0.5 text-[11px] font-bold"
-              role="group"
-              aria-label="Rango de fechas"
-            >
-              {DATE_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() =>
-                    onChange({
-                      ...filters,
-                      datePreset: preset,
-                      ...(preset !== 'CUSTOM' ? { dateFrom: '', dateTo: '' } : {}),
-                    })
-                  }
-                  className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
-                    filters.datePreset === preset
-                      ? 'bg-[#0F4C81] text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
-                  }`}
-                >
-                  {preset === 'ALL' ? 'Todo' : DATE_PRESET_LABELS[preset]}
-                </button>
-              ))}
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+            <div className="relative flex-1 min-w-[200px] max-w-[340px]">
+              <BrandIcon
+                name="search"
+                size={13}
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="text"
+                value={filters.searchQuery}
+                onChange={(e) => onChange({ ...filters, searchQuery: e.target.value })}
+                placeholder="Buscar por folio, estación o área..."
+                className="w-full rounded-lg border border-slate-200 bg-slate-50/70 focus:bg-white pl-8 pr-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-[#0F4C81]"
+              />
+            </div>
+
+            <div className="w-40 shrink-0">
+              <EnterpriseSelect
+                size="xs"
+                searchable={false}
+                ariaLabel="Periodo de fechas"
+                value={filters.datePreset}
+                onChange={(v) => {
+                  const preset = v as ExecutiveDatePreset;
+                  onChange({
+                    ...filters,
+                    datePreset: preset,
+                    ...(preset !== 'CUSTOM' ? { dateFrom: '', dateTo: '' } : {}),
+                  });
+                }}
+                options={DATE_PRESETS.map((preset) => ({
+                  value: preset,
+                  label: preset === 'ALL' ? 'Periodo: Todo' : DATE_PRESET_LABELS[preset],
+                }))}
+              />
             </div>
 
             {filters.datePreset === 'CUSTOM' && (
@@ -212,42 +230,30 @@ export const StickyAnalyticsFilterBar: React.FC<StickyAnalyticsFilterBarProps> =
               </div>
             )}
 
-            <div className="relative min-w-[170px] flex-1 max-w-[240px]">
-              <BrandIcon
-                name="search"
-                size={12}
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
-              />
-              <input
-                type="text"
-                value={filters.searchQuery}
-                onChange={(e) => onChange({ ...filters, searchQuery: e.target.value })}
-                placeholder="Buscar estación, área, norma..."
-                className="w-full rounded-lg border border-slate-200 bg-slate-50/70 focus:bg-white pl-7 pr-2.5 py-1 text-xs text-slate-800 focus:outline-none focus:border-[#0078d4]"
-              />
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowMoreFilters((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                showMoreFilters || activeAdvancedCount > 0
+                  ? 'bg-[#eef4fb] border-[#0F4C81]/30 text-[#0F4C81]'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <BrandIcon name="layers" size={12} />
+              <span>Filtros avanzados</span>
+              {activeAdvancedCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-[#0F4C81] text-white text-[10px] font-extrabold tabular-nums">
+                  {activeAdvancedCount}
+                </span>
+              )}
+              <BrandIcon name={showMoreFilters ? 'chevronDown' : 'chevronRight'} size={11} />
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold tabular-nums">
               {filteredCount} de {totalCount} {countUnitLabel}
             </span>
-
-            {visibleOrgSelectors.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowMoreFilters((v) => !v)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
-                  showMoreFilters || Object.keys(filters.orgLevels).length > 0
-                    ? 'bg-sky-50 border-sky-300 text-[#0F4C81]'
-                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <BrandIcon name="layers" size={12} />
-                <span>Ubicación detallada</span>
-                <BrandIcon name={showMoreFilters ? 'chevronDown' : 'chevronRight'} size={11} />
-              </button>
-            )}
 
             {onExportAnalysis && (
               <AnchoredPopover
@@ -375,8 +381,9 @@ export const StickyAnalyticsFilterBar: React.FC<StickyAnalyticsFilterBarProps> =
           </div>
         </div>
 
-        {/* Fila 2: Filtros en cascada siempre visibles (Planta, Área, Turno, Equipo Responsable, Estado/Severidad, Norma/Protocolo) */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
+        {/* Panel colapsable Lean: Filtros avanzados bajo demanda (Planta, Área, Turno, Equipo, Estado, Norma + niveles dinámicos) */}
+        {showMoreFilters && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 pt-2 border-t border-slate-100 text-xs">
           <EnterpriseSelect
             size="xs"
             searchable
@@ -444,6 +451,7 @@ export const StickyAnalyticsFilterBar: React.FC<StickyAnalyticsFilterBarProps> =
             options={protocolOptions}
           />
         </div>
+        )}
 
         {/* Fila opcional: Niveles dinámicos de ubicación configurados por la empresa (Nave -> Cuadrante -> Línea) */}
         {showMoreFilters && visibleOrgSelectors.length > 0 && (

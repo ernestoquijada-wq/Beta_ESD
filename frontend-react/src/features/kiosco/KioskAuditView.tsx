@@ -591,24 +591,13 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
                     </div>
                     <div className="text-[10px] font-bold text-slate-300">Próximas a Vencer</div>
                   </div>
-                  <div className="rounded-xl bg-slate-950/70 border border-slate-800 py-1.5 px-2">
+                  <div className="rounded-xl bg-slate-950/70 border border-slate-800 py-2 px-2">
                     <div className="text-base font-extrabold font-mono text-rose-400 leading-tight">
                       {filterCounts.failCapa}
                     </div>
                     <div className="text-[10px] font-bold text-slate-300">Fallas / Acciones</div>
                   </div>
                 </div>
-
-                {onOpenCopilot && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenCopilot()}
-                    className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition"
-                  >
-                    <BrandIcon name="sparkles" size={14} />
-                    <span>Consultar Asistente Normativo IA</span>
-                  </button>
-                )}
               </div>
             </div>
           </div>
@@ -776,7 +765,7 @@ export const KioskAuditView: React.FC<KioskAuditViewProps> = ({
                     onClick={() => onOpenCopilot(stationData.activo?.id_activo)}
                     className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-bold cursor-pointer"
                   >
-                    Copiloto IA
+                    Asistente Normativo IA
                   </button>
                 )}
               </div>

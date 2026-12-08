@@ -219,29 +219,32 @@ export const CapaTicketsView: React.FC<CapaTicketsViewProps> = ({
         predicates={CAPA_PREDICATES}
         kpiCards={CAPA_KPI_CARDS}
         kpiLabels={CAPA_KPI_LABELS}
-        defaultTitle="Bandeja Multidisciplinaria de Tickets CAPA"
+        defaultTitle="Bandeja Multidisciplinaria de Acciones Correctivas"
         defaultStatusDotColor="bg-rose-500"
-        searchPlaceholder="Buscar ticket, estación, cuadrante, disciplina o nota..."
+        hideSearch
+        searchPlaceholder=""
         getSearchableFields={getCapaSearchFields}
+        renderBetweenKpisAndHeader={
+          <UnifiedOperationalFilterBar
+            moduleLabel="Gestión CAPA"
+            filters={filters}
+            onChange={setFilters}
+            totalCount={tickets.length}
+            filteredCount={scopedTickets.length}
+            plants={plants}
+            areas={areas}
+            orgNodes={orgNodes}
+            orgLevelLabels={orgLevelLabels}
+            shifts={shifts}
+            estadoOptions={[
+              { value: 'ABIERTO', label: 'Abierto (Bloqueado)' },
+              { value: 'CERRADO', label: 'Resuelto / Certificado' },
+            ]}
+            onExport={handleExportCapa}
+          />
+        }
         renderContent={({ visibleItems: visibleTickets, layout }) => (
           <>
-            <UnifiedOperationalFilterBar
-              moduleLabel="Gestión CAPA"
-              filters={filters}
-              onChange={setFilters}
-              totalCount={tickets.length}
-              filteredCount={scopedTickets.length}
-              plants={plants}
-              areas={areas}
-              orgNodes={orgNodes}
-              orgLevelLabels={orgLevelLabels}
-              shifts={shifts}
-              estadoOptions={[
-                { value: 'ABIERTO', label: 'Abierto (Bloqueado)' },
-                { value: 'CERRADO', label: 'Resuelto / Certificado' },
-              ]}
-              onExport={handleExportCapa}
-            />
           {triajeFindings.length > 0 && onResolveTriajeFinding && (
         <TriajeFindingsPanel
           findings={triajeFindings}

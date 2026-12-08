@@ -107,10 +107,9 @@ export interface AssetsInventoryViewProps {
 }
 
 const INV_KPI_CARDS: ReadonlyArray<KpiCardDescriptor<InventoryKpiKey>> = [
-  { key: 'ACTIVOS', label: 'Operativas', subtitle: 'Habilitadas para Kiosco', icon: 'fa-microchip', statusColor: 'emerald' },
+  { key: 'ACTIVOS', label: 'Operativas', subtitle: 'Activas para verificación', icon: 'fa-microchip', statusColor: 'emerald' },
   { key: 'CON_PROTOCOLO', label: 'Con Protocolo', subtitle: 'Checklist S20.20 asignado', icon: 'fa-clipboard-check', statusColor: 'blue' },
-  { key: 'SIN_PROTOCOLO', label: 'Sin Protocolo', subtitle: 'Requieren vincular checklist', icon: 'fa-triangle-exclamation', statusColor: 'amber' },
-  { key: 'SIN_CAD', label: 'Sin Plano CAD', subtitle: 'Pendientes de ubicar X/Y', icon: 'fa-location-crosshairs', statusColor: 'amber' },
+  { key: 'SIN_PROTOCOLO', label: 'Sin Protocolo / Plano', subtitle: 'Pendientes de configurar', icon: 'fa-triangle-exclamation', statusColor: 'amber' },
   { key: 'BAJA', label: 'En Baja', subtitle: 'Pausadas temporalmente', icon: 'fa-ban', statusColor: 'rose' },
 ];
 
@@ -121,9 +120,10 @@ const INV_PREDICATES: Record<InventoryKpiKey, (a: InventoryAssetItem) => boolean
       ? a.tiene_protocolo
       : Boolean(a.protocolo_nombre && a.protocolo_nombre !== 'Sin Checklist'),
   SIN_PROTOCOLO: (a) =>
-    a.tiene_protocolo !== undefined
+    (a.tiene_protocolo !== undefined
       ? !a.tiene_protocolo
-      : !a.protocolo_nombre || a.protocolo_nombre === 'Sin Checklist',
+      : !a.protocolo_nombre || a.protocolo_nombre === 'Sin Checklist') ||
+    a.tiene_coordenadas === false,
   SIN_CAD: (a) => a.tiene_coordenadas === false,
   BAJA: (a) => a.estado !== 'ACTIVO',
 };
@@ -451,7 +451,7 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
               }`}
             >
               <BrandIcon name="network" size={13} duotone />
-              <span>RTLS / RFID / BLE</span>
+              <span>Rastreo en Vivo</span>
             </button>
           )}
         </div>
@@ -509,45 +509,6 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
       {/* SUBMÓDULO 1: ACTIVOS */}
       {activeTab === 'activos' && (
         <div className="space-y-3">
-          <EsdIconGlossary
-            items={assets}
-            activeCategory={filterCategory}
-            onSelectCategory={(cat) => {
-              setFilterCategory(cat);
-              setPage(1);
-            }}
-            showTrafficLight={false}
-            title="Glosario Visual de Iconografía ESD (clic para filtrar inventario)"
-          />
-
-          <UnifiedOperationalFilterBar
-            moduleLabel="Inventario de Activos ESD"
-            filters={unifiedFilters}
-            onChange={(next) => {
-              setUnifiedFilters(next);
-              setPage(1);
-            }}
-            totalCount={assets.length}
-            filteredCount={cascadedAssets.length}
-            plants={plants}
-            areas={areas}
-            orgNodes={orgNodes}
-            orgLevelLabels={orgLevelLabels}
-            showTurno={false}
-            showDisciplina={false}
-            estadoOptions={[
-              { value: 'ACTIVO', label: 'Operativas (ACTIVO)' },
-              { value: 'MANTENIMIENTO', label: 'Mantenimiento' },
-              { value: 'BAJA', label: 'En Baja' },
-            ]}
-            extraFacetLabel="Protocolo Asignado"
-            extraFacetOptions={protocols.map((pr) => ({
-              value: pr.id_formulario || '',
-              label: pr.nombre_formulario,
-            }))}
-            onExport={handleExportInventory}
-          />
-
           <ModuleCollectionScaffold
           items={cascadedAssets}
           predicates={INV_PREDICATES}
@@ -555,86 +516,38 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
           kpiLabels={INV_KPI_LABELS}
           defaultTitle="Catálogo de Estaciones y Equipos ESD"
           defaultStatusDotColor="bg-emerald-500"
-          disclosureTitle="Mostrar u ocultar filtros en cascada"
-          searchPlaceholder="Buscar estación, ID, área..."
+          hideSearch
+          searchPlaceholder=""
           getSearchableFields={getAssetSearchFields}
-          renderDisclosureContent={() => (
-            <Card className={`p-3.5 grid grid-cols-1 ${orgNodes.length > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3 text-xs`}>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Planta Industrial</label>
-                <EnterpriseSelect
-                  value={filterPlanta}
-                  onChange={(v) => {
-                    setFilterPlanta(v);
-                    setFilterArea('TODAS');
-                    setFilterOrgNode('TODOS');
-                    setPage(1);
-                  }}
-                  options={[
-                    { value: 'TODAS', label: `Todas las Plantas (${plants.length})` },
-                    ...plants.map((pl) => ({ value: pl.id_planta, label: pl.nombre_planta, meta: pl.id_planta })),
-                  ]}
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Área / Cuadrante EPA</label>
-                <EnterpriseSelect
-                  value={filterArea}
-                  onChange={(v) => {
-                    setFilterArea(v);
-                    setPage(1);
-                  }}
-                  options={[
-                    { value: 'TODAS', label: `Todas las Áreas (${cascadingAreas.length})` },
-                    ...cascadingAreas.map((ar) => ({ value: ar.id_area, label: ar.nombre_area })),
-                  ]}
-                />
-              </div>
-              {orgNodes.length > 0 && (
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                    {orgLevelLabels?.level_3 || 'Cuadrante / Nodo Jerárquico'}
-                  </label>
-                  <EnterpriseSelect
-                    searchable
-                    value={filterOrgNode}
-                    onChange={(v) => {
-                      setFilterOrgNode(v);
-                      setPage(1);
-                    }}
-                    options={[
-                      { value: 'TODOS', label: `Todos los Nodos (${orgNodes.length})` },
-                      ...orgNodes
-                        .filter((n) => filterPlanta === 'TODAS' || !n.id_planta_ref || n.id_planta_ref === filterPlanta)
-                        .map((n) => ({
-                          value: n.node_id,
-                          label: `N${n.level_depth} · ${n.nombre}`,
-                          badge: n.codigo_unico,
-                        })),
-                    ]}
-                  />
-                </div>
-              )}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Protocolo Asignado</label>
-                <EnterpriseSelect
-                  value={filterProtocolo}
-                  onChange={(v) => {
-                    setFilterProtocolo(v);
-                    setPage(1);
-                  }}
-                  options={[
-                    { value: 'TODOS', label: `Todos los Protocolos (${protocols.length})` },
-                    ...protocols.map((pr) => ({
-                      value: pr.id_formulario || '',
-                      label: pr.nombre_formulario,
-                      meta: pr.id_formulario || '',
-                    })),
-                  ]}
-                />
-              </div>
-            </Card>
-          )}
+          renderBetweenKpisAndHeader={
+            <UnifiedOperationalFilterBar
+              moduleLabel="Inventario de Activos ESD"
+              filters={unifiedFilters}
+              onChange={(next) => {
+                setUnifiedFilters(next);
+                setPage(1);
+              }}
+              totalCount={assets.length}
+              filteredCount={cascadedAssets.length}
+              plants={plants}
+              areas={areas}
+              orgNodes={orgNodes}
+              orgLevelLabels={orgLevelLabels}
+              showTurno={false}
+              showDisciplina={false}
+              estadoOptions={[
+                { value: 'ACTIVO', label: 'Operativas' },
+                { value: 'MANTENIMIENTO', label: 'Mantenimiento' },
+                { value: 'BAJA', label: 'En Baja' },
+              ]}
+              extraFacetLabel="Protocolo Asignado"
+              extraFacetOptions={protocols.map((pr) => ({
+                value: pr.id_formulario || '',
+                label: pr.nombre_formulario,
+              }))}
+              onExport={handleExportInventory}
+            />
+          }
           renderContent={({ visibleItems, layout }) => {
             const totalPages = Math.max(1, Math.ceil(visibleItems.length / pageSize));
             const safePage = Math.min(page, totalPages);
@@ -768,20 +681,20 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
                             <div className="flex items-center gap-2 mwg-interactive-sibling">
                               <button
                                 type="button"
-                                title={`Revisiones inmutables Rev A/B/C, Git Diff y verificaciones de ${asset.id_activo}`}
+                                title={`Historial de cambios y verificaciones de ${asset.id_activo}`}
                                 onClick={() => setRevisionAsset(asset)}
-                                className="px-1.5 py-0.5 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-mono text-[10px] font-extrabold cursor-pointer"
+                                className="px-1.5 py-0.5 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] text-[10px] font-bold cursor-pointer"
                               >
-                                Rev/Diff
+                                Historial
                               </button>
                               {onOpenAssetLifecycle && (
                                 <button
                                   type="button"
-                                  title={`Abrir Hoja de Vida RUL/MTBF de ${asset.id_activo}`}
+                                  title={`Abrir Hoja de Vida y Salud de ${asset.id_activo}`}
                                   onClick={() => onOpenAssetLifecycle(asset.id_activo)}
                                   className="px-1.5 py-0.5 rounded border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[10px] font-bold cursor-pointer"
                                 >
-                                  RUL/MTBF
+                                  Vida útil
                                 </button>
                               )}
                               <button
@@ -865,20 +778,20 @@ export const AssetsInventoryView: React.FC<AssetsInventoryViewProps> = ({
                             {onOpenAssetLifecycle && (
                               <button
                                 type="button"
-                                title={`Abrir Hoja de Vida RUL/MTBF de ${asset.id_activo}`}
+                                title={`Abrir Hoja de Vida y Salud de ${asset.id_activo}`}
                                 onClick={() => onOpenAssetLifecycle(asset.id_activo)}
                                 className="px-2 py-1 rounded-md border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[10px] font-bold cursor-pointer"
                               >
-                                RUL/MTBF
+                                Vida útil
                               </button>
                             )}
                             <button
                               type="button"
-                              title={`Revisiones inmutables Rev A/B/C, Git Diff y verificaciones de ${asset.id_activo}`}
+                              title={`Historial de cambios y verificaciones de ${asset.id_activo}`}
                               onClick={() => setRevisionAsset(asset)}
-                              className="px-2 py-1 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] text-[10px] font-mono font-extrabold cursor-pointer"
+                              className="px-2 py-1 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] text-[10px] font-bold cursor-pointer"
                             >
-                              Rev/Diff
+                              Historial
                             </button>
                             <button
                               type="button"

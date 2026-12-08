@@ -70,6 +70,7 @@ export interface ModuleCollectionScaffoldProps<T, K extends string> {
   subtitle?: string;
   defaultStatusDotColor?: string;
   searchPlaceholder: string;
+  hideSearch?: boolean;
   getSearchableFields: (item: T) => ReadonlyArray<string | undefined | null>;
   renderBetweenKpisAndHeader?: React.ReactNode;
   renderDisclosureContent?: (helpers: {
@@ -124,6 +125,7 @@ export function ModuleCollectionScaffold<T, K extends string>({
   subtitle,
   defaultStatusDotColor = 'bg-emerald-500',
   searchPlaceholder,
+  hideSearch = false,
   getSearchableFields,
   renderBetweenKpisAndHeader,
   renderDisclosureContent,
@@ -310,9 +312,9 @@ export function ModuleCollectionScaffold<T, K extends string>({
             />
           ) : undefined
         }
-        searchValue={searchQuery}
-        onSearchChange={setSearchQuery}
-        searchPlaceholder={searchPlaceholder}
+        searchValue={hideSearch ? undefined : searchQuery}
+        onSearchChange={hideSearch ? undefined : setSearchQuery}
+        searchPlaceholder={hideSearch ? undefined : searchPlaceholder}
         viewToggle={hasSelection ? <ViewToggle mode={layout} onChange={setLayout} /> : undefined}
         actions={renderHeaderActions?.({
           visibleItems: hasSelection ? visibleItems : items,

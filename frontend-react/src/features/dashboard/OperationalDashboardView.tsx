@@ -130,7 +130,7 @@ const STATUS_BADGE: Record<DashboardStationSummary['estado_auditoria'], string> 
 const DASHBOARD_PREDICATES: Record<DashboardKpiKey, (item: DashboardStationSummary) => boolean> = {
   ALL: () => true,
   CUMPLE: (s) => s.estado_auditoria === 'CUMPLE',
-  POR_VENCER: (s) => s.estado_auditoria === 'POR_VENCER',
+  POR_VENCER: (s) => s.estado_auditoria === 'POR_VENCER' || s.estado_auditoria === 'VENCIDO',
   VENCIDO: (s) => s.estado_auditoria === 'VENCIDO',
   FALLA: (s) => s.estado_auditoria === 'FALLA',
   CAPA_OPEN: (s) => (s.tickets_abiertos || 0) > 0 || s.estado_auditoria === 'FALLA',
@@ -394,19 +394,43 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
     [smartFilterSummary]
   );
 
-  // Tarjetas KPI: Todos los Activos primero + flujo natural de semáforo (En Norma → Por Vencer → Vencidas → Falla ESD → CAPA → Sin Auditar)
+  // 4 tarjetas KPI Lean, claras y sin textos cortados
   const dashboardKpiCards = useMemo<ReadonlyArray<KpiCardDescriptor<DashboardKpiKey>>>(() => {
     const total = Math.max(1, opFilteredStations.length);
     const pct = (fn: (s: DashboardStationSummary) => boolean) =>
       Math.round((opFilteredStations.filter(fn).length / total) * 100);
+    const vencidasCount = opFilteredStations.filter((s) => s.estado_auditoria === 'VENCIDO').length;
+    const porVencerCount = opFilteredStations.filter((s) => s.estado_auditoria === 'POR_VENCER').length;
+    const capaCount = opFilteredStations.filter((s) => (s.tickets_abiertos || 0) > 0).length;
     return [
-      { key: 'ALL', label: 'Todos los Activos', subtitle: `${opFilteredStations.length} estaciones en alcance`, icon: 'layers', statusColor: 'indigo' },
-      { key: 'CUMPLE', label: 'En Norma', subtitle: `${pct(DASHBOARD_PREDICATES.CUMPLE)}% dentro de S20.20`, icon: 'check', statusColor: 'emerald' },
-      { key: 'POR_VENCER', label: 'Por Vencer', subtitle: `${pct(DASHBOARD_PREDICATES.POR_VENCER)}% recalibración ≤ 7d`, icon: 'clock', statusColor: 'amber' },
-      { key: 'VENCIDO', label: 'Vencidas', subtitle: `${pct(DASHBOARD_PREDICATES.VENCIDO)}% vigencia expirada`, icon: 'alert', statusColor: 'orange' },
-      { key: 'FALLA', label: 'Falla ESD', subtitle: `${pct(DASHBOARD_PREDICATES.FALLA)}% fuera de umbral ESD`, icon: 'flame', statusColor: 'rose' },
-      { key: 'CAPA_OPEN', label: 'CAPA Abiertos', subtitle: `${opFilteredStations.filter(DASHBOARD_PREDICATES.CAPA_OPEN).length} estaciones bloqueadas`, icon: 'wrench', statusColor: 'blue' },
-      { key: 'SIN_AUDITORIA', label: 'Sin Auditar', subtitle: `${pct(DASHBOARD_PREDICATES.SIN_AUDITORIA)}% pendientes de auditar`, icon: 'clipboardCheck', statusColor: 'gray' },
+      {
+        key: 'CUMPLE',
+        label: 'En Norma S20.20',
+        subtitle: `${pct(DASHBOARD_PREDICATES.CUMPLE)}% de ${opFilteredStations.length} estaciones`,
+        icon: 'check',
+        statusColor: 'emerald',
+      },
+      {
+        key: 'POR_VENCER',
+        label: 'Por Vencer / Vencidas',
+        subtitle: `${vencidasCount} vencidas · ${porVencerCount} en ≤ 7 días`,
+        icon: 'clock',
+        statusColor: 'amber',
+      },
+      {
+        key: 'CAPA_OPEN',
+        label: 'Fallas ESD y CAPA',
+        subtitle: `${capaCount} acciones correctivas activas`,
+        icon: 'wrench',
+        statusColor: 'rose',
+      },
+      {
+        key: 'SIN_AUDITORIA',
+        label: 'Pendientes de Auditar',
+        subtitle: `${pct(DASHBOARD_PREDICATES.SIN_AUDITORIA)}% sin verificación reciente`,
+        icon: 'clipboardCheck',
+        statusColor: 'gray',
+      },
     ];
   }, [opFilteredStations]);
 
@@ -433,26 +457,9 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
     <div className="mwg-module-scope space-y-4">
       {/* CABECERA CON LAS 3 PESTAÑAS UNIFICADAS + REFRESCAR */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--token-text-secondary)]">
-          <span className="font-bold text-sm text-[var(--token-text-primary)]">
-            Centro de Control ESD
-          </span>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-white border border-[var(--token-border-subtle)] text-xs">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>
-              Próx. ID:{' '}
-              <strong className="font-mono text-[var(--token-text-primary)]">{nextConsecutiveId}</strong>
-            </span>
-            <span className="text-slate-300">·</span>
-            <span className="tabular-nums">
-              Total: <strong className="text-[var(--token-text-primary)]">{stations.length}</strong>
-            </span>
-          </span>
-        </div>
-
         <div className="flex flex-wrap items-center gap-2">
           <div
-            className="inline-flex flex-wrap items-center bg-[var(--token-surface-subtle)] p-0.5 rounded-[var(--token-radius-md)] border border-[var(--token-border-subtle)]"
+            className="inline-flex flex-wrap items-center bg-white p-1 rounded-xl border border-slate-200 shadow-xs"
             role="tablist"
             aria-label="Modo del Centro de Control"
           >
@@ -467,10 +474,10 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
                 role="tab"
                 aria-selected={activeTab === key}
                 onClick={() => setActiveTab(key)}
-                className={`px-3 py-1 rounded-[var(--token-radius-sm)] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                   activeTab === key
-                    ? 'bg-[var(--token-surface-card)] text-[var(--token-text-primary)] shadow-xs'
-                    : 'text-[var(--token-text-muted)] hover:text-[var(--token-text-primary)]'
+                    ? 'bg-[#0F4C81] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 }`}
               >
                 <BrandIcon name={icon} size={13} />
@@ -491,6 +498,11 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
             </button>
           )}
         </div>
+
+        <span className="text-xs font-medium text-slate-500 tabular-nums">
+          Mostrando <strong className="text-slate-900">{opFilteredStations.length}</strong> de{' '}
+          <strong className="text-slate-900">{stations.length}</strong> estaciones en alcance
+        </span>
       </div>
 
       {/* BARRA SUPERIOR FIJA DE FILTROS INTELIGENTES EN CASCADA + EXPORTACIÓN EJECUTIVA */}
@@ -519,8 +531,8 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
             containerClassName="space-y-4"
             collapsibleKpis
             kpiStorageKey="esd_control_status_kpis_expanded"
-            kpiSectionTitle="Indicadores de Cumplimiento ESD (clic para filtrar activos)"
-            requireSelectionToShowItems
+            kpiSectionTitle="Indicadores de Cumplimiento ESD (clic para filtrar)"
+            hideSearch
             hasExternalFilter={activeSmartFilterCount > 0}
             onClearExternalFilters={resetSmartFilters}
             items={opFilteredStations}
@@ -528,36 +540,9 @@ export const OperationalDashboardView: React.FC<OperationalDashboardViewProps> =
             kpiCards={dashboardKpiCards}
             kpiLabels={KPI_LABELS}
             defaultTitle="Monitoreo Operativo de Estaciones"
-            subtitle="Selecciona una tarjeta o utiliza los filtros superiores para consultar y exportar reportes."
-            searchPlaceholder="Buscar ID, estación, área..."
+            subtitle="Haz clic en una estación para inspeccionar su historial o iniciar una verificación."
+            searchPlaceholder=""
             getSearchableFields={getStationSearchFields}
-            renderHeaderActions={({ visibleItems: exportTargets, activeFilter: activeCard }) => (
-              <AnchoredPopover
-                className="w-72"
-                renderTrigger={(triggerProps) => (
-                  <button
-                    type="button"
-                    {...triggerProps}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0f4c81] hover:bg-[#0c3c66] text-white text-xs font-bold cursor-pointer shadow-xs transition-colors"
-                  >
-                    <BrandIcon name="download" size={13} />
-                    <span>Exportar Reporte</span>
-                    <BrandIcon name="chevronDown" size={11} />
-                  </button>
-                )}
-              >
-                {(close) => (
-                  <ReportExportMenuContent
-                    countLabel={`Exportar (${exportTargets.length} activos)`}
-                    subtitle={activeCard ? KPI_LABELS[activeCard] : smartFilterSummary}
-                    onSelectFormat={(fmt) => {
-                      close();
-                      void handleExportMultiFormat(fmt, exportTargets, activeCard);
-                    }}
-                  />
-                )}
-              </AnchoredPopover>
-            )}
             renderBetweenKpisAndHeader={
               <>
                 {prescriptiveRecommendations.length > 0 && (
