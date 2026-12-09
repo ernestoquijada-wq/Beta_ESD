@@ -178,7 +178,7 @@ export const EmployeeWebAuthModal: React.FC<EmployeeWebAuthModalProps> = ({
       corpEmail.trim() ||
       (provider === 'GOOGLE'
         ? 'nuevo.ingeniero@empresa.com'
-        : 'carlos.mendoza@plexus-esd.com');
+        : 'carlos.mendoza@novatech-ems.com');
     setBusy(true);
     try {
       const res: DualLoginResponseDto = await fetch(`${apiBase}/auth/dual-login`, {
@@ -507,7 +507,7 @@ export const EmployeeWebAuthModal: React.FC<EmployeeWebAuthModalProps> = ({
                     required
                     value={corpEmail}
                     onChange={(e) => setCorpEmail(e.target.value)}
-                    placeholder="Correo de empresa (ej. carlos.mendoza@plexus-esd.com)"
+                    placeholder="Correo de empresa (ej. carlos.mendoza@novatech-ems.com)"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2"
                   />
                   <input

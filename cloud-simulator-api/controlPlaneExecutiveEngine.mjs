@@ -181,7 +181,7 @@ export function ensureControlPlaneExecutiveState(db) {
       {
         order_id: 'ORD-2026-101',
         tenant_id: 'TNT-PLEXUS-01',
-        razon_social: 'Plexus Manufactura Electrónica S.A. de C.V.',
+        razon_social: 'NovaTech Electrónica Industrial S.A. de C.V.',
         pod_code: 'MX-BAJIO',
         source_lead_id: 'LEAD-8801',
         item_id: 'CAT-CAL-STM31',
@@ -200,7 +200,7 @@ export function ensureControlPlaneExecutiveState(db) {
       {
         order_id: 'ORD-2026-102',
         tenant_id: 'TNT-PLEXUS-01',
-        razon_social: 'Plexus Manufactura Electrónica S.A. de C.V.',
+        razon_social: 'NovaTech Electrónica Industrial S.A. de C.V.',
         pod_code: 'MX-BAJIO',
         source_lead_id: null,
         item_id: 'CAT-RTLS-FX9600',

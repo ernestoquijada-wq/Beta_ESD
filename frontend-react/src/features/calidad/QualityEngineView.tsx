@@ -697,9 +697,9 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
                             });
                           }
                         }}
-                        className="px-2 py-0.5 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-mono text-[10px] font-extrabold cursor-pointer"
+                        className="px-2 py-0.5 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] text-[10px] font-bold cursor-pointer"
                       >
-                        Rev/Diff
+                        Historial / Diff
                       </span>
                       <BrandIcon
                         name="chevronRight"
@@ -820,9 +820,9 @@ export const QualityEngineView: React.FC<QualityEngineViewProps> = ({
                           });
                         }
                       }}
-                      className="px-2 py-0.5 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-mono text-[10px] font-extrabold cursor-pointer"
+                      className="px-2 py-0.5 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] text-[10px] font-bold cursor-pointer"
                     >
-                      Rev/Diff
+                      Historial / Diff
                     </span>
                     <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-semibold">
                       Listo en Kiosco

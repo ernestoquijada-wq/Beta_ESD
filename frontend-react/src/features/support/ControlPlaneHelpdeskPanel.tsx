@@ -690,9 +690,9 @@ export const ControlPlaneHelpdeskPanel: React.FC<{
                             fallbackSnapshot: selectedTicket as unknown as Record<string, unknown>,
                           })
                         }
-                        className="px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-mono font-extrabold cursor-pointer"
+                        className="px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-bold cursor-pointer"
                       >
-                        Rev/Diff
+                        Historial / Diff
                       </button>
                       <button
                         type="button"

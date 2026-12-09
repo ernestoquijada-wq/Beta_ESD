@@ -48,7 +48,7 @@ export function ensureRayitoControlPlaneState(db) {
     const nowIso = new Date().toISOString();
     const firstTenant = Object.values(db.tenants || {})[0];
     const tId = firstTenant?.tenant_id || 'TNT-PLEXUS-01';
-    const tName = firstTenant?.razon_social || 'Plexus Manufactura México';
+    const tName = firstTenant?.razon_social || 'NovaTech Electrónica Industrial S.A. de C.V.';
     const tPod = firstTenant?.pod_code || 'MX-BAJIO';
     const tPlan = firstTenant?.entitlements?.plan_codigo || 'PRO_MULTI_SITE';
     db.controlPlane.aiCommercialSignals = [
@@ -89,7 +89,62 @@ export function ensureRayitoControlPlaneState(db) {
     ];
   }
   if (!Array.isArray(db.controlPlane.aiQuotaActivationOrders)) {
-    db.controlPlane.aiQuotaActivationOrders = [];
+    const nowIso = new Date().toISOString();
+    const firstTenant = Object.values(db.tenants || {})[0];
+    const tId = firstTenant?.tenant_id || 'TNT-PLEXUS-01';
+    const tName = firstTenant?.razon_social || 'NovaTech Electrónica Industrial S.A. de C.V.';
+    const tPod = firstTenant?.pod_code || 'MX-BAJIO';
+    const tPlan = firstTenant?.entitlements?.plan_codigo || 'PRO_MULTI_SITE';
+    db.controlPlane.aiQuotaActivationOrders = [
+      {
+        order_id: 'ACT-SEED-101',
+        tenant_id: tId,
+        tenant_name: tName,
+        pod_code: tPod,
+        current_plan_codigo: tPlan,
+        source_signal_id: 'SIG-SEED-CAL01',
+        source_quote_order_id: 'ORD-2026-101',
+        requested_action: 'TOPUP_2500',
+        requested_action_label: 'Paquete Estándar +2,500 Consultas Inteligentes',
+        target_plan_codigo: null,
+        custom_quota_value: null,
+        delta_queries: 2500,
+        status: 'PENDING_SUPPORT',
+        requires_master_approval: false,
+        commercial_notes: 'Ampliación aprobada por cliente previo a auditoría ANSI/ESD S20.20.',
+        requested_by_email: 'sofia.ramirez@esdcloud.io',
+        requested_by_role: 'SAAS_SALES_B2B',
+        resolved_by_email: null,
+        resolved_at: null,
+        resolution_notes: null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+      {
+        order_id: 'ACT-SEED-100',
+        tenant_id: tId,
+        tenant_name: tName,
+        pod_code: tPod,
+        current_plan_codigo: tPlan,
+        source_signal_id: 'SIG-SEED-CON02',
+        source_quote_order_id: 'ORD-2026-102',
+        requested_action: 'TOPUP_500',
+        requested_action_label: 'Paquete Estándar +500 Consultas Inteligentes',
+        target_plan_codigo: null,
+        custom_quota_value: null,
+        delta_queries: 500,
+        status: 'APPLIED',
+        requires_master_approval: false,
+        commercial_notes: 'Activación inicial de soporte normativo para arranque de Línea SMT-01.',
+        requested_by_email: 'sofia.ramirez@esdcloud.io',
+        requested_by_role: 'SAAS_SALES_B2B',
+        resolved_by_email: 'valeria.soto@esdcloud.io',
+        resolved_at: nowIso,
+        resolution_notes: 'Activación aplicada en 1 clic desde Mesa de Soporte.',
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+    ];
   }
   if (!Array.isArray(db.controlPlane.aiActivationNotifications)) {
     db.controlPlane.aiActivationNotifications = [];

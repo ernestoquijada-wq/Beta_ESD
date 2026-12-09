@@ -485,16 +485,16 @@ export function createInitialDatabase() {
       'TNT-PLEXUS-01': {
         tenant_id: 'TNT-PLEXUS-01',
         org_id: 'ORG-PLEXUS-GLOBAL',
-        razon_social: 'Plexus Manufactura Electrónica S.A. de C.V.',
+        razon_social: 'NovaTech Electrónica Industrial S.A. de C.V.',
         brandingTheme: {
           primario: '#1e40af',
           color_primario: '#1e40af',
-          nombre_empresa: 'Plexus EPA Operations',
+          nombre_empresa: 'NovaTech EPA Operations',
           ui: {
             theme_mode: 'light',
             color_primario: '#1e40af',
             report_template_config: {
-              companyName: 'Plexus EPA Operations',
+              companyName: 'NovaTech EPA Operations',
               documentControlCode: 'FOR-ESD-014 Rev. 04',
               headerColorHex: '#0F4C81',
               footerText: 'Documento controlado · Trazabilidad oficial ANSI/ESD S20.20 & ISO 9001',
@@ -1035,8 +1035,8 @@ export function createInitialDatabase() {
         { id_registro: 'CLU-05', periodo_semana: '2026-W48', region_macro: 'LATAM_NORTH', industria_vertical: 'EMS_MEDICAL', tipo_senal: 'KNOWLEDGE_GAP', motor_comercial: 'CONSULTING_SERVICES', tipo_activo: 'STENCIL', norma_referencia: 'ANSI/ESD S20.20', cluster_hash: 'h_51e8', etiqueta_canonica: 'Brecha documental N1 en manejo de stencils SMT y recurrencia de rechazos en auditoría', frecuencia_eventos: 13, conteo_clientes_unicos: 4, metricas_json: { max_rag_score: 0.39, solucion_b2b_sugerida: 'Paquete Consultoría Mejora Continua: Work Instructions SMT + Certificación EPA' } }
       ],
       radarEntries: [
-        { id_radar: 'RAD-01', org_id: 'ORG-PLEXUS-GLOBAL', razon_social: 'Plexus Manufactura Electrónica', tenant_id: 'TNT-PLEXUS-01', id_planta: 'PLT-AZT-01', nombre_planta: 'Planta Azteca · Guadalajara', periodo_corte: '2026-11', total_activos: 5, tasa_rechazo_30d_pct: 18.2, tickets_capa_abiertos: 2, tickets_reincidentes: 1, activos_deriva_critica: 2, copilot_gaps_30d: 1, health_score: 68, sintoma_dominante: 'Deriva en Ionizador SIMCO-03 y tapetes SMT' },
-        { id_radar: 'RAD-02', org_id: 'ORG-PLEXUS-GLOBAL', razon_social: 'Plexus Manufactura Electrónica', tenant_id: 'TNT-PLEXUS-01', id_planta: 'PLT-MYA-02', nombre_planta: 'Planta Maya · Mérida', periodo_corte: '2026-11', total_activos: 1, tasa_rechazo_30d_pct: 0, tickets_capa_abiertos: 0, tickets_reincidentes: 0, activos_deriva_critica: 0, copilot_gaps_30d: 0, health_score: 97, sintoma_dominante: 'Operación Nominal S20.20' }
+        { id_radar: 'RAD-01', org_id: 'ORG-PLEXUS-GLOBAL', razon_social: 'NovaTech Electrónica Industrial', tenant_id: 'TNT-PLEXUS-01', id_planta: 'PLT-AZT-01', nombre_planta: 'Planta Azteca · Guadalajara', periodo_corte: '2026-11', total_activos: 5, tasa_rechazo_30d_pct: 18.2, tickets_capa_abiertos: 2, tickets_reincidentes: 1, activos_deriva_critica: 2, copilot_gaps_30d: 1, health_score: 68, sintoma_dominante: 'Deriva en Ionizador SIMCO-03 y tapetes SMT' },
+        { id_radar: 'RAD-02', org_id: 'ORG-PLEXUS-GLOBAL', razon_social: 'NovaTech Electrónica Industrial', tenant_id: 'TNT-PLEXUS-01', id_planta: 'PLT-MYA-02', nombre_planta: 'Planta Maya · Mérida', periodo_corte: '2026-11', total_activos: 1, tasa_rechazo_30d_pct: 0, tickets_capa_abiertos: 0, tickets_reincidentes: 0, activos_deriva_critica: 0, copilot_gaps_30d: 0, health_score: 97, sintoma_dominante: 'Operación Nominal S20.20' }
       ],
       solutionsCatalog: [
         { id_solucion: 'SOL-MAT-CLEAN-01', categoria: 'PROTOCOLO_LIMPIEZA', titulo_prescriptivo: 'Kit Limpiador Disipativo Certificado + Auditoría de Residuos', resumen_tecnico: 'Restaura la conductividad superficial entre 10^6 y 10^8 Ω sin silicona ni IPA.', mensaje_plantilla: 'Recomendado ante deriva log10 positiva en tapetes de trabajo.', sku_o_servicio_ref: 'ESD-CLN-ACL300', precio_referencia_usd: 290, accion_cta_json: { tipo: 'COTIZACION_B2B', label: 'Solicitar Kit Certificado' }, trigger_rules_json: { tipo_activo: 'TAPETE_DISIPATIVO', min_fallas_30d: 2 }, trigger_pattern_text: 'tapete disipativo deriva resistencia alta suciedad flux', similitud_minima: 0.78, prioridad_ranking: 10, activo: true },

@@ -336,10 +336,10 @@ function issueJwtForPersona(persona, tenant) {
     aud: 'esd-control-react-spa-client',
     idp: persona.idp || 'MICROSOFT_ENTRA_OIDC',
     auth_protocol: 'OIDC_PKCE',
-    federated_domain: persona.email.split('@')[1] || 'plexus-esd.com',
+    federated_domain: persona.email.split('@')[1] || 'novatech-ems.com',
     'custom:plane': roleDef.plane,
     'custom:org_id': persona.org_id || tenant?.org_id || 'ORG-DEFAULT',
-    'custom:tenant_id': persona.tenant_id || tenant?.tenant_id || 'TNT-PLEXUS-01',
+    'custom:tenant_id': persona.tenant_id || tenant?.tenant_id || 'TNT-NOVATECH-01',
     'custom:rol_asignado': roleDef.rol,
     'custom:id_planta': persona.id_planta || 'GLOBAL',
     'custom:allowed_sites': persona.id_planta === 'GLOBAL' ? ['GLOBAL'] : [persona.id_planta],
@@ -578,7 +578,8 @@ const TENANT_PLANE_DATA_OPS = new Set([
 
 async function handleRpcOperation(db, operation, args, ctx) {
   const { tenant, session } = ctx;
-  const tenantId = tenant?.tenant_id || session?.tenant_id || 'TNT-PLEXUS-01';
+  const firstTenantId = Object.keys(db.tenants || {})[0] || 'TNT-NOVATECH-01';
+  const tenantId = tenant?.tenant_id || session?.tenant_id || firstTenantId;
   const siteScope = args[0]?.id_planta || session.id_planta;
 
   if (TENANT_PLANE_DATA_OPS.has(operation)) {
@@ -3698,7 +3699,7 @@ async function handleRpcOperation(db, operation, args, ctx) {
     case 'recordEntityRevision': {
       const payload = args[0] || {};
       const rec = appendEntityRevision(db, {
-        tenant_id: tenant?.tenant_id || 'TNT-PLEXUS-01',
+        tenant_id: tenant?.tenant_id || Object.keys(db.tenants || {})[0] || 'TNT-NOVATECH-01',
         entity_type: payload.entity_type,
         entity_id: payload.entity_id,
         entity_label: payload.entity_label,

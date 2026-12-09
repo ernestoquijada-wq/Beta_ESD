@@ -635,9 +635,9 @@ export const NoCodeOrchestratorStudioView: React.FC<{
                           fallbackSnapshot: draft as unknown as Record<string, unknown>,
                         })
                       }
-                      className="px-1.5 py-0.5 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-mono text-[9px] font-extrabold cursor-pointer"
+                      className="px-1.5 py-0.5 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] text-[9px] font-bold cursor-pointer"
                     >
-                      Rev/Diff
+                      Historial / Diff
                     </button>
                   )}
                   <button

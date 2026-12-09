@@ -904,7 +904,7 @@ const WorkspaceScreen: React.FC<{
               <div>
                 <h2 className="text-base font-extrabold text-slate-900">Oportunidades Comerciales y Radar IA</h2>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  Señales estructuradas de Rayito ⚡ (Zero-Prompt-Leak) y necesidades originadas en fallas recurrentes de planta.
+                  Señales estructuradas de Rayito ⚡ (privacidad Zero-PII verificada) y necesidades originadas en fallas recurrentes de planta.
                 </p>
               </div>
               <div className="flex gap-1.5 bg-slate-100 p-1 rounded-lg">
@@ -977,7 +977,7 @@ const WorkspaceScreen: React.FC<{
       }
 
       if (effectiveExecView === 'cp_orders') {
-        return <CustomerOrdersPipelineView />;
+        return <CustomerOrdersPipelineView onNavigateSupport={() => setActiveNavId('cp_support_inbox')} />;
       }
 
       if (effectiveExecView === 'cp_support_inbox') {

@@ -1027,9 +1027,9 @@ export const MasterCatalogSuppliersView: React.FC<{
                               fallbackSnapshot: selectedCatalogItem as unknown as Record<string, unknown>,
                             })
                           }
-                          className="px-2 py-0.5 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-mono text-[10px] font-extrabold cursor-pointer"
+                          className="px-2 py-0.5 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] text-[10px] font-bold cursor-pointer"
                         >
-                          Rev/Diff
+                          Historial / Diff
                         </button>
                       </div>
                       <div className="font-extrabold text-slate-900">

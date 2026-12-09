@@ -405,7 +405,7 @@ export function ensureOla5Sprint3State(db) {
       {
         id_ticket_soporte: 'SUP-2026-001',
         tenant_id: 'TNT-PLEXUS-01',
-        razon_social: 'Plexus Manufactura Electrónica S.A. de C.V.',
+        razon_social: 'NovaTech Electrónica Industrial S.A. de C.V.',
         pod_code: 'MX-BAJIO',
         plan_codigo: 'ENTERPRISE_AI',
         created_by_email: 'carlos.mendoza@plexus-esd.com',

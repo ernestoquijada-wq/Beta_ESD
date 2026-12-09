@@ -280,7 +280,7 @@ export const AuditTrailPanel: React.FC = () => {
 
 export const BrandingIdentityPanel: React.FC = () => {
   const { repositories, brandColor, setBrandColor, themeMode, setThemeMode, revalidateWorkspace } = useEnterpriseContext();
-  const [companyName, setCompanyName] = useState('Plexus EPA Operations');
+  const [companyName, setCompanyName] = useState('NovaTech EPA Operations');
   const [color, setColor] = useState(brandColor || '#1e40af');
   const [saving, setSaving] = useState(false);
 

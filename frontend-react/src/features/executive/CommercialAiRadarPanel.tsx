@@ -217,7 +217,7 @@ export const CommercialAiRadarPanel: React.FC<CommercialAiRadarPanelProps> = ({
                 ⚡ Radar de Oportunidades IA (Señales Estructuradas de Rayito)
               </h3>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Zero-Prompt-Leak · Sin texto crudo ni PII
+                Privacidad Zero-PII verificada · Sin texto de chat
               </span>
             </div>
             <p className="text-xs text-slate-600 mt-0.5">

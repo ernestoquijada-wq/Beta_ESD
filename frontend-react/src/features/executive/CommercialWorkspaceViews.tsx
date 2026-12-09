@@ -459,14 +459,14 @@ export const OnboardingAccountsView: React.FC = () => {
                             fallbackSnapshot: acc as unknown as Record<string, unknown>,
                           })
                         }
-                        className="px-2 py-0.5 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-mono text-[10px] font-extrabold cursor-pointer"
+                        className="px-2 py-0.5 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] text-[10px] font-bold cursor-pointer"
                       >
-                        Rev/Diff
+                        Historial / Diff
                       </button>
                     </div>
                     <p className="text-xs text-slate-500 mt-0.5">
                       Admin: <span className="font-semibold text-slate-700">{acc.admin_email}</span> ·{' '}
-                      {acc.total_plantas} planta(s) · {acc.total_activos} estación(es) · MRR:{' '}
+                      {acc.total_plantas} planta(s) · {acc.total_activos} estación(es) · Ingreso Mensual (MRR):{' '}
                       <span className="font-bold text-slate-900">{formatUsd(acc.mrr_usd_estimado)}</span>
                       {acc.trial_ends_at && acc.estado_suscripcion === 'TRIAL' && (
                         <> · Fin prueba: {acc.trial_ends_at.slice(0, 10)}</>
@@ -581,7 +581,13 @@ export const OnboardingAccountsView: React.FC = () => {
  * Decisión 2 del PO: La columna de margen estimado se renderiza EXCLUSIVAMENTE
  * cuando `canViewMargins === true` (`SAAS_OWNER`).
  */
-export const CustomerOrdersPipelineView: React.FC = () => {
+export interface CustomerOrdersPipelineViewProps {
+  onNavigateSupport?: () => void;
+}
+
+export const CustomerOrdersPipelineView: React.FC<CustomerOrdersPipelineViewProps> = ({
+  onNavigateSupport,
+}) => {
   const { repositories } = useEnterpriseContext();
   const [orders, setOrders] = useState<SaasCustomerOrderDto[]>([]);
   const [canViewMargins, setCanViewMargins] = useState(false);
@@ -589,6 +595,8 @@ export const CustomerOrdersPipelineView: React.FC = () => {
   const [catalog, setCatalog] = useState<SaasCommercialCatalogItemDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [sendingSupportOrderId, setSendingSupportOrderId] = useState<string | null>(null);
+  const [sentToSupportIds, setSentToSupportIds] = useState<Record<string, string>>({});
 
   // Form nueva cotización / pedido
   const [selectedTenantId, setSelectedTenantId] = useState('');
@@ -775,6 +783,33 @@ export const CustomerOrdersPipelineView: React.FC = () => {
     }
   };
 
+  const handleSendOrderToSupport = async (ord: SaasCustomerOrderDto) => {
+    if (!repositories.executive.createAiQuotaActivationOrder) {
+      onNavigateSupport?.();
+      return;
+    }
+    setSendingSupportOrderId(ord.order_id);
+    try {
+      const res = await repositories.executive.createAiQuotaActivationOrder({
+        tenant_id: ord.tenant_id,
+        source_signal_id: ord.source_lead_id?.startsWith('SIG-') ? ord.source_lead_id : null,
+        source_quote_order_id: ord.order_id,
+        requested_action: 'TOPUP_2500',
+        commercial_notes: `Activación vinculada a pedido ${ord.order_id} (${ord.item_nombre || ord.item_id}).`,
+      });
+      if (res?.success && res.order) {
+        setSentToSupportIds((prev) => ({ ...prev, [ord.order_id]: res.order!.order_id }));
+        toast.success(`Orden ${res.order.order_id} enviada a Mesa de Soporte`, {
+          description: `Trazabilidad completa lista para ${ord.razon_social} (1 clic en Soporte).`,
+        });
+      } else {
+        toast.error(res?.error || 'No se pudo enviar la orden a Mesa de Soporte.');
+      }
+    } finally {
+      setSendingSupportOrderId(null);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <Card className="p-4">
@@ -812,7 +847,7 @@ export const CustomerOrdersPipelineView: React.FC = () => {
         onSearchChange={setOrderSearch}
         searchPlaceholder="Buscar folio, cliente, SKU o nota..."
         facets={[
-          { key: 'pod', label: 'Región / Pod', value: orderFacets.pod, options: buildDynamicFacetOptions(orders.map((o) => o.pod_code)) },
+          { key: 'pod', label: 'Región', value: orderFacets.pod, options: buildDynamicFacetOptions(orders.map((o) => o.pod_code)) },
           { key: 'cliente', label: 'Empresa Cliente', value: orderFacets.cliente, options: buildDynamicFacetOptions(orders.map((o) => o.razon_social)) },
           { key: 'proveedor', label: 'Proveedor', value: orderFacets.proveedor, options: buildDynamicFacetOptions(orders.map((o) => o.supplier_nombre || 'Directo Plataforma')) },
           { key: 'estado', label: 'Etapa Comercial', value: orderFacets.estado, options: buildDynamicFacetOptions([...ORDER_STATUS_OPTIONS.map((s) => s.value), ...orders.map((o) => o.estado_pedido)]) },
@@ -933,9 +968,9 @@ export const CustomerOrdersPipelineView: React.FC = () => {
                           fallbackSnapshot: ord as unknown as Record<string, unknown>,
                         })
                       }
-                      className="mt-1 px-1.5 py-0.5 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] font-mono text-[9px] font-extrabold cursor-pointer"
+                      className="mt-1 px-1.5 py-0.5 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0F4C81] text-[9px] font-bold cursor-pointer"
                     >
-                      Rev/Diff
+                      Historial / Diff
                     </button>
                   </td>
                   <td className="py-2.5 pr-3">
@@ -944,8 +979,18 @@ export const CustomerOrdersPipelineView: React.FC = () => {
                   </td>
                   <td className="py-2.5 pr-3">
                     <div className="font-semibold text-slate-800">{ord.item_nombre || ord.item_id}</div>
+                    {ord.source_lead_id && (
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-bold">
+                          {ord.source_lead_id.startsWith('SIG-')
+                            ? `⚡ Señal IA ${ord.source_lead_id} → Cotización`
+                            : `Hallazgo Planta ${ord.source_lead_id} → Cotización`}
+                          {sentToSupportIds[ord.order_id] ? ` → Soporte (${sentToSupportIds[ord.order_id]})` : ''}
+                        </span>
+                      </div>
+                    )}
                     {ord.notas_comerciales && (
-                      <div className="text-[11px] text-slate-500 max-w-[260px] truncate">{ord.notas_comerciales}</div>
+                      <div className="text-[11px] text-slate-500 max-w-[280px] truncate mt-0.5">{ord.notas_comerciales}</div>
                     )}
                   </td>
                   <td className="py-2.5 pr-3 text-slate-600">{ord.supplier_nombre || 'Directo Plataforma'}</td>
@@ -958,7 +1003,7 @@ export const CustomerOrdersPipelineView: React.FC = () => {
                       {typeof ord.margen_estimado === 'number' ? formatUsd(ord.margen_estimado) : '—'}
                     </td>
                   )}
-                  <td className="py-2.5 min-w-[170px]">
+                  <td className="py-2.5 min-w-[190px] space-y-1.5">
                     <EnterpriseSelect
                       value={ord.estado_pedido}
                       onChange={(next) => handleStatusChange(ord.order_id, next as SaasOrderStatus)}
@@ -966,6 +1011,28 @@ export const CustomerOrdersPipelineView: React.FC = () => {
                       size="xs"
                       searchable={false}
                     />
+                    <div className="flex items-center gap-1.5">
+                      {sentToSupportIds[ord.order_id] ? (
+                        <button
+                          type="button"
+                          onClick={() => onNavigateSupport?.()}
+                          className="px-2 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-bold hover:bg-emerald-100 cursor-pointer"
+                        >
+                          Ver en Soporte →
+                        </button>
+                      ) : (
+                        ord.estado_pedido !== 'CANCELADO' && (
+                          <button
+                            type="button"
+                            disabled={sendingSupportOrderId === ord.order_id}
+                            onClick={() => handleSendOrderToSupport(ord)}
+                            className="px-2 py-0.5 rounded border border-indigo-200 bg-indigo-50 text-indigo-700 text-[10px] font-bold hover:bg-indigo-100 disabled:opacity-50 cursor-pointer"
+                          >
+                            {sendingSupportOrderId === ord.order_id ? 'Enviando...' : 'Enviar a Soporte →'}
+                          </button>
+                        )
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

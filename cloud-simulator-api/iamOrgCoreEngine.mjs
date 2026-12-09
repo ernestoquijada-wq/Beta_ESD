@@ -668,6 +668,15 @@ export function ensureTenantIamOrgState(db) {
       dirty = true;
     } else {
       for (const sch of tenant.groupAuditSchedules) {
+        if (!sch.nombre || /\bundefined\b/i.test(String(sch.nombre))) {
+          const team = (tenant.workTeams || []).find((t) => t.team_id === sch.work_team_id);
+          const shift = (tenant.turnos || []).find((s) => s.id_turno === sch.shift_id);
+          const suffix = shift
+            ? `${shift.codigo_turno} ${shift.nombre_turno}`
+            : team?.nombre || 'Calidad ESD';
+          sch.nombre = `Verificación Técnica Rotativa · ${suffix}`;
+          dirty = true;
+        }
         if (!sch.deadline_mode) {
           sch.deadline_mode = sch.plan_type === 'AUDITORIA' ? 'DURATION_FROM_START' : 'END_OF_SHIFT';
           sch.deadline_duration_value = sch.plan_type === 'AUDITORIA' ? 3 : 4;
