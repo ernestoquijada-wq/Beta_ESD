@@ -1,12 +1,12 @@
 /**
  * ============================================================================
- * ESD Control — Director de Escena Playwright (1920x1080 HD Sincronizado)
+ * ESD Control — Director de Escena Playwright v2 (Micro-Paso Sincronizado)
  * ============================================================================
- * Controla:
- *  - Detección automática de Chrome/Edge local (sin descargas pesadas)
- *  - Puntero visual suave y efecto de halo al hacer clic
- *  - Sincronización exacta con la duración real del audio de cada escena
- *  - Cambio limpio de persona/rol vía API + JWT (cero UI de QA en cámara)
+ * Mejoras v2:
+ *  - Cursor orgánico con movimiento suave, halo de clic y resaltado sutil del campo activo
+ *  - Escritura carácter por carácter (`typeHuman`) visible en cámara
+ *  - Scroll suave cinematográfico (`smoothScroll`)
+ *  - Sincronización exacta micro-paso (4–8s) con duración real de voz `es-MX-JorgeNeural`
  */
 import fs from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -62,11 +62,19 @@ export class StageDirector {
       style.id = 'esd-demo-cursor-style';
       style.textContent = `
         #esd-demo-cursor {
-          position: fixed; left: 960px; top: 540px; width: 22px; height: 22px;
-          border-radius: 999px; background: rgba(15, 76, 129, 0.22);
+          position: fixed; left: 960px; top: 540px; width: 20px; height: 20px;
+          border-radius: 999px; background: rgba(15, 76, 129, 0.2);
           border: 2.5px solid #0F4C81; pointer-events: none; z-index: 999999;
-          transform: translate(-50%, -50%); transition: left 0.28s cubic-bezier(.2,.8,.2,1), top 0.28s cubic-bezier(.2,.8,.2,1);
-          box-shadow: 0 2px 10px rgba(15,76,129,0.35);
+          transform: translate(-50%, -50%);
+          transition: left 0.32s cubic-bezier(.22,1,.36,1), top 0.32s cubic-bezier(.22,1,.36,1);
+          box-shadow: 0 2px 12px rgba(15,76,129,0.35);
+        }
+        #esd-demo-highlight {
+          position: fixed; pointer-events: none; z-index: 999990;
+          border-radius: 12px; border: 2.5px solid #0284c7;
+          background: rgba(2, 132, 199, 0.06);
+          box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.22);
+          transition: all 0.25s ease; opacity: 0;
         }
         .esd-demo-ripple {
           position: fixed; width: 16px; height: 16px; border-radius: 999px;
@@ -75,19 +83,22 @@ export class StageDirector {
           animation: esdDemoRipple 0.55s ease-out forwards;
         }
         @keyframes esdDemoRipple {
-          to { transform: translate(-50%, -50%) scale(3.2); opacity: 0; }
+          to { transform: translate(-50%, -50%) scale(3.1); opacity: 0; }
         }
       `;
       document.head.appendChild(style);
-      const el = document.createElement('div');
-      el.id = 'esd-demo-cursor';
-      document.body.appendChild(el);
+      const cursor = document.createElement('div');
+      cursor.id = 'esd-demo-cursor';
+      document.body.appendChild(cursor);
+      const hl = document.createElement('div');
+      hl.id = 'esd-demo-highlight';
+      document.body.appendChild(hl);
     });
   }
 
-  async moveTo(x, y, waitMs = 300) {
+  async moveTo(x, y, waitMs = 280) {
     this.cursorPos = { x, y };
-    await this.page.mouse.move(x, y, { steps: 10 });
+    await this.page.mouse.move(x, y, { steps: 12 });
     await this.page
       .evaluate(
         ({ cx, cy }) => {
@@ -119,32 +130,107 @@ export class StageDirector {
       .catch(() => {});
   }
 
-  async clickLocator(locator, pauseAfterMs = 550) {
-    await locator.first().waitFor({ state: 'visible', timeout: 10000 });
-    await locator.first().scrollIntoViewIfNeeded().catch(() => {});
-    const box = await locator.first().boundingBox();
-    if (box) {
+  async highlightLocator(locator, holdMs = 900) {
+    try {
+      const target = locator.first();
+      if ((await target.count()) === 0) return false;
+      await target.scrollIntoViewIfNeeded().catch(() => {});
+      const box = await target.boundingBox();
+      if (!box) return false;
       const cx = Math.round(box.x + box.width / 2);
       const cy = Math.round(box.y + box.height / 2);
-      await this.moveTo(cx, cy, 260);
-      await this.rippleAt(cx, cy);
-    }
-    await locator.first().click({ timeout: 8000 });
-    if (pauseAfterMs > 0) await this.page.waitForTimeout(pauseAfterMs);
-  }
-
-  async safeClick(locator, pauseAfterMs = 500) {
-    try {
-      const count = await locator.count();
-      if (count === 0) return false;
-      await this.clickLocator(locator, pauseAfterMs);
+      await this.moveTo(cx, cy, 240);
+      await this.page.evaluate((b) => {
+        const hl = document.getElementById('esd-demo-highlight');
+        if (!hl) return;
+        hl.style.left = `${Math.max(4, b.x - 5)}px`;
+        hl.style.top = `${Math.max(4, b.y - 5)}px`;
+        hl.style.width = `${b.width + 10}px`;
+        hl.style.height = `${b.height + 10}px`;
+        hl.style.opacity = '1';
+      }, box);
+      if (holdMs > 0) await this.page.waitForTimeout(holdMs);
+      await this.clearHighlight();
       return true;
     } catch {
       return false;
     }
   }
 
-  async clickSidebar(labelText, pauseAfterMs = 800) {
+  async clearHighlight() {
+    await this.page
+      .evaluate(() => {
+        const hl = document.getElementById('esd-demo-highlight');
+        if (hl) hl.style.opacity = '0';
+      })
+      .catch(() => {});
+  }
+
+  async clickLocator(locator, pauseAfterMs = 450) {
+    const target = locator.first();
+    await target.waitFor({ state: 'visible', timeout: 10000 });
+    await target.scrollIntoViewIfNeeded().catch(() => {});
+    const box = await target.boundingBox();
+    if (box) {
+      const cx = Math.round(box.x + box.width / 2);
+      const cy = Math.round(box.y + box.height / 2);
+      await this.page.evaluate((b) => {
+        const hl = document.getElementById('esd-demo-highlight');
+        if (!hl) return;
+        hl.style.left = `${Math.max(4, b.x - 4)}px`;
+        hl.style.top = `${Math.max(4, b.y - 4)}px`;
+        hl.style.width = `${b.width + 8}px`;
+        hl.style.height = `${b.height + 8}px`;
+        hl.style.opacity = '1';
+      }, box).catch(() => {});
+      await this.moveTo(cx, cy, 250);
+      await this.rippleAt(cx, cy);
+    }
+    await target.click({ timeout: 8000 });
+    await this.clearHighlight();
+    if (pauseAfterMs > 0) await this.page.waitForTimeout(pauseAfterMs);
+  }
+
+  async safeClick(locator, pauseAfterMs = 450) {
+    try {
+      if ((await locator.count()) === 0) return false;
+      await this.clickLocator(locator, pauseAfterMs);
+      return true;
+    } catch {
+      await this.clearHighlight();
+      return false;
+    }
+  }
+
+  async typeHuman(locator, text, charDelayMs = 65) {
+    try {
+      const target = locator.first();
+      if ((await target.count()) === 0) return false;
+      await this.clickLocator(target, 150);
+      await target.fill('');
+      await target.type(String(text), { delay: charDelayMs });
+      await this.page.waitForTimeout(220);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async smoothScroll(deltaY, waitMs = 650) {
+    await this.page.evaluate((dy) => {
+      window.scrollBy({ top: dy, behavior: 'smooth' });
+    }, deltaY).catch(() => {});
+    if (waitMs > 0) await this.page.waitForTimeout(waitMs);
+  }
+
+  async smoothScrollTop(waitMs = 500) {
+    await this.page.evaluate(() => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }).catch(() => {});
+    if (waitMs > 0) await this.page.waitForTimeout(waitMs);
+  }
+
+  async clickSidebar(labelText, pauseAfterMs = 650) {
     const navBtn = this.page
       .locator('aside button, nav button')
       .filter({ hasText: labelText })
@@ -154,7 +240,7 @@ export class StageDirector {
       const fallback = this.page.getByRole('button', { name: new RegExp(labelText, 'i') }).first();
       await this.safeClick(fallback, pauseAfterMs);
     }
-    await this.page.waitForTimeout(300);
+    await this.page.waitForTimeout(250);
   }
 
   async switchPersonaSession({ email, tenantId = 'TNT-ELECTRO-01', openUrl = APP_URL }) {
@@ -171,28 +257,32 @@ export class StageDirector {
     await this.page.goto(openUrl, { waitUntil: 'domcontentloaded' });
     await this.page.evaluate((sess) => {
       sessionStorage.clear();
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('ESD_INIT_PAYLOAD_')) localStorage.removeItem(k);
+      }
       sessionStorage.setItem(
         'ESD_CORPORATE_JWT_SESSION',
         JSON.stringify({ jwtToken: sess.jwt_token, jwtClaims: sess.jwt_claims })
       );
     }, res.session);
     await this.page.reload({ waitUntil: 'networkidle' });
-    await this.page.waitForTimeout(900);
+    await this.page.waitForTimeout(750);
     await this.installCursorOverlay();
   }
 
   /**
-   * Ejecuta una escena sincronizada con su audio real:
+   * Ejecuta una micro-escena sincronizada con su audio real:
    *  - Registra startMs exacto respecto al inicio del video del capítulo
-   *  - Ejecuta la coreografía UI (actionFn)
-   *  - Espera exactamente el tiempo restante para que el audio termine completo + respiro (450ms)
+   *  - Ejecuta la acción UI real correspondiente a esa frase
+   *  - Espera exactamente lo necesario para completar el audio + respiro natural (260ms)
    */
   async runScene(sceneId, actionFn) {
     const audio = this.sceneAudioMap.get(sceneId);
     if (!audio) throw new Error(`No existe audio pre-generado para escena ${sceneId}`);
 
     const startMs = this.nowOffsetMs();
-    const targetEndMs = startMs + audio.durationMs + 450;
+    const targetEndMs = startMs + audio.durationMs + 260;
 
     if (typeof actionFn === 'function') {
       await actionFn(this, audio.durationMs);

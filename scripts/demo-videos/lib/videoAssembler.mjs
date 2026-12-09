@@ -1,11 +1,11 @@
 /**
  * ============================================================================
- * ESD Control — Ensamblador de Video HD 1080p (FFmpeg Portable + SRT + Burn-in)
+ * ESD Control — Ensamblador de Video HD 1080p v2 (FFmpeg xfade + acrossfade)
  * ============================================================================
- * Genera para cada capítulo y para la película maestra:
- *   1) .mp4 HD 1920x1080 limpio (H.264 + AAC 192k)
- *   2) .srt sincronizado al milisegundo
- *   3) _subtitled.mp4 con subtítulos incrustados (burned-in) estilo broadcast
+ * Genera para cada capítulo y para la Película Maestra Continua:
+ *   1) .mp4 HD 1920x1080 limpio con fades suaves (H.264 + AAC 192k)
+ *   2) .srt sincronizado al milisegundo (compensando exacto el crossfade)
+ *   3) _subtitled.mp4 con subtítulos incrustados (burned-in) discretos y nítidos
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,14 +16,17 @@ import { buildSrtFromTimeline, probeDurationMs } from './ttsGenerator.mjs';
 
 const execFileAsync = promisify(execFile);
 
+const SUBTITLE_STYLE =
+  'FontName=Segoe UI,FontSize=12,Bold=0,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BackColour=&HC8081224,BorderStyle=4,Outline=0.5,Shadow=0,Alignment=2,MarginV=16,MarginL=64,MarginR=64';
+
 async function runFfmpeg(args, cwd) {
   try {
     await execFileAsync(ffmpegStatic, args, {
       cwd,
-      maxBuffer: 20 * 1024 * 1024,
+      maxBuffer: 25 * 1024 * 1024,
     });
   } catch (err) {
-    const stderr = err?.stderr ? String(err.stderr).slice(-1200) : String(err?.message || err);
+    const stderr = err?.stderr ? String(err.stderr).slice(-1400) : String(err?.message || err);
     throw new Error(`FFmpeg falló:\n${stderr}`);
   }
 }
@@ -39,11 +42,16 @@ export async function assembleChapterVideo({
   const srtFile = path.join(outputDir, `${slug}.srt`);
   const burnedMp4 = path.join(outputDir, `${slug}_subtitled.mp4`);
 
-  // 1) Generar archivo .srt sincronizado
+  // 1) Generar .srt sincronizado
   const srtContent = buildSrtFromTimeline(timeline);
   fs.writeFileSync(srtFile, srtContent, 'utf8');
 
-  // 2) Construir pista de audio sincronizada con adelay por cada escena
+  // Estimar duración total para fade-out visual limpio
+  const lastEndMs = timeline.length > 0 ? timeline[timeline.length - 1].sceneEndMs : 3000;
+  const rawDurMs = await probeDurationMs(rawWebmPath).catch(() => lastEndMs + 500);
+  const fadeOutStartSec = Math.max(0.5, (Math.min(rawDurMs, lastEndMs + 500) - 380) / 1000).toFixed(3);
+
+  // 2) Construir pista de audio sincronizada con adelay por cada micro-escena
   const args = ['-y', '-i', rawWebmPath];
   const filterParts = [];
   const mixInputs = [];
@@ -66,8 +74,10 @@ export async function assembleChapterVideo({
     );
   }
 
-  // Asegurar video 1920x1080 30fps limpio
-  filterParts.push('[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p[vout]');
+  // Video 1920x1080 30fps con fade-in y fade-out suaves
+  filterParts.push(
+    `[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=${fadeOutStartSec}:d=0.35[vout]`
+  );
 
   args.push(
     '-filter_complex', filterParts.join(';'),
@@ -87,16 +97,12 @@ export async function assembleChapterVideo({
 
   await runFfmpeg(args, outputDir);
 
-  // 3) Renderizar versión con subtítulos incrustados (burned-in) para LinkedIn/WhatsApp
-  const srtBasename = path.basename(srtFile);
-  const subtitleStyle =
-    'FontName=Segoe UI,FontSize=12,Bold=0,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BackColour=&HC8081224,BorderStyle=4,Outline=0.5,Shadow=0,Alignment=2,MarginV=16,MarginL=64,MarginR=64';
-
+  // 3) Renderizar versión con subtítulos incrustados (burned-in)
   await runFfmpeg(
     [
       '-y',
       '-i', path.basename(cleanMp4),
-      '-vf', `subtitles=${srtBasename}:force_style='${subtitleStyle}'`,
+      '-vf', `subtitles=${path.basename(srtFile)}:force_style='${SUBTITLE_STYLE}'`,
       '-c:v', 'libx264',
       '-preset', 'medium',
       '-crf', '20',
@@ -112,16 +118,18 @@ export async function assembleChapterVideo({
   return { cleanMp4, srtFile, burnedMp4, durationMs };
 }
 
-export async function assembleMasterMovie({ chapterResults, outputDir }) {
+export async function assembleMasterMovie({ chapterResults, outputDir, crossfadeSec = 0.6 }) {
   fs.mkdirSync(outputDir, { recursive: true });
   const masterMp4 = path.join(outputDir, 'ESD_Control_Master_1080p.mp4');
   const masterSrt = path.join(outputDir, 'ESD_Control_Master_1080p.srt');
   const masterBurnedMp4 = path.join(outputDir, 'ESD_Control_Master_1080p_subtitled.mp4');
 
-  // 1) Recalcular línea de tiempo acumulada exacta para SRT Maestro
+  const fadeMs = chapterResults.length > 1 ? Math.round(crossfadeSec * 1000) : 0;
+
+  // 1) Recalcular línea de tiempo acumulada exacta compensando cada disolvencia xfade
   let runningOffsetMs = 0;
   const combinedTimeline = [];
-  for (const ch of chapterResults) {
+  chapterResults.forEach((ch, idx) => {
     for (const entry of ch.timeline) {
       combinedTimeline.push({
         ...entry,
@@ -129,45 +137,70 @@ export async function assembleMasterMovie({ chapterResults, outputDir }) {
         endMs: runningOffsetMs + entry.endMs,
       });
     }
-    runningOffsetMs += ch.durationMs;
-  }
+    runningOffsetMs += ch.durationMs - (idx < chapterResults.length - 1 ? fadeMs : 0);
+  });
   fs.writeFileSync(masterSrt, buildSrtFromTimeline(combinedTimeline), 'utf8');
 
-  // 2) Concatenar todos los capítulos con filtro concat (audio+video perfectamente alineados)
+  // 2) Ensamblar con xfade (disolvencia de video) + acrossfade (disolvencia de audio)
   const args = ['-y'];
-  const streamRefs = [];
-  chapterResults.forEach((ch, idx) => {
+  chapterResults.forEach((ch) => {
     args.push('-i', ch.cleanMp4);
-    streamRefs.push(`[${idx}:v][${idx}:a]`);
   });
 
-  args.push(
-    '-filter_complex', `${streamRefs.join('')}concat=n=${chapterResults.length}:v=1:a=1[v][a]`,
-    '-map', '[v]',
-    '-map', '[a]',
-    '-c:v', 'libx264',
-    '-preset', 'medium',
-    '-crf', '20',
-    '-pix_fmt', 'yuv420p',
-    '-r', '30',
-    '-c:a', 'aac',
-    '-b:a', '192k',
-    '-ar', '48000',
-    '-movflags', '+faststart',
-    masterMp4
-  );
+  if (chapterResults.length === 1) {
+    args.push('-c', 'copy', masterMp4);
+  } else {
+    const filterParts = [];
+    // Normalizar timebase / fps en cada entrada antes de xfade
+    chapterResults.forEach((_, i) => {
+      filterParts.push(`[${i}:v]fps=30,format=yuv420p,settb=AVTB,setpts=PTS-STARTPTS[v${i}]`);
+      filterParts.push(`[${i}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS[a${i}]`);
+    });
+
+    let prevV = 'v0';
+    let prevA = 'a0';
+    let accSec = chapterResults[0].durationMs / 1000;
+
+    for (let i = 1; i < chapterResults.length; i++) {
+      const offsetSec = Math.max(0.2, accSec - crossfadeSec).toFixed(3);
+      const nextV = i === chapterResults.length - 1 ? 'vfinal' : `vx${i}`;
+      const nextA = i === chapterResults.length - 1 ? 'afinal' : `ax${i}`;
+      filterParts.push(
+        `[${prevV}][v${i}]xfade=transition=fade:duration=${crossfadeSec.toFixed(2)}:offset=${offsetSec}[${nextV}]`
+      );
+      filterParts.push(
+        `[${prevA}][a${i}]acrossfade=d=${crossfadeSec.toFixed(2)}:c1=tri:c2=tri[${nextA}]`
+      );
+      prevV = nextV;
+      prevA = nextA;
+      accSec = accSec + chapterResults[i].durationMs / 1000 - crossfadeSec;
+    }
+
+    args.push(
+      '-filter_complex', filterParts.join(';'),
+      '-map', '[vfinal]',
+      '-map', '[afinal]',
+      '-c:v', 'libx264',
+      '-preset', 'medium',
+      '-crf', '20',
+      '-pix_fmt', 'yuv420p',
+      '-r', '30',
+      '-c:a', 'aac',
+      '-b:a', '192k',
+      '-ar', '48000',
+      '-movflags', '+faststart',
+      masterMp4
+    );
+  }
 
   await runFfmpeg(args, outputDir);
 
   // 3) Renderizar Película Maestra con subtítulos incrustados (burned-in)
-  const subtitleStyle =
-    'FontName=Segoe UI,FontSize=12,Bold=0,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BackColour=&HC8081224,BorderStyle=4,Outline=0.5,Shadow=0,Alignment=2,MarginV=16,MarginL=64,MarginR=64';
-
   await runFfmpeg(
     [
       '-y',
       '-i', path.basename(masterMp4),
-      '-vf', `subtitles=${path.basename(masterSrt)}:force_style='${subtitleStyle}'`,
+      '-vf', `subtitles=${path.basename(masterSrt)}:force_style='${SUBTITLE_STYLE}'`,
       '-c:v', 'libx264',
       '-preset', 'medium',
       '-crf', '20',

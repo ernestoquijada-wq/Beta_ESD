@@ -1,83 +1,111 @@
 /**
- * Capítulo 2 · Calidad, Inteligencia Contextual con Rayito ⚡ e Historial Diff (Rev A → Rev B)
- * Protagonista: Javier Morales (Gerente de Calidad S20.20)
+ * Capítulo 2 · Calidad, Doble Poder de Rayito ⚡ (Datos Vivos + SOP/Norma) y Diff Dual (Activo + Protocolo)
+ * Protagonista: Javier Morales · Responsable de Calidad S20.20 (ElectroTech Manufactura)
  */
 import { buildChapterBannerHtml } from '../lib/assetsBuilder.mjs';
 
 export async function recordChapter02({ director }) {
   await director.page.setContent(
     buildChapterBannerHtml({
-      chapterNum: 'CAPÍTULO 02 · CALIDAD E INGENIERÍA',
-      title: 'Gráficas en vivo, Rayito ⚡ e Historial Inmutable Diff',
+      chapterNum: 'CAPÍTULO 02 · CALIDAD E INTELIGENCIA',
+      title: 'Doble poder de Rayito ⚡ e Historial Diff (Activo y Protocolo)',
       roleTag: 'Javier Morales · Responsable de Calidad S20.20',
       bullets: [
-        'Centro de Control con tendencia y mapa de planta',
-        'Reportes e Inteligencia en 4 pestañas Lean',
-        'Rayito ⚡ sobre SOPs Nivel 1 + Diff Rev A → Rev B',
+        'Rayito ⚡ sobre datos vivos y registros reales',
+        'Rayito ⚡ sobre SOPs Capa 1 + Norma S20.20',
+        'Historial Inmutable + Diff Rev A → Rev B en Activo y Checklist',
       ],
     }),
     { waitUntil: 'load' }
   );
 
+  // s01: Centro de Control (indicadores, tendencias y mapa interactivo)
   await director.runScene('cap02_s01', async (d) => {
-    await d.page.waitForTimeout(2400);
+    await d.page.waitForTimeout(1600);
     await d.switchPersonaSession({
       email: 'carlos.mendoza@electrotech-ems.com',
       tenantId: 'TNT-ELECTRO-01',
     });
-    await d.clickSidebar('Centro de Control', 1000);
-    await d.moveTo(860, 320, 500);
-    await d.page.evaluate(() => window.scrollBy({ top: 380, behavior: 'smooth' }));
-    await d.page.waitForTimeout(1200);
-    await d.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+    await d.clickSidebar('Centro de Control', 700);
+    await d.smoothScroll(360, 750);
+    await d.smoothScrollTop(500);
   });
 
+  // s02: Reportes e Inteligencia (4 pestañas Lean + Expediente de Auditoría)
   await director.runScene('cap02_s02', async (d) => {
-    await d.clickSidebar('Reportes e Inteligencia', 1100);
-    await d.moveTo(640, 260, 600);
-    // Recorrer pestañas Lean (Expediente de Auditoría / Consultas Tabulares)
-    const auditPackTab = d.page.getByRole('button', { name: /Expediente de Auditoría|Expediente/i }).first();
-    await d.safeClick(auditPackTab, 1200);
-    await d.moveTo(920, 440, 600);
-    const boardTab = d.page.getByRole('button', { name: /Diseñador de Tableros|Tableros/i }).first();
-    await d.safeClick(boardTab, 800);
+    await d.clickSidebar('Reportes e Inteligencia', 750);
+    const auditPackTab = d.page.getByRole('button', { name: /Expediente de Auditoría/i }).first();
+    await d.safeClick(auditPackTab, 850);
+    const boardTab = d.page.getByRole('button', { name: /Constructor de Tableros|Tableros/i }).first();
+    await d.safeClick(boardTab, 600);
   });
 
+  // s03: Doble poder de Rayito ⚡ — Consulta 1 (Datos Vivos de Registros de Planta)
   await director.runScene('cap02_s03', async (d) => {
-    // Abrir Rayito ⚡ (botón flotante o botón superior)
     const rayitoFab = d.page.getByRole('button', { name: /Rayito|Asistente Normativo/i }).first();
-    await d.safeClick(rayitoFab, 900);
+    await d.safeClick(rayitoFab, 750);
+    const promptInput = d.page.locator('textarea[placeholder*="Rayito"], input[placeholder*="Rayito"]').first();
+    await d.typeHuman(promptInput, '¿Qué acciones correctivas CAPA están abiertas hoy en planta?', 45);
+    await promptInput.press('Enter').catch(() => {});
+    await d.page.waitForTimeout(1100);
+  });
 
-    // Hacer clic en un prompt sugerido o escribir consulta de ionizadores
-    const promptInput = d.page.locator('textarea[placeholder*="Rayito"], input[placeholder*="Rayito"], textarea[placeholder*="consulta"], input[placeholder*="Pregunta"]').first();
-    if (await promptInput.count()) {
-      await d.clickLocator(promptInput, 250);
-      await promptInput.fill('¿Cuál es el límite de balance de voltaje para ionizadores según nuestro SOP?');
-      await promptInput.press('Enter');
-      await d.page.waitForTimeout(1800);
-    } else {
-      const quickPrompt = d.page.getByRole('button', { name: /límite de balance|Expediente de Auditoría|cumplimiento/i }).first();
-      await d.safeClick(quickPrompt, 1600);
-    }
-    await d.moveTo(1560, 520, 800);
+  // s04: Resaltar respuesta de Rayito con datos reales extraídos de los registros
+  await director.runScene('cap02_s04', async (d) => {
+    const liveCards = d.page.locator('div').filter({ hasText: /TKT-101|CAPA|abiertas|estaciones/i }).last();
+    await d.highlightLocator(liveCards, 1100);
+    await d.moveTo(1580, 560, 500);
+  });
 
-    // Cerrar Rayito limpiamente para pasar al Diff
+  // s05: Doble poder de Rayito ⚡ — Consulta 2 (SOP Capa 1 + Norma S20.20 Capa 2 + Redirección)
+  await director.runScene('cap02_s05', async (d) => {
+    const promptInput = d.page.locator('textarea[placeholder*="Rayito"], input[placeholder*="Rayito"]').first();
+    await d.typeHuman(promptInput, '¿Cuál es el límite de balance de voltaje para ionizadores?', 42);
+    await promptInput.press('Enter').catch(() => {});
+    await d.page.waitForTimeout(1300);
+    const sopCitation = d.page.locator('span, div, button').filter({ hasText: /Capa 1|SOP-ION-008|Ir a Procedimientos/i }).first();
+    await d.highlightLocator(sopCitation, 950);
+
+    // Cerrar Rayito para pasar al Diff de Activo y Protocolo
     const closeRayito = d.page.locator('button[aria-label*="Cerrar"], button').filter({ hasText: /^×$|^✕$/ }).first();
     await d.safeClick(closeRayito, 400);
   });
 
-  await director.runScene('cap02_s04', async (d) => {
-    // Entrar a Protocolos y Criterios y abrir Historial / Diff (Rev A -> Rev B)
-    await d.clickSidebar('Protocolos y Criterios', 1000);
+  // s06: Diff 1 — Abrir Historial Inmutable en un Activo real (Ionizador ESD-0003)
+  await director.runScene('cap02_s06', async (d) => {
+    await d.clickSidebar('Inventario de Activos', 850);
+    const esd0003HistBtn = d.page.locator('button[title*="Historial de cambios y verificaciones de ESD-0003"]').first();
+    const clicked = await d.safeClick(esd0003HistBtn, 950);
+    if (!clicked) {
+      const anyHist = d.page.locator('button[title*="Historial de cambios y verificaciones"]').first();
+      await d.safeClick(anyHist, 950);
+    }
+    const integrityPill = d.page.locator('span').filter({ hasText: /Historial íntegro/i }).first();
+    await d.highlightLocator(integrityPill, 800);
+  });
+
+  // s07: Diff 1 — Desplegar Comparador lado a lado (Rev A -> Rev B) en el Activo
+  await director.runScene('cap02_s07', async (d) => {
+    const compareTab = d.page.getByRole('button', { name: /Comparar/i }).first();
+    await d.safeClick(compareTab, 950);
+    await d.moveTo(1320, 460, 600);
+    const diffTable = d.page.locator('table, div').filter({ hasText: /tolerancia|frecuencia|Antes|Después/i }).last();
+    await d.highlightLocator(diffTable, 1100);
+
+    // Cerrar drawer del activo
+    await d.page.keyboard.press('Escape').catch(() => {});
+    await d.page.waitForTimeout(350);
+  });
+
+  // s08: Diff 2 — Abrir Historial / Diff en Protocolo/Checklist (FRM-S2020-DIARIO)
+  await director.runScene('cap02_s08', async (d) => {
+    await d.clickSidebar('Protocolos y Criterios', 800);
     const checklistsTab = d.page.getByRole('button', { name: /Checklists|Protocolos/i }).first();
-    await d.safeClick(checklistsTab, 700);
-
+    await d.safeClick(checklistsTab, 600);
     const diffBtn = d.page.locator('span, button').filter({ hasText: /Historial \/ Diff/i }).first();
-    await d.safeClick(diffBtn, 1100);
-
-    // Cambiar a la pestaña de Comparar Cambios (Diff campo por campo)
-    const compareTab = d.page.getByRole('button', { name: /Comparar|Diff/i }).first();
-    await d.safeClick(compareTab, 1200);
-    await d.moveTo(1320, 480, 900);
+    await d.safeClick(diffBtn, 900);
+    const compareTab = d.page.getByRole('button', { name: /Comparar/i }).first();
+    await d.safeClick(compareTab, 950);
+    await d.moveTo(1320, 480, 650);
   });
 }
