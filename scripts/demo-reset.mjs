@@ -21,7 +21,7 @@ import { ensureOla5Sprint4State } from '../cloud-simulator-api/ola5Sprint4Engine
 import { ensureControlPlaneExecutiveState } from '../cloud-simulator-api/controlPlaneExecutiveEngine.mjs';
 import { ensureNoCodeOrchestratorState } from '../cloud-simulator-api/noCodeOrchestratorEngine.mjs';
 import { ensureRevisionLedgerStore, appendEntityRevision } from '../cloud-simulator-api/revisionLedgerEngine.mjs';
-import { ensureTenantIamOrgState } from '../cloud-simulator-api/iamOrgCoreEngine.mjs';
+import { ensureTenantIamOrgState, hashSecretWithSalt } from '../cloud-simulator-api/iamOrgCoreEngine.mjs';
 import { ensureControlPlaneDomainConfigState } from '../cloud-simulator-api/controlPlaneDomainConfigEngine.mjs';
 import { ensureRayitoControlPlaneState } from '../cloud-simulator-api/rayitoAssistantEngine.mjs';
 import { ensureOlaC4State } from '../cloud-simulator-api/olaC4Engine.mjs';
@@ -310,77 +310,67 @@ function buildShowcaseAudits() {
 }
 
 function buildShowcaseIamUsers(nowIso) {
+  const mkUser = ({ emp, nombre, email, site, shift, team, nfc, pin, roleTpl, role, scopes }) => {
+    const hashed = hashSecretWithSalt(pin);
+    return {
+      employee_number: emp,
+      tenant_id: PRIMARY_TENANT_ID,
+      nombre,
+      email: email || null,
+      phone: null,
+      badge_nfc_uid: nfc,
+      badge_qr_code: `QR-${emp}`,
+      payroll_site_id: site,
+      payroll_cost_center: 'CC-SMT-PISO',
+      work_team_id: team,
+      base_shift_id: shift,
+      status: 'ACTIVE',
+      offboarding_reason: null,
+      offboarded_at: null,
+      handover_target_employee_number: null,
+      pin_hash: hashed.hash,
+      pin_salt: hashed.salt,
+      pin_set_at: nowIso,
+      failed_pin_attempts: 0,
+      pin_locked_until: null,
+      password_hash: null,
+      password_salt: null,
+      totp_secret: null,
+      totp_enabled: false,
+      passkey_enrolled: false,
+      onboarding_token: null,
+      onboarding_token_expires_at: null,
+      sso_provider: email ? 'MICROSOFT_ENTRA' : null,
+      sso_groups: [],
+      last_sso_sync_at: email ? nowIso : null,
+      operational_scopes: scopes || [
+        {
+          scope_id: `SCP-${emp}-${site}`,
+          plant_id: site,
+          org_node_id: 'NOD-AREA-SMT-01',
+          role_template_id: roleTpl,
+          effective_role: role,
+          source: 'MANUAL',
+          override_sso: true,
+          rotation_id: null,
+          granted_at: nowIso,
+          granted_by: 'carlos.mendoza@novatech-ems.com',
+        },
+      ],
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+  };
+
   return [
-    {
-      user_id: 'IAM-9001', employee_number: 'EMP-9001', full_name: 'Ana Ruiz · Auditora Piso SMT',
-      email: 'ana.ruiz@novatech-ems.com', primary_site_id: 'PLT-AZT-01', default_shift_id: 'TRN-PLT-AZT-01-T1',
-      work_team_id: 'TEAM-CALIDAD-ESD', badge_uid: 'NFC-9001', kiosk_pin: '2468',
-      kiosk_pin_configured: true, web_access_activated: true, status: 'ACTIVE',
-      operational_scopes: [{ plant_id: 'PLT-AZT-01', role_template_id: 'TPL-AUDITOR-KIOSK', scope_id: 'SCP-9001-1' }],
-      updated_at: nowIso,
-    },
-    {
-      user_id: 'IAM-9002', employee_number: 'EMP-9002', full_name: 'Javier Morales · Gerente Calidad S20.20',
-      email: 'javier.calidad@novatech-ems.com', primary_site_id: 'PLT-AZT-01', default_shift_id: 'TRN-PLT-AZT-01-T1',
-      work_team_id: 'TEAM-CALIDAD-ESD', badge_uid: 'NFC-9002', kiosk_pin: '1357',
-      kiosk_pin_configured: true, web_access_activated: true, status: 'ACTIVE',
-      operational_scopes: [
-        { plant_id: 'PLT-AZT-01', role_template_id: 'TPL-QUALITY-ADMIN', scope_id: 'SCP-9002-1' },
-        { plant_id: 'PLT-MYA-02', role_template_id: 'TPL-QUALITY-ADMIN', scope_id: 'SCP-9002-2' },
-      ],
-      updated_at: nowIso,
-    },
-    {
-      user_id: 'IAM-9003', employee_number: 'EMP-9003', full_name: 'Fernando Cruz · Operaciones y Planta',
-      email: 'fernando.planta@novatech-ems.com', primary_site_id: 'PLT-AZT-01', default_shift_id: 'TRN-PLT-AZT-01-T1',
-      work_team_id: 'TEAM-ING-PROC', badge_uid: 'NFC-9003', kiosk_pin: '2580',
-      kiosk_pin_configured: true, web_access_activated: true, status: 'ACTIVE',
-      operational_scopes: [{ plant_id: 'PLT-AZT-01', role_template_id: 'TPL-PLANT-ADMIN', scope_id: 'SCP-9003-1' }],
-      updated_at: nowIso,
-    },
-    {
-      user_id: 'IAM-9004', employee_number: 'EMP-9004', full_name: 'Laura Torres · Supervisora EPA Turno 1',
-      email: 'laura.torres@novatech-ems.com', primary_site_id: 'PLT-AZT-01', default_shift_id: 'TRN-PLT-AZT-01-T1',
-      work_team_id: 'TEAM-CALIDAD-ESD', badge_uid: 'NFC-9004', kiosk_pin: '4829',
-      kiosk_pin_configured: true, web_access_activated: true, status: 'ACTIVE',
-      operational_scopes: [{ plant_id: 'PLT-AZT-01', role_template_id: 'TPL-PLANT-SUPERVISOR', scope_id: 'SCP-9004-1' }],
-      updated_at: nowIso,
-    },
-    {
-      user_id: 'IAM-9005', employee_number: 'EMP-9005', full_name: 'Miguel Vega · Especialista CAPA y Tierras',
-      email: 'miguel.vega@novatech-ems.com', primary_site_id: 'PLT-AZT-01', default_shift_id: 'TRN-PLT-AZT-01-T2',
-      work_team_id: 'TEAM-MANT-TIERRAS', badge_uid: 'NFC-9005', kiosk_pin: '3690',
-      kiosk_pin_configured: true, web_access_activated: true, status: 'ACTIVE',
-      operational_scopes: [{ plant_id: 'PLT-AZT-01', role_template_id: 'TPL-CAPA-TECH', scope_id: 'SCP-9005-1' }],
-      updated_at: nowIso,
-    },
-    {
-      user_id: 'IAM-9006', employee_number: 'EMP-9006', full_name: 'Diego López · Verificador Almacén MSD',
-      email: 'diego.lopez@novatech-ems.com', primary_site_id: 'PLT-MYA-02', default_shift_id: 'TRN-PLT-MYA-02-T1',
-      work_team_id: 'TEAM-PROD-PISO', badge_uid: 'NFC-9006', kiosk_pin: '7741',
-      kiosk_pin_configured: true, web_access_activated: false, status: 'ACTIVE',
-      operational_scopes: [{ plant_id: 'PLT-MYA-02', role_template_id: 'TPL-AUDITOR-KIOSK', scope_id: 'SCP-9006-1' }],
-      updated_at: nowIso,
-    },
-    {
-      user_id: 'IAM-9007', employee_number: 'EMP-9007', full_name: 'María Fernanda Reyes · Operadora SMT T2',
-      email: '', primary_site_id: 'PLT-AZT-01', default_shift_id: 'TRN-PLT-AZT-01-T2',
-      work_team_id: 'TEAM-PROD-PISO', badge_uid: 'NFC-9007', kiosk_pin: '6194',
-      kiosk_pin_configured: true, web_access_activated: false, status: 'ACTIVE',
-      operational_scopes: [{ plant_id: 'PLT-AZT-01', role_template_id: 'TPL-AUDITOR-KIOSK', scope_id: 'SCP-9007-1' }],
-      updated_at: nowIso,
-    },
-    {
-      user_id: 'IAM-9008', employee_number: 'EMP-9008', full_name: 'Carlos Mendoza · Director de Planta',
-      email: 'carlos.mendoza@novatech-ems.com', primary_site_id: 'PLT-AZT-01', default_shift_id: 'TRN-PLT-AZT-01-T1',
-      work_team_id: 'TEAM-CALIDAD-ESD', badge_uid: 'NFC-9008', kiosk_pin: '8080',
-      kiosk_pin_configured: true, web_access_activated: true, status: 'ACTIVE',
-      operational_scopes: [
-        { plant_id: 'PLT-AZT-01', role_template_id: 'TPL-CLIENT-ADMIN', scope_id: 'SCP-9008-1' },
-        { plant_id: 'PLT-MYA-02', role_template_id: 'TPL-CLIENT-ADMIN', scope_id: 'SCP-9008-2' },
-      ],
-      updated_at: nowIso,
-    },
+    mkUser({ emp: 'EMP-9001', nombre: 'Ana Ruiz · Auditora Piso SMT', email: 'ana.ruiz@novatech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T1', team: 'TEAM-CALIDAD-ESD', nfc: 'NFC-9001', pin: '2468', roleTpl: 'TPL-FLOOR-AUDITOR', role: 'AUDITOR' }),
+    mkUser({ emp: 'EMP-9002', nombre: 'Javier Morales · Gerente Calidad S20.20', email: 'javier.calidad@novatech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T1', team: 'TEAM-CALIDAD-ESD', nfc: 'NFC-9002', pin: '1357', roleTpl: 'TPL-QUALITY-ADMIN', role: 'ADMIN_CALIDAD' }),
+    mkUser({ emp: 'EMP-9003', nombre: 'Fernando Cruz · Operaciones y Planta', email: 'fernando.planta@novatech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T1', team: 'TEAM-ING-PROC', nfc: 'NFC-9003', pin: '2580', roleTpl: 'TPL-PLANT-ADMIN', role: 'ADMIN_PLANTA' }),
+    mkUser({ emp: 'EMP-9004', nombre: 'Laura Torres · Supervisora EPA Turno 1', email: 'laura.torres@novatech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T1', team: 'TEAM-CALIDAD-ESD', nfc: 'NFC-9004', pin: '4829', roleTpl: 'TPL-PLANT-SUPERVISOR', role: 'SUPERVISOR' }),
+    mkUser({ emp: 'EMP-9005', nombre: 'Miguel Vega · Especialista CAPA y Tierras', email: 'miguel.vega@novatech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T2', team: 'TEAM-MANT-TIERRAS', nfc: 'NFC-9005', pin: '3690', roleTpl: 'TPL-CAPA-TECH', role: 'TECNICO_CAPA' }),
+    mkUser({ emp: 'EMP-9006', nombre: 'Diego López · Verificador Almacén MSD', email: 'diego.lopez@novatech-ems.com', site: 'PLT-MYA-02', shift: 'TRN-PLT-MYA-02-T1', team: 'TEAM-PROD-PISO', nfc: 'NFC-9006', pin: '7741', roleTpl: 'TPL-FLOOR-AUDITOR', role: 'AUDITOR' }),
+    mkUser({ emp: 'EMP-9007', nombre: 'María Fernanda Reyes · Operadora SMT T2 (Sin Correo)', email: null, site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T2', team: 'TEAM-PROD-PISO', nfc: 'NFC-9007', pin: '6194', roleTpl: 'TPL-FLOOR-AUDITOR', role: 'AUDITOR' }),
+    mkUser({ emp: 'EMP-9008', nombre: 'Carlos Mendoza · Director de Planta', email: 'carlos.mendoza@novatech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T1', team: 'TEAM-CALIDAD-ESD', nfc: 'NFC-9008', pin: '8080', roleTpl: 'TPL-CLIENT-ADMIN', role: 'CLIENT_ADMIN' }),
   ];
 }
 
