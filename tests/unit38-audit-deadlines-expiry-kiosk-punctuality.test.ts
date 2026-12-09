@@ -38,7 +38,7 @@ const TEST_SHIFTS: PlantShiftDto[] = [
 function makeSchedule(overrides: Partial<GroupAuditScheduleDto>): GroupAuditScheduleDto {
   return {
     schedule_id: 'SCH-TEST-1',
-    tenant_id: 'TNT-PLEXUS-01',
+    tenant_id: 'TNT-ELECTRO-01',
     nombre: 'Verificación de Prueba',
     plan_type: 'VERIFICACION',
     checklist_id: 'FRM-1',
@@ -154,7 +154,7 @@ describe('Unit 38 — Tiempos Límite, Semáforo de Vencimiento, Prioridad Kiosc
   it('3. Dispara alertas idempotentes en Campana y Chat Interno al vencer y aplica política Bloquear vs Entrega Tardía en Backend', () => {
     const db = createInitialDatabase();
     ensureTenantIamOrgState(db);
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
 
     const saveBlocked = saveGroupAuditScheduleRecord(tenant, {
       schedule_id: 'SCH-BLK-TEST',

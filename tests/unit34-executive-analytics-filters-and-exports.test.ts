@@ -12,7 +12,7 @@ import { buildExecutiveMultiSheetXlsxBytes } from '../frontend-react/src/shared/
 
 describe('Unit 33 — Analítica Ejecutiva, Filtros en Cascada, Cross-Filtering y Exportación Multi-Hoja', () => {
   const plants = [
-    { id_planta: 'PLT-1', nombre_planta: 'Planta Azteca' },
+    { id_planta: 'PLT-1', nombre_planta: 'Planta Guadalajara' },
     { id_planta: 'PLT-2', nombre_planta: 'Planta Bajío' },
   ];
 
@@ -29,8 +29,8 @@ describe('Unit 33 — Analítica Ejecutiva, Filtros en Cascada, Cross-Filtering 
       parent_node_id: null,
       level_depth: 1 as const,
       codigo_unico: 'PLT1',
-      nombre: 'Planta Azteca',
-      path_materialized: 'Planta Azteca',
+      nombre: 'Planta Guadalajara',
+      path_materialized: 'Planta Guadalajara',
       id_planta_ref: 'PLT-1',
       activo: true,
     },
@@ -41,7 +41,7 @@ describe('Unit 33 — Analítica Ejecutiva, Filtros en Cascada, Cross-Filtering 
       level_depth: 2 as const,
       codigo_unico: 'NAV1',
       nombre: 'Nave 1',
-      path_materialized: 'Planta Azteca / Nave 1',
+      path_materialized: 'Planta Guadalajara / Nave 1',
       id_planta_ref: 'PLT-1',
       activo: true,
     },
@@ -52,7 +52,7 @@ describe('Unit 33 — Analítica Ejecutiva, Filtros en Cascada, Cross-Filtering 
       level_depth: 3 as const,
       codigo_unico: 'SMT-A1',
       nombre: 'Cuadrante SMT-A1',
-      path_materialized: 'Planta Azteca / Nave 1 / Cuadrante SMT-A1',
+      path_materialized: 'Planta Guadalajara / Nave 1 / Cuadrante SMT-A1',
       id_planta_ref: 'PLT-1',
       activo: true,
     },
@@ -66,7 +66,7 @@ describe('Unit 33 — Analítica Ejecutiva, Filtros en Cascada, Cross-Filtering 
       org_node_id: 'N-CUA-A1',
       descripcion: 'Estación Reflow SMT-01',
       area: 'Línea SMT-01',
-      planta: 'Planta Azteca',
+      planta: 'Planta Guadalajara',
       protocolo: 'ANSI/ESD S20.20',
       estado_auditoria: 'CUMPLE' as const,
       ultima_auditoria: '2026-12-05',
@@ -79,7 +79,7 @@ describe('Unit 33 — Analítica Ejecutiva, Filtros en Cascada, Cross-Filtering 
       org_node_id: 'N-NAV-1',
       descripcion: 'Mesa Ensamble ENS-02',
       area: 'Ensamble Final',
-      planta: 'Planta Azteca',
+      planta: 'Planta Guadalajara',
       protocolo: 'Protocolo Ionizadores',
       estado_auditoria: 'FALLA' as const,
       ultima_auditoria: '2026-12-04',
@@ -105,7 +105,7 @@ describe('Unit 33 — Analítica Ejecutiva, Filtros en Cascada, Cross-Filtering 
       id: 'AUD-1',
       id_activo: 'ESD-0001',
       descripcion_activo: 'Estación Reflow SMT-01',
-      planta: 'Planta Azteca',
+      planta: 'Planta Guadalajara',
       area: 'Línea SMT-01',
       turno: 'Matutino (T1)',
       fecha: '2026-12-05T10:00:00Z',
@@ -118,7 +118,7 @@ describe('Unit 33 — Analítica Ejecutiva, Filtros en Cascada, Cross-Filtering 
       id: 'AUD-2',
       id_activo: 'ESD-0002',
       descripcion_activo: 'Mesa Ensamble ENS-02',
-      planta: 'Planta Azteca',
+      planta: 'Planta Guadalajara',
       area: 'Ensamble Final',
       turno: 'Nocturno (T3)',
       fecha: '2026-12-04T22:00:00Z',
@@ -220,7 +220,7 @@ describe('Unit 33 — Analítica Ejecutiva, Filtros en Cascada, Cross-Filtering 
 
     const xlsxBytes = buildExecutiveMultiSheetXlsxBytes({
       moduleTitle: 'Centro de Control Operativo',
-      appliedFilterLabels: ['Planta: Planta Azteca', 'Período: Mes actual'],
+      appliedFilterLabels: ['Planta: Planta Guadalajara', 'Período: Mes actual'],
       dataset: full,
     });
 
@@ -232,6 +232,6 @@ describe('Unit 33 — Analítica Ejecutiva, Filtros en Cascada, Cross-Filtering 
     assert.ok(text.includes('Portada y Filtros'));
     assert.ok(text.includes('Resumen por Area'));
     assert.ok(text.includes('Registros Filtrados'));
-    assert.ok(text.includes('Planta: Planta Azteca'));
+    assert.ok(text.includes('Planta: Planta Guadalajara'));
   });
 });

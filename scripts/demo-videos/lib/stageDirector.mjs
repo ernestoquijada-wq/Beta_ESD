@@ -157,7 +157,7 @@ export class StageDirector {
     await this.page.waitForTimeout(300);
   }
 
-  async switchPersonaSession({ email, tenantId = 'TNT-NOVATECH-01', openUrl = APP_URL }) {
+  async switchPersonaSession({ email, tenantId = 'TNT-ELECTRO-01', openUrl = APP_URL }) {
     const res = await fetch(`${API_BASE}/dev/switch-persona`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

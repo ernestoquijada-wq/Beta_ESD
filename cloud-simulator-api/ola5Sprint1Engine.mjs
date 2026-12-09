@@ -156,7 +156,7 @@ export function createDefaultSaasStaffMembers() {
   return [
     {
       staff_id: 'STF-OWNER-01',
-      email: 'ernesto.quijada@plexus-esd.com',
+      email: 'ernesto.quijada@electrotech-ems.com',
       nombre_completo: 'Ernesto Quijada',
       saas_role: 'SAAS_OWNER',
       assigned_pods: ['MX-NORTE', 'MX-BAJIO', 'LATAM', 'NA-EU'],
@@ -504,8 +504,8 @@ export function saveSaasStaffMemberRecord(db, payload) {
     email,
     nombre: `${nombreCompleto} (${canonicalRole})`,
     rol: canonicalRole,
-    tenant_id: 'TNT-PLEXUS-01',
-    org_id: 'ORG-PLEXUS-GLOBAL',
+    tenant_id: 'TNT-ELECTRO-01',
+    org_id: 'ORG-ELECTRO-GLOBAL',
     id_planta: 'GLOBAL',
     idp: 'MICROSOFT_ENTRA_OIDC',
     activo: record.activo,

@@ -241,7 +241,7 @@ test('Pedidos, Proveedores, Catálogo y Dirección Corporativa recalculan MRR/AR
   assert.equal(itemRes.item.margen_estimado_pct, 60);
 
   const ordRes = saveSaasCustomerOrderRecord(db, salesSession, {
-    tenant_id: 'TNT-PLEXUS-01',
+    tenant_id: 'TNT-ELECTRO-01',
     item_id: itemRes.item.item_id,
     cantidad: 5,
     moneda: 'USD',

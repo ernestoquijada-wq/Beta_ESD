@@ -23,7 +23,7 @@ describe('Unit 43 — Conciliación Masiva de Colaboradores (Excel/CSV) y Refina
     const db = createInitialDatabase();
     ensureOla5Sprint2State(db);
     ensureTenantIamOrgState(db);
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
     const defaultPlant = tenant.plantas[0].id_planta;
 
     // Garantizar al menos 2 colaboradores activos en la semilla determinista
@@ -31,12 +31,12 @@ describe('Unit 43 — Conciliación Masiva de Colaboradores (Excel/CSV) y Refina
       saveTenantIamUserRecord(
         tenant,
         { employee_number: 'EMP-SEED-01', nombre: 'Carlos Activo 1', payroll_site_id: defaultPlant, status: 'ACTIVE' },
-        { email: 'admin@plexus.com', rol: 'CLIENT_ADMIN' }
+        { email: 'admin@electrotech-ems.com', rol: 'CLIENT_ADMIN' }
       );
       saveTenantIamUserRecord(
         tenant,
         { employee_number: 'EMP-SEED-02', nombre: 'María Activa 2', payroll_site_id: defaultPlant, status: 'ACTIVE' },
-        { email: 'admin@plexus.com', rol: 'CLIENT_ADMIN' }
+        { email: 'admin@electrotech-ems.com', rol: 'CLIENT_ADMIN' }
       );
     }
 
@@ -52,7 +52,7 @@ describe('Unit 43 — Conciliación Masiva de Colaboradores (Excel/CSV) y Refina
         row_number: 2,
         employee_number: 'EMP-NEW-901',
         nombre: 'Sofía Mendoza',
-        email: 'sofia.mendoza@plexus.com',
+        email: 'sofia.mendoza@electrotech-ems.com',
         payroll_site_id: defaultPlant,
         role_template_code: 'FLOOR_AUDITOR',
         base_shift_code: 'T1',
@@ -113,7 +113,7 @@ describe('Unit 43 — Conciliación Masiva de Colaboradores (Excel/CSV) y Refina
       tenant,
       rows,
       { source: 'BULK_EXCEL' },
-      { email: 'admin@plexus.com', rol: 'CLIENT_ADMIN' }
+      { email: 'admin@electrotech-ems.com', rol: 'CLIENT_ADMIN' }
     );
     assert.equal(commitSafe.success, true);
     assert.equal(commitSafe.created_count, 1);
@@ -129,7 +129,7 @@ describe('Unit 43 — Conciliación Masiva de Colaboradores (Excel/CSV) y Refina
       tenant,
       [{ row_number: 2, employee_number: firstUser.employee_number, nombre: firstUser.nombre, payroll_site_id: firstUser.payroll_site_id }],
       { source: 'BULK_EXCEL', confirm_missing_offboarding_employee_numbers: [secondUser.employee_number] },
-      { email: 'admin@plexus.com', rol: 'CLIENT_ADMIN' }
+      { email: 'admin@electrotech-ems.com', rol: 'CLIENT_ADMIN' }
     );
     assert.equal(commitConfirmed.success, true);
     assert.equal(commitConfirmed.offboarding_queued_count, 1);

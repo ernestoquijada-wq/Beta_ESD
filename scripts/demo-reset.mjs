@@ -4,7 +4,7 @@
  * ============================================================================
  * Construye y persiste un entorno comercial 100% determinístico en
  * `cloud-simulator-api/.data/aurora_local_db.json` con fechas relativas a hoy,
- * 4 empresas cliente consistentes (NovaTech Electrónica Industrial como planta
+ * 4 empresas cliente consistentes (ElectroTech Manufactura como planta
  * protagonista, AeroTech Monterrey EMS, BioMedica Bajío y AutoTronix Querétaro),
  * 20 estaciones operativas, 32 auditorías recientes, 5 CAPAs, 8 colaboradores,
  * 4 SOPs aprobados, historial Rev/Diff completo y circuito vivo
@@ -33,44 +33,14 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const DATA_DIR = path.join(ROOT_DIR, 'cloud-simulator-api', '.data');
 const DB_FILE = path.join(DATA_DIR, 'aurora_local_db.json');
 
-const PRIMARY_TENANT_ID = 'TNT-NOVATECH-01';
-const PRIMARY_ORG_ID = 'ORG-NOVATECH-GLOBAL';
-const PRIMARY_COMPANY = 'NovaTech Electrónica Industrial S.A. de C.V.';
-const PRIMARY_BRAND = 'NovaTech EPA Operations';
+const PRIMARY_TENANT_ID = 'TNT-ELECTRO-01';
+const PRIMARY_ORG_ID = 'ORG-ELECTRO-GLOBAL';
+const PRIMARY_COMPANY = 'ElectroTech Manufactura S.A. de C.V.';
+const PRIMARY_BRAND = 'ElectroTech EPA Operations';
 
 function isoOffset(daysOffset, hoursOffset = 0) {
   const ms = Date.now() + daysOffset * 86400000 + hoursOffset * 3600000;
   return new Date(ms).toISOString();
-}
-
-function deepReplaceBrandStrings(value) {
-  if (typeof value === 'string') {
-    return value
-      .replace(/TNT-PLEXUS-01/g, PRIMARY_TENANT_ID)
-      .replace(/ORG-PLEXUS-GLOBAL/g, PRIMARY_ORG_ID)
-      .replace(/SSO-ENTRA-PLEXUS/g, 'SSO-ENTRA-NOVATECH')
-      .replace(/esd-tenant-plexus/g, 'esd-tenant-novatech')
-      .replace(/ernesto\.quijada@plexus-esd\.com/gi, 'ernesto.quijada@esdcontrol.io')
-      .replace(/@plexus-esd\.com/gi, '@novatech-ems.com')
-      .replace(/@plexus\.com/gi, '@novatech-ems.com')
-      .replace(/Plexus Manufactura Electrónica S\.A\. de C\.V\./gi, PRIMARY_COMPANY)
-      .replace(/Plexus Manufactura Electrónica/gi, 'NovaTech Electrónica Industrial')
-      .replace(/Plexus Manufactura México/gi, PRIMARY_COMPANY)
-      .replace(/Plexus EPA Operations/gi, PRIMARY_BRAND)
-      .replace(/Plexus/gi, 'NovaTech');
-  }
-  if (Array.isArray(value)) {
-    return value.map((item) => deepReplaceBrandStrings(item));
-  }
-  if (value && typeof value === 'object') {
-    const out = {};
-    for (const [k, v] of Object.entries(value)) {
-      const nextKey = k === 'TNT-PLEXUS-01' ? PRIMARY_TENANT_ID : k;
-      out[nextKey] = deepReplaceBrandStrings(v);
-    }
-    return out;
-  }
-  return value;
 }
 
 function buildShowcaseAssets(nowIso) {
@@ -260,38 +230,38 @@ function buildShowcaseAssets(nowIso) {
 
 function buildShowcaseAudits() {
   const entries = [
-    ['AUD-620', 'ESD-0016', 0, -1, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 6.41, '2.6×10^6 Ω', 'VERIFICACION', 'T1 (Matutino)', 2, 'Cumplimiento nominal acceso EPA'],
-    ['AUD-619', 'ESD-0014', 0, -2, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 7.28, '1.9×10^7 Ω', 'VERIFICACION', 'T1 (Matutino)', 2, 'Cumplimiento nominal impresora SMT'],
-    ['AUD-618', 'ESD-0001', 0, -3, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 7.15, '1.4×10^7 Ω', 'AUDITORIA', 'T1 (Matutino)', 2, 'Cumplimiento nominal reflow SMT-01'],
-    ['AUD-617', 'ESD-0020', 0, -3, 'CUMPLE', 'diego.lopez@novatech-ems.com', 6.49, '3.1×10^6 Ω', 'VERIFICACION', 'T1 (Matutino)', 2, 'Verificación nominal IQC'],
-    ['AUD-616', 'ESD-0007', 0, -4, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 7.53, '3.4×10^7 Ω', 'VERIFICACION', 'T1 (Matutino)', 3, 'Cumplimiento nominal AOI-02'],
-    ['AUD-615', 'ESD-0004', 0, -5, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 7.32, '2.1×10^7 Ω', 'AUDITORIA', 'T1 (Matutino)', 2, 'Cumplimiento nominal carrito ICT'],
-    ['AUD-614', 'ESD-0010', 0, -6, 'FALLA', 'laura.torres@novatech-ems.com', 9.38, '2.4×10^9 Ω', 'VERIFICACION', 'T2 (Vespertino)', 4, 'Resistencia superficial fuera de límite (10^9 Ω) — CAPA TKT-103'],
-    ['AUD-613', 'ESD-0003', -1, -2, 'FALLA', 'laura.torres@novatech-ems.com', 1.76, '+58 V', 'VERIFICACION', 'T1 (Matutino)', 3, 'Balance de voltaje fuera de ±35 V — CAPA TKT-101'],
-    ['AUD-612', 'ESD-0009', -1, -4, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 6.26, '1.8×10^6 Ω', 'VERIFICACION', 'T2 (Vespertino)', 2, 'Cautín BGA dentro de norma'],
-    ['AUD-611', 'ESD-0011', -1, -5, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 6.61, '4.1×10^6 Ω', 'VERIFICACION', 'T2 (Vespertino)', 2, 'Monitor continuo operativo'],
-    ['AUD-610', 'ESD-0006', -1, -6, 'CUMPLE', 'diego.lopez@novatech-ems.com', 6.68, '4.8×10^6 Ω', 'AUDITORIA', 'T2 (Vespertino)', 2, 'Rack metálico aterrizado nominal'],
-    ['AUD-609', 'ESD-0017', -1, -7, 'CUMPLE', 'diego.lopez@novatech-ems.com', 7.46, '2.9×10^7 Ω', 'VERIFICACION', 'T1 (Matutino)', 2, 'Mesa kitting MSD nominal'],
-    ['AUD-608', 'ESD-0008', -2, -3, 'CUMPLE', 'laura.torres@novatech-ems.com', 1.04, '+11 V', 'AUDITORIA', 'T1 (Matutino)', 3, 'Ionizador barra aérea en balance'],
-    ['AUD-607', 'ESD-0015', -2, -5, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 7.58, '3.8×10^7 Ω', 'VERIFICACION', 'T3 (Nocturno)', 3, 'Carrito feeders en rango'],
-    ['AUD-606', 'ESD-0019', -2, -6, 'CUMPLE', 'diego.lopez@novatech-ems.com', 7.23, '1.7×10^7 Ω', 'VERIFICACION', 'T2 (Vespertino)', 2, 'Carrito wafer en rango'],
-    ['AUD-605', 'ESD-0012', -4, -2, 'CUMPLE', 'miguel.vega@novatech-ems.com', 6.79, '6.2×10^6 Ω', 'AUDITORIA', 'T1 (Matutino)', 4, 'Piso epóxico verificado STM7.1'],
-    ['AUD-604', 'ESD-0013', -5, -1, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 8.74, '5.5×10^8 Ω', 'AUDITORIA', 'T2 (Vespertino)', 3, 'Deriva leve en zona empaque'],
-    ['AUD-603', 'ESD-0002', -6, -2, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 8.95, '8.9×10^8 Ω', 'AUDITORIA', 'T2 (Vespertino)', 4, 'Deriva cercana a 10^9 Ω — seguimiento'],
-    ['AUD-602', 'ESD-0001', -7, -3, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 7.11, '1.3×10^7 Ω', 'AUDITORIA', 'T1 (Matutino)', 2, 'Ronda semanal nominal'],
-    ['AUD-601', 'ESD-0004', -8, -2, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 7.30, '2.0×10^7 Ω', 'AUDITORIA', 'T1 (Matutino)', 2, 'Ronda semanal nominal'],
-    ['AUD-600', 'ESD-0005', -9, -3, 'FALLA', 'miguel.vega@novatech-ems.com', 9.48, '3.0×10^9 Ω', 'AUDITORIA', 'T3 (Nocturno)', 5, 'Cable de muñequera abierto en turno 3'],
-    ['AUD-599', 'ESD-0007', -10, -2, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 7.45, '2.8×10^7 Ω', 'VERIFICACION', 'T1 (Matutino)', 2, 'Cumplimiento nominal'],
-    ['AUD-598', 'ESD-0009', -11, -4, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 6.30, '2.0×10^6 Ω', 'VERIFICACION', 'T2 (Vespertino)', 2, 'Cumplimiento nominal'],
-    ['AUD-597', 'ESD-0010', -12, -2, 'CUMPLE', 'laura.torres@novatech-ems.com', 8.60, '4.0×10^8 Ω', 'AUDITORIA', 'T1 (Matutino)', 3, 'Inicio de tendencia de deriva'],
-    ['AUD-596', 'ESD-0014', -14, -1, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 7.20, '1.6×10^7 Ω', 'AUDITORIA', 'T1 (Matutino)', 2, 'Ronda quincenal nominal'],
-    ['AUD-595', 'ESD-0002', -15, -3, 'FALLA', 'laura.torres@novatech-ems.com', 9.25, '1.8×10^9 Ω', 'AUDITORIA', 'T2 (Vespertino)', 4, 'Residuo de flux en tapete — limpiado'],
-    ['AUD-594', 'ESD-0011', -16, -2, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 6.58, '3.8×10^6 Ω', 'VERIFICACION', 'T1 (Matutino)', 2, 'Monitor nominal'],
-    ['AUD-593', 'ESD-0003', -18, -5, 'CUMPLE', 'laura.torres@novatech-ems.com', 1.28, '+19 V', 'AUDITORIA', 'T1 (Matutino)', 3, 'Balance dentro de ±35 V'],
-    ['AUD-592', 'ESD-0015', -20, -2, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 7.51, '3.2×10^7 Ω', 'VERIFICACION', 'T3 (Nocturno)', 3, 'Carrito feeders nominal'],
-    ['AUD-591', 'ESD-0001', -21, -1, 'CUMPLE', 'ana.ruiz@novatech-ems.com', 7.18, '1.5×10^7 Ω', 'AUDITORIA', 'T1 (Matutino)', 2, 'Ronda semanal nominal'],
-    ['AUD-590', 'ESD-0006', -24, -2, 'CUMPLE', 'diego.lopez@novatech-ems.com', 6.72, '5.2×10^6 Ω', 'AUDITORIA', 'T2 (Vespertino)', 2, 'Almacén nominal'],
-    ['AUD-589', 'ESD-0018', -27, -4, 'CUMPLE', 'diego.lopez@novatech-ems.com', 1.38, '+24 V', 'AUDITORIA', 'T1 (Matutino)', 3, 'Ionizador cabina MSD nominal'],
+    ['AUD-620', 'ESD-0016', 0, -1, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 6.41, '2.6×10^6 Ω', 'VERIFICACION', 'T1 (Matutino)', 2, 'Cumplimiento nominal acceso EPA'],
+    ['AUD-619', 'ESD-0014', 0, -2, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 7.28, '1.9×10^7 Ω', 'VERIFICACION', 'T1 (Matutino)', 2, 'Cumplimiento nominal impresora SMT'],
+    ['AUD-618', 'ESD-0001', 0, -3, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 7.15, '1.4×10^7 Ω', 'AUDITORIA', 'T1 (Matutino)', 2, 'Cumplimiento nominal reflow SMT-01'],
+    ['AUD-617', 'ESD-0020', 0, -3, 'CUMPLE', 'diego.lopez@electrotech-ems.com', 6.49, '3.1×10^6 Ω', 'VERIFICACION', 'T1 (Matutino)', 2, 'Verificación nominal IQC'],
+    ['AUD-616', 'ESD-0007', 0, -4, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 7.53, '3.4×10^7 Ω', 'VERIFICACION', 'T1 (Matutino)', 3, 'Cumplimiento nominal AOI-02'],
+    ['AUD-615', 'ESD-0004', 0, -5, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 7.32, '2.1×10^7 Ω', 'AUDITORIA', 'T1 (Matutino)', 2, 'Cumplimiento nominal carrito ICT'],
+    ['AUD-614', 'ESD-0010', 0, -6, 'FALLA', 'laura.torres@electrotech-ems.com', 9.38, '2.4×10^9 Ω', 'VERIFICACION', 'T2 (Vespertino)', 4, 'Resistencia superficial fuera de límite (10^9 Ω) — CAPA TKT-103'],
+    ['AUD-613', 'ESD-0003', -1, -2, 'FALLA', 'laura.torres@electrotech-ems.com', 1.76, '+58 V', 'VERIFICACION', 'T1 (Matutino)', 3, 'Balance de voltaje fuera de ±35 V — CAPA TKT-101'],
+    ['AUD-612', 'ESD-0009', -1, -4, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 6.26, '1.8×10^6 Ω', 'VERIFICACION', 'T2 (Vespertino)', 2, 'Cautín BGA dentro de norma'],
+    ['AUD-611', 'ESD-0011', -1, -5, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 6.61, '4.1×10^6 Ω', 'VERIFICACION', 'T2 (Vespertino)', 2, 'Monitor continuo operativo'],
+    ['AUD-610', 'ESD-0006', -1, -6, 'CUMPLE', 'diego.lopez@electrotech-ems.com', 6.68, '4.8×10^6 Ω', 'AUDITORIA', 'T2 (Vespertino)', 2, 'Rack metálico aterrizado nominal'],
+    ['AUD-609', 'ESD-0017', -1, -7, 'CUMPLE', 'diego.lopez@electrotech-ems.com', 7.46, '2.9×10^7 Ω', 'VERIFICACION', 'T1 (Matutino)', 2, 'Mesa kitting MSD nominal'],
+    ['AUD-608', 'ESD-0008', -2, -3, 'CUMPLE', 'laura.torres@electrotech-ems.com', 1.04, '+11 V', 'AUDITORIA', 'T1 (Matutino)', 3, 'Ionizador barra aérea en balance'],
+    ['AUD-607', 'ESD-0015', -2, -5, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 7.58, '3.8×10^7 Ω', 'VERIFICACION', 'T3 (Nocturno)', 3, 'Carrito feeders en rango'],
+    ['AUD-606', 'ESD-0019', -2, -6, 'CUMPLE', 'diego.lopez@electrotech-ems.com', 7.23, '1.7×10^7 Ω', 'VERIFICACION', 'T2 (Vespertino)', 2, 'Carrito wafer en rango'],
+    ['AUD-605', 'ESD-0012', -4, -2, 'CUMPLE', 'miguel.vega@electrotech-ems.com', 6.79, '6.2×10^6 Ω', 'AUDITORIA', 'T1 (Matutino)', 4, 'Piso epóxico verificado STM7.1'],
+    ['AUD-604', 'ESD-0013', -5, -1, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 8.74, '5.5×10^8 Ω', 'AUDITORIA', 'T2 (Vespertino)', 3, 'Deriva leve en zona empaque'],
+    ['AUD-603', 'ESD-0002', -6, -2, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 8.95, '8.9×10^8 Ω', 'AUDITORIA', 'T2 (Vespertino)', 4, 'Deriva cercana a 10^9 Ω — seguimiento'],
+    ['AUD-602', 'ESD-0001', -7, -3, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 7.11, '1.3×10^7 Ω', 'AUDITORIA', 'T1 (Matutino)', 2, 'Ronda semanal nominal'],
+    ['AUD-601', 'ESD-0004', -8, -2, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 7.30, '2.0×10^7 Ω', 'AUDITORIA', 'T1 (Matutino)', 2, 'Ronda semanal nominal'],
+    ['AUD-600', 'ESD-0005', -9, -3, 'FALLA', 'miguel.vega@electrotech-ems.com', 9.48, '3.0×10^9 Ω', 'AUDITORIA', 'T3 (Nocturno)', 5, 'Cable de muñequera abierto en turno 3'],
+    ['AUD-599', 'ESD-0007', -10, -2, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 7.45, '2.8×10^7 Ω', 'VERIFICACION', 'T1 (Matutino)', 2, 'Cumplimiento nominal'],
+    ['AUD-598', 'ESD-0009', -11, -4, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 6.30, '2.0×10^6 Ω', 'VERIFICACION', 'T2 (Vespertino)', 2, 'Cumplimiento nominal'],
+    ['AUD-597', 'ESD-0010', -12, -2, 'CUMPLE', 'laura.torres@electrotech-ems.com', 8.60, '4.0×10^8 Ω', 'AUDITORIA', 'T1 (Matutino)', 3, 'Inicio de tendencia de deriva'],
+    ['AUD-596', 'ESD-0014', -14, -1, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 7.20, '1.6×10^7 Ω', 'AUDITORIA', 'T1 (Matutino)', 2, 'Ronda quincenal nominal'],
+    ['AUD-595', 'ESD-0002', -15, -3, 'FALLA', 'laura.torres@electrotech-ems.com', 9.25, '1.8×10^9 Ω', 'AUDITORIA', 'T2 (Vespertino)', 4, 'Residuo de flux en tapete — limpiado'],
+    ['AUD-594', 'ESD-0011', -16, -2, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 6.58, '3.8×10^6 Ω', 'VERIFICACION', 'T1 (Matutino)', 2, 'Monitor nominal'],
+    ['AUD-593', 'ESD-0003', -18, -5, 'CUMPLE', 'laura.torres@electrotech-ems.com', 1.28, '+19 V', 'AUDITORIA', 'T1 (Matutino)', 3, 'Balance dentro de ±35 V'],
+    ['AUD-592', 'ESD-0015', -20, -2, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 7.51, '3.2×10^7 Ω', 'VERIFICACION', 'T3 (Nocturno)', 3, 'Carrito feeders nominal'],
+    ['AUD-591', 'ESD-0001', -21, -1, 'CUMPLE', 'ana.ruiz@electrotech-ems.com', 7.18, '1.5×10^7 Ω', 'AUDITORIA', 'T1 (Matutino)', 2, 'Ronda semanal nominal'],
+    ['AUD-590', 'ESD-0006', -24, -2, 'CUMPLE', 'diego.lopez@electrotech-ems.com', 6.72, '5.2×10^6 Ω', 'AUDITORIA', 'T2 (Vespertino)', 2, 'Almacén nominal'],
+    ['AUD-589', 'ESD-0018', -27, -4, 'CUMPLE', 'diego.lopez@electrotech-ems.com', 1.38, '+24 V', 'AUDITORIA', 'T1 (Matutino)', 3, 'Ionizador cabina MSD nominal'],
   ];
 
   return entries.map(([id, activo, d, h, dictamen, auditor, log10, lectura, modo, turno, min, motivo]) => ({
@@ -354,7 +324,7 @@ function buildShowcaseIamUsers(nowIso) {
           override_sso: true,
           rotation_id: null,
           granted_at: nowIso,
-          granted_by: 'carlos.mendoza@novatech-ems.com',
+          granted_by: 'carlos.mendoza@electrotech-ems.com',
         },
       ],
       created_at: nowIso,
@@ -363,14 +333,14 @@ function buildShowcaseIamUsers(nowIso) {
   };
 
   return [
-    mkUser({ emp: 'EMP-9001', nombre: 'Ana Ruiz · Auditora Piso SMT', email: 'ana.ruiz@novatech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T1', team: 'TEAM-CALIDAD-ESD', nfc: 'NFC-9001', pin: '2468', roleTpl: 'TPL-FLOOR-AUDITOR', role: 'AUDITOR' }),
-    mkUser({ emp: 'EMP-9002', nombre: 'Javier Morales · Gerente Calidad S20.20', email: 'javier.calidad@novatech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T1', team: 'TEAM-CALIDAD-ESD', nfc: 'NFC-9002', pin: '1357', roleTpl: 'TPL-QUALITY-ADMIN', role: 'ADMIN_CALIDAD' }),
-    mkUser({ emp: 'EMP-9003', nombre: 'Fernando Cruz · Operaciones y Planta', email: 'fernando.planta@novatech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T1', team: 'TEAM-ING-PROC', nfc: 'NFC-9003', pin: '2580', roleTpl: 'TPL-PLANT-ADMIN', role: 'ADMIN_PLANTA' }),
-    mkUser({ emp: 'EMP-9004', nombre: 'Laura Torres · Supervisora EPA Turno 1', email: 'laura.torres@novatech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T1', team: 'TEAM-CALIDAD-ESD', nfc: 'NFC-9004', pin: '4829', roleTpl: 'TPL-PLANT-SUPERVISOR', role: 'SUPERVISOR' }),
-    mkUser({ emp: 'EMP-9005', nombre: 'Miguel Vega · Especialista CAPA y Tierras', email: 'miguel.vega@novatech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T2', team: 'TEAM-MANT-TIERRAS', nfc: 'NFC-9005', pin: '3690', roleTpl: 'TPL-CAPA-TECH', role: 'TECNICO_CAPA' }),
-    mkUser({ emp: 'EMP-9006', nombre: 'Diego López · Verificador Almacén MSD', email: 'diego.lopez@novatech-ems.com', site: 'PLT-MYA-02', shift: 'TRN-PLT-MYA-02-T1', team: 'TEAM-PROD-PISO', nfc: 'NFC-9006', pin: '7741', roleTpl: 'TPL-FLOOR-AUDITOR', role: 'AUDITOR' }),
+    mkUser({ emp: 'EMP-9001', nombre: 'Ana Ruiz · Auditora Piso SMT', email: 'ana.ruiz@electrotech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T1', team: 'TEAM-CALIDAD-ESD', nfc: 'NFC-9001', pin: '2468', roleTpl: 'TPL-FLOOR-AUDITOR', role: 'AUDITOR' }),
+    mkUser({ emp: 'EMP-9002', nombre: 'Javier Morales · Gerente Calidad S20.20', email: 'javier.calidad@electrotech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T1', team: 'TEAM-CALIDAD-ESD', nfc: 'NFC-9002', pin: '1357', roleTpl: 'TPL-QUALITY-ADMIN', role: 'ADMIN_CALIDAD' }),
+    mkUser({ emp: 'EMP-9003', nombre: 'Fernando Cruz · Operaciones y Planta', email: 'fernando.planta@electrotech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T1', team: 'TEAM-ING-PROC', nfc: 'NFC-9003', pin: '2580', roleTpl: 'TPL-PLANT-ADMIN', role: 'ADMIN_PLANTA' }),
+    mkUser({ emp: 'EMP-9004', nombre: 'Laura Torres · Supervisora EPA Turno 1', email: 'laura.torres@electrotech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T1', team: 'TEAM-CALIDAD-ESD', nfc: 'NFC-9004', pin: '4829', roleTpl: 'TPL-PLANT-SUPERVISOR', role: 'SUPERVISOR' }),
+    mkUser({ emp: 'EMP-9005', nombre: 'Miguel Vega · Especialista CAPA y Tierras', email: 'miguel.vega@electrotech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T2', team: 'TEAM-MANT-TIERRAS', nfc: 'NFC-9005', pin: '3690', roleTpl: 'TPL-CAPA-TECH', role: 'TECNICO_CAPA' }),
+    mkUser({ emp: 'EMP-9006', nombre: 'Diego López · Verificador Almacén MSD', email: 'diego.lopez@electrotech-ems.com', site: 'PLT-MYA-02', shift: 'TRN-PLT-MYA-02-T1', team: 'TEAM-PROD-PISO', nfc: 'NFC-9006', pin: '7741', roleTpl: 'TPL-FLOOR-AUDITOR', role: 'AUDITOR' }),
     mkUser({ emp: 'EMP-9007', nombre: 'María Fernanda Reyes · Operadora SMT T2 (Sin Correo)', email: null, site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T2', team: 'TEAM-PROD-PISO', nfc: 'NFC-9007', pin: '6194', roleTpl: 'TPL-FLOOR-AUDITOR', role: 'AUDITOR' }),
-    mkUser({ emp: 'EMP-9008', nombre: 'Carlos Mendoza · Director de Planta', email: 'carlos.mendoza@novatech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T1', team: 'TEAM-CALIDAD-ESD', nfc: 'NFC-9008', pin: '8080', roleTpl: 'TPL-CLIENT-ADMIN', role: 'CLIENT_ADMIN' }),
+    mkUser({ emp: 'EMP-9008', nombre: 'Carlos Mendoza · Director de Planta', email: 'carlos.mendoza@electrotech-ems.com', site: 'PLT-AZT-01', shift: 'TRN-PLT-AZT-01-T1', team: 'TEAM-CALIDAD-ESD', nfc: 'NFC-9008', pin: '8080', roleTpl: 'TPL-CLIENT-ADMIN', role: 'CLIENT_ADMIN' }),
   ];
 }
 
@@ -388,8 +358,7 @@ export function buildDemoShowcaseDatabase() {
   ensureControlPlaneDomainConfigState(raw);
   ensureRayitoControlPlaneState(raw);
 
-  // Eliminar completamente cualquier referencia a marcas anteriores
-  const db = deepReplaceBrandStrings(raw);
+  const db = raw;
   const nowIso = new Date().toISOString();
   const primary = db.tenants[PRIMARY_TENANT_ID];
 
@@ -410,7 +379,7 @@ export function buildDemoShowcaseDatabase() {
     plan_codigo: 'ENTERPRISE_AI',
     plan_nombre: 'Enterprise AI',
     estado_suscripcion: 'ACTIVO',
-    billing_email: 'finanzas@novatech-ems.com',
+    billing_email: 'finanzas@electrotech-ems.com',
   };
 
   // Poblar operación rica con fechas relativas a hoy
@@ -442,7 +411,7 @@ export function buildDemoShowcaseDatabase() {
     {
       id_ticket: 'TKT-102', id_activo: 'ESD-0002', id_planta: 'PLT-AZT-01', id_area: 'AREA-SMT-01',
       origen: 'PREDICTIVO', estado: 'EN_PROCESO', prioridad: 'MEDIA',
-      fecha_creacion: isoOffset(-2), fecha_cierre: null, reparado_por: 'miguel.vega@novatech-ems.com',
+      fecha_creacion: isoOffset(-2), fecha_cierre: null, reparado_por: 'miguel.vega@electrotech-ems.com',
       medicion_cierre: null, medicion_cierre_log10: null,
       sintoma_notas: 'Tapete Pick & Place SMT-04 con deriva positiva hacia 8.9×10^8 Ω.',
       causa_raiz: 'Residuo dieléctrico acumulado tras corrida de alta mezcla.',
@@ -452,7 +421,7 @@ export function buildDemoShowcaseDatabase() {
       id_ticket: 'TKT-099', id_activo: 'ESD-0005', id_planta: 'PLT-AZT-01', id_area: 'AREA-ENS-02',
       origen: 'AUDITORIA', estado: 'CERRADO', prioridad: 'ALTA',
       fecha_creacion: isoOffset(-9), fecha_cierre: isoOffset(-8),
-      reparado_por: 'miguel.vega@novatech-ems.com', medicion_cierre: '3.2×10^6 Ω', medicion_cierre_log10: 6.51,
+      reparado_por: 'miguel.vega@electrotech-ems.com', medicion_cierre: '3.2×10^6 Ω', medicion_cierre_log10: 6.51,
       sintoma_notas: 'Cable de muñequera abierto (3.0×10^9 Ω) en Estación ENS-07.',
       causa_raiz: 'Fatiga mecánica en conector banana del cordón espiral.',
       acciones_correctivas: 'Reemplazo de kit muñequera + cordón certificado y verificación en Kiosco.',
@@ -461,7 +430,7 @@ export function buildDemoShowcaseDatabase() {
       id_ticket: 'TKT-098', id_activo: 'ESD-0004', id_planta: 'PLT-AZT-01', id_area: 'AREA-ENS-02',
       origen: 'AUDITORIA', estado: 'CERRADO', prioridad: 'MEDIA',
       fecha_creacion: isoOffset(-12), fecha_cierre: isoOffset(-10),
-      reparado_por: 'miguel.vega@novatech-ems.com', medicion_cierre: '1.4×10^7 Ω', medicion_cierre_log10: 7.15,
+      reparado_por: 'miguel.vega@electrotech-ems.com', medicion_cierre: '1.4×10^7 Ω', medicion_cierre_log10: 7.15,
       sintoma_notas: 'Lectura intermitente en cadena de arrastre de Carrito Conductivo ICT-02.',
       causa_raiz: 'Terminal oxidada en punto común de tierra.',
       acciones_correctivas: 'Reemplazo de cordón de puesta a tierra y verificación RtG 1.4×10^7 Ω.',
@@ -480,7 +449,7 @@ export function buildDemoShowcaseDatabase() {
       estado: 'APROBADO',
       categoria: 'OPERACION_EPA',
       storage_uri: `s3://esd-sops/${PRIMARY_TENANT_ID}/SOP-PUL-021-V3.pdf`,
-      subido_por: 'javier.calidad@novatech-ems.com',
+      subido_por: 'javier.calidad@electrotech-ems.com',
       fecha_vigencia: isoOffset(180),
       resumen: 'Define límites de resistencia de 1.0×10^6 a 3.5×10^7 Ω para sistemas muñequera-operador y protocolo de contención inmediata ante falla.',
       updated_at: isoOffset(-5),
@@ -494,7 +463,7 @@ export function buildDemoShowcaseDatabase() {
       estado: 'APROBADO',
       categoria: 'AUDITORIA',
       storage_uri: `s3://esd-sops/${PRIMARY_TENANT_ID}/SOP-AUD-030-V2.pdf`,
-      subido_por: 'javier.calidad@novatech-ems.com',
+      subido_por: 'javier.calidad@electrotech-ems.com',
       fecha_vigencia: isoOffset(240),
       resumen: 'Guía de integración de expedientes certificados, historial inmutable de cambios (Rev A → Rev B) y evidencia fotográfica de cierres CAPA.',
       updated_at: isoOffset(-3),
@@ -826,23 +795,73 @@ export function buildDemoShowcaseDatabase() {
     }
   }
 
-  // Enriquecer revisiones Diff (Rev A -> Rev B) en protocolo S20.20 y estación ESD-0003
+  // Enriquecer revisiones Diff (Rev A -> Rev B -> Rev C) en Activo ESD-0003 y Protocolo FRM-S2020-DIARIO
+  appendEntityRevision(db, {
+    tenant_id: PRIMARY_TENANT_ID,
+    entity_type: 'ASSET',
+    entity_id: 'ESD-0003',
+    entity_label: 'Ionizador de Banco SIMCO-03',
+    changed_at: isoOffset(-3),
+    actor_email: 'javier.calidad@electrotech-ems.com',
+    actor_role: 'ADMIN_CALIDAD',
+    change_reason: 'Endurecimiento de tolerancia de balance iónico (±50 V → ±35 V) y activación de evidencia fotográfica obligatoria STM3.1',
+    change_kind: 'UPDATE',
+    snapshot_json: {
+      id_activo: 'ESD-0003',
+      descripcion: 'Ionizador de Banco SIMCO-03',
+      tipo_activo: 'IONIZADOR',
+      id_planta: 'PLT-AZT-01',
+      id_area: 'AREA-SMT-01',
+      org_node_path: 'Planta Guadalajara / Nave Principal · Planta Guadalajara / Línea SMT Alta Velocidad',
+      frecuencia_dias: 7,
+      tolerancia_balance_voltaje: '±35 V (ANSI/ESD STM3.1)',
+      evidencia_fotografica_en_falla: true,
+      estado: 'ACTIVO',
+      id_formulario_default: 'FRM-S2020-MENSUAL',
+    },
+    forceRecord: true,
+  });
+
   appendEntityRevision(db, {
     tenant_id: PRIMARY_TENANT_ID,
     entity_type: 'QUALITY_PROTOCOL',
     entity_id: 'FRM-S2020-DIARIO',
-    entity_label: 'Protocolo Verificación Diaria ANSI/ESD S20.20',
-    actor_email: 'javier.calidad@novatech-ems.com',
+    entity_label: 'Verificación Inicio de Turno EPA (S20.20)',
+    changed_at: isoOffset(-2),
+    actor_email: 'javier.calidad@electrotech-ems.com',
     actor_role: 'ADMIN_CALIDAD',
-    change_reason: 'Ajuste de límite de alerta preventiva en tapetes SMT de 1.0×10^9 Ω a 5.0×10^8 Ω para auditoría Tier-1',
+    change_reason: 'Ajuste de límite de alerta preventiva en tapetes SMT de 1.0×10^9 Ω a 5.0×10^8 Ω y foto obligatoria en falla para auditoría Tier-1',
     change_kind: 'UPDATE',
     snapshot_json: {
       id_formulario: 'FRM-S2020-DIARIO',
-      nombre_formulario: 'Protocolo Verificación Diaria ANSI/ESD S20.20',
-      frecuencia_dias: 7,
+      nombre_formulario: 'Verificación Inicio de Turno EPA (S20.20)',
+      frecuencia_dias: 1,
       limite_superior_ohms: '5.0×10^8 Ω',
       evidencia_fotografica_obligatoria_en_falla: true,
       apertura_capa_automatica: true,
+    },
+    forceRecord: true,
+  });
+
+  appendEntityRevision(db, {
+    tenant_id: PRIMARY_TENANT_ID,
+    entity_type: 'QUALITY_METRIC',
+    entity_id: 'PRG-04',
+    entity_label: 'Voltaje Residual (Balance Iónico) de Ionizador',
+    changed_at: isoOffset(-4),
+    actor_email: 'javier.calidad@electrotech-ems.com',
+    actor_role: 'ADMIN_CALIDAD',
+    change_reason: 'Actualización de criterio ANSI/ESD STM3.1 a rango estricto -35 V a +35 V con candado CAPA automático',
+    change_kind: 'UPDATE',
+    snapshot_json: {
+      id_pregunta: 'PRG-04',
+      texto_pregunta: 'Voltaje Residual (Balance Iónico) de Ionizador',
+      tipo_dato: 'NUMERICA',
+      valor_min: -35,
+      valor_max: 35,
+      unidad_medida: 'V',
+      norma_referencia: 'ANSI/ESD STM3.1',
+      candado_capa: true,
     },
     forceRecord: true,
   });

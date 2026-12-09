@@ -25,7 +25,7 @@ import {
 const ROOT = process.cwd();
 
 describe('Unit 36 — Arquitectura BI en Dos Niveles (Estudio Reportes e Inteligencia + Visor Centro de Control)', () => {
-  const plants = [{ id_planta: 'PLT-1', nombre_planta: 'Planta Azteca' }];
+  const plants = [{ id_planta: 'PLT-1', nombre_planta: 'Planta Guadalajara' }];
   const areas = [
     { id_area: 'AR-SMT', id_planta: 'PLT-1', nombre_area: 'Línea SMT-01' },
     { id_area: 'AR-ENS', id_planta: 'PLT-1', nombre_area: 'Ensamble Final' },
@@ -37,7 +37,7 @@ describe('Unit 36 — Arquitectura BI en Dos Niveles (Estudio Reportes e Intelig
       id_area: 'AR-SMT',
       descripcion: 'Estación Reflow SMT-01',
       area: 'Línea SMT-01',
-      planta: 'Planta Azteca',
+      planta: 'Planta Guadalajara',
       protocolo: 'ANSI/ESD S20.20',
       estado_auditoria: 'CUMPLE' as const,
       ultima_auditoria: '2026-12-05',
@@ -49,7 +49,7 @@ describe('Unit 36 — Arquitectura BI en Dos Niveles (Estudio Reportes e Intelig
       id_area: 'AR-ENS',
       descripcion: 'Mesa Ensamble ENS-02',
       area: 'Ensamble Final',
-      planta: 'Planta Azteca',
+      planta: 'Planta Guadalajara',
       protocolo: 'Protocolo Ionizadores',
       estado_auditoria: 'FALLA' as const,
       ultima_auditoria: '2026-12-04',
@@ -61,7 +61,7 @@ describe('Unit 36 — Arquitectura BI en Dos Niveles (Estudio Reportes e Intelig
       id: 'AUD-1',
       id_activo: 'ESD-0001',
       descripcion_activo: 'Estación Reflow SMT-01',
-      planta: 'Planta Azteca',
+      planta: 'Planta Guadalajara',
       area: 'Línea SMT-01',
       turno: 'Matutino (T1)',
       fecha: '2026-12-05T10:00:00Z',
@@ -74,7 +74,7 @@ describe('Unit 36 — Arquitectura BI en Dos Niveles (Estudio Reportes e Intelig
       id: 'AUD-2',
       id_activo: 'ESD-0002',
       descripcion_activo: 'Mesa Ensamble ENS-02',
-      planta: 'Planta Azteca',
+      planta: 'Planta Guadalajara',
       area: 'Ensamble Final',
       turno: 'Nocturno (T3)',
       fecha: '2026-12-04T22:00:00Z',
@@ -119,7 +119,7 @@ describe('Unit 36 — Arquitectura BI en Dos Niveles (Estudio Reportes e Intelig
   it('persiste publicación de tableros hacia Centro de Control y respeta perfiles autorizados por rol', () => {
     const db = createInitialDatabase();
     ensureOla5Sprint2State(db);
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
 
     // Semilla inicial ya incluye tableros publicados con layout react-grid-layout
     assert.ok(tenant.biCustomDashboards.length >= 2);
@@ -130,7 +130,7 @@ describe('Unit 36 — Arquitectura BI en Dos Niveles (Estudio Reportes e Intelig
     const saved = saveBiCustomDashboardRecord(
       db,
       tenant,
-      { email: 'elena.reportes@plexus-esd.com', rol: 'ADMIN_REPORTES' },
+      { email: 'elena.reportes@electrotech-ems.com', rol: 'ADMIN_REPORTES' },
       {
         plane_scope: 'TENANT',
         nombre: 'Tablero Especial Calidad SMT',
@@ -150,7 +150,7 @@ describe('Unit 36 — Arquitectura BI en Dos Niveles (Estudio Reportes e Intelig
     saveBiCustomDashboardRecord(
       db,
       tenant,
-      { email: 'elena.reportes@plexus-esd.com', rol: 'ADMIN_REPORTES' },
+      { email: 'elena.reportes@electrotech-ems.com', rol: 'ADMIN_REPORTES' },
       {
         plane_scope: 'TENANT',
         nombre: 'Borrador Interno Sin Publicar',

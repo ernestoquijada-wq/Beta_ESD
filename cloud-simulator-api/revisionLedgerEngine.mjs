@@ -409,7 +409,7 @@ export function appendEntityRevision(db, params) {
   if (!Array.isArray(db.revision_ledger)) {
     db.revision_ledger = [];
   }
-  const tenantId = params.tenant_id || 'TNT-PLEXUS-01';
+  const tenantId = params.tenant_id || 'TNT-ELECTRO-01';
   const entityType = params.entity_type;
   const entityId = String(params.entity_id || '').trim();
   if (!entityType || !entityId) return null;
@@ -477,7 +477,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
   if (db.revision_ledger.length > 0) return db.revision_ledger;
 
   const activeTenant = tenant || Object.values(db.tenants || {})[0] || db;
-  const tenantId = activeTenant.tenant_id || 'TNT-PLEXUS-01';
+  const tenantId = activeTenant.tenant_id || 'TNT-ELECTRO-01';
 
   // 1. Semilla Oro en Planta: Activo ESD-0001 (Rev A → Rev B)
   const asset1 = (activeTenant.activos || []).find((a) => a.id_activo === 'ESD-0001') || activeTenant.activos?.[0];
@@ -488,7 +488,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: asset1.id_activo,
       entity_label: asset1.descripcion,
       changed_at: '2026-10-12T08:30:00.000Z',
-      actor_email: 'ing.calidad@plexus.com',
+      actor_email: 'ing.calidad@electrotech-ems.com',
       actor_role: 'INGENIERO_CALIDAD',
       change_reason: 'Alta inicial de estación EPA en Línea SMT y asignación de protocolo S20.20',
       change_kind: 'CREATE',
@@ -498,7 +498,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
         tipo_activo: asset1.tipo_activo,
         id_planta: asset1.id_planta,
         id_area: asset1.id_area,
-        org_node_path: 'Planta Azteca / Nave 1 / Línea SMT',
+        org_node_path: 'Planta Guadalajara / Nave 1 / Línea SMT',
         frecuencia_dias: 14,
         estado: 'ACTIVO',
         id_formulario_default: asset1.id_formulario_default || 'FRM-S2020-DIARIO',
@@ -510,7 +510,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: asset1.id_activo,
       entity_label: asset1.descripcion,
       changed_at: '2026-11-05T14:15:00.000Z',
-      actor_email: 'fernando.planta@plexus-esd.com',
+      actor_email: 'fernando.planta@electrotech-ems.com',
       actor_role: 'ADMIN_PLANTA',
       change_reason: 'Reubicación a Cuadrante SMT-A1 y ajuste de frecuencia de auditoría de 14 a 7 días por criticidad OEM',
       change_kind: 'UPDATE',
@@ -520,7 +520,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
         tipo_activo: asset1.tipo_activo,
         id_planta: asset1.id_planta,
         id_area: asset1.id_area,
-        org_node_path: asset1.org_node_path || 'Planta Azteca / Nave 1 / Cuadrante SMT-A1',
+        org_node_path: asset1.org_node_path || 'Planta Guadalajara / Nave 1 / Cuadrante SMT-A1',
         frecuencia_dias: Number(asset1.frecuencia_dias || 7),
         estado: asset1.estado || 'ACTIVO',
         id_formulario_default: asset1.id_formulario_default || 'FRM-S2020-DIARIO',
@@ -534,7 +534,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: asset1.id_activo,
       entity_label: asset1.descripcion,
       changed_at: '2026-12-02T09:45:00.000Z',
-      actor_email: 'javier.calidad@plexus-esd.com',
+      actor_email: 'javier.calidad@electrotech-ems.com',
       actor_role: 'ADMIN_CALIDAD',
       change_reason: 'Sincronización de coordenadas CAD 2D/3D definitivas y validación de etiqueta híbrida QR + Code 128',
       change_kind: 'UPDATE',
@@ -544,7 +544,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
         tipo_activo: asset1.tipo_activo,
         id_planta: asset1.id_planta,
         id_area: asset1.id_area,
-        org_node_path: asset1.org_node_path || 'Planta Azteca / Nave 1 / Cuadrante SMT-A1',
+        org_node_path: asset1.org_node_path || 'Planta Guadalajara / Nave 1 / Cuadrante SMT-A1',
         frecuencia_dias: Number(asset1.frecuencia_dias || 7),
         estado: asset1.estado || 'ACTIVO',
         id_formulario_default: asset1.id_formulario_default || 'FRM-S2020-DIARIO',
@@ -563,7 +563,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: asset3.id_activo,
       entity_label: asset3.descripcion,
       changed_at: '2026-10-20T11:00:00.000Z',
-      actor_email: 'fernando.planta@plexus-esd.com',
+      actor_email: 'fernando.planta@electrotech-ems.com',
       actor_role: 'ADMIN_PLANTA',
       change_reason: 'Alta inicial de ionizador de banco SIMCO en Línea SMT',
       change_kind: 'CREATE',
@@ -583,7 +583,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: asset3.id_activo,
       entity_label: asset3.descripcion,
       changed_at: '2026-11-29T15:30:00.000Z',
-      actor_email: 'javier.calidad@plexus-esd.com',
+      actor_email: 'javier.calidad@electrotech-ems.com',
       actor_role: 'ADMIN_CALIDAD',
       change_reason: 'Incremento de frecuencia de verificación de balance iónico (30d → 7d) tras alerta predictiva STM3.1',
       change_kind: 'UPDATE',
@@ -609,7 +609,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: metric1.id_pregunta,
       entity_label: metric1.texto_pregunta,
       changed_at: '2026-09-18T10:00:00.000Z',
-      actor_email: 'auditor.iso@plexus.com',
+      actor_email: 'auditor.iso@electrotech-ems.com',
       actor_role: 'ADMIN_CALIDAD',
       change_reason: 'Definición inicial de criterio resistivo ANSI/ESD S20.20-2014 Tabla 3',
       change_kind: 'CREATE',
@@ -630,7 +630,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: metric1.id_pregunta,
       entity_label: metric1.texto_pregunta,
       changed_at: '2026-11-18T16:40:00.000Z',
-      actor_email: 'javier.calidad@plexus-esd.com',
+      actor_email: 'javier.calidad@electrotech-ems.com',
       actor_role: 'ADMIN_CALIDAD',
       change_reason: 'Actualización a ANSI/ESD S20.20-2021: endurecimiento del límite inferior de 1×10^5 Ω a 1×10^6 Ω y candado STRICT_BLOCK',
       change_kind: 'UPDATE',
@@ -655,7 +655,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: proto1.id_formulario,
       entity_label: proto1.nombre_formulario,
       changed_at: '2026-10-01T09:00:00.000Z',
-      actor_email: 'javier.calidad@plexus-esd.com',
+      actor_email: 'javier.calidad@electrotech-ems.com',
       actor_role: 'ADMIN_CALIDAD',
       change_reason: 'Emisión inicial de protocolo diario EPA (frecuencia semanal)',
       change_kind: 'CREATE',
@@ -673,7 +673,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: proto1.id_formulario,
       entity_label: proto1.nombre_formulario,
       changed_at: '2026-11-24T13:15:00.000Z',
-      actor_email: 'javier.calidad@plexus-esd.com',
+      actor_email: 'javier.calidad@electrotech-ems.com',
       actor_role: 'ADMIN_CALIDAD',
       change_reason: 'Ajuste de recurrencia operativa y vinculación completa de preguntas S20.20-2021',
       change_kind: 'UPDATE',
@@ -696,7 +696,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: capa1.id_ticket,
       entity_label: `${capa1.id_ticket} · ${capa1.id_activo}`,
       changed_at: capa1.fecha_creacion || '2026-11-28T09:00:00.000Z',
-      actor_email: 'ana.ruiz@plexus-esd.com',
+      actor_email: 'ana.ruiz@electrotech-ems.com',
       actor_role: 'AUDITOR',
       change_reason: 'Apertura automática de ticket CAPA por lectura fuera de especificación S20.20',
       change_kind: 'CREATE',
@@ -715,7 +715,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: capa1.id_ticket,
       entity_label: `${capa1.id_ticket} · ${capa1.id_activo}`,
       changed_at: '2026-12-01T11:20:00.000Z',
-      actor_email: 'javier.calidad@plexus-esd.com',
+      actor_email: 'javier.calidad@electrotech-ems.com',
       actor_role: 'ADMIN_CALIDAD',
       change_reason: 'Enrutamiento multidisciplinario hacia Mantenimiento Eléctrico y asignación de instrumento NIST',
       change_kind: 'WORKFLOW',
@@ -735,16 +735,16 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
   appendEntityRevision(db, {
     tenant_id: tenantId,
     entity_type: 'TENANT_ACCOUNT',
-    entity_id: 'TNT-PLEXUS-01',
-    entity_label: 'NovaTech Electrónica Industrial S.A. de C.V.',
+    entity_id: 'TNT-ELECTRO-01',
+    entity_label: 'ElectroTech Manufactura S.A. de C.V.',
     changed_at: '2026-08-10T10:00:00.000Z',
     actor_email: 'sofia.ramirez@esdcloud.io',
     actor_role: 'SAAS_SALES_B2B',
     change_reason: 'Alta inicial de cuenta corporativa en Plan PRO Multi-Site',
     change_kind: 'CREATE',
     snapshot_json: {
-      tenant_id: 'TNT-PLEXUS-01',
-      razon_social: 'NovaTech Electrónica Industrial S.A. de C.V.',
+      tenant_id: 'TNT-ELECTRO-01',
+      razon_social: 'ElectroTech Manufactura S.A. de C.V.',
       plan_codigo: 'PRO_MULTI_SITE',
       estado_suscripcion: 'TRIAL',
       pod_code: 'MX-BAJIO',
@@ -753,16 +753,16 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
   appendEntityRevision(db, {
     tenant_id: tenantId,
     entity_type: 'TENANT_ACCOUNT',
-    entity_id: 'TNT-PLEXUS-01',
-    entity_label: 'NovaTech Electrónica Industrial S.A. de C.V.',
+    entity_id: 'TNT-ELECTRO-01',
+    entity_label: 'ElectroTech Manufactura S.A. de C.V.',
     changed_at: '2026-10-15T17:30:00.000Z',
     actor_email: 'sofia.ramirez@esdcloud.io',
     actor_role: 'SAAS_SALES_B2B',
     change_reason: 'Upgrade anual a Enterprise AI con SSO Entra ID, BYOS y 5 plantas activas',
     change_kind: 'STATUS_CHANGE',
     snapshot_json: {
-      tenant_id: 'TNT-PLEXUS-01',
-      razon_social: 'NovaTech Electrónica Industrial S.A. de C.V.',
+      tenant_id: 'TNT-ELECTRO-01',
+      razon_social: 'ElectroTech Manufactura S.A. de C.V.',
       plan_codigo: 'ENTERPRISE_AI',
       estado_suscripcion: 'ACTIVO',
       pod_code: 'MX-BAJIO',
@@ -861,7 +861,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: firstCat.item_id || firstCat.sku,
       entity_label: `${firstCat.sku} · ${firstCat.nombre}`,
       changed_at: '2026-09-01T09:00:00.000Z',
-      actor_email: 'ernesto.quijada@plexus-esd.com',
+      actor_email: 'ernesto.quijada@electrotech-ems.com',
       actor_role: 'SAAS_OWNER',
       change_reason: 'Alta inicial de SKU en Catálogo Maestro',
       change_kind: 'CREATE',
@@ -878,7 +878,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: firstCat.item_id || firstCat.sku,
       entity_label: `${firstCat.sku} · ${firstCat.nombre}`,
       changed_at: '2026-11-15T16:00:00.000Z',
-      actor_email: 'ernesto.quijada@plexus-esd.com',
+      actor_email: 'ernesto.quijada@electrotech-ems.com',
       actor_role: 'SAAS_OWNER',
       change_reason: 'Actualización de tarifa vigente y reabastecimiento de stock de referencia',
       change_kind: 'UPDATE',
@@ -899,7 +899,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: firstSup.supplier_id,
       entity_label: firstSup.nombre_comercial || firstSup.supplier_id,
       changed_at: '2026-09-10T10:30:00.000Z',
-      actor_email: 'ernesto.quijada@plexus-esd.com',
+      actor_email: 'ernesto.quijada@electrotech-ems.com',
       actor_role: 'SAAS_OWNER',
       change_reason: 'Alta inicial de proveedor homologado para hardware/calibración EPA',
       change_kind: 'CREATE',
@@ -916,7 +916,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: firstSup.supplier_id,
       entity_label: firstSup.nombre_comercial || firstSup.supplier_id,
       changed_at: '2026-11-20T12:15:00.000Z',
-      actor_email: 'ernesto.quijada@plexus-esd.com',
+      actor_email: 'ernesto.quijada@electrotech-ems.com',
       actor_role: 'SAAS_OWNER',
       change_reason: 'Recertificación trimestral de SLA y mejora de lead time logístico',
       change_kind: 'UPDATE',
@@ -973,7 +973,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: firstWf.workflow_module_id,
       entity_label: firstWf.nombre_ejecutivo || firstWf.workflow_module_id,
       changed_at: '2026-10-18T11:00:00.000Z',
-      actor_email: 'ernesto.quijada@plexus-esd.com',
+      actor_email: 'ernesto.quijada@electrotech-ems.com',
       actor_role: 'SAAS_OWNER',
       change_reason: 'Creación inicial de flujo No-Code sin aprobación dual',
       change_kind: 'CREATE',
@@ -989,7 +989,7 @@ export function ensureRevisionLedgerStore(db, tenant = null) {
       entity_id: firstWf.workflow_module_id,
       entity_label: firstWf.nombre_ejecutivo || firstWf.workflow_module_id,
       changed_at: '2026-11-30T16:10:00.000Z',
-      actor_email: 'ernesto.quijada@plexus-esd.com',
+      actor_email: 'ernesto.quijada@electrotech-ems.com',
       actor_role: 'SAAS_OWNER',
       change_reason: 'Activación productiva de máquina de estados y candados RBAC',
       change_kind: 'WORKFLOW',
@@ -1104,7 +1104,7 @@ function collectAssetIntegratedEvents(db, tenant, assetId) {
 
 export function getEntityRevisionHistory(db, tenant, entityType, entityId, options = {}) {
   ensureRevisionLedgerStore(db, tenant);
-  const safeTenant = tenant?.tenant_id || 'TNT-PLEXUS-01';
+  const safeTenant = tenant?.tenant_id || 'TNT-ELECTRO-01';
 
   let records = db.revision_ledger
     .filter((r) => r.entity_type === entityType && r.entity_id === entityId)
@@ -1187,44 +1187,44 @@ export function ensureOlaC45SeedAndRolesState(db) {
   const existingEmails = new Set(db.personas.map((p) => String(p.email || '').toLowerCase()));
   const moduleAdminPersonas = [
     {
-      email: 'roberto.ti@plexus-esd.com',
+      email: 'roberto.ti@electrotech-ems.com',
       nombre: 'Roberto Díaz (Admin TI & SSO)',
       rol: 'ADMIN_SSO_TI',
-      tenant_id: 'TNT-PLEXUS-01',
-      org_id: 'ORG-PLEXUS-GLOBAL',
+      tenant_id: 'TNT-ELECTRO-01',
+      org_id: 'ORG-ELECTRO-GLOBAL',
       id_planta: 'GLOBAL',
       idp: 'MICROSOFT_ENTRA_OIDC',
       activo: true,
       ultimo_acceso: nowIso,
     },
     {
-      email: 'elena.reportes@plexus-esd.com',
+      email: 'elena.reportes@electrotech-ems.com',
       nombre: 'Elena Vargas (Admin Plantillas & Reportes)',
       rol: 'ADMIN_REPORTES',
-      tenant_id: 'TNT-PLEXUS-01',
-      org_id: 'ORG-PLEXUS-GLOBAL',
+      tenant_id: 'TNT-ELECTRO-01',
+      org_id: 'ORG-ELECTRO-GLOBAL',
       id_planta: 'GLOBAL',
       idp: 'GOOGLE_WORKSPACE_OIDC',
       activo: true,
       ultimo_acceso: nowIso,
     },
     {
-      email: 'javier.calidad@plexus-esd.com',
+      email: 'javier.calidad@electrotech-ems.com',
       nombre: 'Javier Morales (Admin Calidad S20.20)',
       rol: 'ADMIN_CALIDAD',
-      tenant_id: 'TNT-PLEXUS-01',
-      org_id: 'ORG-PLEXUS-GLOBAL',
+      tenant_id: 'TNT-ELECTRO-01',
+      org_id: 'ORG-ELECTRO-GLOBAL',
       id_planta: 'GLOBAL',
       idp: 'MICROSOFT_ENTRA_OIDC',
       activo: true,
       ultimo_acceso: nowIso,
     },
     {
-      email: 'fernando.planta@plexus-esd.com',
+      email: 'fernando.planta@electrotech-ems.com',
       nombre: 'Fernando Cruz (Admin Planta & Topología)',
       rol: 'ADMIN_PLANTA',
-      tenant_id: 'TNT-PLEXUS-01',
-      org_id: 'ORG-PLEXUS-GLOBAL',
+      tenant_id: 'TNT-ELECTRO-01',
+      org_id: 'ORG-ELECTRO-GLOBAL',
       id_planta: 'PLT-AZT-01',
       idp: 'MICROSOFT_ENTRA_OIDC',
       activo: true,
@@ -1234,8 +1234,8 @@ export function ensureOlaC45SeedAndRolesState(db) {
       email: 'claudia.iso@tuv-auditor.com',
       nombre: 'Claudia Herrera (Auditor Externo ISO/ANSI)',
       rol: 'AUDITOR_EXTERNO',
-      tenant_id: 'TNT-PLEXUS-01',
-      org_id: 'ORG-PLEXUS-GLOBAL',
+      tenant_id: 'TNT-ELECTRO-01',
+      org_id: 'ORG-ELECTRO-GLOBAL',
       id_planta: 'GLOBAL',
       idp: 'GOOGLE_WORKSPACE_OIDC',
       activo: true,
@@ -1336,7 +1336,7 @@ export function ensureOlaC45SeedAndRolesState(db) {
 
   // 3. Sembrar UniversalRevisionLedger multi-dominio si está vacío
   const beforeLen = Array.isArray(db.revision_ledger) ? db.revision_ledger.length : 0;
-  const primaryTenant = db.tenants?.['TNT-PLEXUS-01'] || Object.values(db.tenants || {})[0] || null;
+  const primaryTenant = db.tenants?.['TNT-ELECTRO-01'] || Object.values(db.tenants || {})[0] || null;
   ensureRevisionLedgerStore(db, primaryTenant);
   if ((db.revision_ledger?.length || 0) !== beforeLen) {
     dirty = true;
@@ -1353,7 +1353,7 @@ export function ensureOlaC45SeedAndRolesState(db) {
 export function recordAutoRevisionForOperation(db, tenant, session, operation, args, result) {
   if (!result || !result.success) return false;
   ensureRevisionLedgerStore(db, tenant);
-  const tenantId = tenant?.tenant_id || 'TNT-PLEXUS-01';
+  const tenantId = tenant?.tenant_id || 'TNT-ELECTRO-01';
   const actor_email = session?.email || 'system@esdcontrol.io';
   const actor_role = session?.rol || 'ADMIN';
 

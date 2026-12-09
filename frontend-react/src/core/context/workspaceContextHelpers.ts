@@ -25,7 +25,7 @@ function getDefaultStorage(): StorageLike | null {
 }
 
 export function buildWorkspaceSwrKey(tenantId?: string, plantId?: string): string {
-  const safeTenant = String(tenantId || 'TNT-PLEXUS-01')
+  const safeTenant = String(tenantId || 'TNT-ELECTRO-01')
     .trim()
     .toUpperCase()
     .replace(/[^A-Z0-9_-]/g, '_');
@@ -33,7 +33,7 @@ export function buildWorkspaceSwrKey(tenantId?: string, plantId?: string): strin
     .trim()
     .toUpperCase()
     .replace(/[^A-Z0-9_-]/g, '_');
-  return `ESD_INIT_PAYLOAD_${safeTenant || 'TNT-PLEXUS-01'}_${safePlant || 'GLOBAL'}`;
+  return `ESD_INIT_PAYLOAD_${safeTenant || 'TNT-ELECTRO-01'}_${safePlant || 'GLOBAL'}`;
 }
 
 export function readCachedWorkspacePayload(
@@ -65,7 +65,7 @@ export function writeCachedWorkspacePayload(
 ): void {
   if (!storage || !payload?.userSession) return;
   try {
-    const tenantId = payload.userSession.tenant_id || payload.userSession.id_cliente || 'TNT-PLEXUS-01';
+    const tenantId = payload.userSession.tenant_id || payload.userSession.id_cliente || 'TNT-ELECTRO-01';
     const plantId = payload.userSession.id_planta || 'GLOBAL';
     const swrKey = buildWorkspaceSwrKey(tenantId, plantId);
     storage.setItem(swrKey, JSON.stringify(payload));

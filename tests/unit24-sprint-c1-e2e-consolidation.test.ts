@@ -60,8 +60,8 @@ test('Sprint C1.1 — Fix runtime tenantId en server.mjs + guard server-side de 
 test('Sprint C1.2 — Master Kill Switch Global + Backend Module Guard + clave cp_web_editor alineada', () => {
   const db = buildFreshDb();
   const owner = { rol: 'SAAS_OWNER', email: 'owner@esdcloud.io' };
-  const tenant = db.tenants['TNT-PLEXUS-01'];
-  const clientAdmin = { rol: 'CLIENT_ADMIN', email: 'carlos.mendoza@plexus-esd.com', tenant_id: tenant.tenant_id };
+  const tenant = db.tenants['TNT-ELECTRO-01'];
+  const clientAdmin = { rol: 'CLIENT_ADMIN', email: 'carlos.mendoza@electrotech-ems.com', tenant_id: tenant.tenant_id };
 
   // Apagar el Interruptor Global debe bloquear TODOS los planes (Master Kill Switch)
   const offRes = savePlatformModuleRegistryEntryRecord(db, owner, {
@@ -105,8 +105,8 @@ test('Sprint C1.2 — Master Kill Switch Global + Backend Module Guard + clave c
 test('Sprint C1.3 — Automatizaciones No-Code reales (CREATE_SUPPORT_TICKET + workflow.record_event + require_comment)', () => {
   const db = buildFreshDb();
   const owner = { rol: 'SAAS_OWNER', email: 'owner@esdcloud.io' };
-  const tenant = db.tenants['TNT-PLEXUS-01'];
-  const sup = { rol: 'SUPERVISOR', email: 'ana.gomez@plexus-esd.com', id_planta: 'PLT-GDL-01' };
+  const tenant = db.tenants['TNT-ELECTRO-01'];
+  const sup = { rol: 'SUPERVISOR', email: 'ana.gomez@electrotech-ems.com', id_planta: 'PLT-GDL-01' };
 
   assert.ok(ALLOWED_WEBHOOK_EVENTS.includes('workflow.record_event'), 'workflow.record_event debe estar en ALLOWED_WEBHOOK_EVENTS');
 
@@ -166,8 +166,8 @@ test('Sprint C1.3 — Automatizaciones No-Code reales (CREATE_SUPPORT_TICKET + w
 
 test('Sprint C1.4 — Gobernanza IA real en copilotEngine (kill switch, RBAC, Solo SOPs N1, tono y citas SOP recién subidas)', async () => {
   const db = buildFreshDb();
-  const tenant = db.tenants['TNT-PLEXUS-01'];
-  const auditor = { rol: 'AUDITOR', email: 'auditor@plexus-esd.com', id_planta: 'PLT-GDL-01' };
+  const tenant = db.tenants['TNT-ELECTRO-01'];
+  const auditor = { rol: 'AUDITOR', email: 'auditor@electrotech-ems.com', id_planta: 'PLT-GDL-01' };
 
   // 1. Kill switch copilot_enabled=false bloquea al cliente
   tenant.aiGovernancePolicy = { copilot_enabled: false, allowed_roles: ['AUDITOR', 'SUPERVISOR'], operational_tone: 'TECNICO_AUDITOR', strict_sop_only_mode: false };
@@ -208,7 +208,7 @@ test('Sprint C1.4 — Gobernanza IA real en copilotEngine (kill switch, RBAC, So
 
 test('Sprint C1.5 — Aislamiento estricto por Pod en postSupportTicketMessage y getSupportAgentAssist + cobertura L2 Bajío', () => {
   const db = buildFreshDb();
-  const tenant = db.tenants['TNT-PLEXUS-01']; // Pod MX-BAJIO
+  const tenant = db.tenants['TNT-ELECTRO-01']; // Pod MX-BAJIO
   const bajioTicket = db.controlPlane.supportTickets.find((t) => t.pod_code === 'MX-BAJIO');
   assert.ok(bajioTicket);
 

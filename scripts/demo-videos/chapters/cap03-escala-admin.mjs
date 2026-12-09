@@ -22,8 +22,8 @@ export async function recordChapter03({ director, assets }) {
   await director.runScene('cap03_s01', async (d) => {
     await d.page.waitForTimeout(2400);
     await d.switchPersonaSession({
-      email: 'carlos.mendoza@novatech-ems.com',
-      tenantId: 'TNT-NOVATECH-01',
+      email: 'carlos.mendoza@electrotech-ems.com',
+      tenantId: 'TNT-ELECTRO-01',
     });
     await d.clickSidebar('Configuración Organizacional', 1000);
     await d.moveTo(640, 320, 600);

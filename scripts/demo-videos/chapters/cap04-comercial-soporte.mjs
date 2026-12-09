@@ -23,7 +23,7 @@ export async function recordChapter04({ director }) {
     await d.page.waitForTimeout(2400);
     await d.switchPersonaSession({
       email: 'ernesto.quijada@esdcontrol.io',
-      tenantId: 'TNT-NOVATECH-01',
+      tenantId: 'TNT-ELECTRO-01',
     });
 
     // Asegurar que estamos en el plano Centro Corporativo sin dejar el dropdown abierto

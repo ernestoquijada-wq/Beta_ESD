@@ -80,7 +80,7 @@ export const DEFAULT_BI_BUILDER_CONFIG: BiBuilderConfig = {
       frecuencia: 'SEMANAL',
       hora: '08:00',
       formato: 'CSV',
-      destinatarios: 'calidad@novatech-ems.com',
+      destinatarios: 'calidad@electrotech-ems.com',
       alerta_umbral_pct: 90,
       activo: true,
     },

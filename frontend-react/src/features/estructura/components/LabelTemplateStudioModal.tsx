@@ -86,7 +86,7 @@ export const LabelTemplateStudioModal: React.FC<LabelTemplateStudioModalProps> =
       id_activo: 'ESD-0001',
       descripcion: 'Estación Soldadura Reflow SMT-01',
       tipo_activo: 'CAUTIN',
-      planta: 'Planta Azteca · Guadalajara',
+      planta: 'Planta Guadalajara',
       area_epa: 'Línea SMT Alta Velocidad',
       protocolo: 'Verificación Diaria EPA (S20.20)',
       proxima_auditoria: '2026-12-07',

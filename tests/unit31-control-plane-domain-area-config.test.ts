@@ -157,7 +157,7 @@ describe('Unit 31 — Ola C7: Configuración Autónoma del Área por Dominio (Co
 
   it('4. Superadmin General (SAAS_OWNER) gobierna todos los dominios, accede al Panel Maestro y audita el Historial de Cambios SHA-256', () => {
     const db = buildDb();
-    const ownerSession = { rol: 'SAAS_OWNER', email: 'ernesto.quijada@plexus-esd.com' };
+    const ownerSession = { rol: 'SAAS_OWNER', email: 'ernesto.quijada@electrotech-ems.com' };
 
     assert.deepEqual(resolveAllowedGovernanceDomainsForRole('SAAS_OWNER'), [
       'COMMERCIAL',

@@ -142,13 +142,13 @@ describe('Unit 41 — Entrega 1: Reportes e Inteligencia Lean (4 pestañas) y Ag
 
   it('emite señales comerciales Zero-Prompt-Leak sin filtrar texto del usuario, correos ni folios', () => {
     const db = createInitialDatabase();
-    const tenant = db.tenants['TNT-PLEXUS-01'];
-    const session = { user_id: 'USR-1', nombre: 'Juan', rol: 'INGENIERO_CALIDAD', email: 'juan@plexus.com' };
+    const tenant = db.tenants['TNT-ELECTRO-01'];
+    const session = { user_id: 'USR-1', nombre: 'Juan', rol: 'INGENIERO_CALIDAD', email: 'juan@electrotech-ems.com' };
 
     const secretQuery =
-      'Hola Rayito, soy juan.perez@plexus.com, nuestra linea secreta ESD-9988 necesita calibracion NIST urgente para 4 megaohmetros; llamame al +52 33 1234 5678';
+      'Hola Rayito, soy juan.perez@electrotech-ems.com, nuestra linea secreta ESD-9988 necesita calibracion NIST urgente para 4 megaohmetros; llamame al +52 33 1234 5678';
     const scrubbed = scrubStrictZeroPiiText(secretQuery);
-    assert.equal(scrubbed.includes('juan.perez@plexus.com'), false);
+    assert.equal(scrubbed.includes('juan.perez@electrotech-ems.com'), false);
     assert.equal(scrubbed.includes('ESD-9988'), false);
     assert.equal(scrubbed.includes('1234 5678'), false);
 
@@ -167,9 +167,9 @@ describe('Unit 41 — Entrega 1: Reportes e Inteligencia Lean (4 pestañas) y Ag
       (s: { signal_id: string }) => s.signal_id === emitted.signal_id
     );
     assert.ok(persistedSignal);
-    assert.equal(persistedSignal.tenant_id, 'TNT-PLEXUS-01');
+    assert.equal(persistedSignal.tenant_id, 'TNT-ELECTRO-01');
     const serialized = JSON.stringify(persistedSignal);
-    assert.equal(serialized.includes('juan.perez@plexus.com'), false);
+    assert.equal(serialized.includes('juan.perez@electrotech-ems.com'), false);
     assert.equal(serialized.includes('ESD-9988'), false);
     assert.equal(serialized.includes('1234 5678'), false);
     assert.equal(serialized.includes('linea secreta'), false);
@@ -177,12 +177,12 @@ describe('Unit 41 — Entrega 1: Reportes e Inteligencia Lean (4 pestañas) y Ag
 
   it('ejecuta runAgenticCopilot con caché semántico, acciones de navegación y degradación elegante al 100% de cuota', async () => {
     const db = createInitialDatabase();
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
     const session = {
       user_id: 'USR-QA',
       nombre: 'QA',
       rol: 'INGENIERO_CALIDAD',
-      email: 'qa@plexus.com',
+      email: 'qa@electrotech-ems.com',
       tenant_id: tenant.tenant_id,
       id_planta: 'GLOBAL',
     };

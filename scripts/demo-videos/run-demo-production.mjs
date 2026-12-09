@@ -96,7 +96,7 @@ function startLocalServers() {
       ...process.env,
       VITE_API_PROVIDER: 'AWS_POSTGRES_REST',
       VITE_AWS_API_BASE_URL: API_BASE,
-      VITE_DEFAULT_TENANT_ID: 'TNT-NOVATECH-01',
+      VITE_DEFAULT_TENANT_ID: 'TNT-ELECTRO-01',
       VITE_ENABLE_LOCAL_PERSONA_SWITCHER: 'false',
     },
     stdio: 'pipe',
@@ -157,8 +157,8 @@ async function main() {
   let chapterResults = [];
 
   if (!assembleOnly) {
-    // 2) Restaurar semilla demo limpia (NovaTech, 4 empresas, 0 Plexus) y levantar servidores
-    console.log('\n🌱 [2/5] Restaurando semilla demo limpia (NovaTech · 0 Plexus) y levantando servidores locales...');
+    // 2) Restaurar semilla demo limpia (ElectroTech, 4 empresas, 0 ElectroTech) y levantar servidores
+    console.log('\n🌱 [2/5] Restaurando semilla demo limpia (ElectroTech · 0 ElectroTech) y levantando servidores locales...');
     await runDemoReset();
     const servers = startLocalServers();
     let browser = null;

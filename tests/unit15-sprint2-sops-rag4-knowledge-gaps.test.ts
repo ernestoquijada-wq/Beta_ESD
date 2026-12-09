@@ -96,7 +96,7 @@ describe('Unit 15 — Sprint 2: Biblioteca SOP (FORCE RLS), RAG Híbrido 4 Nivel
 
       const service = new SopIngestionService(mockDb, mockEmbedder);
       const result = await service.ingestTenantSop(
-        'TNT-PLEXUS-01',
+        'TNT-ELECTRO-01',
         {
           codigo_documento: 'WI-ESD-04',
           titulo: 'Verificación de Ionizadores en Línea SMT',
@@ -107,19 +107,19 @@ describe('Unit 15 — Sprint 2: Biblioteca SOP (FORCE RLS), RAG Híbrido 4 Nivel
           raw_text:
             '## 1.0 Alcance\nAplica a todos los ionizadores de barra en Planta Guadalajara.\n\n## 2.0 Tolerancia Interna\nEl voltaje de balance no debe superar ±10 V bajo verificación semanal.',
         },
-        'admin@plexus.com'
+        'admin@electrotech-ems.com'
       );
 
-      assert.equal(result.document.tenant_id, 'TNT-PLEXUS-01');
+      assert.equal(result.document.tenant_id, 'TNT-ELECTRO-01');
       assert.equal(result.document.codigo_documento, 'WI-ESD-04');
       assert.equal(result.document.total_chunks, 2);
       assert.equal(result.chunks.length, 2);
-      assert.ok(result.chunks.every((c) => c.tenant_id === 'TNT-PLEXUS-01'));
+      assert.ok(result.chunks.every((c) => c.tenant_id === 'TNT-ELECTRO-01'));
       assert.ok(result.chunks.every((c) => c.embedding_768.length === 768));
 
       // Verifica que todas las escrituras se ejecutaron dentro de la transacción RLS del tenant correcto
       assert.ok(executedSql.length >= 3);
-      assert.ok(executedSql.every((e) => e.tenantId === 'TNT-PLEXUS-01'));
+      assert.ok(executedSql.every((e) => e.tenantId === 'TNT-ELECTRO-01'));
       assert.ok(executedSql.some((e) => e.sql.includes('INSERT INTO public.tenant_sop_documents')));
       assert.ok(executedSql.some((e) => e.sql.includes("'TENANT_SOP'")));
     });
@@ -245,7 +245,7 @@ describe('Unit 15 — Sprint 2: Biblioteca SOP (FORCE RLS), RAG Híbrido 4 Nivel
             async query<R>(sql: string, params?: readonly unknown[]) {
               if (sql.includes('saas_analytics.telemetria_global_anonimizada')) {
                 loggedGap = true;
-                assert.ok(!JSON.stringify(params || []).includes('TNT-PLEXUS-01'), 'Zero-PII sin tenant_id');
+                assert.ok(!JSON.stringify(params || []).includes('TNT-ELECTRO-01'), 'Zero-PII sin tenant_id');
               }
               return { rows: [] as R[], rowCount: 1 };
             },
@@ -263,7 +263,7 @@ describe('Unit 15 — Sprint 2: Biblioteca SOP (FORCE RLS), RAG Híbrido 4 Nivel
         { blindHmacSecret: 'unit15-blind-secret' }
       );
 
-      const res = await pipeline.queryFourTierHierarchicalRag('TNT-PLEXUS-01', {
+      const res = await pipeline.queryFourTierHierarchicalRag('TNT-ELECTRO-01', {
         pregunta: '¿Cómo debemos aterrizar un stencil SMT fuera de línea?',
         tipo_activo: 'STENCIL',
         region_macro: 'MX-OCCIDENTE',
@@ -282,9 +282,9 @@ describe('Unit 15 — Sprint 2: Biblioteca SOP (FORCE RLS), RAG Híbrido 4 Nivel
   describe('4. Señales Zero-PII de Knowledge Gaps y motor en vivo del Copiloto', () => {
     it('construye señal Zero-PII sin tenant_id, emails ni datos personales para motor CONSULTING_SERVICES', async () => {
       const signal = await buildZeroPiiKnowledgeGapSignal({
-        tenantId: 'TNT-PLEXUS-01',
+        tenantId: 'TNT-ELECTRO-01',
         hmacSecret: 'test-secret-sprint2',
-        queryText: 'Juan Perez (juan.perez@plexus.com) pregunta por procedimiento de stencil SMT',
+        queryText: 'Juan Perez (juan.perez@electrotech-ems.com) pregunta por procedimiento de stencil SMT',
         tipoActivo: 'STENCIL',
         maxSimilarity: 0.42,
         now: new Date('2026-12-02T12:00:00Z'),
@@ -295,16 +295,16 @@ describe('Unit 15 — Sprint 2: Biblioteca SOP (FORCE RLS), RAG Híbrido 4 Nivel
       assert.equal(signal.has_tenant_sop, false);
       assert.match(signal.blind_tenant_hmac, /^[0-9a-f]{64}$/);
       const serialized = JSON.stringify(signal);
-      assert.ok(!serialized.includes('TNT-PLEXUS-01'), 'No debe filtrar tenant_id en señal Zero-PII');
-      assert.ok(!serialized.includes('juan.perez@plexus.com'), 'No debe filtrar correos en señal Zero-PII');
+      assert.ok(!serialized.includes('TNT-ELECTRO-01'), 'No debe filtrar tenant_id en señal Zero-PII');
+      assert.ok(!serialized.includes('juan.perez@electrotech-ems.com'), 'No debe filtrar correos en señal Zero-PII');
     });
 
     it('Copiloto en vivo prioriza Nivel 1 SOP y registra Knowledge Gap Zero-PII silencioso cuando falta SOP N1', async () => {
       const db = createInitialDatabase();
-      const tenant = db.tenants['TNT-PLEXUS-01'];
+      const tenant = db.tenants['TNT-ELECTRO-01'];
       const session = {
-        tenant_id: 'TNT-PLEXUS-01',
-        email: 'tecnico@plexus.com',
+        tenant_id: 'TNT-ELECTRO-01',
+        email: 'tecnico@electrotech-ems.com',
         rol: 'AUDITOR',
         id_planta: 'GLOBAL',
       };
@@ -336,8 +336,8 @@ describe('Unit 15 — Sprint 2: Biblioteca SOP (FORCE RLS), RAG Híbrido 4 Nivel
       const latestSignal = afterSignals[0];
       assert.equal(latestSignal.motor_comercial, 'CONSULTING_SERVICES');
       assert.equal(latestSignal.tipo_senal, 'KNOWLEDGE_GAP');
-      assert.ok(!JSON.stringify(latestSignal).includes('TNT-PLEXUS-01'), 'Zero-PII en Control Plane');
-      assert.ok(!JSON.stringify(latestSignal).includes('tecnico@plexus.com'), 'Zero-PII email en Control Plane');
+      assert.ok(!JSON.stringify(latestSignal).includes('TNT-ELECTRO-01'), 'Zero-PII en Control Plane');
+      assert.ok(!JSON.stringify(latestSignal).includes('tecnico@electrotech-ems.com'), 'Zero-PII email en Control Plane');
     });
   });
 });

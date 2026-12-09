@@ -112,7 +112,7 @@ test('Ola C5.1 — Separación estricta de las 4 Administraciones Independientes
 
   // Zero Standing Access: SAAS_CORPORATE_DIRECTOR jamás entra al Tenant Plane
   assert.throws(
-    () => assertTenantPlaneAccess(dirSession, db.tenants['TNT-PLEXUS-01'], db),
+    () => assertTenantPlaneAccess(dirSession, db.tenants['TNT-ELECTRO-01'], db),
     (err: { statusCode?: number; code?: string }) =>
       err.statusCode === 403 && err.code === 'TENANT_PLANE_ISOLATION_DENIED'
   );
@@ -120,7 +120,7 @@ test('Ola C5.1 — Separación estricta de las 4 Administraciones Independientes
 
 test('Ola C5.2 — Flujo Comercial consolidado: Sync de precios vivos, Checkout -> Pedido, Lead -> Pedido, Stock y FX EUR', () => {
   const db = buildFullDb();
-  const owner = { rol: 'SAAS_OWNER', email: 'ernesto.quijada@plexus-esd.com' };
+  const owner = { rol: 'SAAS_OWNER', email: 'ernesto.quijada@electrotech-ems.com' };
   const sales = { rol: 'SAAS_SALES_B2B', email: 'sofia.ramirez@esdcloud.io' };
 
   // Actualizar precio del plan PRO_MULTI_SITE y verificar sincronización inmediata en MRR
@@ -209,11 +209,11 @@ test('Ola C5.2 — Flujo Comercial consolidado: Sync de precios vivos, Checkout 
 
 test('Ola C5.3 — Consola Remota JIT 24h: Diagnóstico sanitizado vivo, Asistencia Config L2 auditada y Revocación en 1 clic', () => {
   const db = buildFullDb();
-  const tenant = db.tenants['TNT-PLEXUS-01'];
+  const tenant = db.tenants['TNT-ELECTRO-01'];
   tenant.webhookDeliveries = [
     { id_delivery: 'DLV-FAIL-1', status: 'FAILED', http_status: 500, created_at: new Date().toISOString() },
   ];
-  const clientAdmin = { email: 'carlos.mendoza@plexus-esd.com', rol: 'CLIENT_ADMIN', tenant_id: tenant.tenant_id };
+  const clientAdmin = { email: 'carlos.mendoza@electrotech-ems.com', rol: 'CLIENT_ADMIN', tenant_id: tenant.tenant_id };
   const supportL2 = { email: 'marcos.delgado@esdcloud.io', rol: 'SAAS_SUPPORT_L2', tenant_id: tenant.tenant_id };
 
   // Sin Token JIT, soporte L2 está bloqueado del Tenant Plane
@@ -243,7 +243,7 @@ test('Ola C5.3 — Consola Remota JIT 24h: Diagnóstico sanitizado vivo, Asisten
   });
   assert.equal(diagRes.success, true);
   assert.ok(diagRes.diagnostic_snapshot);
-  assert.equal(diagRes.diagnostic_snapshot.tenant_id, 'TNT-PLEXUS-01');
+  assert.equal(diagRes.diagnostic_snapshot.tenant_id, 'TNT-ELECTRO-01');
   assert.equal(diagRes.diagnostic_snapshot.webhooks_health.recent_failures, 1);
 
   // Ejecución CONFIG_ASSIST depura fallos de webhooks, registra diff antes/después y sella bitácora SHA-256 del tenant
@@ -279,7 +279,7 @@ test('Ola C5.3 — Consola Remota JIT 24h: Diagnóstico sanitizado vivo, Asisten
 
 test('Ola C5.4 — Torre Ejecutiva 100% Viva: Radar dinámico, Pain Heatmap CAPA, UX Friction con k >= 3 real y SLA proveedor', () => {
   const db = buildFullDb();
-  const owner = { rol: 'SAAS_OWNER', email: 'ernesto.quijada@plexus-esd.com' };
+  const owner = { rol: 'SAAS_OWNER', email: 'ernesto.quijada@electrotech-ems.com' };
 
   // Crear 2 tenants adicionales reales para validar privacidad diferencial k >= 3 en vivo
   const t2 = createExecutiveTenantAccountRecord(db, {
@@ -303,7 +303,7 @@ test('Ola C5.4 — Torre Ejecutiva 100% Viva: Radar dinámico, Pain Heatmap CAPA
   const liveRadar = computeLiveCustomerSuccessRadar(db);
   assert.equal(liveRadar.live_computed, true);
   const radarTenantIds = new Set(liveRadar.radar.map((r) => r.tenant_id));
-  assert.ok(radarTenantIds.has('TNT-PLEXUS-01'));
+  assert.ok(radarTenantIds.has('TNT-ELECTRO-01'));
   assert.ok(radarTenantIds.has(t2.account.tenant_id));
   assert.ok(radarTenantIds.has(t3.account.tenant_id));
 
@@ -315,7 +315,7 @@ test('Ola C5.4 — Torre Ejecutiva 100% Viva: Radar dinámico, Pain Heatmap CAPA
     causa_raiz_categoria: 'DERIVA_VOLTAJE_OFFSET',
     estado: 'ABIERTO',
   };
-  db.tenants['TNT-PLEXUS-01'].tickets.push({ ...sampleTicket, id_ticket: 'TKT-LIVE-T1' });
+  db.tenants['TNT-ELECTRO-01'].tickets.push({ ...sampleTicket, id_ticket: 'TKT-LIVE-T1' });
   db.tenants[t2.account.tenant_id].tickets.push({ ...sampleTicket, id_ticket: 'TKT-LIVE-T2' });
 
   // Con solo 2 tenants distintos, el cluster DEBE suprimirse bajo k = 3
@@ -341,7 +341,7 @@ test('Ola C5.4 — Torre Ejecutiva 100% Viva: Radar dinámico, Pain Heatmap CAPA
       modulo: 'capa',
       componente: 'AI Quality Gatekeeper',
       event_type: 'CAPA_GATEKEEPER_BLOCK',
-      tenant_id: 'TNT-PLEXUS-01',
+      tenant_id: 'TNT-ELECTRO-01',
     });
   }
   const uxBefore = buildUxFrictionDashboardRecord(db, 3);
@@ -367,13 +367,13 @@ test('Ola C5.4 — Torre Ejecutiva 100% Viva: Radar dinámico, Pain Heatmap CAPA
 
   // 4. SLA de proveedor calculado en vivo sobre pedidos entregados/cerrados vs cancelados
   const ordOk = saveSaasCustomerOrderRecord(db, owner, {
-    tenant_id: 'TNT-PLEXUS-01',
+    tenant_id: 'TNT-ELECTRO-01',
     item_id: 'CAT-ESD-MATS01',
     cantidad: 2,
     moneda: 'USD',
   });
   const ordCancel = saveSaasCustomerOrderRecord(db, owner, {
-    tenant_id: 'TNT-PLEXUS-01',
+    tenant_id: 'TNT-ELECTRO-01',
     item_id: 'CAT-ESD-MATS01',
     cantidad: 1,
     moneda: 'USD',

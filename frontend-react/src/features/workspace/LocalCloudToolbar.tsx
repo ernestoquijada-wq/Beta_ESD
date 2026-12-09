@@ -100,7 +100,7 @@ export const LocalCloudToolbar: React.FC<LocalCloudToolbarProps> = ({
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Tenant-ID': session?.tenant_id || 'TNT-PLEXUS-01',
+        'X-Tenant-ID': session?.tenant_id || 'TNT-ELECTRO-01',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify({

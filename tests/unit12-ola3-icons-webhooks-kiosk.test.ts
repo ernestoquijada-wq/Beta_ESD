@@ -40,8 +40,8 @@ describe('Unit 12 — Ola 3: Iconografía Lupa/Stencil y Motor Webhooks Saliente
 
   describe('2. Seguridad de Webhooks Salientes (HTTPS, SSRF Guard, HMAC-SHA256 y Enmascarado)', () => {
     it('acepta endpoints HTTPS públicos y bloquea HTTP y destinos privados SSRF', () => {
-      assert.equal(validateWebhookTargetUrl('https://erp.plexus-cliente.com/api/esd-events').valid, true);
-      assert.equal(validateWebhookTargetUrl('http://erp.plexus-cliente.com/api/esd-events').valid, false);
+      assert.equal(validateWebhookTargetUrl('https://erp.electrotech-cliente.com/api/esd-events').valid, true);
+      assert.equal(validateWebhookTargetUrl('http://erp.electrotech-cliente.com/api/esd-events').valid, false);
       assert.equal(validateWebhookTargetUrl('https://localhost:4000/hook').valid, false);
       assert.equal(validateWebhookTargetUrl('https://127.0.0.1/hook').valid, false);
       assert.equal(validateWebhookTargetUrl('https://169.254.169.254/latest/meta-data').valid, false);

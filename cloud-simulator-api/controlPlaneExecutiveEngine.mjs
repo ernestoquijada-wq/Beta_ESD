@@ -180,8 +180,8 @@ export function ensureControlPlaneExecutiveState(db) {
     db.controlPlane.saasCustomerOrders = [
       {
         order_id: 'ORD-2026-101',
-        tenant_id: 'TNT-PLEXUS-01',
-        razon_social: 'NovaTech Electrónica Industrial S.A. de C.V.',
+        tenant_id: 'TNT-ELECTRO-01',
+        razon_social: 'ElectroTech Manufactura S.A. de C.V.',
         pod_code: 'MX-BAJIO',
         source_lead_id: 'LEAD-8801',
         item_id: 'CAT-CAL-STM31',
@@ -199,8 +199,8 @@ export function ensureControlPlaneExecutiveState(db) {
       },
       {
         order_id: 'ORD-2026-102',
-        tenant_id: 'TNT-PLEXUS-01',
-        razon_social: 'NovaTech Electrónica Industrial S.A. de C.V.',
+        tenant_id: 'TNT-ELECTRO-01',
+        razon_social: 'ElectroTech Manufactura S.A. de C.V.',
         pod_code: 'MX-BAJIO',
         source_lead_id: null,
         item_id: 'CAT-RTLS-FX9600',
@@ -573,7 +573,7 @@ export function saveSaasCustomerOrderRecord(db, session, payload) {
   const item = (db.controlPlane.saasCommercialCatalog || []).find((c) => c.item_id === itemId);
   if (!item) return { success: false, error: `Artículo de catálogo '${itemId}' no encontrado.` };
 
-  const tenantId = String(payload?.tenant_id || 'TNT-PLEXUS-01').trim();
+  const tenantId = String(payload?.tenant_id || 'TNT-ELECTRO-01').trim();
   const tenant = db.tenants?.[tenantId];
   const qty = Math.max(1, Math.round(Number(payload?.cantidad || 1)));
   const moneda = ['USD', 'MXN', 'EUR'].includes(String(payload?.moneda || '').toUpperCase())
@@ -678,7 +678,7 @@ export function convertCommercialLeadToOrderRecord(db, session, payload) {
   }
 
   const orderRes = saveSaasCustomerOrderRecord(db, session, {
-    tenant_id: lead.tenant_id || 'TNT-PLEXUS-01',
+    tenant_id: lead.tenant_id || 'TNT-ELECTRO-01',
     razon_social: lead.razon_social || lead.empresa_cliente || lead.tenant_id,
     source_lead_id: lead.id_solicitud,
     item_id: matchedItem.item_id,

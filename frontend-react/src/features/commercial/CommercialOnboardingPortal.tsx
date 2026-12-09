@@ -525,7 +525,7 @@ export const CommercialOnboardingPortal: React.FC<CommercialOnboardingPortalProp
                       required
                       value={companyName}
                       onChange={(e) => setCompanyName(e.target.value)}
-                      placeholder="Ej. NovaTech Electrónica Industrial S.A. de C.V."
+                      placeholder="Ej. ElectroTech Manufactura S.A. de C.V."
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
                     />
                   </div>

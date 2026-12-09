@@ -404,11 +404,11 @@ export function ensureOla5Sprint3State(db) {
     db.controlPlane.supportTickets = [
       {
         id_ticket_soporte: 'SUP-2026-001',
-        tenant_id: 'TNT-PLEXUS-01',
-        razon_social: 'NovaTech Electrónica Industrial S.A. de C.V.',
+        tenant_id: 'TNT-ELECTRO-01',
+        razon_social: 'ElectroTech Manufactura S.A. de C.V.',
         pod_code: 'MX-BAJIO',
         plan_codigo: 'ENTERPRISE_AI',
-        created_by_email: 'carlos.mendoza@plexus-esd.com',
+        created_by_email: 'carlos.mendoza@electrotech-ems.com',
         categoria: 'RTLS_HARDWARE',
         severidad: 'ALTA',
         asunto: 'Antena Zebra FX9600 en Portal SMT-01 devuelve 401 al enviar tag_reads',
@@ -440,7 +440,7 @@ export function ensureOla5Sprint3State(db) {
           {
             message_id: 'MSG-SEED-01',
             id_ticket_soporte: 'SUP-2026-001',
-            author_email: 'carlos.mendoza@plexus-esd.com',
+            author_email: 'carlos.mendoza@electrotech-ems.com',
             author_role: 'CLIENT_ADMIN',
             is_internal_note: false,
             body: 'Adjuntamos el ID del portal GW-SMT-RFID-02. Podemos otorgar Token JIT si necesitan revisar los logs del gateway.',

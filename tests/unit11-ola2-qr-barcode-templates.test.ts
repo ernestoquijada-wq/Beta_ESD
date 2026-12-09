@@ -17,11 +17,11 @@ const SAMPLE_ASSET: LabelAssetData = {
   id_activo: 'ESD-0007',
   descripcion: 'Estación Cautín SMT-07',
   tipo_activo: 'CAUTIN',
-  planta: 'Planta Azteca · Guadalajara',
+  planta: 'Planta Guadalajara',
   area_epa: 'Línea SMT Alta Velocidad',
   protocolo: 'Verificación Inicio de Turno EPA (S20.20)',
   proxima_auditoria: '2026-12-08',
-  nombre_empresa: 'Plexus EPA Operations',
+  nombre_empresa: 'ElectroTech EPA Operations',
   logo_empresa: 'https://cdn.example.com/logo.png',
 };
 
@@ -46,8 +46,8 @@ describe('Unit 11 — Ola 2: Consecutivo Atómico, Multi-Simbología QR/Code128 
 
   describe('2. Deep-Link Kiosco y Variables Dinámicas de Plantilla', () => {
     it('construye Deep-Link exacto hacia Kiosco para escaneo QR', () => {
-      const url = buildKioskDeepLink('esd-0007', 'https://esd.plexus.com/app?old=1');
-      assert.equal(url, 'https://esd.plexus.com/app?module=kiosco&asset=ESD-0007');
+      const url = buildKioskDeepLink('esd-0007', 'https://esd.electrotech-ems.com/app?old=1');
+      assert.equal(url, 'https://esd.electrotech-ems.com/app?module=kiosco&asset=ESD-0007');
     });
 
     it('interpola todas las variables dinámicas {{...}} sin dejar tokens crudos', () => {
@@ -55,7 +55,7 @@ describe('Unit 11 — Ola 2: Consecutivo Atómico, Multi-Simbología QR/Code128 
         '{{nombre_empresa}} | {{id_activo}} | {{descripcion}} | {{area_epa}} | {{tipo_activo}} | {{protocolo}}',
         SAMPLE_ASSET
       );
-      assert.ok(text.includes('Plexus EPA Operations'));
+      assert.ok(text.includes('ElectroTech EPA Operations'));
       assert.ok(text.includes('ESD-0007'));
       assert.ok(text.includes('Estación Cautín SMT-07'));
       assert.ok(text.includes('Línea SMT Alta Velocidad'));

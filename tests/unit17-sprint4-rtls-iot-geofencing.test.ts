@@ -56,7 +56,7 @@ describe('Unit 17 — Sprint 4: Motor RTLS IoT (BLE / RFID UHF / UWB), Geocercas
     it('detecta salida no autorizada por Portal RFID UHF, salida de zona EPA y batería baja (<15%)', () => {
       const portalGateway: RtlsGatewayDto = {
         id_gateway: 'GW-EPA-RFID-PORTAL-01',
-        tenant_id: 'TNT-PLEXUS-01',
+        tenant_id: 'TNT-ELECTRO-01',
         id_planta: 'PLT-AZT-01',
         id_area: 'AREA-SMT-01',
         nombre: 'Portal RFID Norte',
@@ -69,7 +69,7 @@ describe('Unit 17 — Sprint 4: Motor RTLS IoT (BLE / RFID UHF / UWB), Geocercas
       };
       const bleGateway: RtlsGatewayDto = {
         id_gateway: 'GW-SMT-BLE-01',
-        tenant_id: 'TNT-PLEXUS-01',
+        tenant_id: 'TNT-ELECTRO-01',
         id_planta: 'PLT-AZT-01',
         id_area: 'AREA-SMT-01',
         nombre: 'Lector BLE SMT',
@@ -82,7 +82,7 @@ describe('Unit 17 — Sprint 4: Motor RTLS IoT (BLE / RFID UHF / UWB), Geocercas
       };
       const restrictedTag: RtlsAssetTagDto = {
         id_tag: 'TAG-005',
-        tenant_id: 'TNT-PLEXUS-01',
+        tenant_id: 'TNT-ELECTRO-01',
         id_planta: 'PLT-AZT-01',
         id_activo: 'ESD-0005',
         tag_mac_epc: 'EPC:3034257BF7194E4000001A85',
@@ -169,7 +169,7 @@ describe('Unit 17 — Sprint 4: Motor RTLS IoT (BLE / RFID UHF / UWB), Geocercas
       const nowMs = Date.parse('2026-12-02T15:00:00Z');
       const freshTag: RtlsAssetTagDto = {
         id_tag: 'T-FRESH',
-        tenant_id: 'TNT-PLEXUS-01',
+        tenant_id: 'TNT-ELECTRO-01',
         id_planta: 'PLT-AZT-01',
         id_activo: 'ESD-0001',
         tag_mac_epc: 'BLE:01',
@@ -200,17 +200,17 @@ describe('Unit 17 — Sprint 4: Motor RTLS IoT (BLE / RFID UHF / UWB), Geocercas
   describe('3. Motor IoT local (/v1/telemetry/rtls), Gestión Hardware y Simulador', () => {
     it('autentica por X-Gateway-Key, procesa ráfagas de telemetría y dispara alertas + notificaciones', () => {
       const db = createInitialDatabase();
-      const tenant = db.tenants['TNT-PLEXUS-01'];
+      const tenant = db.tenants['TNT-ELECTRO-01'];
 
       // Llave inválida rechazada
-      const badAuth = authenticateRtlsGateway(db, 'GW-EPA-RFID-PORTAL-01', 'wrong-key-1234', 'TNT-PLEXUS-01');
+      const badAuth = authenticateRtlsGateway(db, 'GW-EPA-RFID-PORTAL-01', 'wrong-key-1234', 'TNT-ELECTRO-01');
       assert.equal(badAuth.ok, false);
       assert.equal(badAuth.code, 'GATEWAY_KEY_INVALID');
 
       // Llave válida autenticada y aislada por tenant
-      const goodAuth = authenticateRtlsGateway(db, 'GW-EPA-RFID-PORTAL-01', 'gw_demo_rfid_portal_01', 'TNT-PLEXUS-01');
+      const goodAuth = authenticateRtlsGateway(db, 'GW-EPA-RFID-PORTAL-01', 'gw_demo_rfid_portal_01', 'TNT-ELECTRO-01');
       assert.equal(goodAuth.ok, true);
-      assert.equal(goodAuth.tenant.tenant_id, 'TNT-PLEXUS-01');
+      assert.equal(goodAuth.tenant.tenant_id, 'TNT-ELECTRO-01');
 
       // Ingesta de ráfaga con cruce de portal RFID no autorizado para ESD-0005
       const ingest = ingestRtlsTelemetryBatch(db, goodAuth.tenant, goodAuth.gateway, {
@@ -245,7 +245,7 @@ describe('Unit 17 — Sprint 4: Motor RTLS IoT (BLE / RFID UHF / UWB), Geocercas
 
     it('permite alta de Gateway (sin exponer hash), vinculación de Tag y simulación sin hardware', () => {
       const db = createInitialDatabase();
-      const tenant = db.tenants['TNT-PLEXUS-01'];
+      const tenant = db.tenants['TNT-ELECTRO-01'];
 
       const gwRes = saveRtlsGatewayRecord(tenant, {
         nombre: 'Portal RFID Embarques Sur',
@@ -346,7 +346,7 @@ describe('Unit 17 — Sprint 4: Motor RTLS IoT (BLE / RFID UHF / UWB), Geocercas
 
     it('ingesta payloads reales de Zebra, Impinj, Meraki y Minew directo en rtlsEngine y valida testRtlsGatewayVendorConnection', () => {
       const db = createInitialDatabase();
-      const tenant = db.tenants['TNT-PLEXUS-01'];
+      const tenant = db.tenants['TNT-ELECTRO-01'];
       const rfidGw = tenant.rtlsGateways.find((g: { id_gateway: string }) => g.id_gateway === 'GW-EPA-RFID-PORTAL-01');
       const bleGw = tenant.rtlsGateways.find((g: { id_gateway: string }) => g.id_gateway === 'GW-SMT-BLE-01');
 

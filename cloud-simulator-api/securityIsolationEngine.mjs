@@ -198,7 +198,7 @@ export function assertPlanQuotaAllowed(db, tenant, quotaKind) {
 
 /**
  * Crea una empresa 100% aislada y limpia (cero herencia de auditorías, tickets,
- * SOPs, gateways RTLS, mapeos SSO o activos de TNT-PLEXUS-01).
+ * SOPs, gateways RTLS, mapeos SSO o activos de TNT-ELECTRO-01).
  */
 export function createCleanIsolatedTenant(baseCatalogTenant, opts) {
   const tenantId = opts.tenantId;

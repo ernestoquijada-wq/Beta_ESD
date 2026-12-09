@@ -42,7 +42,7 @@ test('Interruptor Maestro de Módulos: precedencia en cascada (Override Cliente 
   const db = buildFreshDb();
   const owner = { rol: 'SAAS_OWNER', email: 'owner@esdcloud.io' };
   const sales = { rol: 'SAAS_SALES_B2B', email: 'sofia.ramirez@esdcloud.io' };
-  const tenant = db.tenants['TNT-PLEXUS-01'];
+  const tenant = db.tenants['TNT-ELECTRO-01'];
 
   // Solo SAAS_OWNER puede mutar interruptores
   const denied = savePlatformModuleRegistryEntryRecord(db, sales, { module_key: 'rtls', enabled_global: false });
@@ -104,7 +104,7 @@ test('Constructor Visual No-Code: valida definiciones y publica módulos con los
 
   const db = buildFreshDb();
   const owner = { rol: 'SAAS_OWNER', email: 'owner@esdcloud.io' };
-  const clientAdmin = { rol: 'CLIENT_ADMIN', email: 'carlos.mendoza@plexus-esd.com' };
+  const clientAdmin = { rol: 'CLIENT_ADMIN', email: 'carlos.mendoza@electrotech-ems.com' };
 
   const blocked = saveDynamicWorkflowModuleRecord(db, clientAdmin, { nombre_ejecutivo: 'Intento Cliente' });
   assert.equal(blocked.success, false);
@@ -156,10 +156,10 @@ test('Constructor Visual No-Code: valida definiciones y publica módulos con los
 
 test('Ejecución en Vivo bajo Módulos Corporativos: dispara CAPA, alertas, leads B2B y aplica FORCE RLS cross-tenant', () => {
   const db = buildFreshDb();
-  const tenantA = db.tenants['TNT-PLEXUS-01'];
-  const supervisorA = { rol: 'SUPERVISOR', email: 'ana.gomez@plexus-esd.com', id_planta: 'PLT-GDL-01' };
-  const auditorA = { rol: 'AUDITOR', email: 'auditor@plexus-esd.com', id_planta: 'PLT-GDL-01' };
-  const adminA = { rol: 'CLIENT_ADMIN', email: 'carlos.mendoza@plexus-esd.com', id_planta: 'GLOBAL' };
+  const tenantA = db.tenants['TNT-ELECTRO-01'];
+  const supervisorA = { rol: 'SUPERVISOR', email: 'ana.gomez@electrotech-ems.com', id_planta: 'PLT-GDL-01' };
+  const auditorA = { rol: 'AUDITOR', email: 'auditor@electrotech-ems.com', id_planta: 'PLT-GDL-01' };
+  const adminA = { rol: 'CLIENT_ADMIN', email: 'carlos.mendoza@electrotech-ems.com', id_planta: 'GLOBAL' };
 
   // Crear segundo tenant B para comprobar aislamiento estricto FORCE RLS
   const tenantBRes = createExecutiveTenantAccountRecord(db, {
@@ -255,8 +255,8 @@ test('Ejecución en Vivo bajo Módulos Corporativos: dispara CAPA, alertas, lead
 
 test('Auto-Exposición en BI Canvas 360°: módulos No-Code publicados aparecen como datasets consultables sin SQL', () => {
   const db = buildFreshDb();
-  const tenant = db.tenants['TNT-PLEXUS-01'];
-  const adminSession = { rol: 'CLIENT_ADMIN', email: 'carlos.mendoza@plexus-esd.com' };
+  const tenant = db.tenants['TNT-ELECTRO-01'];
+  const adminSession = { rol: 'CLIENT_ADMIN', email: 'carlos.mendoza@electrotech-ems.com' };
   const ownerSession = { rol: 'SAAS_OWNER', email: 'owner@esdcloud.io' };
 
   const expectedKey = toBiDatasetKeyForWorkflow('calibracion_externa');

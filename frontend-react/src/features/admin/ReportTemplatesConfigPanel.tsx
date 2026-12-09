@@ -67,7 +67,7 @@ const STARTER_CUSTOM_TEMPLATE = `<!DOCTYPE html>
 const SAMPLE_PREVIEW_CONTEXT: TabularReportContext = {
   filePrefix: 'ESD_Vista_Previa_Plantilla',
   title: 'Reporte Operativo de Estaciones ESD (Vista Previa)',
-  filterSummary: 'Planta Azteca Guadalajara · Línea SMT Alta Velocidad · ANSI/ESD S20.20',
+  filterSummary: 'Planta Guadalajara Guadalajara · Línea SMT Alta Velocidad · ANSI/ESD S20.20',
   generatedAt: new Date().toLocaleString('es-MX'),
   columns: ['ID Activo', 'Estación', 'Categoría', 'Área EPA', 'Estado', 'Última Lectura'],
   rows: [

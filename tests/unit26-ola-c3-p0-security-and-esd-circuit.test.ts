@@ -60,12 +60,12 @@ describe('Unit 26 — Ola C3: Blindaje P0 Multi-Tenant + Circuito Operativo & Do
     const verify = makeStubJwtVerifier({
       'tok-client-a': {
         email: 'admin.azteca@empresa-demo.com',
-        'custom:tenant_id': 'TNT-PLEXUS-01',
+        'custom:tenant_id': 'TNT-ELECTRO-01',
         'custom:rol_asignado': 'CLIENT_ADMIN',
       },
       'tok-owner': {
-        email: 'ernesto.quijada@plexus-esd.com',
-        'custom:tenant_id': 'TNT-PLEXUS-01',
+        email: 'ernesto.quijada@electrotech-ems.com',
+        'custom:tenant_id': 'TNT-ELECTRO-01',
         'custom:rol_asignado': 'SAAS_OWNER',
       },
     });
@@ -92,7 +92,7 @@ describe('Unit 26 — Ola C3: Blindaje P0 Multi-Tenant + Circuito Operativo & Do
     );
 
     // CLIENT_ADMIN no puede falsificar X-Tenant-ID de otro tenant
-    const tenantB = createCleanIsolatedTenant(db.tenants['TNT-PLEXUS-01'], {
+    const tenantB = createCleanIsolatedTenant(db.tenants['TNT-ELECTRO-01'], {
       tenantId: 'TNT-OTHER-02',
       orgId: 'ORG-OTHER-02',
       razonSocial: 'Otra Planta S.A.',
@@ -102,8 +102,8 @@ describe('Unit 26 — Ola C3: Blindaje P0 Multi-Tenant + Circuito Operativo & Do
     db.personas.push({
       email: 'admin.azteca@empresa-demo.com',
       rol: 'CLIENT_ADMIN',
-      tenant_id: 'TNT-PLEXUS-01',
-      org_id: 'ORG-PLEXUS-GLOBAL',
+      tenant_id: 'TNT-ELECTRO-01',
+      org_id: 'ORG-ELECTRO-GLOBAL',
       id_planta: 'GLOBAL',
     });
 
@@ -115,18 +115,18 @@ describe('Unit 26 — Ola C3: Blindaje P0 Multi-Tenant + Circuito Operativo & Do
       verify,
       issue
     );
-    assert.equal(ctxClient.tenant.tenant_id, 'TNT-PLEXUS-01', 'CLIENT_ADMIN no debe poder cruzar a TNT-OTHER-02');
+    assert.equal(ctxClient.tenant.tenant_id, 'TNT-ELECTRO-01', 'CLIENT_ADMIN no debe poder cruzar a TNT-OTHER-02');
 
     // Zero Standing Access: SAAS_SUPPORT_L1 bloqueado sin Token JIT activo
     assert.throws(
-      () => assertTenantPlaneAccess({ rol: 'SAAS_SUPPORT_L1', tenant_id: 'TNT-PLEXUS-01' }, tenantB, db),
+      () => assertTenantPlaneAccess({ rol: 'SAAS_SUPPORT_L1', tenant_id: 'TNT-ELECTRO-01' }, tenantB, db),
       (err: unknown) => err instanceof HttpAuthError && err.statusCode === 403 && err.code === 'TENANT_PLANE_ISOLATION_DENIED'
     );
   });
 
   it('2. Cierra IDOR en /v1/vault/:id exigiendo JWT o firma HMAC ligada al tenant_id', () => {
     const db = createInitialDatabase();
-    const tenantA = db.tenants['TNT-PLEXUS-01'];
+    const tenantA = db.tenants['TNT-ELECTRO-01'];
     const tenantB = createCleanIsolatedTenant(tenantA, {
       tenantId: 'TNT-ISOLATED-B',
       orgId: 'ORG-ISOLATED-B',
@@ -135,7 +135,7 @@ describe('Unit 26 — Ola C3: Blindaje P0 Multi-Tenant + Circuito Operativo & Do
     });
     db.tenants[tenantB.tenant_id] = tenantB;
 
-    const stored = persistEvidenceToLocalVault(db, tenantA, { email: 'auditor@plexus.com' }, {
+    const stored = persistEvidenceToLocalVault(db, tenantA, { email: 'auditor@electrotech-ems.com' }, {
       fileName: 'cierre-capa-a.png',
       mimeType: 'image/png',
       data_url: `data:image/png;base64,${Buffer.from('secret-tenant-a-photo-bytes').toString('base64')}`,
@@ -198,7 +198,7 @@ describe('Unit 26 — Ola C3: Blindaje P0 Multi-Tenant + Circuito Operativo & Do
     if (fs.existsSync(diskPath)) fs.unlinkSync(diskPath);
   });
 
-  it('3. Alta de clientes 100% limpia (cero fuga de TNT-PLEXUS-01) y cuotas de plan + expiración Trial enforced', () => {
+  it('3. Alta de clientes 100% limpia (cero fuga de TNT-ELECTRO-01) y cuotas de plan + expiración Trial enforced', () => {
     const db = createInitialDatabase();
     const res = createExecutiveTenantAccountRecord(db, {
       razon_social: 'AeroMedical Monterrey S.A.',
@@ -233,7 +233,7 @@ describe('Unit 26 — Ola C3: Blindaje P0 Multi-Tenant + Circuito Operativo & Do
 
   it('4. Circuito ANSI/ESD S20.20: Kiosco revalida límites, QR Triaje vincula turno/Vault, CAPA exige Step-Up MFA real y actualiza RUL/MTBF', () => {
     const db = createInitialDatabase();
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
     const form = tenant.formularios[0];
 
     // 4a. Revalidación de servidor contra cliente manipulado (cumple: true falso)
@@ -260,7 +260,7 @@ describe('Unit 26 — Ola C3: Blindaje P0 Multi-Tenant + Circuito Operativo & Do
         reportado_por_nombre: 'Operador Turno 1',
         evidencia_foto_url: `data:image/png;base64,${Buffer.from('triaje-photo-worm').toString('base64')}`,
       },
-      { hasValidSsoSession: true, actorEmail: 'op@plexus.com' }
+      { hasValidSsoSession: true, actorEmail: 'op@electrotech-ems.com' }
     );
     assert.equal(triajeRes.success, true);
     assert.ok(triajeRes.finding.evidencia_foto_url?.startsWith('/v1/vault/'), 'Foto Triaje debe persistir en Vault');
@@ -268,7 +268,7 @@ describe('Unit 26 — Ola C3: Blindaje P0 Multi-Tenant + Circuito Operativo & Do
 
     const conv = resolveTriajeFindingAction(
       tenant,
-      { email: 'sup@plexus.com', rol: 'SUPERVISOR' },
+      { email: 'sup@electrotech-ems.com', rol: 'SUPERVISOR' },
       { id_hallazgo: triajeRes.finding.id_hallazgo, action: 'CONVERT_TO_CAPA' }
     );
     assert.equal(conv.success, true);
@@ -277,7 +277,7 @@ describe('Unit 26 — Ola C3: Blindaje P0 Multi-Tenant + Circuito Operativo & Do
     assert.equal(asset.estado, 'MANTENIMIENTO');
 
     // 4c. Step-Up MFA desafío TOTP de 6 dígitos (único uso) + FIDO2_WEBAUTHN normalizado
-    const session = { email: 'tec@plexus.com', rol: 'TECNICO_CAPA' };
+    const session = { email: 'tec@electrotech-ems.com', rol: 'TECNICO_CAPA' };
     const challenge = issueStepUpMfaChallenge(db, tenant, session, 'CAPA_CLOSURE');
     const badCode = verifyStepUpMfaChallenge(db, tenant, session, {
       challenge_id: challenge.challenge_id,
@@ -346,8 +346,8 @@ describe('Unit 26 — Ola C3: Blindaje P0 Multi-Tenant + Circuito Operativo & Do
 
   it('5. Promoción de SOP (BORRADOR -> APROBADO) indexa automáticamente para el Copiloto IA y excluye vencidos', async () => {
     const db = createInitialDatabase();
-    const tenant = db.tenants['TNT-PLEXUS-01'];
-    const session = { email: 'admin@plexus.com', rol: 'CLIENT_ADMIN', id_planta: 'GLOBAL' };
+    const tenant = db.tenants['TNT-ELECTRO-01'];
+    const session = { email: 'admin@electrotech-ems.com', rol: 'CLIENT_ADMIN', id_planta: 'GLOBAL' };
 
     const sopId = 'SOP-WI-ZIRCON-01';
     const rawText = '## §1 Limpieza de Boquillas de Ionizador Zircon\n\nUsar exclusivamente hisopos antiestáticos libres de pelusa con alcohol isopropílico grado electrónico al 99.9% cada 7 días y verificar balance offset STM3.1 menor a ±25V.';
@@ -418,7 +418,7 @@ describe('Unit 26 — Ola C3: Blindaje P0 Multi-Tenant + Circuito Operativo & Do
     assert.equal(decryptByomSecret('kms-v1:deadbeef1234567890abcdef'), null, 'Hashes legacy kms-v1 no deben enviarse como Bearer');
 
     const db = createInitialDatabase();
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
     const asset = tenant.activos[0];
     asset.proxima_auditoria = new Date(Date.now() - 3600_000).toISOString();
     tenant.notificaciones = [];
@@ -433,7 +433,7 @@ describe('Unit 26 — Ola C3: Blindaje P0 Multi-Tenant + Circuito Operativo & Do
         hora_fin: '23:59',
         dias_operacion: [0, 1, 2, 3, 4, 5, 6],
         responsable_nombre: 'Ing. Carlos Vega',
-        responsable_email: 'carlos.vega@plexus.com',
+        responsable_email: 'carlos.vega@electrotech-ems.com',
         activo: true,
         orden: 1,
       },

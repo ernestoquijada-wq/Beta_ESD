@@ -62,7 +62,7 @@ describe('Unit 21 — Ola 5 Sprint 4: Enterprise CMS Visual Studio, Pricing Engi
       );
       assert.equal(salesBlockedSave.success, false);
 
-      const clientDenied = getCmsStudioWorkspaceRecord(db, { email: 'carlos.mendoza@plexus-esd.com', rol: 'CLIENT_ADMIN' });
+      const clientDenied = getCmsStudioWorkspaceRecord(db, { email: 'carlos.mendoza@electrotech-ems.com', rol: 'CLIENT_ADMIN' });
       assert.equal(clientDenied.success, false);
       assert.ok(clientDenied.error?.includes('CMS_RBAC_DENIED'));
     });
@@ -127,7 +127,7 @@ describe('Unit 21 — Ola 5 Sprint 4: Enterprise CMS Visual Studio, Pricing Engi
 
       const savedAddon = saveSaasPricingAddonRecord(
         db,
-        { email: 'ernesto.quijada@plexus-esd.com', rol: 'SAAS_OWNER' },
+        { email: 'ernesto.quijada@electrotech-ems.com', rol: 'SAAS_OWNER' },
         {
           addon_code: 'ADDON_LPA_WAVE6',
           nombre: 'Módulo LPA Auditorías por Capas',
@@ -155,7 +155,7 @@ describe('Unit 21 — Ola 5 Sprint 4: Enterprise CMS Visual Studio, Pricing Engi
     it('mantiene intacta la versión en vivo al guardar DRAFT, archiva al publicar y restaura atómicamente en Rollback', () => {
       const db = createInitialDatabase();
       ensureOla5Sprint4State(db);
-      const owner = { email: 'ernesto.quijada@plexus-esd.com', rol: 'SAAS_OWNER' };
+      const owner = { email: 'ernesto.quijada@electrotech-ems.com', rol: 'SAAS_OWNER' };
 
       const v1Before = getPublicPublishedCmsRecord(db).version;
       assert.equal(v1Before.version_id, 'CMS-V1-PUB');

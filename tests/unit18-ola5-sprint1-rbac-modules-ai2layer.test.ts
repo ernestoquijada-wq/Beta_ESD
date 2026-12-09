@@ -134,7 +134,7 @@ describe('Unit 18 — Ola 5 Sprint 1: Aislamiento Tenant/SaaS, RBAC Departamenta
   describe('3. Aislamiento Total Tenant Plane vs. Control Plane (Fail-Closed)', () => {
     it('CLIENT_ADMIN jamás visualiza cuentas SaaS en su directorio y tiene prohibido asignar/modificar roles SaaS', () => {
       const db = createInitialDatabase();
-      const filtered = filterTenantDirectory(db.personas, 'TNT-PLEXUS-01');
+      const filtered = filterTenantDirectory(db.personas, 'TNT-ELECTRO-01');
       assert.ok(filtered.length >= 4);
       for (const user of filtered) {
         assert.equal(isControlPlaneRole(user.rol), false, `Fuga detectada: ${user.email} (${user.rol}) visible para Tenant`);
@@ -156,7 +156,7 @@ describe('Unit 18 — Ola 5 Sprint 1: Aislamiento Tenant/SaaS, RBAC Departamenta
           assertTenantUserMutationAllowed(
             { rol: 'CLIENT_ADMIN' },
             'AUDITOR',
-            { rol: 'SAAS_OWNER', email: 'ernesto.quijada@plexus-esd.com' }
+            { rol: 'SAAS_OWNER', email: 'ernesto.quijada@electrotech-ems.com' }
           ),
         /TENANT_ISOLATION_VIOLATION/
       );
@@ -192,7 +192,7 @@ describe('Unit 18 — Ola 5 Sprint 1: Aislamiento Tenant/SaaS, RBAC Departamenta
 
       const polUpdate = saveAiPlatformPolicyRecord(
         db,
-        { email: 'ernesto.quijada@plexus-esd.com' },
+        { email: 'ernesto.quijada@electrotech-ems.com' },
         {
           plan_codigo: 'ENTERPRISE_AI',
           light_model_registry_id: 'REG-LIGHT-PRIMARY',
@@ -241,11 +241,11 @@ describe('Unit 18 — Ola 5 Sprint 1: Aislamiento Tenant/SaaS, RBAC Departamenta
 
       const db = createInitialDatabase();
       ensureOla5ControlPlaneState(db);
-      const tenant = db.tenants['TNT-PLEXUS-01'];
+      const tenant = db.tenants['TNT-ELECTRO-01'];
 
       const saved = saveTenantAiGovernanceRecord(
         tenant,
-        { email: 'carlos.mendoza@plexus-esd.com' },
+        { email: 'carlos.mendoza@electrotech-ems.com' },
         {
           copilot_enabled: true,
           allowed_roles: ['CLIENT_ADMIN', 'SUPERVISOR'],
@@ -253,8 +253,8 @@ describe('Unit 18 — Ola 5 Sprint 1: Aislamiento Tenant/SaaS, RBAC Departamenta
           strict_sop_only_mode: true,
           byom_enabled: true,
           byom_provider_type: 'AZURE_OPENAI',
-          byom_endpoint_url: 'https://plexus-esd.openai.azure.com/openai/deployments/prod',
-          byom_model_id: 'plexus-esd-reasoning-prod',
+          byom_endpoint_url: 'https://electrotech-esd.openai.azure.com/openai/deployments/prod',
+          byom_model_id: 'electrotech-esd-reasoning-prod',
           byom_api_key_raw: 'sk-super-secret-byom-token-9988',
         }
       );
@@ -271,7 +271,7 @@ describe('Unit 18 — Ola 5 Sprint 1: Aislamiento Tenant/SaaS, RBAC Departamenta
       });
       assert.equal(resolvedByom?.source, 'TENANT_BYOM');
       assert.equal(resolvedByom?.provider_type, 'AZURE_OPENAI');
-      assert.equal(resolvedByom?.model_id, 'plexus-esd-reasoning-prod');
+      assert.equal(resolvedByom?.model_id, 'electrotech-esd-reasoning-prod');
     });
 
     it('permite a SAAS_OWNER crear Pods Regionales y asignar Staff Departamental', () => {
@@ -317,7 +317,7 @@ describe('Unit 18 — Ola 5 Sprint 1: Aislamiento Tenant/SaaS, RBAC Departamenta
 
       const db = createInitialDatabase();
       ensureOla5ControlPlaneState(db);
-      const tenant = db.tenants['TNT-PLEXUS-01'];
+      const tenant = db.tenants['TNT-ELECTRO-01'];
       const saveRes = saveReportExportPolicyRecord(tenant, {
         default_format: 'XLSX',
         time_scope: 'LAST_30_DAYS',

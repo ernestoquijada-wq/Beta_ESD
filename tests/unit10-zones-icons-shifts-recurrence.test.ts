@@ -76,7 +76,7 @@ describe('Unit 10 — Zonas Responsivas, Iconografía, Turnos por Planta y Recur
     it('sincroniza nuevas áreas de Cat_Areas y corrige layouts guardados con desborde', () => {
       const overflowingPlant = {
         id_planta: 'PLT-AZT-01',
-        nombre_planta: 'Planta Azteca',
+        nombre_planta: 'Planta Guadalajara',
         config_mapa: {
           zones: [
             { id_area: 'AREA-1', nombre_area: 'SMT', x: 4, y: 8, w: 44, h: 82, color: '#06b6d4' },
@@ -152,7 +152,7 @@ describe('Unit 10 — Zonas Responsivas, Iconografía, Turnos por Planta y Recur
             id: 'AUD-1',
             id_activo: 'ESD-0001',
             descripcion_activo: 'Mesa 1',
-            planta: 'Planta Azteca',
+            planta: 'Planta Guadalajara',
             area: 'SMT',
             turno: 'Matutino (T1)',
             fecha: '2026-06-15T15:00:00Z',

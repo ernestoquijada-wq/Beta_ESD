@@ -154,7 +154,7 @@ describe('Unit 37 — Fase 3: Carriles de Configuración, Calendario Split-View 
 
     const db = createInitialDatabase();
     ensureTenantIamOrgState(db);
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
 
     // Semillas iniciales incluyen ambos tipos (VERIFICACION + AUDITORIA)
     assert.ok(tenant.groupAuditSchedules.some((s: any) => s.plan_type === 'VERIFICACION'));

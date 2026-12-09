@@ -32,13 +32,13 @@ describe('Unit 16 — Sprint 3: Triaje QR (/report), Hoja de Vida RUL/MTBF y Rad
   describe('1. Triaje QR HMAC, Política Híbrida SSO y Rate-Limiting Anti-Spam', () => {
     it('firma y verifica tokens HMAC-SHA256 por tenant_id + id_activo y rechaza manipulaciones', async () => {
       const secret = 'test-qr-hmac-secret-v1';
-      const token = await computeQrTriajeHmac('TNT-PLEXUS-01', 'ESD-0005', secret);
+      const token = await computeQrTriajeHmac('TNT-ELECTRO-01', 'ESD-0005', secret);
       assert.equal(token.length, 20);
-      assert.equal(await verifyQrTriajeHmac('TNT-PLEXUS-01', 'ESD-0005', token, secret), true);
+      assert.equal(await verifyQrTriajeHmac('TNT-ELECTRO-01', 'ESD-0005', token, secret), true);
       // Cross-tenant o activo manipulado debe fallar
       assert.equal(await verifyQrTriajeHmac('TNT-RIVAL-99', 'ESD-0005', token, secret), false);
-      assert.equal(await verifyQrTriajeHmac('TNT-PLEXUS-01', 'ESD-0001', token, secret), false);
-      assert.equal(await verifyQrTriajeHmac('TNT-PLEXUS-01', 'ESD-0005', '00000000000000000000', secret), false);
+      assert.equal(await verifyQrTriajeHmac('TNT-ELECTRO-01', 'ESD-0001', token, secret), false);
+      assert.equal(await verifyQrTriajeHmac('TNT-ELECTRO-01', 'ESD-0005', '00000000000000000000', secret), false);
     });
 
     it('aplica política híbrida: HMAC sin login por defecto y bloqueo estricto cuando require_sso_for_qr_report=true', () => {
@@ -110,11 +110,11 @@ describe('Unit 16 — Sprint 3: Triaje QR (/report), Hoja de Vida RUL/MTBF y Rad
     it('flujo completo en API local: reporte HMAC -> EN_TRANSITO -> notificación supervisor -> conversión a CAPA en 1 clic', () => {
       resetTriajeRateLimiterForTests();
       const db = createInitialDatabase();
-      const tenant = db.tenants['TNT-PLEXUS-01'];
-      const hmac = computeQrTriajeHmacSync('TNT-PLEXUS-01', 'ESD-0001');
+      const tenant = db.tenants['TNT-ELECTRO-01'];
+      const hmac = computeQrTriajeHmacSync('TNT-ELECTRO-01', 'ESD-0001');
 
       // Contexto público solo expone datos mínimos del activo
-      const ctx = resolvePublicTriajeContext(db, 'ESD-0001', hmac, false, 'TNT-PLEXUS-01');
+      const ctx = resolvePublicTriajeContext(db, 'ESD-0001', hmac, false, 'TNT-ELECTRO-01');
       assert.equal(ctx.success, true);
       assert.equal(ctx.can_submit, true);
       assert.equal(ctx.hmac_valid, true);
@@ -145,10 +145,10 @@ describe('Unit 16 — Sprint 3: Triaje QR (/report), Hoja de Vida RUL/MTBF y Rad
         'Debe generar notificación al supervisor del área propietaria'
       );
       assert.ok(db.controlPlane.triajeLostSignals.length >= 1, 'Debe registrar señal Zero-PII de extravío');
-      assert.ok(!JSON.stringify(db.controlPlane.triajeLostSignals[0]).includes('TNT-PLEXUS-01'));
+      assert.ok(!JSON.stringify(db.controlPlane.triajeLostSignals[0]).includes('TNT-ELECTRO-01'));
 
       // Conversión a Ticket CAPA en 1 clic (idempotente)
-      const session = { email: 'supervisor@plexus-esd.com', rol: 'SUPERVISOR' };
+      const session = { email: 'supervisor@electrotech-ems.com', rol: 'SUPERVISOR' };
       const conv1 = resolveTriajeFindingAction(tenant, session, {
         id_hallazgo: submit.finding.id_hallazgo,
         action: 'CONVERT_TO_CAPA',
@@ -258,7 +258,7 @@ describe('Unit 16 — Sprint 3: Triaje QR (/report), Hoja de Vida RUL/MTBF y Rad
 
     it('computeAssetLifecycleProfile + schedulePreventiveOrderRecord en API local son idempotentes', () => {
       const db = createInitialDatabase();
-      const tenant = db.tenants['TNT-PLEXUS-01'];
+      const tenant = db.tenants['TNT-ELECTRO-01'];
 
       const res = computeAssetLifecycleProfile(tenant, 'ESD-0003');
       assert.equal(res.success, true);
@@ -367,7 +367,7 @@ describe('Unit 16 — Sprint 3: Triaje QR (/report), Hoja de Vida RUL/MTBF y Rad
       assert.equal(apiRadar.success, true);
       assert.ok(apiRadar.hardware_opportunities.length >= 2);
       assert.ok(apiRadar.consulting_opportunities.length >= 2);
-      assert.ok(!JSON.stringify(apiRadar).includes('TNT-PLEXUS-01'), 'Zero-PII en Radar Dual');
+      assert.ok(!JSON.stringify(apiRadar).includes('TNT-ELECTRO-01'), 'Zero-PII en Radar Dual');
     });
   });
 });

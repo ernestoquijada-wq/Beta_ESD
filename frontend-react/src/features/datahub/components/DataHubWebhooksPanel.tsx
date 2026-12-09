@@ -172,7 +172,7 @@ export const DataHubWebhooksPanel: React.FC = () => {
                 required
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
-                placeholder="Ej. ERP SAP · Alertas CAPA Planta Azteca"
+                placeholder="Ej. ERP SAP · Alertas CAPA Planta Guadalajara"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2"
               />
             </div>

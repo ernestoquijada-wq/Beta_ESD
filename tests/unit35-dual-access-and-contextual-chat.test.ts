@@ -29,7 +29,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 describe('Unit 34 — Acceso Dual/Silencioso, Activación Sin Correo, Usuarios Sin Perfil y Chat Contextual', () => {
   it('1. Primer ingreso con PIN temporal (EMP-9050 / 0000) guía a definir PIN personal de 4 dígitos y autentica', () => {
     const db = createInitialDatabase();
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
     ensureAccessChatState(tenant);
 
     const firstAttempt = performDualAccessLogin(tenant, {
@@ -59,7 +59,7 @@ describe('Unit 34 — Acceso Dual/Silencioso, Activación Sin Correo, Usuarios S
 
   it('2. Pase de Activación sin correo (QR + Código corto) activa contraseña y huella/FaceID', () => {
     const db = createInitialDatabase();
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
     ensureAccessChatState(tenant);
 
     const issued = issueEmployeeOnboardingToken(tenant, 'EMP-9050', 72);
@@ -81,7 +81,7 @@ describe('Unit 34 — Acceso Dual/Silencioso, Activación Sin Correo, Usuarios S
 
   it('3. Usuario nuevo respeta Auto-Registro abierto vs cerrado y usuario corporativo sin perfil aplica Modo Bienvenida vs Sala de Espera', () => {
     const db = createInitialDatabase();
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
     ensureAccessChatState(tenant);
 
     // Auto-registro cerrado
@@ -144,7 +144,7 @@ describe('Unit 34 — Acceso Dual/Silencioso, Activación Sin Correo, Usuarios S
 
   it('4. Chat interno contextual (Google Chat) con @menciones, resolución en 1 clic ("Corregir Área y Aprobar") y conector Google Chat / Teams', () => {
     const db = createInitialDatabase();
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
     ensureAccessChatState(tenant);
 
     // Conector Google Chat configurado y probado

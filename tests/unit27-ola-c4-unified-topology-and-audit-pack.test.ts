@@ -31,7 +31,7 @@ describe('Unit 27 — Ola C4: Topología Única, Cuadrantes, Campos Dinámicos, 
     const db = createInitialDatabase();
     ensureOla5Sprint2State(db);
     ensureOlaC4State(db);
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
 
     // Crear un Cuadrante en Nivel 3 dentro de la Planta 2 (Mérida) y una Línea hija Nivel 4
     const plant2 = tenant.plantas[1];
@@ -74,12 +74,12 @@ describe('Unit 27 — Ola C4: Topología Única, Cuadrantes, Campos Dinámicos, 
     assert.ok(beSubtree?.has(lineRes.node.node_id));
     assert.ok(feSubtree?.has(lineRes.node.node_id));
 
-    // Secuencia por ancestro de planta: pedir folio desde el nodo hijo de Mérida debe emitir prefijo MID-ESD- (no GDL-ESD-)
+    // Secuencia por ancestro de planta: pedir folio desde el nodo hijo de Monterrey debe emitir prefijo MTY-ESD- (no GDL-ESD-)
     const nextIdRes = generateNextScopedAssetIdForTenant(tenant, lineRes.node.node_id, false);
     assert.equal(nextIdRes.success, true);
     assert.ok(
-      nextIdRes.next_id.startsWith('MID-ESD-'),
-      `Esperaba prefijo MID-ESD- para nodo de Mérida, obtuvo ${nextIdRes.next_id}`
+      nextIdRes.next_id.startsWith('MTY-ESD-'),
+      `Esperaba prefijo MTY-ESD- para nodo de Monterrey, obtuvo ${nextIdRes.next_id}`
     );
 
     // Sincronizar área legacy nueva hacia orgHierarchyNodes
@@ -92,7 +92,7 @@ describe('Unit 27 — Ola C4: Topología Única, Cuadrantes, Campos Dinámicos, 
   it('2. Gestiona definiciones de campos personalizados dinámicos por tenant', () => {
     const db = createInitialDatabase();
     ensureOlaC4State(db);
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
 
     const saved = saveCustomFieldDefinitionRecord(tenant, {
       label: 'Línea Cliente OEM',
@@ -116,13 +116,13 @@ describe('Unit 27 — Ola C4: Topología Única, Cuadrantes, Campos Dinámicos, 
     const db = createInitialDatabase();
     ensureOla5Sprint2State(db);
     ensureOlaC4State(db);
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
 
     const teamSaved = saveMultidisciplinaryTeamRecord(tenant, {
       disciplina: 'INGENIERIA',
       nombre: 'Ingeniería Procesos SMT Cuadrante A',
       lider_nombre: 'Ing. Roberto Salas',
-      lider_email: 'roberto.salas@plexus.com',
+      lider_email: 'roberto.salas@electrotech-ems.com',
       sla_horas_objetivo: 6,
     });
     assert.equal(teamSaved.success, true);
@@ -153,7 +153,7 @@ describe('Unit 27 — Ola C4: Topología Única, Cuadrantes, Campos Dinámicos, 
     const targetTicket = tenant.tickets[0];
     const routed = routeCapaTicketRecord(
       tenant,
-      { email: 'sup@plexus.com', rol: 'SUPERVISOR' },
+      { email: 'sup@electrotech-ems.com', rol: 'SUPERVISOR' },
       {
         id_ticket: targetTicket.id_ticket,
         disciplina_responsable: 'INGENIERIA',
@@ -171,7 +171,7 @@ describe('Unit 27 — Ola C4: Topología Única, Cuadrantes, Campos Dinámicos, 
   it('4. Catálogo de Instrumentos Calibrados NIST bloquea automáticamente instrumentos vencidos o fuera de servicio', () => {
     const db = createInitialDatabase();
     ensureOlaC4State(db);
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
 
     const validInst = saveCalibratedInstrumentRecord(tenant, {
       id_instrumento: 'INST-MEGGER-OK',
@@ -210,12 +210,12 @@ describe('Unit 27 — Ola C4: Topología Única, Cuadrantes, Campos Dinámicos, 
     const db = createInitialDatabase();
     ensureOla5Sprint2State(db);
     ensureOlaC4State(db);
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
 
     const plant1 = tenant.plantas[0];
     const packRes = buildConsolidatedAuditPackRecord(
       tenant,
-      { email: 'auditor.externo@plexus.com', rol: 'CLIENT_ADMIN' },
+      { email: 'auditor.externo@electrotech-ems.com', rol: 'CLIENT_ADMIN' },
       { id_planta: plant1.id_planta }
     );
     assert.equal(packRes.success, true);

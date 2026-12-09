@@ -332,7 +332,7 @@ export function ensureNoCodeOrchestratorState(db) {
         record_id: 'DREC-2026-001',
         workflow_module_id: 'DYN-MOD-CALEXT',
         module_slug: 'calibracion_externa',
-        tenant_id: 'TNT-PLEXUS-01',
+        tenant_id: 'TNT-ELECTRO-01',
         id_planta: 'PLT-GDL-01',
         org_node_id: 'NOD-AREA-SMT',
         id_activo_ref: 'ESD-0001',
@@ -349,7 +349,7 @@ export function ensureNoCodeOrchestratorState(db) {
           {
             from_state: null,
             to_state: 'SOLICITADO',
-            actor_email: 'carlos.mendoza@plexus-esd.com',
+            actor_email: 'carlos.mendoza@electrotech-ems.com',
             actor_role: 'CLIENT_ADMIN',
             comment: 'Envío programado a laboratorio.',
             timestamp: nowIso
@@ -357,14 +357,14 @@ export function ensureNoCodeOrchestratorState(db) {
           {
             from_state: 'SOLICITADO',
             to_state: 'EN_LABORATORIO',
-            actor_email: 'ana.gomez@plexus-esd.com',
+            actor_email: 'ana.gomez@electrotech-ems.com',
             actor_role: 'SUPERVISOR',
             comment: 'Recibido por Metrología NIST Bajío.',
             timestamp: nowIso
           }
         ],
         automation_logs_json: [],
-        created_by_email: 'carlos.mendoza@plexus-esd.com',
+        created_by_email: 'carlos.mendoza@electrotech-ems.com',
         created_at: nowIso,
         updated_at: nowIso
       },
@@ -372,7 +372,7 @@ export function ensureNoCodeOrchestratorState(db) {
         record_id: 'DREC-2026-002',
         workflow_module_id: 'DYN-MOD-CALEXT',
         module_slug: 'calibracion_externa',
-        tenant_id: 'TNT-PLEXUS-01',
+        tenant_id: 'TNT-ELECTRO-01',
         id_planta: 'PLT-GDL-01',
         org_node_id: 'NOD-AREA-ENSAMBLE',
         id_activo_ref: 'ESD-0002',
@@ -389,14 +389,14 @@ export function ensureNoCodeOrchestratorState(db) {
           {
             from_state: null,
             to_state: 'VALIDADO',
-            actor_email: 'carlos.mendoza@plexus-esd.com',
+            actor_email: 'carlos.mendoza@electrotech-ems.com',
             actor_role: 'CLIENT_ADMIN',
             comment: 'Liberado conforme.',
             timestamp: nowIso
           }
         ],
         automation_logs_json: [],
-        created_by_email: 'carlos.mendoza@plexus-esd.com',
+        created_by_email: 'carlos.mendoza@electrotech-ems.com',
         created_at: nowIso,
         updated_at: nowIso
       },
@@ -404,7 +404,7 @@ export function ensureNoCodeOrchestratorState(db) {
         record_id: 'DREC-2026-003',
         workflow_module_id: 'DYN-MOD-MUESTRAS',
         module_slug: 'solicitud_muestras_esd',
-        tenant_id: 'TNT-PLEXUS-01',
+        tenant_id: 'TNT-ELECTRO-01',
         id_planta: 'PLT-GDL-01',
         org_node_id: 'NOD-AREA-SMT',
         id_activo_ref: null,
@@ -420,7 +420,7 @@ export function ensureNoCodeOrchestratorState(db) {
           {
             from_state: null,
             to_state: 'SOLICITADA',
-            actor_email: 'ana.gomez@plexus-esd.com',
+            actor_email: 'ana.gomez@electrotech-ems.com',
             actor_role: 'SUPERVISOR',
             comment: 'Prueba en línea SMT-02.',
             timestamp: nowIso
@@ -428,14 +428,14 @@ export function ensureNoCodeOrchestratorState(db) {
           {
             from_state: 'SOLICITADA',
             to_state: 'APROBADA',
-            actor_email: 'carlos.mendoza@plexus-esd.com',
+            actor_email: 'carlos.mendoza@electrotech-ems.com',
             actor_role: 'CLIENT_ADMIN',
             comment: 'Aprobada para evaluación técnica.',
             timestamp: nowIso
           }
         ],
         automation_logs_json: [],
-        created_by_email: 'ana.gomez@plexus-esd.com',
+        created_by_email: 'ana.gomez@electrotech-ems.com',
         created_at: nowIso,
         updated_at: nowIso
       }

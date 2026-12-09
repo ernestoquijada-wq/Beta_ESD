@@ -90,10 +90,10 @@ describe('Unit 29 — Ola C4.5: Imposición N-Up, Filtros Jerárquicos Homologad
 
   describe('2. Motor Homologado de Filtros Jerárquicos (Planta → Cuadrante Subárbol → Área → Estado → Turno → Disciplina)', () => {
     const orgNodes = [
-      { node_id: 'N-PLT-1', tenant_id: 'T1', parent_node_id: null, level_depth: 1 as const, codigo_unico: 'PLT1', nombre: 'Planta Azteca', path_materialized: 'Planta Azteca', activo: true },
-      { node_id: 'N-NAV-1', tenant_id: 'T1', parent_node_id: 'N-PLT-1', level_depth: 2 as const, codigo_unico: 'NAV1', nombre: 'Nave 1', path_materialized: 'Planta Azteca / Nave 1', activo: true },
-      { node_id: 'N-CUA-A1', tenant_id: 'T1', parent_node_id: 'N-NAV-1', level_depth: 3 as const, codigo_unico: 'SMT-A1', nombre: 'Cuadrante SMT-A1', path_materialized: 'Planta Azteca / Nave 1 / Cuadrante SMT-A1', activo: true },
-      { node_id: 'N-CUA-B2', tenant_id: 'T1', parent_node_id: 'N-NAV-1', level_depth: 3 as const, codigo_unico: 'ENS-B2', nombre: 'Cuadrante Ensamble B2', path_materialized: 'Planta Azteca / Nave 1 / Cuadrante Ensamble B2', activo: true },
+      { node_id: 'N-PLT-1', tenant_id: 'T1', parent_node_id: null, level_depth: 1 as const, codigo_unico: 'PLT1', nombre: 'Planta Guadalajara', path_materialized: 'Planta Guadalajara', activo: true },
+      { node_id: 'N-NAV-1', tenant_id: 'T1', parent_node_id: 'N-PLT-1', level_depth: 2 as const, codigo_unico: 'NAV1', nombre: 'Nave 1', path_materialized: 'Planta Guadalajara / Nave 1', activo: true },
+      { node_id: 'N-CUA-A1', tenant_id: 'T1', parent_node_id: 'N-NAV-1', level_depth: 3 as const, codigo_unico: 'SMT-A1', nombre: 'Cuadrante SMT-A1', path_materialized: 'Planta Guadalajara / Nave 1 / Cuadrante SMT-A1', activo: true },
+      { node_id: 'N-CUA-B2', tenant_id: 'T1', parent_node_id: 'N-NAV-1', level_depth: 3 as const, codigo_unico: 'ENS-B2', nombre: 'Cuadrante Ensamble B2', path_materialized: 'Planta Guadalajara / Nave 1 / Cuadrante Ensamble B2', activo: true },
     ];
 
     const records = [
@@ -142,11 +142,11 @@ describe('Unit 29 — Ola C4.5: Imposición N-Up, Filtros Jerárquicos Homologad
 
       const db: Record<string, unknown> = { revision_ledger: [] };
       const revA = appendEntityRevision(db, {
-        tenant_id: 'TNT-PLEXUS-01',
+        tenant_id: 'TNT-ELECTRO-01',
         entity_type: 'QUALITY_METRIC',
         entity_id: 'PRG-99',
         entity_label: 'Resistencia Tapete RtG',
-        actor_email: 'calidad@plexus.com',
+        actor_email: 'calidad@electrotech-ems.com',
         actor_role: 'INGENIERO_CALIDAD',
         change_reason: 'Creación criterio inicial ANSI/ESD S20.20-2014',
         snapshot_json: {
@@ -157,11 +157,11 @@ describe('Unit 29 — Ola C4.5: Imposición N-Up, Filtros Jerárquicos Homologad
         },
       });
       const revB = appendEntityRevision(db, {
-        tenant_id: 'TNT-PLEXUS-01',
+        tenant_id: 'TNT-ELECTRO-01',
         entity_type: 'QUALITY_METRIC',
         entity_id: 'PRG-99',
         entity_label: 'Resistencia Tapete RtG',
-        actor_email: 'director@plexus.com',
+        actor_email: 'director@electrotech-ems.com',
         actor_role: 'SAAS_OWNER',
         change_reason: 'Actualización a ANSI/ESD S20.20-2021 (límite inferior 1e6)',
         snapshot_json: {
@@ -190,7 +190,7 @@ describe('Unit 29 — Ola C4.5: Imposición N-Up, Filtros Jerárquicos Homologad
 
     it('calcula Git Diff campo por campo y por tokens (rojo/verde) y genera narrativa con expediente integrado para Activos', () => {
       const tenant = {
-        tenant_id: 'TNT-PLEXUS-01',
+        tenant_id: 'TNT-ELECTRO-01',
         activos: [
           {
             id_activo: 'ESD-0001',
@@ -198,7 +198,7 @@ describe('Unit 29 — Ola C4.5: Imposición N-Up, Filtros Jerárquicos Homologad
             tipo_activo: 'Tapete',
             id_planta: 'PLT-GDL',
             id_area: 'AR-SMT',
-            org_node_path: 'Planta Azteca / Cuadrante SMT-A1',
+            org_node_path: 'Planta Guadalajara / Cuadrante SMT-A1',
             frecuencia_dias: 7,
             estado: 'ACTIVO',
           },
@@ -210,7 +210,7 @@ describe('Unit 29 — Ola C4.5: Imposición N-Up, Filtros Jerárquicos Homologad
             fecha: '2026-12-03T10:00:00Z',
             dictamen: 'CUMPLE',
             lectura_resumen: '1.4 × 10^7 Ω',
-            auditor: 'auditor@plexus.com',
+            auditor: 'auditor@electrotech-ems.com',
           },
         ],
         tickets: [
@@ -234,7 +234,7 @@ describe('Unit 29 — Ola C4.5: Imposición N-Up, Filtros Jerárquicos Homologad
           },
         ],
       };
-      const db: Record<string, unknown> = { tenants: { 'TNT-PLEXUS-01': tenant }, revision_ledger: [] };
+      const db: Record<string, unknown> = { tenants: { 'TNT-ELECTRO-01': tenant }, revision_ledger: [] };
 
       const history = getEntityRevisionHistory(db, tenant, 'ASSET', 'ESD-0001');
       assert.equal(history.success, true);
@@ -315,7 +315,7 @@ describe('Unit 29 — Ola C4.5: Imposición N-Up, Filtros Jerárquicos Homologad
       ensureOla5Sprint3State(db);
       ensureOla5Sprint4State(db);
       ensureControlPlaneExecutiveState(db);
-      const t = db.tenants['TNT-PLEXUS-01'];
+      const t = db.tenants['TNT-ELECTRO-01'];
       t.labelTemplates = [];
       ensureOlaC45SeedAndRolesState(db);
 

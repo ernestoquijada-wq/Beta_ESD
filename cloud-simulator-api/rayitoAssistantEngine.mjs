@@ -47,8 +47,8 @@ export function ensureRayitoControlPlaneState(db) {
   if (!Array.isArray(db.controlPlane.aiCommercialSignals)) {
     const nowIso = new Date().toISOString();
     const firstTenant = Object.values(db.tenants || {})[0];
-    const tId = firstTenant?.tenant_id || 'TNT-PLEXUS-01';
-    const tName = firstTenant?.razon_social || 'NovaTech Electrónica Industrial S.A. de C.V.';
+    const tId = firstTenant?.tenant_id || 'TNT-ELECTRO-01';
+    const tName = firstTenant?.razon_social || 'ElectroTech Manufactura S.A. de C.V.';
     const tPod = firstTenant?.pod_code || 'MX-BAJIO';
     const tPlan = firstTenant?.entitlements?.plan_codigo || 'PRO_MULTI_SITE';
     db.controlPlane.aiCommercialSignals = [
@@ -91,8 +91,8 @@ export function ensureRayitoControlPlaneState(db) {
   if (!Array.isArray(db.controlPlane.aiQuotaActivationOrders)) {
     const nowIso = new Date().toISOString();
     const firstTenant = Object.values(db.tenants || {})[0];
-    const tId = firstTenant?.tenant_id || 'TNT-PLEXUS-01';
-    const tName = firstTenant?.razon_social || 'NovaTech Electrónica Industrial S.A. de C.V.';
+    const tId = firstTenant?.tenant_id || 'TNT-ELECTRO-01';
+    const tName = firstTenant?.razon_social || 'ElectroTech Manufactura S.A. de C.V.';
     const tPod = firstTenant?.pod_code || 'MX-BAJIO';
     const tPlan = firstTenant?.entitlements?.plan_codigo || 'PRO_MULTI_SITE';
     db.controlPlane.aiQuotaActivationOrders = [

@@ -67,7 +67,7 @@ export function ensureOla5Sprint2State(db) {
         dashboard_id: 'BI-CP-DEFAULT-01',
         plane_scope: 'CONTROL',
         tenant_id: null,
-        owner_email: 'ernesto.quijada@plexus-esd.com',
+        owner_email: 'ernesto.quijada@electrotech-ems.com',
         allowed_roles: ['SAAS_OWNER', 'SAAS_SALES_B2B', 'SAAS_PRODUCT_ANALYST'],
         nombre: 'Radar Ejecutivo SaaS · Dolor B2B y Fricción UX',
         descripcion: 'Cruce matricial de señales comerciales B2B y fricción de adopción por módulo.',
@@ -190,9 +190,11 @@ export function ensureOla5Sprint2State(db) {
       tenant.assetSequenceScopes = (tenant.plantas || []).map((pl, idx) => {
         const prefixHint = /guadalajara|azteca/i.test(pl.nombre_planta || '')
           ? 'GDL-ESD-'
-          : /m[eé]rida|maya/i.test(pl.nombre_planta || '')
-            ? 'MID-ESD-'
-            : `S${idx + 1}-ESD-`;
+          : /monterrey/i.test(pl.nombre_planta || '')
+            ? 'MTY-ESD-'
+            : /m[eé]rida|maya/i.test(pl.nombre_planta || '')
+              ? 'MID-ESD-'
+              : `S${idx + 1}-ESD-`;
         return {
           scope_key: pl.id_planta,
           scope_label: pl.nombre_planta,
@@ -240,7 +242,7 @@ export function ensureOla5Sprint2State(db) {
       }
       if (trn.responsable_nombre === undefined) {
         trn.responsable_nombre = trn.codigo_turno === 'T1' ? 'Laura Torres' : trn.codigo_turno === 'T2' ? 'Miguel Vega' : 'Guardia EPA Nocturna';
-        trn.responsable_email = trn.codigo_turno === 'T1' ? 'laura.torres@plexus-esd.com' : 'epa.turnos@plexus-esd.com';
+        trn.responsable_email = trn.codigo_turno === 'T1' ? 'laura.torres@electrotech-ems.com' : 'epa.turnos@electrotech-ems.com';
         trn.responsable_telefono = '+52 33 1450 2200';
         trn.responsable_extension = trn.codigo_turno === 'T1' ? '4101' : '4102';
         dirty = true;
@@ -254,13 +256,13 @@ export function ensureOla5Sprint2State(db) {
           dashboard_id: `BI-TNT-${tenant.tenant_id}-01`,
           plane_scope: 'TENANT',
           tenant_id: tenant.tenant_id,
-          owner_email: 'elena.reportes@plexus-esd.com',
+          owner_email: 'elena.reportes@electrotech-ems.com',
           nombre: 'Resumen Ejecutivo de Cumplimiento',
           descripcion: 'Indicadores clave, tendencia de cumplimiento, distribución de estados y desempeño por ubicación y turno.',
           is_shared_org: true,
           published_to_control_center: true,
           published_at: nowStamp,
-          published_by: 'elena.reportes@plexus-esd.com',
+          published_by: 'elena.reportes@electrotech-ems.com',
           target_roles: ['ALL'],
           template_category: 'EJECUTIVO',
           standard_pack_code: 'ANSI_ESD_S2020',
@@ -394,13 +396,13 @@ export function ensureOla5Sprint2State(db) {
           dashboard_id: `BI-TNT-${tenant.tenant_id}-02`,
           plane_scope: 'TENANT',
           tenant_id: tenant.tenant_id,
-          owner_email: 'javier.calidad@plexus-esd.com',
+          owner_email: 'javier.calidad@electrotech-ems.com',
           nombre: 'Control Normativo y Acciones Correctivas',
           descripcion: 'Seguimiento de límites científicos de resistencia S20.20 y causas principales de hallazgos.',
           is_shared_org: true,
           published_to_control_center: true,
           published_at: nowStamp,
-          published_by: 'javier.calidad@plexus-esd.com',
+          published_by: 'javier.calidad@electrotech-ems.com',
           target_roles: ['ALL'],
           template_category: 'NORMATIVO',
           standard_pack_code: 'ANSI_ESD_S2020',

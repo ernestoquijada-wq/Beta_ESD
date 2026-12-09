@@ -239,9 +239,9 @@ export function ensureOla5Sprint4State(db) {
         seo_description: 'Control electrostático multi-planta, CAPA inteligente, SOPs N1 con FORCE RLS y RTLS IoT en vivo.',
         theme_tokens: createSeedCmsThemeTokens(),
         blocks: baseBlocks,
-        published_by: 'ernesto.quijada@plexus-esd.com',
+        published_by: 'ernesto.quijada@electrotech-ems.com',
         published_at: nowIso,
-        updated_by: 'ernesto.quijada@plexus-esd.com',
+        updated_by: 'ernesto.quijada@electrotech-ems.com',
         updated_at: nowIso
       }
     ];

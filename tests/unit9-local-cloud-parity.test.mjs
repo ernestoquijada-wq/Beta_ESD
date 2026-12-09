@@ -6,8 +6,8 @@ import { runAgenticCopilot, runDynamicCapaRcaSuggestions } from '../cloud-simula
 test('Unit 9 — Local Cloud AI Copilot & Parity Verification', async (t) => {
   await t.test('returns distinct, grounded responses for different queries (never repeats SMT-04 default)', async () => {
     const db = createInitialDatabase();
-    const tenant = db.tenants['TNT-PLEXUS-01'];
-    const session = { email: 'ernesto.quijada@plexus-esd.com', rol: 'SAAS_OWNER', id_planta: 'GLOBAL' };
+    const tenant = db.tenants['TNT-ELECTRO-01'];
+    const session = { email: 'ernesto.quijada@electrotech-ems.com', rol: 'SAAS_OWNER', id_planta: 'GLOBAL' };
 
     const rAsset = await runAgenticCopilot(db, tenant, session, {
       pregunta: '¿Cuál es el estado de ESD-0003?',
@@ -46,7 +46,7 @@ test('Unit 9 — Local Cloud AI Copilot & Parity Verification', async (t) => {
 
   await t.test('suggests dynamic CAPA RCA ranked by symptom and closed ticket history', () => {
     const db = createInitialDatabase();
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
 
     const ionSugs = runDynamicCapaRcaSuggestions(tenant, {
       id_activo: 'ESD-0003',

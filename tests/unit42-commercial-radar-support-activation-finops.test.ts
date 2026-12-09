@@ -25,7 +25,7 @@ const ROOT = process.cwd();
 describe('Unit 42 — Entrega 2 (Bloque C): Radar IA -> Ventas -> Soporte -> Admin Maestro -> FinOps', () => {
   it('recorre de punta a punta: Señal Rayito -> Cotización en Ventas -> Orden a Soporte (1 clic) -> Cuota Activa + Notificaciones', async () => {
     const db = createInitialDatabase();
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
     const monthKey = new Date().toISOString().slice(0, 7);
 
     // 1. Empresa Starter llega al 100% de cuota -> Rayito degrada a motor local y emite señal QUOTA_EXPANSION
@@ -37,7 +37,7 @@ describe('Unit 42 — Entrega 2 (Bloque C): Radar IA -> Ventas -> Soporte -> Adm
       user_id: 'USR-PLANT-1',
       nombre: 'Laura Calidad',
       rol: 'INGENIERO_CALIDAD',
-      email: 'laura@plexus.com',
+      email: 'laura@electrotech-ems.com',
       tenant_id: tenant.tenant_id,
       id_planta: 'GLOBAL',
     };
@@ -121,7 +121,7 @@ describe('Unit 42 — Entrega 2 (Bloque C): Radar IA -> Ventas -> Soporte -> Adm
 
   it('escala automáticamente excepciones de cuota personalizada al Admin Maestro y bloquea fail-closed a Soporte', () => {
     const db = createInitialDatabase();
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
 
     assert.equal(isCatalogExceptionQuotaAction('CUSTOM_QUOTA_OVERRIDE'), true);
     assert.equal(isCatalogExceptionQuotaAction('TOPUP_500'), false);
@@ -164,7 +164,7 @@ describe('Unit 42 — Entrega 2 (Bloque C): Radar IA -> Ventas -> Soporte -> Adm
 
   it('permite al Admin Maestro gobernar cuotas globales por plan y cuotas personalizadas por empresa con bitácora y Monitor FinOps', () => {
     const db = createInitialDatabase();
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
     const ownerSession = { email: 'owner@esdcontrol.io', rol: 'SAAS_OWNER' };
     const directorSession = { email: 'director@esdcontrol.io', rol: 'SAAS_CORPORATE_DIRECTOR' };
     const monthKey = new Date().toISOString().slice(0, 7);

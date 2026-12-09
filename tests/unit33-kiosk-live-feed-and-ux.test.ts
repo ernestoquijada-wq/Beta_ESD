@@ -58,7 +58,7 @@ describe('Unit 33 — Kiosco Inspecciones y Auditorías: Feed Vivo 10 Verificaci
       id_activo: idx % 2 === 0 ? 'ESD-0001' : 'ESD-0003',
       fecha: `2026-12-06T10:${String(idx).padStart(2, '0')}:00.000Z`,
       dictamen: idx % 3 === 0 ? 'FALLA' : 'CUMPLE',
-      auditor: idx % 2 === 0 ? 'Ana Ruiz (EMP-9001)' : 'carlos.mendoza@plexus-esd.com',
+      auditor: idx % 2 === 0 ? 'Ana Ruiz (EMP-9001)' : 'carlos.mendoza@electrotech-ems.com',
       operator_employee_number: idx % 2 === 0 ? 'EMP-9001' : null,
       lectura_resumen: idx % 3 === 0 ? '3.5×10^10 Ω' : '1.4×10^7 Ω',
     }));

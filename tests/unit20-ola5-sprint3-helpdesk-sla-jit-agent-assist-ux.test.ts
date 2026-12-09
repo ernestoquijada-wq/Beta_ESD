@@ -34,7 +34,7 @@ describe('Unit 20 — Ola 5 Sprint 3: Helpdesk Regional, SLA, Formularios Dinám
       const db = createInitialDatabase();
       ensureOla5ControlPlaneState(db);
       ensureOla5Sprint3State(db);
-      const tenant = db.tenants['TNT-PLEXUS-01'];
+      const tenant = db.tenants['TNT-ELECTRO-01'];
 
       // Tenant Plane jamás recibe mensajes marcados is_internal_note=true
       const tenantWs = getTenantSupportWorkspaceRecord(db, tenant);
@@ -69,13 +69,13 @@ describe('Unit 20 — Ola 5 Sprint 3: Helpdesk Regional, SLA, Formularios Dinám
       const db = createInitialDatabase();
       ensureOla5ControlPlaneState(db);
       ensureOla5Sprint3State(db);
-      const tenant = db.tenants['TNT-PLEXUS-01'];
+      const tenant = db.tenants['TNT-ELECTRO-01'];
 
       // AUDITOR no puede otorgar JIT
       const deniedGrant = grantTenantSupportJitTokenRecord(
         db,
         tenant,
-        { email: 'ana.ruiz@plexus-esd.com', rol: 'AUDITOR' },
+        { email: 'ana.ruiz@electrotech-ems.com', rol: 'AUDITOR' },
         { access_scope: 'READ_ONLY_DIAG', duration_hours: 4, reason: 'Intento no autorizado' }
       );
       assert.equal(deniedGrant.success, false);
@@ -84,7 +84,7 @@ describe('Unit 20 — Ola 5 Sprint 3: Helpdesk Regional, SLA, Formularios Dinám
       const over24 = grantTenantSupportJitTokenRecord(
         db,
         tenant,
-        { email: 'carlos.mendoza@plexus-esd.com', rol: 'CLIENT_ADMIN' },
+        { email: 'carlos.mendoza@electrotech-ems.com', rol: 'CLIENT_ADMIN' },
         { access_scope: 'CONFIG_ASSIST', duration_hours: 48, reason: 'Excede 24 horas' }
       );
       assert.equal(over24.success, false);
@@ -93,7 +93,7 @@ describe('Unit 20 — Ola 5 Sprint 3: Helpdesk Regional, SLA, Formularios Dinám
       const okGrant = grantTenantSupportJitTokenRecord(
         db,
         tenant,
-        { email: 'carlos.mendoza@plexus-esd.com', rol: 'CLIENT_ADMIN' },
+        { email: 'carlos.mendoza@electrotech-ems.com', rol: 'CLIENT_ADMIN' },
         { access_scope: 'CONFIG_ASSIST', duration_hours: 8, reason: 'Revisar gateway Zebra SMT-01' }
       );
       assert.equal(okGrant.success, true);
@@ -136,7 +136,7 @@ describe('Unit 20 — Ola 5 Sprint 3: Helpdesk Regional, SLA, Formularios Dinám
       const rev = revokeTenantSupportJitTokenRecord(
         db,
         tenant,
-        { email: 'carlos.mendoza@plexus-esd.com', rol: 'CLIENT_ADMIN' },
+        { email: 'carlos.mendoza@electrotech-ems.com', rol: 'CLIENT_ADMIN' },
         okGrant.grant.grant_id
       );
       assert.equal(rev.success, true);
@@ -187,11 +187,11 @@ describe('Unit 20 — Ola 5 Sprint 3: Helpdesk Regional, SLA, Formularios Dinám
     it('permite editar esquemas dinámicos por categoría, valida campos obligatorios y persiste en form_answers_json', () => {
       const db = createInitialDatabase();
       ensureOla5Sprint3State(db);
-      const tenant = db.tenants['TNT-PLEXUS-01'];
+      const tenant = db.tenants['TNT-ELECTRO-01'];
 
       const schemaSave = saveSupportFormSchemaRecord(
         db,
-        { email: 'ernesto.quijada@plexus-esd.com', rol: 'SAAS_OWNER' },
+        { email: 'ernesto.quijada@electrotech-ems.com', rol: 'SAAS_OWNER' },
         {
           categoria: 'RTLS_HARDWARE',
           titulo: 'Diagnóstico RTLS Actualizado',
@@ -211,7 +211,7 @@ describe('Unit 20 — Ola 5 Sprint 3: Helpdesk Regional, SLA, Formularios Dinám
       const rejected = createSupportTicketRecord(
         db,
         tenant,
-        { email: 'carlos.mendoza@plexus-esd.com', rol: 'CLIENT_ADMIN' },
+        { email: 'carlos.mendoza@electrotech-ems.com', rol: 'CLIENT_ADMIN' },
         {
           categoria: 'RTLS_HARDWARE',
           severidad: 'ALTA',
@@ -226,7 +226,7 @@ describe('Unit 20 — Ola 5 Sprint 3: Helpdesk Regional, SLA, Formularios Dinám
       const created = createSupportTicketRecord(
         db,
         tenant,
-        { email: 'carlos.mendoza@plexus-esd.com', rol: 'CLIENT_ADMIN' },
+        { email: 'carlos.mendoza@electrotech-ems.com', rol: 'CLIENT_ADMIN' },
         {
           categoria: 'RTLS_HARDWARE',
           severidad: 'ALTA',
@@ -280,11 +280,11 @@ describe('Unit 20 — Ola 5 Sprint 3: Helpdesk Regional, SLA, Formularios Dinám
 
       const db = createInitialDatabase();
       ensureOla5Sprint3State(db);
-      const tenant = db.tenants['TNT-PLEXUS-01'];
+      const tenant = db.tenants['TNT-ELECTRO-01'];
       const res = await runAgenticCopilot(
         db,
         tenant,
-        { email: 'carlos.mendoza@plexus-esd.com', rol: 'CLIENT_ADMIN', id_planta: 'GLOBAL' },
+        { email: 'carlos.mendoza@electrotech-ems.com', rol: 'CLIENT_ADMIN', id_planta: 'GLOBAL' },
         { pregunta: '¿Cómo conectar una antena Zebra FX9600 para RTLS?' }
       );
       assert.equal(res.success, true);

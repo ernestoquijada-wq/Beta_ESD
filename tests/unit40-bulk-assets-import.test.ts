@@ -158,7 +158,7 @@ describe('Unit 40 — Alta y Actualización Masiva de Activos (Excel/CSV) + 5 Br
     const db = createInitialDatabase();
     ensureOla5Sprint2State(db);
     ensureTenantIamOrgState(db);
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
 
     const existingAsset = tenant.activos[0];
     const level3Node = (tenant.orgHierarchyNodes || []).find((n: any) => n.level_depth === 3);
@@ -205,7 +205,7 @@ describe('Unit 40 — Alta y Actualización Masiva de Activos (Excel/CSV) + 5 Br
     const supPreview = previewBulkAssetsImportRecord(
       db,
       tenant,
-      { email: 'sup@plexus.com', rol: 'SUPERVISOR' },
+      { email: 'sup@electrotech-ems.com', rol: 'SUPERVISOR' },
       rows,
       { auto_create_missing_locations: true, auto_assign_plan_checklist: true }
     );
@@ -232,7 +232,7 @@ describe('Unit 40 — Alta y Actualización Masiva de Activos (Excel/CSV) + 5 Br
     const adminPreview = previewBulkAssetsImportRecord(
       db,
       tenant,
-      { email: 'admin@plexus.com', rol: 'CLIENT_ADMIN' },
+      { email: 'admin@electrotech-ems.com', rol: 'CLIENT_ADMIN' },
       rows,
       { auto_create_missing_locations: true, auto_assign_plan_checklist: true }
     );
@@ -245,7 +245,7 @@ describe('Unit 40 — Alta y Actualización Masiva de Activos (Excel/CSV) + 5 Br
     const commitRes = commitBulkAssetsImportRecord(
       db,
       tenant,
-      { email: 'admin@plexus.com', rol: 'CLIENT_ADMIN' },
+      { email: 'admin@electrotech-ems.com', rol: 'CLIENT_ADMIN' },
       rows,
       { auto_create_missing_locations: true, auto_assign_plan_checklist: true }
     );
@@ -270,7 +270,7 @@ describe('Unit 40 — Alta y Actualización Masiva de Activos (Excel/CSV) + 5 Br
     const db = createInitialDatabase();
     ensureOla5Sprint2State(db);
     ensureTenantIamOrgState(db);
-    const tenant = db.tenants['TNT-PLEXUS-01'];
+    const tenant = db.tenants['TNT-ELECTRO-01'];
 
     const level3Node = (tenant.orgHierarchyNodes || []).find((n: any) => n.level_depth === 3);
     const level2Node = (tenant.orgHierarchyNodes || []).find((n: any) => n.node_id === level3Node?.parent_node_id);
@@ -283,7 +283,7 @@ describe('Unit 40 — Alta y Actualización Masiva de Activos (Excel/CSV) + 5 Br
         commitBulkAssetsImportRecord(
           db,
           tenant,
-          { email: 'admin@plexus.com', rol: 'CLIENT_ADMIN' },
+          { email: 'admin@electrotech-ems.com', rol: 'CLIENT_ADMIN' },
           [
             {
               row_number: 2,

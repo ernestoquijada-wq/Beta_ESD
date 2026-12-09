@@ -13,7 +13,7 @@ import { getViteEnv } from '../config/viteEnv';
  * 🔐 IDENTITY BROKER SERVICE (AWS COGNITO / AUTH0 OIDC + SAML 2.0)
  * ============================================================================
  * Gestiona:
- * 1. Home Realm Discovery (HRD) automático por dominio de correo (@plexus.com -> Entra ID).
+ * 1. Home Realm Discovery (HRD) automático por dominio de correo (@electrotech-ems.com -> Entra ID).
  * 2. Flujo OAuth 2.0 / OIDC con PKCE hacia Microsoft Entra ID o Google Workspace.
  * 3. Decodificación de Custom Claims inyectados por el Pre-Token Hook:
  *    - custom:tenant_id (Aislamiento RLS en PostgreSQL)

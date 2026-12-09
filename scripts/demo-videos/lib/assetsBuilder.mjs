@@ -30,8 +30,8 @@ export function ensureBulkExcelAsset(assetsDir) {
       'ESD-0001',
       'Estación Soldadura Reflow SMT-01 (Actualizada Rev 2)',
       'CAUTIN',
-      'Planta Azteca · Guadalajara',
-      'Nave Principal · Planta Azteca',
+      'Planta Guadalajara',
+      'Nave Principal · Planta Guadalajara',
       'Línea SMT Alta Velocidad',
       'Verificación Inicio de Turno EPA (S20.20)',
       7,
@@ -40,8 +40,8 @@ export function ensureBulkExcelAsset(assetsDir) {
       'ESD-0021',
       'Tapete Disipativo Pick & Place Línea SMT-02A',
       'TAPETE',
-      'Planta Azteca · Guadalajara',
-      'Nave Principal · Planta Azteca',
+      'Planta Guadalajara',
+      'Nave Principal · Planta Guadalajara',
       'Línea SMT Alta Velocidad',
       'Verificación Inicio de Turno EPA (S20.20)',
       7,
@@ -50,18 +50,18 @@ export function ensureBulkExcelAsset(assetsDir) {
       'ESD-0022',
       'Ionizador de Banco SIMCO-08 Línea SMT-02A',
       'IONIZADOR',
-      'Planta Azteca · Guadalajara',
-      'Nave Principal · Planta Azteca',
+      'Planta Guadalajara',
+      'Nave Principal · Planta Guadalajara',
       'Línea SMT Alta Velocidad',
-      'Auditoría Ionizadores & Suelos',
+      'Auditoría de Ionizadores y Suelos',
       30,
     ],
     [
       'ESD-0023',
       'Estación Monitor Continuo Pulsera SMT-02B',
       'PULSERA',
-      'Planta Azteca · Guadalajara',
-      'Nave Principal · Planta Azteca',
+      'Planta Guadalajara',
+      'Nave Principal · Planta Guadalajara',
       'Línea SMT Alta Velocidad',
       'Verificación Inicio de Turno EPA (S20.20)',
       7,
@@ -99,7 +99,7 @@ export async function ensureEvidencePhotoAsset(browser, assetsDir) {
         <div>
           <div style="font-size:13px;letter-spacing:2px;text-transform:uppercase;color:#38bdf8;font-weight:700;">Evidencia Fotográfica de Piso · ANSI/ESD STM3.1</div>
           <div style="font-size:24px;font-weight:800;margin-top:4px;">ESD-0003 · Ionizador de Banco SIMCO-03</div>
-          <div style="font-size:14px;color:#94a3b8;margin-top:2px;">Planta Azteca · Línea SMT Alta Velocidad · Turno 1</div>
+          <div style="font-size:14px;color:#94a3b8;margin-top:2px;">Planta Guadalajara · Línea SMT Alta Velocidad · Turno 1</div>
         </div>
         <div style="padding:8px 14px;border-radius:999px;background:#7f1d1d;border:1px solid #ef4444;color:#fecaca;font-weight:800;font-size:13px;">FUERA DE TOLERANCIA</div>
       </div>
@@ -212,7 +212,7 @@ export function buildIntroSlideHtml() {
           <div class="card"><div class="card-num accent-sky" style="font-size:36px;">04</div><div class="card-title">Comercial y Soporte</div><div class="card-desc">Radar de oportunidades IA, pedidos trazables y SLA en 1 clic.</div></div>
         </div>
       </div>
-      <div class="footer"><div class="logo"><div class="logo-mark">⚡</div>ESD Control · ANSI/ESD S20.20</div><span>Planta Demo: NovaTech Electrónica Industrial</span></div>
+      <div class="footer"><div class="logo"><div class="logo-mark">⚡</div>ESD Control · ANSI/ESD S20.20</div><span>Planta Demo: ElectroTech Manufactura</span></div>
     </section>
 
     <script>
@@ -249,7 +249,7 @@ export function buildChapterBannerHtml({ chapterNum, title, roleTag, bullets }) 
       <h1>${title}</h1>
       <div class="bullets">${bullets.map((b) => `<div class="bullet">✓ ${b}</div>`).join('')}</div>
     </div>
-    <div class="foot"><strong>ESD Control · Plataforma ANSI/ESD S20.20</strong><span>NovaTech Electrónica Industrial</span></div>
+    <div class="foot"><strong>ESD Control · Plataforma ANSI/ESD S20.20</strong><span>ElectroTech Manufactura</span></div>
   </body></html>`;
 }
 

@@ -23,9 +23,9 @@ $$ LANGUAGE plpgsql STABLE;
 -- Equivalente en Apps Script: Cat_Clientes
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS cat_clientes (
-    tenant_id VARCHAR(64) PRIMARY KEY,              -- Ej. 'TNT-PLEXUS-01'
+    tenant_id VARCHAR(64) PRIMARY KEY,              -- Ej. 'TNT-ELECTRO-01'
     nombre_empresa VARCHAR(180) NOT NULL,
-    dominio_sso VARCHAR(120) NOT NULL,              -- Ej. 'plexus.com' (Home Realm Discovery)
+    dominio_sso VARCHAR(120) NOT NULL,              -- Ej. 'electrotech-ems.com' (Home Realm Discovery)
     idp_provider VARCHAR(64) DEFAULT 'MICROSOFT_ENTRA_OIDC',
     color_primario VARCHAR(16) DEFAULT '#c8102e',
     plan_suscripcion VARCHAR(40) DEFAULT 'ENTERPRISE_MULTI_PLANT',

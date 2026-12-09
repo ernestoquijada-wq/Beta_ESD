@@ -34,7 +34,7 @@ describe('Unit 19 — Ola 5 Sprint 2: Jerarquía 5 Niveles, Secuencias por Sede,
     it('permite personalizar nombres de los 5 niveles, crear nodos hasta nivel 5 y proteger integridad referencial', () => {
       const db = createInitialDatabase();
       ensureOla5Sprint2State(db);
-      const tenant = db.tenants['TNT-PLEXUS-01'];
+      const tenant = db.tenants['TNT-ELECTRO-01'];
 
       const lblRes = saveOrgLevelLabelsRecord(tenant, {
         level_1: 'Factoría',
@@ -117,7 +117,7 @@ describe('Unit 19 — Ola 5 Sprint 2: Jerarquía 5 Niveles, Secuencias por Sede,
       // Motor API: guardar regla ALPHANUM_RANDOM y generar IDs
       const db = createInitialDatabase();
       ensureOla5Sprint2State(db);
-      const tenant = db.tenants['TNT-PLEXUS-01'];
+      const tenant = db.tenants['TNT-ELECTRO-01'];
       const saveRule = saveAssetSequenceScopeRecord(tenant, {
         scope_key: 'PLT-MYA-02',
         id_mode: 'ALPHANUM_RANDOM',
@@ -133,7 +133,7 @@ describe('Unit 19 — Ola 5 Sprint 2: Jerarquía 5 Niveles, Secuencias por Sede,
 
     it('valida contactos enriquecidos del responsable de turno (correo, WhatsApp/celular y extensión)', () => {
       const ok = validateShiftContactPayload({
-        responsable_email: 'laura.torres@plexus-esd.com',
+        responsable_email: 'laura.torres@electrotech-ems.com',
         responsable_telefono: '+52 33 1450 2200',
         responsable_extension: '4101',
       });
@@ -185,7 +185,7 @@ describe('Unit 19 — Ola 5 Sprint 2: Jerarquía 5 Niveles, Secuencias por Sede,
       // Ejecución en motor API con bloqueo RBAC
       const db = createInitialDatabase();
       ensureOla5Sprint2State(db);
-      const tenant = db.tenants['TNT-PLEXUS-01'];
+      const tenant = db.tenants['TNT-ELECTRO-01'];
 
       const denied = executeBiCanvasQueryForContext(
         db,
@@ -208,7 +208,7 @@ describe('Unit 19 — Ola 5 Sprint 2: Jerarquía 5 Niveles, Secuencias por Sede,
       const savedDash = saveBiCustomDashboardRecord(
         db,
         tenant,
-        { rol: 'CLIENT_ADMIN', email: 'carlos.mendoza@plexus-esd.com' },
+        { rol: 'CLIENT_ADMIN', email: 'carlos.mendoza@electrotech-ems.com' },
         {
           plane_scope: 'TENANT',
           nombre: 'Heatmap Turnos SMT',
@@ -230,7 +230,7 @@ describe('Unit 19 — Ola 5 Sprint 2: Jerarquía 5 Niveles, Secuencias por Sede,
       const delDash = deleteBiCustomDashboardRecord(
         db,
         tenant,
-        { rol: 'CLIENT_ADMIN', email: 'carlos.mendoza@plexus-esd.com' },
+        { rol: 'CLIENT_ADMIN', email: 'carlos.mendoza@electrotech-ems.com' },
         savedDash.dashboard.dashboard_id,
         'TENANT'
       );
@@ -240,11 +240,11 @@ describe('Unit 19 — Ola 5 Sprint 2: Jerarquía 5 Niveles, Secuencias por Sede,
     it('emite, autentica con aislamiento por tenant_id y revoca BI Read-Only Tokens (SHA-256)', () => {
       const db = createInitialDatabase();
       ensureOla5Sprint2State(db);
-      const tenant = db.tenants['TNT-PLEXUS-01'];
+      const tenant = db.tenants['TNT-ELECTRO-01'];
 
       const created = createBiReadOnlyTokenRecord(
         tenant,
-        { email: 'carlos.mendoza@plexus-esd.com' },
+        { email: 'carlos.mendoza@electrotech-ems.com' },
         { label: 'Power BI GDL', allowed_datasets: ['AUDITS', 'CAPA'], expires_in_days: 60 }
       );
       assert.equal(created.success, true);
@@ -258,12 +258,12 @@ describe('Unit 19 — Ola 5 Sprint 2: Jerarquía 5 Niveles, Secuencias por Sede,
       // Autenticación válida para dataset permitido
       const okAuth = authenticateBiReadOnlyToken(db, created.raw_bearer_token, 'AUDITS');
       assert.equal(okAuth.ok, true);
-      assert.equal(okAuth.tenant.tenant_id, 'TNT-PLEXUS-01');
+      assert.equal(okAuth.tenant.tenant_id, 'TNT-ELECTRO-01');
 
       const exported = exportBiDatasetWithToken(db, okAuth.tenant, 'AUDITS', 'ANSI_ESD_S2020');
       assert.equal(exported.success, true);
       assert.equal(exported.read_only_mode, true);
-      assert.equal(exported.tenant_id, 'TNT-PLEXUS-01');
+      assert.equal(exported.tenant_id, 'TNT-ELECTRO-01');
 
       // Bloqueado para dataset fuera del alcance del token
       const forbiddenDs = authenticateBiReadOnlyToken(db, created.raw_bearer_token, 'RTLS');
