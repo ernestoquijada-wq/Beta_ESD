@@ -135,7 +135,113 @@ export async function ensureEvidencePhotoAsset(browser, assetsDir) {
 }
 
 /**
- * Prólogo Animado v4 (SVG/CSS Cinematográfico 1920x1080):
+ * Componentes de Marca Oficial ESD&S® LATAM (www.esdsmexico.com)
+ * - Logotipo vectorial fiel en cápsula blanca de alto contraste + 4 banderas LATAM (MX, DO, CR, PR)
+ * - Escudo holográfico ESD con anillos orbitales luminosos
+ * - Cinta diagonal geométrica cian/azul marino con URL corporativa y eslogan
+ */
+function renderEsdsLatamLockupHtml({ compact = false } = {}) {
+  const pad = compact ? '8px 16px' : '12px 22px';
+  const wordSize = compact ? '27px' : '34px';
+  const latamSize = compact ? '13px' : '16px';
+  const flagW = compact ? 22 : 28;
+  const flagH = compact ? 14 : 18;
+  return `
+    <div style="display:inline-flex;align-items:center;gap:${compact ? 14 : 18}px;background:#ffffff;padding:${pad};border-radius:16px;box-shadow:0 12px 30px rgba(0,147,233,0.28), 0 0 0 1px rgba(255,255,255,0.85);position:relative;z-index:5;">
+      <div style="display:flex;flex-direction:column;align-items:center;line-height:1;">
+        <div style="font-family:'Segoe UI',Arial,sans-serif;font-weight:900;font-style:italic;font-size:${wordSize};letter-spacing:-1px;color:#0D2B5B;display:flex;align-items:flex-start;">
+          ESD&amp;S<span style="font-size:${compact ? '11px' : '13px'};font-style:normal;margin-left:2px;margin-top:2px;color:#0D2B5B;">®</span>
+        </div>
+        <div style="font-family:'Segoe UI',Arial,sans-serif;font-weight:700;font-style:italic;font-size:${latamSize};letter-spacing:5px;color:#0077B6;margin-top:2px;padding-left:4px;">
+          LATAM
+        </div>
+      </div>
+      <div style="width:1px;height:${compact ? 36 : 46}px;background:linear-gradient(180deg,transparent,#cbd5e1,transparent);"></div>
+      <div style="display:flex;align-items:center;gap:7px;">
+        <!-- México -->
+        <svg width="${flagW}" height="${flagH}" viewBox="0 0 30 20" style="border-radius:3px;box-shadow:0 1px 3px rgba(0,0,0,0.25);">
+          <rect width="10" height="20" x="0" fill="#006847"/>
+          <rect width="10" height="20" x="10" fill="#ffffff"/>
+          <rect width="10" height="20" x="20" fill="#ce1126"/>
+          <circle cx="15" cy="10" r="2.6" fill="#7c4a1d"/>
+        </svg>
+        <!-- República Dominicana -->
+        <svg width="${flagW}" height="${flagH}" viewBox="0 0 30 20" style="border-radius:3px;box-shadow:0 1px 3px rgba(0,0,0,0.25);">
+          <rect width="30" height="20" fill="#ffffff"/>
+          <rect width="13" height="8" x="0" y="0" fill="#002d62"/>
+          <rect width="13" height="8" x="17" y="0" fill="#ce1126"/>
+          <rect width="13" height="8" x="0" y="12" fill="#ce1126"/>
+          <rect width="13" height="8" x="17" y="12" fill="#002d62"/>
+          <rect width="3.2" height="3.2" x="13.4" y="8.4" rx="0.6" fill="#006847"/>
+        </svg>
+        <!-- Costa Rica -->
+        <svg width="${flagW}" height="${flagH}" viewBox="0 0 30 20" style="border-radius:3px;box-shadow:0 1px 3px rgba(0,0,0,0.25);">
+          <rect width="30" height="3.2" y="0" fill="#002b7f"/>
+          <rect width="30" height="3.2" y="3.2" fill="#ffffff"/>
+          <rect width="30" height="7.2" y="6.4" fill="#ce1126"/>
+          <rect width="30" height="3.2" y="13.6" fill="#ffffff"/>
+          <rect width="30" height="3.2" y="16.8" fill="#002b7f"/>
+        </svg>
+        <!-- Puerto Rico -->
+        <svg width="${flagW}" height="${flagH}" viewBox="0 0 30 20" style="border-radius:3px;box-shadow:0 1px 3px rgba(0,0,0,0.25);">
+          <rect width="30" height="4" y="0" fill="#ed1c24"/>
+          <rect width="30" height="4" y="4" fill="#ffffff"/>
+          <rect width="30" height="4" y="8" fill="#ed1c24"/>
+          <rect width="30" height="4" y="12" fill="#ffffff"/>
+          <rect width="30" height="4" y="16" fill="#ed1c24"/>
+          <polygon points="0,0 13,10 0,20" fill="#0050f0"/>
+          <circle cx="4.5" cy="10" r="2.1" fill="#ffffff"/>
+        </svg>
+      </div>
+    </div>`;
+}
+
+function renderHoloEsdShieldSvg(size = 210) {
+  return `
+    <svg width="${size}" height="${size}" viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg" style="overflow:visible;">
+      <defs>
+        <linearGradient id="esdsShieldStroke" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#bae6fd"/>
+          <stop offset="50%" stop-color="#38bdf8"/>
+          <stop offset="100%" stop-color="#0093e9"/>
+        </linearGradient>
+        <linearGradient id="esdsShieldFill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="rgba(56,189,248,0.28)"/>
+          <stop offset="100%" stop-color="rgba(13,43,91,0.55)"/>
+        </linearGradient>
+        <filter id="esdsNeonGlow" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="5" result="blur"/>
+          <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+      <!-- Anillos orbitales holográficos -->
+      <ellipse cx="120" cy="122" rx="108" ry="34" transform="rotate(-16 120 122)" fill="none" stroke="rgba(125,211,252,0.45)" stroke-width="2.2" filter="url(#esdsNeonGlow)"/>
+      <ellipse cx="120" cy="122" rx="94" ry="26" transform="rotate(14 120 122)" fill="none" stroke="rgba(56,189,248,0.38)" stroke-width="1.8"/>
+      <!-- Escudo ESD -->
+      <path d="M120 34 L184 58 V116 C184 162 154 192 120 208 C86 192 56 162 56 116 V58 Z"
+            fill="url(#esdsShieldFill)" stroke="url(#esdsShieldStroke)" stroke-width="5" stroke-linejoin="round" filter="url(#esdsNeonGlow)"/>
+      <!-- Rayo interior -->
+      <polygon points="127,66 98,118 119,118 111,154 143,103 122,103" fill="#e0f2fe" filter="url(#esdsNeonGlow)"/>
+      <!-- Etiqueta ESD -->
+      <text x="120" y="182" fill="#e0f2fe" font-family="'Segoe UI',Arial,sans-serif" font-size="24" font-weight="900" letter-spacing="2.5" text-anchor="middle">ESD</text>
+    </svg>`;
+}
+
+function renderBrandDiagonalRibbonHtml(rightText = 'www.esdsmexico.com') {
+  return `
+    <div style="position:absolute;right:-40px;bottom:0;width:540px;height:66px;pointer-events:none;z-index:20;">
+      <svg viewBox="0 0 540 66" width="540" height="66" preserveAspectRatio="none" style="display:block;">
+        <polygon points="90,0 540,0 540,66 48,66" fill="#0093E9"/>
+        <polygon points="134,12 540,12 540,66 96,66" fill="#0B2249"/>
+      </svg>
+      <div style="position:absolute;inset:12px 70px 0 138px;display:flex;align-items:center;justify-content:center;font-family:'Segoe UI',Arial,sans-serif;font-size:21px;font-weight:800;letter-spacing:0.6px;color:#ffffff;">
+        ${rightText}
+      </div>
+    </div>`;
+}
+
+/**
+ * Prólogo Animado v4 (SVG/CSS Cinematográfico 1920x1080 + Branding ESD&S® LATAM):
  *  - s1: Línea SMT animada con descarga electrostática invisible (100 V) sobre microchip,
  *        cruce falso por TEST PASS y viaje hacia falla latente en cliente final.
  *  - s2: Reloj en cuenta regresiva 72:00 hrs para auditoría ANSI/ESD S20.20, carpetas físicas
@@ -143,6 +249,8 @@ export async function ensureEvidencePhotoAsset(browser, assetsDir) {
  *  - s3: Transformación fluida del caos en papel hacia interfaz digital ordenada ESD Control.
  */
 export function buildIntroSlideHtml() {
+  const brandLockup = renderEsdsLatamLockupHtml({ compact: true });
+  const diagonalRibbon = renderBrandDiagonalRibbonHtml('www.esdsmexico.com');
   return `<!doctype html>
   <html lang="es"><head><meta charset="utf-8" />
   <style>
@@ -150,24 +258,29 @@ export function buildIntroSlideHtml() {
     body {
       width: 1920px; height: 1080px; overflow: hidden;
       font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-      background: radial-gradient(circle at 18% 18%, #0f2c52 0%, #071426 54%, #030712 100%);
+      background: radial-gradient(circle at 18% 18%, #0f2f5c 0%, #071730 54%, #030916 100%);
       color: #f8fafc; position: relative;
     }
     .grid {
       position: absolute; inset: 0;
-      background-image: linear-gradient(rgba(56,189,248,0.055) 1px, transparent 1px),
-                        linear-gradient(90deg, rgba(56,189,248,0.055) 1px, transparent 1px);
+      background-image: linear-gradient(rgba(0,147,233,0.06) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(0,147,233,0.06) 1px, transparent 1px);
       background-size: 64px 64px;
+    }
+    .brand-slash-top {
+      position: absolute; top: 0; right: 0; width: 420px; height: 10px;
+      background: linear-gradient(90deg, transparent, #0093E9 45%, #38bdf8 100%);
+      pointer-events: none; z-index: 15;
     }
     .glow-orb {
       position: absolute; width: 640px; height: 640px; border-radius: 999px;
-      filter: blur(110px); opacity: 0.25; pointer-events: none;
+      filter: blur(110px); opacity: 0.28; pointer-events: none;
     }
-    .orb-1 { top: -180px; right: -120px; background: #0284c7; }
-    .orb-2 { bottom: -220px; left: -120px; background: #1d4ed8; }
+    .orb-1 { top: -180px; right: -120px; background: #0093E9; }
+    .orb-2 { bottom: -220px; left: -120px; background: #0D2B5B; }
 
     .stage {
-      position: absolute; inset: 0; padding: 66px 96px 56px;
+      position: absolute; inset: 0; padding: 52px 92px 46px;
       display: flex; flex-direction: column; justify-content: space-between;
       opacity: 0; transform: scale(0.985) translateY(14px);
       transition: opacity 0.75s cubic-bezier(.22,1,.36,1), transform 0.75s cubic-bezier(.22,1,.36,1);
@@ -175,40 +288,45 @@ export function buildIntroSlideHtml() {
     }
     .stage.active { opacity: 1; transform: scale(1) translateY(0); pointer-events: auto; }
 
+    .top-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 24px;
+    }
+
     .pill {
       display: inline-flex; align-items: center; gap: 10px;
       padding: 9px 20px; border-radius: 999px; font-size: 16px; font-weight: 800; letter-spacing: 0.8px;
     }
     .pill-danger { background: rgba(239,68,68,0.16); border: 1px solid rgba(248,113,113,0.45); color: #fecaca; }
     .pill-amber  { background: rgba(245,158,11,0.16); border: 1px solid rgba(251,191,36,0.48); color: #fde68a; }
-    .pill-brand  { background: rgba(14,165,233,0.18); border: 1px solid rgba(56,189,248,0.52); color: #bae6fd; }
+    .pill-brand  { background: rgba(0,147,233,0.2); border: 1px solid rgba(56,189,248,0.55); color: #bae6fd; }
 
-    h1 { font-size: 60px; line-height: 1.08; font-weight: 900; letter-spacing: -1.3px; max-width: 1580px; margin-top: 16px; }
-    .subtitle { font-size: 24px; line-height: 1.42; color: #cbd5e1; max-width: 1460px; margin-top: 14px; }
+    h1 { font-size: 56px; line-height: 1.08; font-weight: 900; letter-spacing: -1.2px; max-width: 1580px; margin-top: 14px; }
+    .subtitle { font-size: 23px; line-height: 1.4; color: #cbd5e1; max-width: 1460px; margin-top: 12px; }
     .accent-red { color: #fb7185; }
     .accent-amber { color: #fbbf24; }
     .accent-sky { color: #38bdf8; }
     .accent-green { color: #34d399; }
 
     .scene-canvas {
-      flex: 1; margin: 26px 0 22px; border-radius: 26px;
-      background: linear-gradient(180deg, rgba(15,23,42,0.82) 0%, rgba(2,6,23,0.9) 100%);
-      border: 1px solid rgba(148,163,184,0.22);
-      box-shadow: 0 24px 60px rgba(0,0,0,0.45);
+      flex: 1; margin: 22px 0 20px; border-radius: 26px;
+      background: linear-gradient(180deg, rgba(11,34,73,0.78) 0%, rgba(3,9,22,0.92) 100%);
+      border: 1px solid rgba(56,189,248,0.28);
+      box-shadow: 0 24px 60px rgba(0,0,0,0.48);
       position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center;
     }
 
     .footer {
-      display: flex; justify-content: space-between; align-items: center;
-      border-top: 1px solid rgba(148,163,184,0.18); padding-top: 18px; color: #94a3b8; font-size: 17px;
+      display: flex; justify-content: space-between; align-items: center; padding-right: 450px;
+      border-top: 1px solid rgba(56,189,248,0.22); padding-top: 16px; color: #cbd5e1; font-size: 16px;
     }
-    .logo { display: flex; align-items: center; gap: 12px; font-size: 23px; font-weight: 900; color: #ffffff; }
+    .logo { display: flex; align-items: center; gap: 12px; font-size: 21px; font-weight: 900; color: #ffffff; }
     .logo-mark {
-      width: 40px; height: 40px; border-radius: 10px;
-      background: linear-gradient(135deg,#0F4C81,#0284c7);
-      display: grid; place-items: center; font-size: 21px;
-      box-shadow: 0 8px 24px rgba(2,132,199,0.45);
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg,#0D2B5B,#0093E9);
+      display: grid; place-items: center; font-size: 19px;
+      box-shadow: 0 8px 22px rgba(0,147,233,0.45);
     }
+    .tagline { font-style: italic; font-weight: 600; color: #7dd3fc; font-size: 17px; }
 
     /* ── ANIMACIONES ESCENA 1: LÍNEA SMT + ARCO 100V + FALLA LATENTE ── */
     @keyframes beltMove { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -48; } }
@@ -267,13 +385,18 @@ export function buildIntroSlideHtml() {
     .ui-card-float { animation: cardRise 3.2s ease-in-out infinite; }
   </style></head><body>
     <div class="grid"></div>
+    <div class="brand-slash-top"></div>
     <div class="glow-orb orb-1"></div>
     <div class="glow-orb orb-2"></div>
+    ${diagonalRibbon}
 
     <!-- ══════════════════ ESCENA 1: EL DEFECTO INVISIBLE EN LÍNEA SMT ══════════════════ -->
     <section id="s1" class="stage active">
       <div>
-        <span class="pill pill-danger">⚡ RIESGO INVISIBLE EN ÁREAS PROTEGIDAS ESD (EPA)</span>
+        <div class="top-bar">
+          <span class="pill pill-danger">⚡ RIESGO INVISIBLE EN ÁREAS PROTEGIDAS ESD (EPA)</span>
+          ${brandLockup}
+        </div>
         <h1>Un defecto invisible debe controlarse con <span class="accent-sky">soluciones medibles y visibles</span>.</h1>
         <p class="subtitle">Una descarga electrostática de apenas <strong style="color:#fda4af;">100 voltios</strong> no se siente al tacto, pero atraviesa tu línea SMT y se convierte en una falla latente en manos del cliente final.</p>
       </div>
@@ -297,7 +420,6 @@ export function buildIntroSlideHtml() {
           <g transform="translate(115, 68)">
             <rect x="0" y="0" width="430" height="236" rx="20" fill="rgba(15,23,42,0.88)" stroke="rgba(56,189,248,0.45)" stroke-width="2"/>
             <text x="24" y="36" fill="#7dd3fc" font-size="15" font-weight="800" letter-spacing="1.4">01 · LÍNEA DE ENSAMBLE SMT</text>
-            <!-- PCB + Microchip -->
             <g transform="translate(88, 126)">
               <g class="pcb-float">
                 <rect x="0" y="0" width="254" height="84" rx="10" fill="url(#pcbGrad)" stroke="#34d399" stroke-width="2"/>
@@ -305,11 +427,9 @@ export function buildIntroSlideHtml() {
                 <line x1="168" y1="42" x2="234" y2="42" stroke="#6ee7b7" stroke-width="2" opacity="0.65"/>
                 <rect x="92" y="14" width="70" height="56" rx="8" fill="#0f172a" stroke="#94a3b8" stroke-width="2"/>
                 <text x="127" y="47" fill="#e2e8f0" font-size="13" font-weight="800" text-anchor="middle">MCU IC</text>
-                <!-- Anillo de daño en microchip -->
                 <circle cx="127" cy="42" r="24" fill="none" stroke="#fb7185" stroke-width="3" class="ring-pulse"/>
               </g>
             </g>
-            <!-- Arco eléctrico 100 V -->
             <g class="spark-arc">
               <path d="M215 50 L200 84 L224 88 L206 124 L232 128 L215 162" fill="none" stroke="url(#sparkGrad)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
               <rect x="248" y="60" width="154" height="44" rx="12" fill="rgba(239,68,68,0.22)" stroke="#fb7185" stroke-width="2"/>
@@ -352,7 +472,7 @@ export function buildIntroSlideHtml() {
 
           <!-- Banda inferior de métricas normativas -->
           <g transform="translate(96, 404)">
-            <rect x="0" y="0" width="1528" height="62" rx="14" fill="rgba(15,76,129,0.28)" stroke="rgba(56,189,248,0.35)" stroke-width="1.5"/>
+            <rect x="0" y="0" width="1528" height="62" rx="14" fill="rgba(0,147,233,0.18)" stroke="rgba(56,189,248,0.4)" stroke-width="1.5"/>
             <text x="32" y="37" fill="#bae6fd" font-size="18" font-weight="700">Norma ANSI/ESD S20.20 · Variables medibles críticas:</text>
             <text x="615" y="37" fill="#38bdf8" font-size="18" font-weight="800">Rtg (Resistencia a Tierra)   ·   Rpp (Punto a Punto)   ·   Balance de Ionización (±35 V)   ·   Calibración Trazable</text>
           </g>
@@ -360,15 +480,18 @@ export function buildIntroSlideHtml() {
       </div>
 
       <div class="footer">
-        <div class="logo"><div class="logo-mark">⚡</div>ESD Control · Plataforma ANSI/ESD S20.20</div>
-        <span>Presentación Comercial Ejecutiva · ElectroTech Manufactura</span>
+        <div class="logo"><div class="logo-mark">⚡</div>ESD Control · Protección ESD confiable para tu producción</div>
+        <span class="tagline">Más innovación. Más soluciones. Más valor para ti.</span>
       </div>
     </section>
 
     <!-- ══════════════════ ESCENA 2: CAOS EN AUDITORÍA (72:00 HRS + PAPEL + EXCEL) ══════════════════ -->
     <section id="s2" class="stage">
       <div>
-        <span class="pill pill-amber">⏱️ AVISO DE AUDITORÍA DEL CLIENTE · 72 HORAS</span>
+        <div class="top-bar">
+          <span class="pill pill-amber">⏱️ AVISO DE AUDITORÍA DEL CLIENTE · 72 HORAS</span>
+          ${brandLockup}
+        </div>
         <h1>Defender una auditoría con <span class="accent-amber">papel y Excel</span><br/>convierte la operación en una crisis.</h1>
         <p class="subtitle">Bitácoras incompletas, celdas sin trazabilidad y equipos vencidos sin alertas ponen en riesgo tu certificación ANSI/ESD S20.20 y tus contratos estratégicos.</p>
       </div>
@@ -403,11 +526,9 @@ export function buildIntroSlideHtml() {
             <rect x="0" y="0" width="1040" height="48" rx="22" fill="#1e293b"/>
             <text x="28" y="31" fill="#e2e8f0" font-size="17" font-weight="800">📊 Control_ESD_Planta_FINAL_v9_REVISADO.xlsx  —  Sin control de versiones</text>
 
-            <!-- Encabezados tabla -->
             <g transform="translate(24, 68)" font-size="15" font-weight="800" fill="#94a3b8">
               <text x="16" y="24">ESTACIÓN</text><text x="200" y="24">LECTURA</text><text x="410" y="24">ESTADO</text><text x="615" y="24">TRAZABILIDAD / EVIDENCIA</text>
             </g>
-            <!-- Fila 1 -->
             <g transform="translate(24, 108)">
               <rect x="0" y="0" width="992" height="58" rx="10" fill="rgba(30,41,59,0.75)" stroke="#334155"/>
               <text x="16" y="35" fill="#e2e8f0" font-size="17" font-weight="700">ESD-0003 Ionizador</text>
@@ -416,7 +537,6 @@ export function buildIntroSlideHtml() {
               <text x="410" y="35" fill="#fb7185" font-size="16" font-weight="800">SIN CONTENCIÓN</text>
               <text x="615" y="35" fill="#fda4af" font-size="16" font-weight="700">¿Quién modificó el límite? #SIN_REGISTRO</text>
             </g>
-            <!-- Fila 2 -->
             <g transform="translate(24, 180)">
               <rect x="0" y="0" width="992" height="58" rx="10" fill="rgba(30,41,59,0.75)" stroke="#334155"/>
               <text x="16" y="35" fill="#e2e8f0" font-size="17" font-weight="700">ESD-0002 Tapete SMT</text>
@@ -425,7 +545,6 @@ export function buildIntroSlideHtml() {
               <text x="490" y="35" fill="#fde68a" font-size="16" font-weight="900" text-anchor="middle">VENCIDO 14d</text>
               <text x="615" y="35" fill="#cbd5e1" font-size="16">Nadie recibió alerta previa al vencimiento</text>
             </g>
-            <!-- Fila 3 -->
             <g transform="translate(24, 252)">
               <rect x="0" y="0" width="992" height="58" rx="10" fill="rgba(30,41,59,0.75)" stroke="#334155"/>
               <text x="16" y="35" fill="#e2e8f0" font-size="17" font-weight="700">ESD-0005 Pulsera T3</text>
@@ -435,7 +554,6 @@ export function buildIntroSlideHtml() {
               <text x="615" y="35" fill="#fda4af" font-size="16">Hoja extraviada en cambio de turno</text>
             </g>
 
-            <!-- Sello de riesgo de contrato -->
             <g transform="translate(650, 322)">
               <g class="risk-stamp">
                 <rect x="0" y="0" width="350" height="60" rx="12" fill="rgba(185,28,28,0.92)" stroke="#fecaca" stroke-width="3"/>
@@ -448,84 +566,106 @@ export function buildIntroSlideHtml() {
 
       <div class="footer">
         <div class="logo"><div class="logo-mark">⚡</div>ESD Control · Plataforma ANSI/ESD S20.20</div>
-        <span>Sin control medible y trazable, cada auditoría es una vulnerabilidad</span>
+        <span class="tagline">Más innovación. Más soluciones. Más valor para ti.</span>
       </div>
     </section>
 
     <!-- ══════════════════ ESCENA 3: PUENTE VISUAL → ESD CONTROL EN ACCIÓN ══════════════════ -->
     <section id="s3" class="stage">
       <div>
-        <span class="pill pill-brand">✓ AQUÍ CAMBIA LA HISTORIA · ESD CONTROL EN ACCIÓN</span>
-        <h1>Del caos en papel a <span class="accent-sky">control medible, visible y auditable</span> en tiempo real.</h1>
-        <p class="subtitle">Observa cómo una sola plataforma en la nube conecta el piso de producción, la ingeniería de calidad, la escalabilidad multi-planta y el respaldo comercial y de soporte.</p>
+        <div class="top-bar">
+          <span class="pill pill-brand">✓ AQUÍ CAMBIA LA HISTORIA · ESD CONTROL EN ACCIÓN</span>
+          ${brandLockup}
+        </div>
+        <h1>Protección ESD <span class="accent-sky">confiable, medible y auditable</span> para tu producción.</h1>
+        <p class="subtitle">Soluciones completas para <strong style="color:#ffffff;">prevenir, controlar y monitorear</strong> la descarga electrostática: del caos en papel a una sola plataforma viva en la nube.</p>
       </div>
 
       <div class="scene-canvas">
         <svg viewBox="0 0 1720 500" width="1720" height="500" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="esdBarGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#0D2B5B"/><stop offset="100%" stop-color="#0093E9"/>
+            </linearGradient>
+          </defs>
+
           <!-- Izquierda: Caos antiguo desvaneciéndose -->
-          <g transform="translate(76, 118)" opacity="0.52">
-            <rect x="0" y="0" width="290" height="260" rx="20" fill="rgba(30,41,59,0.75)" stroke="#64748b" stroke-dasharray="6 6" stroke-width="2"/>
-            <text x="145" y="46" fill="#94a3b8" font-size="16" font-weight="800" text-anchor="middle">OPERACIÓN ANTERIOR</text>
-            <text x="36" y="102" fill="#fca5a5" font-size="18" font-weight="700">✗ Bitácoras en papel</text>
-            <text x="36" y="144" fill="#fca5a5" font-size="18" font-weight="700">✗ Excel sin versiones</text>
-            <text x="36" y="186" fill="#fca5a5" font-size="18" font-weight="700">✗ Desviaciones tardías</text>
-            <text x="36" y="228" fill="#fca5a5" font-size="18" font-weight="700">✗ Estrés en auditorías</text>
+          <g transform="translate(60, 108)" opacity="0.56">
+            <rect x="0" y="0" width="280" height="270" rx="20" fill="rgba(15,23,42,0.8)" stroke="#64748b" stroke-dasharray="6 6" stroke-width="2"/>
+            <text x="140" y="46" fill="#94a3b8" font-size="16" font-weight="800" text-anchor="middle">OPERACIÓN ANTERIOR</text>
+            <text x="30" y="102" fill="#fca5a5" font-size="18" font-weight="700">✗ Bitácoras en papel</text>
+            <text x="30" y="144" fill="#fca5a5" font-size="18" font-weight="700">✗ Excel sin versiones</text>
+            <text x="30" y="186" fill="#fca5a5" font-size="18" font-weight="700">✗ Desviaciones tardías</text>
+            <text x="30" y="228" fill="#fca5a5" font-size="18" font-weight="700">✗ Estrés en auditorías</text>
+          </g>
+
+          <!-- Escudo holográfico ESD en la transición -->
+          <g transform="translate(362, 168)">
+            <ellipse cx="64" cy="76" rx="66" ry="20" transform="rotate(-15 64 76)" fill="none" stroke="rgba(56,189,248,0.55)" stroke-width="2"/>
+            <path d="M64 14 L106 30 V70 C106 102 86 122 64 134 C42 122 22 102 22 70 V30 Z" fill="rgba(0,147,233,0.22)" stroke="#38bdf8" stroke-width="3.5"/>
+            <polygon points="69,38 50,74 63,74 58,98 79,64 65,64" fill="#e0f2fe"/>
+            <text x="64" y="117" fill="#bae6fd" font-size="15" font-weight="900" letter-spacing="1.5" text-anchor="middle">ESD</text>
           </g>
 
           <!-- Flujo de transformación digital -->
-          <path d="M385 248 L505 248" stroke="#38bdf8" stroke-width="5" class="energy-flow"/>
-          <polygon points="505,238 525,248 505,258" fill="#38bdf8"/>
+          <path d="M494 244 L548 244" stroke="#38bdf8" stroke-width="5" class="energy-flow"/>
+          <polygon points="548,234 568,244 548,254" fill="#38bdf8"/>
 
           <!-- Derecha: Plataforma ESD Control ordenada (4 frentes vivos) -->
-          <g transform="translate(544, 42)">
-            <rect x="0" y="0" width="1100" height="414" rx="24" fill="rgba(15,23,42,0.92)" stroke="#0284c7" stroke-width="2.5"/>
-            <rect x="0" y="0" width="1100" height="58" rx="24" fill="linear-gradient(90deg,#0F4C81,#0284c7)" opacity="0.28"/>
-            <text x="32" y="37" fill="#38bdf8" font-size="20" font-weight="900">⚡ ESD CONTROL · PLATAFORMA EMPRESARIAL ANSI/ESD S20.20</text>
-            <rect x="860" y="14" width="212" height="32" rx="999" fill="rgba(16,185,129,0.22)" stroke="#34d399"/>
-            <text x="966" y="35" fill="#6ee7b7" font-size="14" font-weight="800" text-anchor="middle">● EN VIVO · 100% REAL</text>
+          <g transform="translate(580, 36)">
+            <rect x="0" y="0" width="1084" height="426" rx="24" fill="rgba(11,34,73,0.9)" stroke="#0093E9" stroke-width="2.5"/>
+            <rect x="0" y="0" width="1084" height="58" rx="24" fill="url(#esdBarGrad)" opacity="0.88"/>
+            <text x="32" y="37" fill="#ffffff" font-size="19" font-weight="900">⚡ ESD CONTROL by ESD&amp;S® LATAM · PLATAFORMA ANSI/ESD S20.20</text>
+            <rect x="844" y="13" width="214" height="32" rx="999" fill="rgba(16,185,129,0.25)" stroke="#34d399"/>
+            <text x="951" y="34" fill="#6ee7b7" font-size="14" font-weight="800" text-anchor="middle">● EN VIVO · 100% REAL</text>
 
-            <g transform="translate(32, 82)">
+            <g transform="translate(30, 80)">
               <g class="ui-card-float">
-                <rect x="0" y="0" width="504" height="142" rx="16" fill="rgba(15,76,129,0.34)" stroke="rgba(56,189,248,0.45)"/>
-                <text x="24" y="38" fill="#38bdf8" font-size="15" font-weight="900">01 · OPERACIÓN EN PISO (KIOSCO)</text>
-                <text x="24" y="72" fill="#ffffff" font-size="22" font-weight="800">Cumple, Por Vencer y Falla en segundos</text>
-                <text x="24" y="106" fill="#cbd5e1" font-size="16">Acceso ID+PIN, Rtg/Rpp en vivo, foto obligatoria y CAPA.</text>
+                <rect x="0" y="0" width="498" height="132" rx="16" fill="rgba(15,43,91,0.72)" stroke="rgba(56,189,248,0.45)"/>
+                <text x="22" y="35" fill="#38bdf8" font-size="15" font-weight="900">01 · OPERACIÓN EN PISO (KIOSCO)</text>
+                <text x="22" y="68" fill="#ffffff" font-size="21" font-weight="800">Cumple, Por Vencer y Falla en segundos</text>
+                <text x="22" y="100" fill="#cbd5e1" font-size="15">Acceso ID+PIN, Rtg/Rpp en vivo, foto obligatoria y CAPA.</text>
               </g>
             </g>
 
-            <g transform="translate(564, 82)">
+            <g transform="translate(556, 80)">
               <g class="ui-card-float">
-                <rect x="0" y="0" width="504" height="142" rx="16" fill="rgba(15,76,129,0.34)" stroke="rgba(56,189,248,0.45)"/>
-                <text x="24" y="38" fill="#fbbf24" font-size="15" font-weight="900">02 · CALIDAD, AGENTEESD ⚡ E HISTORIAL DIFF</text>
-                <text x="24" y="72" fill="#ffffff" font-size="22" font-weight="800">Datos vivos + SOPs + Trazabilidad Forense</text>
-                <text x="24" y="106" fill="#cbd5e1" font-size="16">Respuestas normativas por capas y Diff Rev A → Rev B.</text>
+                <rect x="0" y="0" width="498" height="132" rx="16" fill="rgba(15,43,91,0.72)" stroke="rgba(56,189,248,0.45)"/>
+                <text x="22" y="35" fill="#fbbf24" font-size="15" font-weight="900">02 · CALIDAD, AGENTEESD ⚡ E HISTORIAL DIFF</text>
+                <text x="22" y="68" fill="#ffffff" font-size="21" font-weight="800">Datos vivos + SOPs + Trazabilidad Forense</text>
+                <text x="22" y="100" fill="#cbd5e1" font-size="15">Respuestas normativas por capas y Diff Rev A → Rev B.</text>
               </g>
             </g>
 
-            <g transform="translate(32, 244)">
+            <g transform="translate(30, 232)">
               <g class="ui-card-float">
-                <rect x="0" y="0" width="504" height="142" rx="16" fill="rgba(15,76,129,0.34)" stroke="rgba(56,189,248,0.45)"/>
-                <text x="24" y="38" fill="#34d399" font-size="15" font-weight="900">03 · ESCALABILIDAD MULTI-PLANTA</text>
-                <text x="24" y="72" fill="#ffffff" font-size="22" font-weight="800">Excel masivo, QR en lote y calendario</text>
-                <text x="24" y="106" fill="#cbd5e1" font-size="16">De 2 a 10 niveles de planta y turnos únicos por sede.</text>
+                <rect x="0" y="0" width="498" height="132" rx="16" fill="rgba(15,43,91,0.72)" stroke="rgba(56,189,248,0.45)"/>
+                <text x="22" y="35" fill="#34d399" font-size="15" font-weight="900">03 · ESCALABILIDAD MULTI-PLANTA</text>
+                <text x="22" y="68" fill="#ffffff" font-size="21" font-weight="800">Excel masivo, QR en lote y calendario</text>
+                <text x="22" y="100" fill="#cbd5e1" font-size="15">De 2 a 10 niveles de planta y turnos únicos por sede.</text>
               </g>
             </g>
 
-            <g transform="translate(564, 244)">
+            <g transform="translate(556, 232)">
               <g class="ui-card-float">
-                <rect x="0" y="0" width="504" height="142" rx="16" fill="rgba(15,76,129,0.34)" stroke="rgba(56,189,248,0.45)"/>
-                <text x="24" y="38" fill="#a78bfa" font-size="15" font-weight="900">04 · COMERCIAL, RADAR IA Y SOPORTE</text>
-                <text x="24" y="72" fill="#ffffff" font-size="22" font-weight="800">Señales Zero-PII, pedidos y SLA en 1 clic</text>
-                <text x="24" y="106" fill="#cbd5e1" font-size="16">Trazabilidad comercial y respaldo técnico continuo.</text>
+                <rect x="0" y="0" width="498" height="132" rx="16" fill="rgba(15,43,91,0.72)" stroke="rgba(56,189,248,0.45)"/>
+                <text x="22" y="35" fill="#a78bfa" font-size="15" font-weight="900">04 · COMERCIAL, RADAR IA Y SOPORTE</text>
+                <text x="22" y="68" fill="#ffffff" font-size="21" font-weight="800">Señales Zero-PII, pedidos y SLA en 1 clic</text>
+                <text x="22" y="100" fill="#cbd5e1" font-size="15">Trazabilidad comercial y respaldo técnico continuo.</text>
               </g>
             </g>
+
+            <!-- Tira de 5 pilares técnicos ESD&S® -->
+            <text x="542" y="400" fill="#7dd3fc" font-size="14" font-weight="800" letter-spacing="0.8" text-anchor="middle">
+              Control de Eventos ESD   ·   Monitoreo de Tierra   ·   Ionizadores   ·   Monitoreo Continuo   ·   Pruebas y Diagnóstico
+            </text>
           </g>
         </svg>
       </div>
 
       <div class="footer">
-        <div class="logo"><div class="logo-mark">⚡</div>ESD Control · Plataforma ANSI/ESD S20.20</div>
-        <span>A continuación: recorrido 100% real en vivo sobre Planta Guadalajara</span>
+        <div class="logo"><div class="logo-mark">⚡</div>A continuación: recorrido 100% real en vivo sobre Planta Guadalajara</div>
+        <span class="tagline">Más innovación. Más soluciones. Más valor para ti.</span>
       </div>
     </section>
 
@@ -550,66 +690,132 @@ export function buildIntroSlideHtml() {
 }
 
 export function buildChapterBannerHtml({ chapterNum, title, roleTag, bullets }) {
+  const brandLockup = renderEsdsLatamLockupHtml({ compact: false });
+  const holoShield = renderHoloEsdShieldSvg(290);
+  const diagonalRibbon = renderBrandDiagonalRibbonHtml('www.esdsmexico.com');
   return `<!doctype html>
   <html lang="es"><head><meta charset="utf-8" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      width: 1920px; height: 1080px; overflow: hidden;
+      width: 1920px; height: 1080px; overflow: hidden; position: relative;
       font-family: 'Segoe UI', system-ui, sans-serif;
-      background: linear-gradient(135deg, #0b1f3a 0%, #0f4c81 55%, #071324 100%);
-      color: #fff; display: flex; flex-direction: column; justify-content: space-between; padding: 96px 120px;
+      background: linear-gradient(135deg, #071730 0%, #0D2B5B 52%, #0066A4 100%);
+      color: #fff; display: flex; flex-direction: column; justify-content: space-between; padding: 84px 116px 64px;
     }
-    .tag { display: inline-flex; padding: 10px 22px; border-radius: 999px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.28); font-size: 20px; font-weight: 700; letter-spacing: 0.8px; }
-    .num { font-size: 26px; font-weight: 800; color: #7dd3fc; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 18px; }
-    h1 { font-size: 66px; font-weight: 900; line-height: 1.1; max-width: 1480px; }
-    .bullets { display: flex; gap: 22px; margin-top: 42px; flex-wrap: wrap; }
-    .bullet { background: rgba(15,23,42,0.45); border: 1px solid rgba(125,211,252,0.35); border-radius: 16px; padding: 18px 26px; font-size: 22px; font-weight: 600; color: #e0f2fe; }
-    .foot { display: flex; justify-content: space-between; font-size: 20px; color: #bae6fd; border-top: 1px solid rgba(255,255,255,0.18); padding-top: 24px; }
+    .grid {
+      position: absolute; inset: 0; pointer-events: none;
+      background-image: linear-gradient(rgba(56,189,248,0.06) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(56,189,248,0.06) 1px, transparent 1px);
+      background-size: 64px 64px;
+    }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; position: relative; z-index: 4; }
+    .tag { display: inline-flex; padding: 12px 24px; border-radius: 999px; background: rgba(255,255,255,0.12); border: 1px solid rgba(125,211,252,0.42); font-size: 20px; font-weight: 700; letter-spacing: 0.8px; color: #e0f2fe; }
+    .hero-wrap { display: flex; align-items: center; justify-content: space-between; gap: 48px; position: relative; z-index: 4; }
+    .hero-copy { max-width: 1340px; }
+    .num { font-size: 25px; font-weight: 800; color: #7dd3fc; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 18px; }
+    h1 { font-size: 64px; font-weight: 900; line-height: 1.1; }
+    .bullets { display: flex; gap: 18px; margin-top: 40px; flex-wrap: wrap; }
+    .bullet { background: rgba(7,23,48,0.58); border: 1px solid rgba(56,189,248,0.42); border-radius: 16px; padding: 16px 24px; font-size: 21px; font-weight: 600; color: #e0f2fe; }
+    .shield-box { flex-shrink: 0; opacity: 0.92; }
+    .foot { display: flex; justify-content: space-between; align-items: center; padding-right: 450px; font-size: 19px; color: #bae6fd; border-top: 1px solid rgba(255,255,255,0.2); padding-top: 22px; position: relative; z-index: 4; }
+    .tagline { font-style: italic; font-weight: 600; color: #7dd3fc; }
   </style></head><body>
-    <div><span class="tag">${roleTag}</span></div>
-    <div>
-      <div class="num">${chapterNum}</div>
-      <h1>${title}</h1>
-      <div class="bullets">${bullets.map((b) => `<div class="bullet">✓ ${b}</div>`).join('')}</div>
+    <div class="grid"></div>
+    ${diagonalRibbon}
+    <div class="top-bar">
+      <span class="tag">${roleTag}</span>
+      ${brandLockup}
     </div>
-    <div class="foot"><strong>ESD Control · Plataforma ANSI/ESD S20.20</strong><span>ElectroTech Manufactura · Planta Guadalajara</span></div>
+    <div class="hero-wrap">
+      <div class="hero-copy">
+        <div class="num">${chapterNum}</div>
+        <h1>${title}</h1>
+        <div class="bullets">${bullets.map((b) => `<div class="bullet">✓ ${b}</div>`).join('')}</div>
+      </div>
+      <div class="shield-box">${holoShield}</div>
+    </div>
+    <div class="foot">
+      <strong>ESD Control · Plataforma ANSI/ESD S20.20 · ElectroTech Manufactura</strong>
+      <span class="tagline">Más innovación. Más soluciones. Más valor para ti.</span>
+    </div>
   </body></html>`;
 }
 
 export function buildOutroSlideHtml() {
+  const brandLockup = renderEsdsLatamLockupHtml({ compact: false });
+  const holoShield = renderHoloEsdShieldSvg(250);
+  const diagonalRibbon = renderBrandDiagonalRibbonHtml('www.esdsmexico.com');
   return `<!doctype html>
   <html lang="es"><head><meta charset="utf-8" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      width: 1920px; height: 1080px; overflow: hidden;
+      width: 1920px; height: 1080px; overflow: hidden; position: relative;
       font-family: 'Segoe UI', system-ui, sans-serif;
-      background: radial-gradient(circle at 80% 20%, #0F4C81 0%, #091c36 55%, #030712 100%);
-      color: #fff; display: flex; flex-direction: column; justify-content: space-between; padding: 96px 120px;
+      background: radial-gradient(circle at 82% 18%, #0077B6 0%, #0D2B5B 48%, #040D1F 100%);
+      color: #fff; display: flex; flex-direction: column; justify-content: space-between; padding: 72px 112px 54px;
     }
-    .badge { display: inline-flex; padding: 10px 22px; border-radius: 999px; background: rgba(16,185,129,0.18); border: 1px solid rgba(52,211,153,0.45); color: #a7f3d0; font-size: 20px; font-weight: 800; }
-    h1 { font-size: 70px; font-weight: 900; line-height: 1.08; max-width: 1520px; }
-    .sub { font-size: 28px; color: #cbd5e1; margin-top: 22px; max-width: 1360px; line-height: 1.45; }
-    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; margin-top: 44px; }
-    .m { background: rgba(15,23,42,0.68); border: 1px solid rgba(148,163,184,0.25); border-radius: 20px; padding: 28px; }
-    .m-val { font-size: 40px; font-weight: 900; color: #38bdf8; }
-    .m-lbl { font-size: 19px; color: #e2e8f0; margin-top: 10px; font-weight: 600; }
-    .cta { display: inline-flex; align-items: center; gap: 14px; margin-top: 42px; padding: 22px 38px; border-radius: 16px; background: #0284c7; color: #fff; font-size: 26px; font-weight: 900; box-shadow: 0 18px 40px rgba(2,132,199,0.45); }
-    .foot { display: flex; justify-content: space-between; border-top: 1px solid rgba(255,255,255,0.18); padding-top: 24px; font-size: 20px; color: #94a3b8; }
+    .grid {
+      position: absolute; inset: 0; pointer-events: none;
+      background-image: linear-gradient(rgba(56,189,248,0.055) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(56,189,248,0.055) 1px, transparent 1px);
+      background-size: 64px 64px;
+    }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; position: relative; z-index: 4; }
+    .badge { display: inline-flex; padding: 11px 24px; border-radius: 999px; background: rgba(16,185,129,0.2); border: 1px solid rgba(52,211,153,0.5); color: #a7f3d0; font-size: 19px; font-weight: 800; letter-spacing: 0.6px; }
+    .hero-row { display: flex; justify-content: space-between; align-items: center; gap: 40px; position: relative; z-index: 4; }
+    h1 { font-size: 64px; font-weight: 900; line-height: 1.07; max-width: 1320px; }
+    .sub { font-size: 25px; color: #e2e8f0; margin-top: 18px; max-width: 1240px; line-height: 1.42; }
+    .pillars { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 26px; }
+    .pillar { display: inline-flex; align-items: center; gap: 9px; padding: 10px 18px; border-radius: 999px; background: rgba(255,255,255,0.1); border: 1px solid rgba(125,211,252,0.4); font-size: 16px; font-weight: 700; color: #e0f2fe; }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-top: 30px; position: relative; z-index: 4; }
+    .m { background: rgba(7,23,48,0.72); border: 1px solid rgba(56,189,248,0.3); border-radius: 18px; padding: 24px; }
+    .m-val { font-size: 38px; font-weight: 900; color: #38bdf8; }
+    .m-lbl { font-size: 18px; color: #e2e8f0; margin-top: 8px; font-weight: 600; line-height: 1.35; }
+    .cta-row { display: flex; align-items: center; gap: 28px; margin-top: 30px; position: relative; z-index: 4; }
+    .cta { display: inline-flex; align-items: center; gap: 14px; padding: 20px 36px; border-radius: 16px; background: linear-gradient(90deg, #0093E9, #0284c7); color: #fff; font-size: 24px; font-weight: 900; box-shadow: 0 18px 40px rgba(0,147,233,0.45); border: 1px solid rgba(186,230,253,0.45); }
+    .cta-note { font-size: 19px; color: #bae6fd; font-weight: 600; }
+    .foot { display: flex; justify-content: space-between; align-items: center; padding-right: 450px; border-top: 1px solid rgba(255,255,255,0.2); padding-top: 20px; font-size: 19px; color: #cbd5e1; position: relative; z-index: 4; }
+    .tagline { font-style: italic; font-weight: 700; color: #7dd3fc; font-size: 20px; }
   </style></head><body>
-    <div><span class="badge">✓ SOLUCIONES MEDIBLES, VISIBLES Y AUDITABLES</span></div>
+    <div class="grid"></div>
+    ${diagonalRibbon}
+    <div class="top-bar">
+      <span class="badge">✓ PROTECCIÓN ESD CONFIABLE PARA TU PRODUCCIÓN</span>
+      ${brandLockup}
+    </div>
     <div>
-      <h1>Un defecto invisible merece<br/>un control de clase mundial.</h1>
-      <p class="sub">Elimina el papel, acelera tus auditorías ANSI/ESD S20.20 y protege cada embarque ante tus clientes más exigentes.</p>
+      <div class="hero-row">
+        <div>
+          <h1>Un defecto invisible merece<br/>un control <span style="color:#38bdf8;">medible, visible y auditable</span>.</h1>
+          <p class="sub">Soluciones completas para <strong>prevenir, controlar y monitorear</strong> la descarga electrostática bajo ANSI/ESD S20.20 y proteger cada embarque ante tus clientes más exigentes.</p>
+          <div class="pillars">
+            <span class="pillar">⚡ Control de Eventos ESD</span>
+            <span class="pillar">⏚ Monitoreo de Tierra</span>
+            <span class="pillar">💨 Ionizadores</span>
+            <span class="pillar">📈 Monitoreo Continuo</span>
+            <span class="pillar">🔎 Pruebas y Diagnóstico</span>
+          </div>
+        </div>
+        <div style="flex-shrink:0;">${holoShield}</div>
+      </div>
+
       <div class="metrics">
         <div class="m"><div class="m-val">100%</div><div class="m-lbl">Operación en piso sin papel con foto obligatoria</div></div>
         <div class="m"><div class="m-val">1 Clic</div><div class="m-lbl">Expediente de auditoría e Historial Diff Rev A → B</div></div>
         <div class="m"><div class="m-val">Minutos</div><div class="m-lbl">Migración masiva desde Excel y etiquetas QR</div></div>
         <div class="m"><div class="m-val">360°</div><div class="m-lbl">AgenteESD ⚡ IA + Radar Comercial + Mesa de Soporte</div></div>
       </div>
-      <div class="cta">⚡ Agenda tu demostración personalizada · ESD Control</div>
+
+      <div class="cta-row">
+        <div class="cta">⚡ Agenda tu demostración personalizada · ESD Control</div>
+        <div class="cta-note">Respaldo técnico y comercial en México, Rep. Dominicana, Costa Rica y Puerto Rico</div>
+      </div>
     </div>
-    <div class="foot"><strong style="color:#fff;">ESD Control · Plataforma Empresarial ANSI/ESD S20.20</strong><span>esdcontrol.io</span></div>
+    <div class="foot">
+      <strong style="color:#ffffff;">ESD Control · Plataforma Empresarial ANSI/ESD S20.20</strong>
+      <span class="tagline">Más innovación. Más soluciones. Más valor para ti.</span>
+    </div>
   </body></html>`;
 }
