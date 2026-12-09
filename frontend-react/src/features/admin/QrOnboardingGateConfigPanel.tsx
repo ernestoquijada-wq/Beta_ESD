@@ -13,6 +13,10 @@ import type {
 } from '../../core/types/domain';
 import { Card, Switch } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
+import {
+  resolveUniquePlantShifts,
+  resolveUniqueWorkTeams,
+} from '../../shared/utils/catalogDedupHelpers';
 import { QR_GATE_MODE_CATALOG } from '../../../../src/domain/services/EnterpriseIamOrgService';
 
 export const QrOnboardingGateConfigPanel: React.FC<{
@@ -226,12 +230,24 @@ export const QrOnboardingGateConfigPanel: React.FC<{
             <EnterpriseSelect
               value={linkShift}
               onChange={setLinkShift}
-              options={[{ value: '', label: 'Cualquier turno' }, ...shifts.map((s) => ({ value: s.id_turno, label: `${s.codigo_turno} · ${s.nombre_turno}` }))]}
+              options={[
+                { value: '', label: 'Cualquier turno' },
+                ...resolveUniquePlantShifts(shifts, linkPlant).map((s) => ({
+                  value: s.id_turno,
+                  label: `${s.codigo_turno} · ${s.nombre_turno}`,
+                })),
+              ]}
             />
             <EnterpriseSelect
               value={linkTeam}
               onChange={setLinkTeam}
-              options={[{ value: '', label: 'Sin grupo por defecto' }, ...teams.map((t) => ({ value: t.team_id, label: t.nombre }))]}
+              options={[
+                { value: '', label: 'Sin grupo por defecto' },
+                ...resolveUniqueWorkTeams(teams, linkPlant).map((t) => ({
+                  value: t.team_id,
+                  label: t.nombre,
+                })),
+              ]}
             />
             <EnterpriseSelect
               value={linkTpl}

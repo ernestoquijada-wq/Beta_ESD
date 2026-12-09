@@ -14,6 +14,11 @@ import {
 } from '../utils/hierarchicalFilterHelpers';
 import { SmartFilterExportBar, type SmartFacetConfig } from './SmartFilterExportBar';
 import type { EnterpriseSelectOption } from './EnterpriseSelect';
+import {
+  resolveUniqueScopedAreas,
+  resolveUniqueScopedOrgNodes,
+  resolveUniqueShiftFilterOptions,
+} from '../utils/catalogDedupHelpers';
 
 export interface UnifiedOperationalFilterBarProps {
   moduleLabel: string;
@@ -80,22 +85,20 @@ export const UnifiedOperationalFilterBar: React.FC<UnifiedOperationalFilterBarPr
   onExport,
   defaultExpanded = false,
 }) => {
-  const cascadingAreas = useMemo(() => {
-    if (!filters.plantaId || filters.plantaId === 'ALL') return areas;
-    return areas.filter((a) => a.id_planta === filters.plantaId);
-  }, [areas, filters.plantaId]);
+  const cascadingAreas = useMemo(
+    () => resolveUniqueScopedAreas(areas, filters.plantaId),
+    [areas, filters.plantaId]
+  );
 
-  const shiftOptions = useMemo<EnterpriseSelectOption[]>(() => {
-    const names = Array.from(
-      new Set([
-        ...shifts.map((s) => s.nombre_turno).filter(Boolean),
-        'Matutino',
-        'Vespertino',
-        'Nocturno',
-      ])
-    );
-    return names.map((n) => ({ value: n, label: n }));
-  }, [shifts]);
+  const cascadingOrgNodes = useMemo(
+    () => resolveUniqueScopedOrgNodes(orgNodes, filters.plantaId),
+    [orgNodes, filters.plantaId]
+  );
+
+  const shiftOptions = useMemo<EnterpriseSelectOption[]>(
+    () => resolveUniqueShiftFilterOptions(shifts, filters.plantaId),
+    [shifts, filters.plantaId]
+  );
 
   const facets = useMemo<SmartFacetConfig[]>(() => {
     const list: SmartFacetConfig[] = [];
@@ -110,13 +113,13 @@ export const UnifiedOperationalFilterBar: React.FC<UnifiedOperationalFilterBarPr
       });
     }
 
-    if (showOrgNode && orgNodes.length > 0) {
+    if (showOrgNode && cascadingOrgNodes.length > 0) {
       list.push({
         key: 'orgNodeId',
         label: orgLevelLabels?.level_3 || 'Cuadrante / Nivel Org.',
         value: filters.orgNodeId,
-        allLabel: `Todos los nodos (${orgNodes.length})`,
-        options: orgNodes.map((n) => ({
+        allLabel: `Todos los nodos (${cascadingOrgNodes.length})`,
+        options: cascadingOrgNodes.map((n) => ({
           value: n.node_id,
           label: `N${n.level_depth} · ${n.nombre}`,
           meta: n.path_materialized,

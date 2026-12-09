@@ -13,6 +13,10 @@ import type {
 import { Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
 import {
+  resolveUniquePlantShifts,
+  resolveUniqueWorkTeams,
+} from '../../shared/utils/catalogDedupHelpers';
+import {
   BulkUsersImportSubpanel,
   LifecycleDiffInboxSubpanel,
   RbacTemplatesSubpanel,
@@ -252,7 +256,13 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
                   <EnterpriseSelect
                     value={workTeamId}
                     onChange={setWorkTeamId}
-                    options={[{ value: '', label: 'Sin equipo asignado' }, ...teams.map((t) => ({ value: t.team_id, label: t.nombre }))]}
+                    options={[
+                      { value: '', label: 'Sin equipo asignado' },
+                      ...resolveUniqueWorkTeams(teams, payrollSite).map((t) => ({
+                        value: t.team_id,
+                        label: t.nombre,
+                      })),
+                    ]}
                   />
                 </div>
                 <div>
@@ -260,7 +270,13 @@ export const EnterpriseIamUsersHubPanel: React.FC<{
                   <EnterpriseSelect
                     value={shiftId}
                     onChange={setShiftId}
-                    options={[{ value: '', label: 'Sin turno fijo' }, ...shifts.map((s) => ({ value: s.id_turno, label: `${s.codigo_turno} · ${s.nombre_turno}` }))]}
+                    options={[
+                      { value: '', label: 'Sin turno fijo' },
+                      ...resolveUniquePlantShifts(shifts, payrollSite).map((s) => ({
+                        value: s.id_turno,
+                        label: `${s.codigo_turno} · ${s.nombre_turno}`,
+                      })),
+                    ]}
                   />
                 </div>
               </div>

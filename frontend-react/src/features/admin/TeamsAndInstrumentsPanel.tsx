@@ -14,6 +14,7 @@ import type {
 } from '../../core/types/domain';
 import { BrandIcon, Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
+import { resolveUniqueScopedOrgNodes } from '../../shared/utils/catalogDedupHelpers';
 
 const DISCIPLINE_OPTIONS: Array<{ value: MultidisciplinaryDiscipline; label: string }> = [
   { value: 'CALIDAD', label: 'Calidad y Metrología' },
@@ -270,7 +271,10 @@ export const TeamsAndInstrumentsPanel: React.FC<{
                 onChange={setTeamNodeId}
                 options={[
                   { value: '', label: 'Todos los cuadrantes / nodos' },
-                  ...orgNodes.map((n) => ({ value: n.node_id, label: `${n.path_materialized} · ${n.nombre}` })),
+                  ...resolveUniqueScopedOrgNodes(orgNodes, teamPlantId).map((n) => ({
+                    value: n.node_id,
+                    label: `${n.path_materialized} · ${n.nombre}`,
+                  })),
                 ]}
                 placeholder="Cuadrante / Nodo asignado"
               />

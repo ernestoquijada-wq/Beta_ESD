@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useEnterpriseContext } from '../../core/context/EnterpriseProviders';
 import type {
@@ -16,6 +16,11 @@ import type {
 } from '../../core/types/domain';
 import { Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
+import {
+  resolveUniquePlantShifts,
+  resolveUniqueScopedOrgNodes,
+  resolveUniqueWorkTeams,
+} from '../../shared/utils/catalogDedupHelpers';
 import {
   buildBulkRotationsTemplateCsv,
   parseBulkRotationsCsv,
@@ -59,6 +64,28 @@ export const RosterRotationsSchedulesPanel: React.FC<{
   // Vista previa herencia por empleado
   const [previewEmp, setPreviewEmp] = useState('');
   const [inheritedTasks, setInheritedTasks] = useState<ResolvedEmployeeAuditTaskDto[]>([]);
+
+  const plantScopedShifts = useMemo(
+    () => resolveUniquePlantShifts(shifts, targetPlant),
+    [shifts, targetPlant]
+  );
+  const plantScopedTeams = useMemo(
+    () => resolveUniqueWorkTeams(teams, targetPlant),
+    [teams, targetPlant]
+  );
+  const plantScopedNodes = useMemo(
+    () => resolveUniqueScopedOrgNodes(orgNodes, targetPlant),
+    [orgNodes, targetPlant]
+  );
+
+  useEffect(() => {
+    if (plantScopedShifts.length > 0 && !plantScopedShifts.some((s) => s.id_turno === targetShift)) {
+      setTargetShift(plantScopedShifts[0].id_turno);
+    }
+    if (plantScopedShifts.length > 0 && !plantScopedShifts.some((s) => s.id_turno === schShift)) {
+      setSchShift(plantScopedShifts[0].id_turno);
+    }
+  }, [plantScopedShifts, targetShift, schShift]);
 
   const loadAll = async () => {
     const res = await repositories.iamOrg.getOverview();
@@ -201,8 +228,8 @@ export const RosterRotationsSchedulesPanel: React.FC<{
             </div>
             <div className="grid grid-cols-2 gap-2">
               <EnterpriseSelect value={targetPlant} onChange={setTargetPlant} options={plants.map((p) => ({ value: p.id_planta, label: p.nombre_planta }))} />
-              <EnterpriseSelect value={targetTeam} onChange={setTargetTeam} options={teams.map((t) => ({ value: t.team_id, label: t.nombre }))} />
-              <EnterpriseSelect value={targetShift} onChange={setTargetShift} options={shifts.map((s) => ({ value: s.id_turno, label: `${s.codigo_turno} · ${s.nombre_turno}` }))} />
+              <EnterpriseSelect value={targetTeam} onChange={setTargetTeam} options={plantScopedTeams.map((t) => ({ value: t.team_id, label: t.nombre }))} />
+              <EnterpriseSelect value={targetShift} onChange={setTargetShift} options={plantScopedShifts.map((s) => ({ value: s.id_turno, label: `${s.codigo_turno} · ${s.nombre_turno}` }))} />
               <EnterpriseSelect value={targetTpl} onChange={setTargetTpl} options={templates.filter((t) => !t.is_no_access).map((t) => ({ value: t.template_id, label: t.nombre }))} />
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -332,11 +359,11 @@ export const RosterRotationsSchedulesPanel: React.FC<{
               value={schNode}
               onChange={setSchNode}
               searchable
-              options={[{ value: '', label: 'Toda la planta' }, ...orgNodes.map((n) => ({ value: n.node_id, label: `N${n.level_depth} · ${n.nombre}`, meta: n.path_materialized }))]}
+              options={[{ value: '', label: 'Toda la planta' }, ...plantScopedNodes.map((n) => ({ value: n.node_id, label: `N${n.level_depth} · ${n.nombre}`, meta: n.path_materialized }))]}
             />
             <div className="grid grid-cols-2 gap-2">
-              <EnterpriseSelect value={schTeam} onChange={setSchTeam} options={teams.map((t) => ({ value: t.team_id, label: t.nombre }))} />
-              <EnterpriseSelect value={schShift} onChange={setSchShift} options={shifts.map((s) => ({ value: s.id_turno, label: `${s.codigo_turno} · ${s.nombre_turno}` }))} />
+              <EnterpriseSelect value={schTeam} onChange={setSchTeam} options={plantScopedTeams.map((t) => ({ value: t.team_id, label: t.nombre }))} />
+              <EnterpriseSelect value={schShift} onChange={setSchShift} options={plantScopedShifts.map((s) => ({ value: s.id_turno, label: `${s.codigo_turno} · ${s.nombre_turno}` }))} />
             </div>
             <EnterpriseSelect
               value={schRule}

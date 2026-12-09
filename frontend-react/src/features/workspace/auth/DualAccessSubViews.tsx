@@ -230,15 +230,22 @@ export const SelfRegisterAndWaitingRoomView: React.FC<{
                   value={shiftId}
                   onChange={setShiftId}
                   searchable={false}
-                  options={
-                    shifts.length > 0
-                      ? shifts.map((s) => ({ value: s.id_turno, label: s.nombre_turno }))
+                  options={(() => {
+                    const seen = new Set<string>();
+                    const uniqueShifts = shifts.filter((s) => {
+                      const k = String(s.nombre_turno || '').trim().toLowerCase();
+                      if (!k || seen.has(k)) return false;
+                      seen.add(k);
+                      return true;
+                    });
+                    return uniqueShifts.length > 0
+                      ? uniqueShifts.map((s) => ({ value: s.id_turno, label: s.nombre_turno }))
                       : [
                           { value: 'Matutino', label: 'Matutino (Turno 1)' },
                           { value: 'Vespertino', label: 'Vespertino (Turno 2)' },
                           { value: 'Nocturno', label: 'Nocturno (Turno 3)' },
-                        ]
-                  }
+                        ];
+                  })()}
                 />
               </div>
             </>

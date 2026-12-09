@@ -1574,9 +1574,16 @@ async function handleRpcOperation(db, operation, args, ctx) {
     /* ── Turnos por Planta (CRUD) y Notificaciones Recurrentes ── */
     case 'getPlantShifts': {
       const idPlanta = String(args[0] || '').trim();
-      const list = (tenant.turnos || [])
+      const sorted = (tenant.turnos || [])
         .filter((t) => !idPlanta || idPlanta === 'GLOBAL' || t.id_planta === idPlanta)
         .sort((a, b) => (a.orden ?? 99) - (b.orden ?? 99));
+      const seen = new Set();
+      const list = sorted.filter((t) => {
+        const key = `${t.id_planta}::${String(t.codigo_turno || t.id_turno).toUpperCase()}::${t.id_area_o_nodo || ''}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
       return { success: true, turnos: list };
     }
 
@@ -1612,9 +1619,19 @@ async function handleRpcOperation(db, operation, args, ctx) {
         orden: Number(shift.orden || 1),
         activo: shift.activo !== false
       };
-      const idx = tenant.turnos.findIndex((t) => t.id_turno === idTurno);
-      if (idx >= 0) tenant.turnos[idx] = record;
-      else tenant.turnos.push(record);
+      const idx = tenant.turnos.findIndex(
+        (t) =>
+          t.id_turno === idTurno ||
+          (t.id_planta === idPlanta &&
+            String(t.codigo_turno || '').toUpperCase() === codigo &&
+            (t.id_area_o_nodo || null) === (record.id_area_o_nodo || null))
+      );
+      if (idx >= 0) {
+        record.id_turno = tenant.turnos[idx].id_turno;
+        tenant.turnos[idx] = record;
+      } else {
+        tenant.turnos.push(record);
+      }
       recordAuditEvent(tenant, session, 'ADMIN', idx >= 0 ? 'ACTUALIZAR_TURNO' : 'CREAR_TURNO', `${idPlanta} · ${record.codigo_turno} (${record.hora_inicio}-${record.hora_fin})`);
       db.syncVersion = Date.now();
       saveDatabase(db);

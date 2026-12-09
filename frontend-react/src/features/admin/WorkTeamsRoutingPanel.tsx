@@ -13,6 +13,10 @@ import type {
 } from '../../core/types/domain';
 import { Card } from '../../shared/ui/EnterpriseDesignSystem';
 import { EnterpriseSelect } from '../../shared/ui/EnterpriseSelect';
+import {
+  resolveUniquePlantShifts,
+  resolveUniqueScopedOrgNodes,
+} from '../../shared/utils/catalogDedupHelpers';
 import { buildPlainSpanishRoutingSentence } from '../../../../src/domain/services/AuditPlanScheduleEngine';
 
 const FAILURE_TRIGGER_OPTIONS: Array<{ value: TeamRoutingTriggerSource; label: string }> = [
@@ -159,7 +163,8 @@ export const WorkTeamsRoutingPanel: React.FC<{
     }
   };
 
-  const plantNodes = orgNodes.filter((n) => !plantId || !n.id_planta_ref || n.id_planta_ref === plantId);
+  const plantNodes = resolveUniqueScopedOrgNodes(orgNodes, plantId);
+  const scopedShifts = resolveUniquePlantShifts(shifts, plantId);
   const triggerLabelMap = new Map(FAILURE_TRIGGER_OPTIONS.map((o) => [o.value, o.label]));
   const profileNameMap = new Map(roleProfiles.map((p) => [p.template_id, p.nombre]));
   const nodeNameMap = new Map(orgNodes.map((n) => [n.node_id, n.nombre]));
@@ -208,7 +213,7 @@ export const WorkTeamsRoutingPanel: React.FC<{
                 onChange={setShiftId}
                 options={[
                   { value: '', label: 'Todos los turnos' },
-                  ...shifts.map((s) => ({ value: s.id_turno, label: `${s.codigo_turno} · ${s.nombre_turno}` })),
+                  ...scopedShifts.map((s) => ({ value: s.id_turno, label: `${s.codigo_turno} · ${s.nombre_turno}` })),
                 ]}
               />
             </div>

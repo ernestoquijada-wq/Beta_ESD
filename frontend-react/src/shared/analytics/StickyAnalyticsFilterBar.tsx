@@ -10,6 +10,11 @@ import type {
 import { AnchoredPopover, BrandIcon } from '../ui/EnterpriseDesignSystem';
 import { EnterpriseSelect, type EnterpriseSelectOption } from '../ui/EnterpriseSelect';
 import {
+  resolveUniqueScopedAreas,
+  resolveUniqueShiftFilterOptions,
+  resolveUniqueWorkTeams,
+} from '../utils/catalogDedupHelpers';
+import {
   buildAppliedFilterChips,
   buildCascadingOrgLevelSelectors,
   DATE_PRESET_LABELS,
@@ -92,10 +97,10 @@ export const StickyAnalyticsFilterBar: React.FC<StickyAnalyticsFilterBarProps> =
 }) => {
   const [showMoreFilters, setShowMoreFilters] = useState(false);
 
-  const cascadingAreas = useMemo(() => {
-    if (filters.plantId === 'ALL') return areas;
-    return areas.filter((a) => a.id_planta === filters.plantId);
-  }, [areas, filters.plantId]);
+  const cascadingAreas = useMemo(
+    () => resolveUniqueScopedAreas(areas, filters.plantId),
+    [areas, filters.plantId]
+  );
 
   const orgSelectors = useMemo(
     () =>
@@ -112,30 +117,19 @@ export const StickyAnalyticsFilterBar: React.FC<StickyAnalyticsFilterBarProps> =
   }, [orgSelectors, plants.length]);
 
   const shiftOptions = useMemo<EnterpriseSelectOption[]>(() => {
-    const names = Array.from(
-      new Set([
-        ...shifts
-          .filter((s) => s.activo !== false)
-          .map((s) => (s.codigo_turno ? `${s.nombre_turno} (${s.codigo_turno})` : s.nombre_turno)),
-        'Matutino',
-        'Vespertino',
-        'Nocturno',
-      ])
-    ).filter(Boolean);
-    return [{ value: 'ALL', label: 'Todos los turnos' }, ...names.map((n) => ({ value: n, label: n }))];
-  }, [shifts]);
+    const unique = resolveUniqueShiftFilterOptions(shifts, filters.plantId);
+    return [{ value: 'ALL', label: 'Todos los turnos' }, ...unique];
+  }, [shifts, filters.plantId]);
 
   const teamOptions = useMemo<EnterpriseSelectOption[]>(() => {
-    const configured = workTeams
-      .filter((t) => t.activo !== false)
-      .map((t) => ({
-        value: t.team_id,
-        label: t.nombre,
-        meta: t.especialidad_libre || undefined,
-      }));
+    const configured = resolveUniqueWorkTeams(workTeams, filters.plantId).map((t) => ({
+      value: t.team_id,
+      label: t.nombre,
+      meta: t.especialidad_libre || undefined,
+    }));
     const list = configured.length > 0 ? configured : DEFAULT_TEAM_OPTIONS;
     return [{ value: 'ALL', label: 'Todos los equipos' }, ...list];
-  }, [workTeams]);
+  }, [workTeams, filters.plantId]);
 
   const protocolOptions = useMemo<EnterpriseSelectOption[]>(() => {
     const unique = Array.from(new Set(protocols.filter(Boolean))).sort();
