@@ -18,6 +18,7 @@ export async function recordChapter03({ director, assets }) {
     }),
     { waitUntil: 'load' }
   );
+  await director.markContentReady(260);
 
   // s01: Configuración Organizacional (estructura multinivel y turnos sin duplicados)
   await director.runScene('cap03_s01', async (d) => {

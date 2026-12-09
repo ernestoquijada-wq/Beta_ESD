@@ -47,8 +47,18 @@ export class StageDirector {
     this.page = page;
     this.sceneAudioMap = sceneAudioMap;
     this.startEpochMs = startEpochMs;
+    this.trimStartMs = 0;
     this.timeline = [];
     this.cursorPos = { x: 960, y: 540 };
+  }
+
+  /**
+   * Marca el instante exacto en que el primer slide/banner ya pintó en pantalla,
+   * permitiendo a FFmpeg recortar el pre-roll inicial de `about:blank` (cero página en blanco).
+   */
+  async markContentReady(settleMs = 220) {
+    if (settleMs > 0) await this.page.waitForTimeout(settleMs);
+    this.trimStartMs = this.nowOffsetMs();
   }
 
   nowOffsetMs() {
@@ -281,8 +291,8 @@ export class StageDirector {
     const audio = this.sceneAudioMap.get(sceneId);
     if (!audio) throw new Error(`No existe audio pre-generado para escena ${sceneId}`);
 
-    const startMs = this.nowOffsetMs();
-    const targetEndMs = startMs + audio.durationMs + 260;
+    const startMs = Math.max(0, this.nowOffsetMs() - this.trimStartMs);
+    const targetEndMs = this.nowOffsetMs() + audio.durationMs + 260;
 
     if (typeof actionFn === 'function') {
       await actionFn(this, audio.durationMs);
@@ -293,7 +303,7 @@ export class StageDirector {
       await this.page.waitForTimeout(remainingMs);
     }
 
-    const actualEndMs = this.nowOffsetMs();
+    const actualEndMs = Math.max(startMs + audio.durationMs, this.nowOffsetMs() - this.trimStartMs);
     this.timeline.push({
       sceneId,
       audioPath: audio.audioPath,

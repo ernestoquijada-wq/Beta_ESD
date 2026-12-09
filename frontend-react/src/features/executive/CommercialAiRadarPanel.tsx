@@ -198,7 +198,7 @@ export const CommercialAiRadarPanel: React.FC<CommercialAiRadarPanelProps> = ({
   if (loading && !workspace) {
     return (
       <Card className="p-6 text-xs text-slate-500">
-        Cargando Radar de Oportunidades IA (Rayito ⚡)...
+        Cargando Radar de Oportunidades IA (AgenteESD ⚡)...
       </Card>
     );
   }
@@ -214,7 +214,7 @@ export const CommercialAiRadarPanel: React.FC<CommercialAiRadarPanelProps> = ({
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-sm font-extrabold text-slate-900">
-                ⚡ Radar de Oportunidades IA (Señales Estructuradas de Rayito)
+                ⚡ Radar de Oportunidades IA (Señales Estructuradas de AgenteESD)
               </h3>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                 Privacidad Zero-PII verificada · Sin texto de chat

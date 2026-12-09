@@ -171,7 +171,7 @@ export const RayitoFloatingWidget: React.FC<RayitoFloatingWidgetProps> = ({
     {
       id: 'rayito-welcome',
       role: 'assistant',
-      text: `¡Hola! Soy **Rayito ⚡**, tu copiloto ESD. Respondo apoyándome primero en tus **SOPs aprobados**, la norma **ANSI/ESD S20.20** y los datos de tu planta. Si preguntas por otro módulo, te doy un botón directo para llevarte ahí.`,
+      text: `Hola, soy **AgenteESD ⚡**, tu copiloto normativo y operativo. Respondo combinando tus **SOPs aprobados**, la norma **ANSI/ESD S20.20** y los **datos vivos de tu planta**. Si necesitas ir a otro módulo, te doy un acceso directo.`,
       severity: 'INFO',
     },
   ]);
@@ -220,7 +220,7 @@ export const RayitoFloatingWidget: React.FC<RayitoFloatingWidgetProps> = ({
       });
 
       if (!res?.success) {
-        toast.error(res?.error || 'Rayito no pudo responder en este momento.');
+        toast.error(res?.error || 'AgenteESD no pudo responder en este momento.');
         return;
       }
 
@@ -289,7 +289,7 @@ export const RayitoFloatingWidget: React.FC<RayitoFloatingWidgetProps> = ({
             expanded ? 'w-[540px] h-[680px]' : 'w-[400px] h-[560px]'
           } max-w-[92vw] max-h-[82vh] rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden flex flex-col transition-all`}
         >
-          {/* Header Rayito ⚡ */}
+          {/* Header AgenteESD ⚡ */}
           <div className="px-4 py-3 bg-gradient-to-r from-[#0F4C81] via-[#155e9e] to-[#0F4C81] text-white flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 font-black text-lg grid place-items-center shadow-xs shrink-0">
@@ -297,9 +297,9 @@ export const RayitoFloatingWidget: React.FC<RayitoFloatingWidgetProps> = ({
               </div>
               <div className="min-w-0">
                 <div className="text-sm font-extrabold leading-tight flex items-center gap-1.5">
-                  <span>Rayito</span>
+                  <span>AgenteESD</span>
                   <span className="px-1.5 py-0.5 rounded-full bg-white/15 text-[9px] font-bold uppercase">
-                    Copiloto ESD
+                    Copiloto Normativo
                   </span>
                 </div>
                 <div className="text-[11px] text-sky-100 truncate">
@@ -320,7 +320,7 @@ export const RayitoFloatingWidget: React.FC<RayitoFloatingWidgetProps> = ({
               <button
                 type="button"
                 onClick={() => onToggleOpen(false)}
-                aria-label="Minimizar Rayito"
+                aria-label="Minimizar AgenteESD"
                 className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer"
               >
                 ✕
@@ -484,7 +484,7 @@ export const RayitoFloatingWidget: React.FC<RayitoFloatingWidgetProps> = ({
             {loading && (
               <div className="flex justify-start">
                 <div className="rounded-2xl bg-white border border-slate-200 px-3.5 py-2 text-xs text-slate-500 font-semibold">
-                  ⚡ Rayito consultando SOPs, norma S20.20 y datos de planta...
+                  ⚡ AgenteESD consultando SOPs, norma ANSI/ESD S20.20 y datos vivos de planta...
                 </div>
               </div>
             )}
@@ -517,7 +517,7 @@ export const RayitoFloatingWidget: React.FC<RayitoFloatingWidgetProps> = ({
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder={`Pregúntale a Rayito ⚡ sobre ${moduleLabel}...`}
+                placeholder={`Pregúntale a AgenteESD ⚡ sobre ${moduleLabel}...`}
                 className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-[#0F4C81]"
               />
               <button
@@ -536,14 +536,14 @@ export const RayitoFloatingWidget: React.FC<RayitoFloatingWidgetProps> = ({
       <button
         type="button"
         onClick={() => onToggleOpen(!open)}
-        aria-label="Abrir Rayito Copiloto ESD"
+        aria-label="Abrir AgenteESD Copiloto Normativo"
         className="inline-flex items-center gap-2.5 pl-3 pr-4 py-2.5 rounded-full bg-gradient-to-r from-[#0F4C81] to-[#1d6fa5] hover:brightness-110 text-white shadow-xl cursor-pointer transition-all"
       >
         <span className="w-8 h-8 rounded-full bg-amber-400 text-slate-950 font-black text-base grid place-items-center shadow-xs">
           ⚡
         </span>
         <div className="text-left leading-tight">
-          <div className="text-xs font-extrabold">Rayito · Copiloto ESD</div>
+          <div className="text-xs font-extrabold">AgenteESD · Copiloto</div>
           <div className="text-[10px] text-sky-100 truncate max-w-[160px]">{moduleLabel}</div>
         </div>
       </button>

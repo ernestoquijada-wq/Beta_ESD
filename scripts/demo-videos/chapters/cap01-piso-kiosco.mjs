@@ -19,6 +19,7 @@ export async function recordChapter01({ director, assets }) {
     }),
     { waitUntil: 'load' }
   );
+  await director.markContentReady(260);
 
   // s01: Introducción y entrada al módulo Verificaciones y Auditorías
   await director.runScene('cap01_s01', async (d) => {

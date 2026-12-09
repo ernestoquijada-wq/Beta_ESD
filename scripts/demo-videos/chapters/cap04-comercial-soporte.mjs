@@ -18,6 +18,7 @@ export async function recordChapter04({ director }) {
     }),
     { waitUntil: 'load' }
   );
+  await director.markContentReady(260);
 
   // s01: Centro Corporativo -> Altas y Accesos (4 empresas reales consistentes)
   await director.runScene('cap04_s01', async (d) => {

@@ -1,5 +1,5 @@
 /**
- * Capítulo 2 · Calidad, Doble Poder de Rayito ⚡ (Datos Vivos + SOP/Norma) y Diff Dual (Activo + Protocolo)
+ * Capítulo 2 · Calidad, Doble Poder de AgenteESD ⚡ (Datos Vivos + SOP/Norma) y Diff Dual (Activo + Protocolo)
  * Protagonista: Javier Morales · Responsable de Calidad S20.20 (ElectroTech Manufactura)
  */
 import { buildChapterBannerHtml } from '../lib/assetsBuilder.mjs';
@@ -8,16 +8,17 @@ export async function recordChapter02({ director }) {
   await director.page.setContent(
     buildChapterBannerHtml({
       chapterNum: 'CAPÍTULO 02 · CALIDAD E INTELIGENCIA',
-      title: 'Doble poder de Rayito ⚡ e Historial Diff (Activo y Protocolo)',
+      title: 'Doble poder de AgenteESD ⚡ y Trazabilidad Forense Diff',
       roleTag: 'Javier Morales · Responsable de Calidad S20.20',
       bullets: [
-        'Rayito ⚡ sobre datos vivos y registros reales',
-        'Rayito ⚡ sobre SOPs Capa 1 + Norma S20.20',
-        'Historial Inmutable + Diff Rev A → Rev B en Activo y Checklist',
+        'AgenteESD ⚡ sobre datos vivos y registros reales',
+        'AgenteESD ⚡ sobre SOPs Capa 1 + Norma S20.20',
+        'Historial Diff Rev A → Rev B en Activo y Protocolo',
       ],
     }),
     { waitUntil: 'load' }
   );
+  await director.markContentReady(260);
 
   // s01: Centro de Control (indicadores, tendencias y mapa interactivo)
   await director.runScene('cap02_s01', async (d) => {
@@ -40,35 +41,35 @@ export async function recordChapter02({ director }) {
     await d.safeClick(boardTab, 600);
   });
 
-  // s03: Doble poder de Rayito ⚡ — Consulta 1 (Datos Vivos de Registros de Planta)
+  // s03: Doble poder de AgenteESD ⚡ — Consulta 1 (Datos Vivos de Registros de Planta)
   await director.runScene('cap02_s03', async (d) => {
-    const rayitoFab = d.page.getByRole('button', { name: /Rayito|Asistente Normativo/i }).first();
-    await d.safeClick(rayitoFab, 750);
-    const promptInput = d.page.locator('textarea[placeholder*="Rayito"], input[placeholder*="Rayito"]').first();
+    const agentFab = d.page.getByRole('button', { name: /AgenteESD|Asistente Normativo/i }).first();
+    await d.safeClick(agentFab, 750);
+    const promptInput = d.page.locator('textarea[placeholder*="AgenteESD"], input[placeholder*="AgenteESD"]').first();
     await d.typeHuman(promptInput, '¿Qué acciones correctivas CAPA están abiertas hoy en planta?', 45);
     await promptInput.press('Enter').catch(() => {});
     await d.page.waitForTimeout(1100);
   });
 
-  // s04: Resaltar respuesta de Rayito con datos reales extraídos de los registros
+  // s04: Resaltar respuesta de AgenteESD con datos reales extraídos de los registros
   await director.runScene('cap02_s04', async (d) => {
     const liveCards = d.page.locator('div').filter({ hasText: /TKT-101|CAPA|abiertas|estaciones/i }).last();
     await d.highlightLocator(liveCards, 1100);
     await d.moveTo(1580, 560, 500);
   });
 
-  // s05: Doble poder de Rayito ⚡ — Consulta 2 (SOP Capa 1 + Norma S20.20 Capa 2 + Redirección)
+  // s05: Doble poder de AgenteESD ⚡ — Consulta 2 (SOP Capa 1 + Norma S20.20 Capa 2 + Redirección)
   await director.runScene('cap02_s05', async (d) => {
-    const promptInput = d.page.locator('textarea[placeholder*="Rayito"], input[placeholder*="Rayito"]').first();
+    const promptInput = d.page.locator('textarea[placeholder*="AgenteESD"], input[placeholder*="AgenteESD"]').first();
     await d.typeHuman(promptInput, '¿Cuál es el límite de balance de voltaje para ionizadores?', 42);
     await promptInput.press('Enter').catch(() => {});
     await d.page.waitForTimeout(1300);
     const sopCitation = d.page.locator('span, div, button').filter({ hasText: /Capa 1|SOP-ION-008|Ir a Procedimientos/i }).first();
     await d.highlightLocator(sopCitation, 950);
 
-    // Cerrar Rayito para pasar al Diff de Activo y Protocolo
-    const closeRayito = d.page.locator('button[aria-label*="Cerrar"], button').filter({ hasText: /^×$|^✕$/ }).first();
-    await d.safeClick(closeRayito, 400);
+    // Cerrar AgenteESD para pasar al Historial Diff de Activo y Protocolo
+    const closeBtn = d.page.locator('button[aria-label*="Minimizar AgenteESD"], button[aria-label*="Cerrar"], button').filter({ hasText: /^×$|^✕$/ }).first();
+    await d.safeClick(closeBtn, 400);
   });
 
   // s06: Diff 1 — Abrir Historial Inmutable en un Activo real (Ionizador ESD-0003)

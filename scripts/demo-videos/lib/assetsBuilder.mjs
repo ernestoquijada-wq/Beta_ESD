@@ -173,14 +173,14 @@ export function buildIntroSlideHtml() {
     <div class="grid"></div>
 
     <section id="s1" class="stage active">
-      <div><span class="pill pill-danger">⚡ RIESGO INVISIBLE EN MANUFACTURA ELECTRÓNICA</span></div>
+      <div><span class="pill pill-danger">⚡ CONTROL ELECTROSTÁTICO · ANSI/ESD S20.20</span></div>
       <div>
-        <h1>Un defecto invisible de <span class="accent-red">100 voltios</span><br/>puede costarte tu contrato Tier-1.</h1>
-        <p class="subtitle">Una descarga electrostática imperceptible atraviesa la prueba final de fábrica y genera fallas latentes en manos del cliente final: devoluciones masivas, contenciones y pérdida de confianza.</p>
+        <h1>Un defecto invisible debe controlarse con <span class="accent-sky">soluciones medibles y visibles</span>.</h1>
+        <p class="subtitle">Una descarga electrostática de apenas <strong style="color:#fda4af;">100 voltios</strong> no se siente al tacto, pero atraviesa tu línea de ensamble y provoca fallas latentes en manos del cliente final.</p>
         <div class="cards">
-          <div class="card"><div class="card-num accent-red">100 V</div><div class="card-title">Imperceptible al tacto</div><div class="card-desc">El operador no la siente (3,000 V umbral humano), pero daña componentes sensibles SMT.</div></div>
-          <div class="card"><div class="card-num accent-amber">90 días</div><div class="card-title">Fallas latentes en campo</div><div class="card-desc">Superan el test funcional en línea y fallan ya instaladas en el producto de tu cliente.</div></div>
-          <div class="card"><div class="card-num accent-red">RMA</div><div class="card-title">Impacto directo al margen</div><div class="card-desc">Retrabajo urgente, penalizaciones Tier-1 y auditorías extraordinarias.</div></div>
+          <div class="card"><div class="card-num accent-red">100 V</div><div class="card-title">Imperceptible para el operador</div><div class="card-desc">El umbral humano es 3,000 V; sin medición de Rtg, Rpp y balance iónico el riesgo es invisible.</div></div>
+          <div class="card"><div class="card-num accent-amber">EPA</div><div class="card-title">Fallas latentes en campo</div><div class="card-desc">Componentes dañados superan el test de fábrica y fallan semanas después con el cliente final.</div></div>
+          <div class="card"><div class="card-num accent-sky">S20.20</div><div class="card-title">Control medible y visible</div><div class="card-desc">Verificación de cumplimiento y trazabilidad de calibración auditables en tiempo real.</div></div>
         </div>
       </div>
       <div class="footer"><div class="logo"><div class="logo-mark">⚡</div>ESD Control · ANSI/ESD S20.20</div><span>Presentación Comercial Ejecutiva</span></div>
@@ -207,7 +207,7 @@ export function buildIntroSlideHtml() {
         <p class="subtitle">Cuatro frentes conectados en una sola plataforma empresarial para operar sin papel, responder auditorías en minutos y escalar múltiples sedes.</p>
         <div class="cards" style="grid-template-columns: repeat(4, 1fr); gap: 20px;">
           <div class="card"><div class="card-num accent-sky" style="font-size:36px;">01</div><div class="card-title">Operación en Piso</div><div class="card-desc">Kiosco QR sin papel, foto obligatoria y contención inmediata.</div></div>
-          <div class="card"><div class="card-num accent-sky" style="font-size:36px;">02</div><div class="card-title">Calidad + Rayito ⚡</div><div class="card-desc">Tableros, IA sobre SOPs propios e Historial Diff Rev A → Rev B.</div></div>
+          <div class="card"><div class="card-num accent-sky" style="font-size:36px;">02</div><div class="card-title">Calidad + AgenteESD ⚡</div><div class="card-desc">Datos vivos, SOPs + S20.20 e Historial Diff Rev A → Rev B.</div></div>
           <div class="card"><div class="card-num accent-sky" style="font-size:36px;">03</div><div class="card-title">Escala Multi-Planta</div><div class="card-desc">Estructura multinivel, Excel masivo, QR en lote y calendario.</div></div>
           <div class="card"><div class="card-num accent-sky" style="font-size:36px;">04</div><div class="card-title">Comercial y Soporte</div><div class="card-desc">Radar de oportunidades IA, pedidos trazables y SLA en 1 clic.</div></div>
         </div>
@@ -282,7 +282,7 @@ export function buildOutroSlideHtml() {
         <div class="m"><div class="m-val">100%</div><div class="m-lbl">Operación en piso sin papel con foto obligatoria</div></div>
         <div class="m"><div class="m-val">1 Clic</div><div class="m-lbl">Expediente de auditoría e Historial Diff Rev A → B</div></div>
         <div class="m"><div class="m-val">Minutos</div><div class="m-lbl">Migración masiva desde Excel y etiquetas QR</div></div>
-        <div class="m"><div class="m-val">360°</div><div class="m-lbl">Rayito ⚡ IA + Radar Comercial + Mesa de Soporte</div></div>
+        <div class="m"><div class="m-val">360°</div><div class="m-lbl">AgenteESD ⚡ IA + Radar Comercial + Mesa de Soporte</div></div>
       </div>
       <div class="cta">⚡ Agenda tu demostración personalizada · ESD Control</div>
     </div>

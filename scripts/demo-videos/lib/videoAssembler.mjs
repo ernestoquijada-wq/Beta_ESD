@@ -36,6 +36,7 @@ export async function assembleChapterVideo({
   timeline,
   outputDir,
   slug,
+  trimStartMs = 0,
 }) {
   fs.mkdirSync(outputDir, { recursive: true });
   const cleanMp4 = path.join(outputDir, `${slug}.mp4`);
@@ -46,13 +47,19 @@ export async function assembleChapterVideo({
   const srtContent = buildSrtFromTimeline(timeline);
   fs.writeFileSync(srtFile, srtContent, 'utf8');
 
-  // Estimar duración total para fade-out visual limpio
+  // Recortar exactamente el pre-roll inicial de about:blank (cero pantalla blanca)
+  const trimSec = Math.max(0, trimStartMs / 1000);
   const lastEndMs = timeline.length > 0 ? timeline[timeline.length - 1].sceneEndMs : 3000;
-  const rawDurMs = await probeDurationMs(rawWebmPath).catch(() => lastEndMs + 500);
-  const fadeOutStartSec = Math.max(0.5, (Math.min(rawDurMs, lastEndMs + 500) - 380) / 1000).toFixed(3);
+  const rawDurMs = await probeDurationMs(rawWebmPath).catch(() => lastEndMs + trimStartMs + 500);
+  const effectiveDurMs = Math.max(1500, Math.min(rawDurMs - trimStartMs, lastEndMs + 500));
+  const fadeOutStartSec = Math.max(0.5, (effectiveDurMs - 380) / 1000).toFixed(3);
 
   // 2) Construir pista de audio sincronizada con adelay por cada micro-escena
-  const args = ['-y', '-i', rawWebmPath];
+  const args = ['-y'];
+  if (trimSec > 0.02) {
+    args.push('-ss', trimSec.toFixed(3));
+  }
+  args.push('-i', rawWebmPath);
   const filterParts = [];
   const mixInputs = [];
 

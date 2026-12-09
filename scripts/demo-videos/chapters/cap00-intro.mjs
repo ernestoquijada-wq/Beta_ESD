@@ -5,7 +5,7 @@ import { buildIntroSlideHtml } from '../lib/assetsBuilder.mjs';
 
 export async function recordChapter00({ director }) {
   await director.page.setContent(buildIntroSlideHtml(), { waitUntil: 'load' });
-  await director.page.waitForTimeout(300);
+  await director.markContentReady(280);
 
   await director.runScene('cap00_s01', async (d) => {
     await d.page.evaluate(() => window.showStage?.('s1'));

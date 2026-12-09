@@ -211,6 +211,7 @@ async function main() {
           timeline: director.timeline,
           outputDir: CHAPTERS_OUT_DIR,
           slug: ch.slug,
+          trimStartMs: director.trimStartMs,
         });
 
         const chapterRecord = {

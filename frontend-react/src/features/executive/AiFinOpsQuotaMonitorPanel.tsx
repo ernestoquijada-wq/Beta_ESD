@@ -168,7 +168,7 @@ export const AiFinOpsQuotaMonitorPanel: React.FC<AiFinOpsQuotaMonitorPanelProps>
               ⚡ Monitor FinOps de IA y Cuotas de Consultas Inteligentes ({data.month_key})
             </h3>
             <p className="text-xs text-slate-600 mt-0.5">
-              Control ejecutivo de consumo mensual de Rayito, ahorro real por caché semántico, cuentas BYOM a costo $0 y gobierno de cuotas globales y personalizadas por empresa.
+              Control ejecutivo de consumo mensual de AgenteESD, ahorro real por caché semántico, cuentas BYOM a costo $0 y gobierno de cuotas globales y personalizadas por empresa.
             </p>
           </div>
           <button
@@ -177,7 +177,7 @@ export const AiFinOpsQuotaMonitorPanel: React.FC<AiFinOpsQuotaMonitorPanelProps>
               openRevisionLedgerDrawer({
                 entityType: 'DOMAIN_AREA_CONFIG',
                 entityId: 'AI_PLAN_QUOTA_DEFAULTS',
-                entityLabel: 'Cuotas Estándar IA (Rayito ⚡)',
+                entityLabel: 'Cuotas Estándar IA (AgenteESD ⚡)',
               })
             }
             className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"

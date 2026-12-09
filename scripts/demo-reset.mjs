@@ -709,7 +709,7 @@ export function buildDemoShowcaseDatabase() {
       category: 'QUOTA_EXPANSION',
       category_label: 'Ampliación de Cuota IA',
       urgency: 'ALTA',
-      recommended_sku: 'Paquete Estándar +2,500 Consultas Inteligentes Rayito ⚡',
+      recommended_sku: 'Paquete Estándar +2,500 Consultas Inteligentes AgenteESD ⚡',
       structured_summary: 'Consumo mensual de consultas normativas al 86% en dos plantas; recomendación proactiva de paquete de expansión.',
       occurrences: 6,
       status: 'NEW',

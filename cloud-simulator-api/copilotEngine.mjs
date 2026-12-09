@@ -1054,7 +1054,7 @@ export async function runAgenticCopilot(db, tenant, session, payload = {}) {
   if (!result && !quotaPreCheck.force_local_fallback && gov.byom_enabled && gov.byom_endpoint_url && gov.byom_model_id) {
     byomAttempted = true;
     const byomSys = [
-      'Eres Rayito, el Copiloto Técnico ESD Senior.',
+      'Eres AgenteESD, el Copiloto Técnico Normativo y Operativo ANSI/ESD S20.20.',
       TONE_DIRECTIVES[operationalTone],
       strictSopOnly ? 'Responde EXCLUSIVAMENTE con base en las citas Tier 1 SOP Interno entregadas.' : ''
     ].filter(Boolean).join('\n');
@@ -1178,7 +1178,7 @@ export async function runAgenticCopilot(db, tenant, session, payload = {}) {
     }
     if (quotaPreCheck.force_local_fallback) {
       result.summary_markdown =
-        `⚡ **Cuota mensual de Consultas Inteligentes alcanzada (100%)** — Rayito continúa asistiéndote con el **motor normativo local ANSI/ESD S20.20** para no detener tu operación.\n\n${result.summary_markdown}`;
+        `⚡ **Cuota mensual de Consultas Inteligentes alcanzada (100%)** — AgenteESD continúa asistiéndote con el **motor normativo local ANSI/ESD S20.20** para no detener tu operación.\n\n${result.summary_markdown}`;
     }
     if (operationalTone === 'OPERATIVO_CONCISO' && Array.isArray(result.procedure_steps)) {
       result.procedure_steps = result.procedure_steps.slice(0, 3);
