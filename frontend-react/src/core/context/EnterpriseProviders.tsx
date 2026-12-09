@@ -169,7 +169,7 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
   );
 
   const bootstrapEnterpriseContext = useCallback(
-    async (options?: { forceRefresh?: boolean; id_planta?: string; skipLocalCache?: boolean }) => {
+    async (options?: { forceRefresh?: boolean; id_planta?: string; skipLocalCache?: boolean; isAuthRetry?: boolean }) => {
       const reqSeq = ++bootstrapSeqRef.current;
       const cached = !options?.skipLocalCache
         ? readCachedWorkspacePayload(identityBroker.getClaims())
@@ -185,6 +185,17 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
       } else {
         setIsRevalidating(true);
       }
+
+      const purgeStaleLocalStorageCaches = () => {
+        try {
+          for (let i = window.localStorage.length - 1; i >= 0; i--) {
+            const k = window.localStorage.key(i);
+            if (k && k.startsWith('ESD_INIT_PAYLOAD_')) {
+              window.localStorage.removeItem(k);
+            }
+          }
+        } catch {}
+      };
 
       try {
         // Única llamada consolidada: elimina el waterfall (getSession + getBranding + getEntitlements + KPIs)
@@ -216,14 +227,48 @@ export const EnterpriseRootProvider: React.FC<{ children: React.ReactNode }> = (
           applyWorkspacePayload(freshPayload, { skipExpiredJwt: false });
           writeCachedWorkspacePayload(freshPayload);
         } else {
+          const errText = String(freshPayload?.error || '');
+          const isStaleSession =
+            !options?.isAuthRetry &&
+            Boolean(identityBroker.getAccessToken()) &&
+            /(AUTH_|401|403|TENANT_NOT_FOUND|Identidad JWT|inexistente|expirado|rechazada)/i.test(errText);
+          if (isStaleSession) {
+            identityBroker.clearSession();
+            setJwtClaims(null);
+            purgeStaleLocalStorageCaches();
+            await bootstrapEnterpriseContext({
+              forceRefresh: true,
+              id_planta: options?.id_planta,
+              skipLocalCache: true,
+              isAuthRetry: true,
+            });
+            return;
+          }
           toast.error('Error al inicializar contexto corporativo', {
             description: freshPayload?.error
           });
         }
       } catch (err: unknown) {
         if (reqSeq !== bootstrapSeqRef.current) return;
+        const errMsg = err instanceof Error ? err.message : String(err);
+        const isStaleSession =
+          !options?.isAuthRetry &&
+          Boolean(identityBroker.getAccessToken()) &&
+          /(AUTH_|401|403|TENANT_NOT_FOUND|Identidad JWT|inexistente|expirado|rechazada)/i.test(errMsg);
+        if (isStaleSession) {
+          identityBroker.clearSession();
+          setJwtClaims(null);
+          purgeStaleLocalStorageCaches();
+          await bootstrapEnterpriseContext({
+            forceRefresh: true,
+            id_planta: options?.id_planta,
+            skipLocalCache: true,
+            isAuthRetry: true,
+          });
+          return;
+        }
         toast.error('Error al inicializar contexto corporativo', {
-          description: err instanceof Error ? err.message : String(err)
+          description: errMsg
         });
       } finally {
         if (reqSeq === bootstrapSeqRef.current) {

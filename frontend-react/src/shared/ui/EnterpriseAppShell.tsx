@@ -91,7 +91,10 @@ export const EnterpriseAppShell: React.FC<EnterpriseAppShellProps> = ({
     const orgLabel = session?.tenant_id || session?.id_cliente || 'Organización';
     return (workspaceCatalogs?.plantas || []).map((pl) => {
       const label = pl.nombre_planta || pl.id_planta;
-      const shortCode = label.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || 'PL';
+      const cityCore = label
+        .replace(/^(planta|sede|sitio)\s+/i, '')
+        .replace(/[^A-Za-z0-9]/g, '');
+      const shortCode = (cityCore || label.replace(/[^A-Za-z0-9]/g, '')).slice(0, 2).toUpperCase() || 'ET';
       return {
         id: pl.id_planta,
         label,
