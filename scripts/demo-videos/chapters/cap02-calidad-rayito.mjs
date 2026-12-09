@@ -51,23 +51,28 @@ export async function recordChapter02({ director }) {
     await d.page.waitForTimeout(1100);
   });
 
-  // s04: Resaltar respuesta de AgenteESD con datos reales extraídos de los registros
+  // s04: Zoom cinematográfico sobre la respuesta de AgenteESD con datos reales de planta
   await director.runScene('cap02_s04', async (d) => {
-    const liveCards = d.page.locator('div').filter({ hasText: /TKT-101|CAPA|abiertas|estaciones/i }).last();
+    const agentPanel = d.page.locator('section').filter({ hasText: /AgenteESD/i }).first();
+    await d.zoomToLocator(agentPanel, { scale: 1.56, durationMs: 750, holdMs: 900 });
+    const liveCards = d.page.locator('div').filter({ hasText: /TKT-101|CAPA Abiertos/i }).last();
     await d.highlightLocator(liveCards, 1100);
-    await d.moveTo(1580, 560, 500);
   });
 
-  // s05: Doble poder de AgenteESD ⚡ — Consulta 2 (SOP Capa 1 + Norma S20.20 Capa 2 + Redirección)
+  // s05: Doble poder de AgenteESD ⚡ — Consulta 2 (SOP Capa 1 + Norma S20.20 Capa 2) con zoom enfocado
   await director.runScene('cap02_s05', async (d) => {
     const promptInput = d.page.locator('textarea[placeholder*="AgenteESD"], input[placeholder*="AgenteESD"]').first();
-    await d.typeHuman(promptInput, '¿Cuál es el límite de balance de voltaje para ionizadores?', 42);
+    await d.typeHuman(promptInput, '¿Cuál es el límite de balance de voltaje para ionizadores?', 38);
     await promptInput.press('Enter').catch(() => {});
-    await d.page.waitForTimeout(1300);
-    const sopCitation = d.page.locator('span, div, button').filter({ hasText: /Capa 1|SOP-ION-008|Ir a Procedimientos/i }).first();
-    await d.highlightLocator(sopCitation, 950);
+    await d.page.waitForTimeout(1400);
 
-    // Cerrar AgenteESD para pasar al Historial Diff de Activo y Protocolo
+    const agentPanel = d.page.locator('section').filter({ hasText: /AgenteESD/i }).first();
+    await d.zoomToLocator(agentPanel, { scale: 1.58, durationMs: 650, holdMs: 1200 });
+    const sopCitation = d.page.locator('span, div, button').filter({ hasText: /Capa 1|SOP-ION-008|Ir a Procedimientos/i }).first();
+    await d.highlightLocator(sopCitation, 900);
+
+    // Regresar suavemente al plano general y cerrar AgenteESD antes del Historial Diff
+    await d.resetZoom(650);
     const closeBtn = d.page.locator('button[aria-label*="Minimizar AgenteESD"], button[aria-label*="Cerrar"], button').filter({ hasText: /^×$|^✕$/ }).first();
     await d.safeClick(closeBtn, 400);
   });

@@ -176,6 +176,48 @@ export class StageDirector {
       .catch(() => {});
   }
 
+  /**
+   * Zoom cinematográfico suave enfocado sobre un panel o bloque (ej. respuestas de AgenteESD ⚡)
+   * usando transform-origin calculado sobre el viewport 1920x1080.
+   */
+  async zoomToLocator(locator, { scale = 1.52, durationMs = 700, holdMs = 0 } = {}) {
+    try {
+      const target = locator.first();
+      if ((await target.count()) === 0) return false;
+      const box = await target.boundingBox();
+      if (!box) return false;
+
+      // Calcular punto focal dentro del viewport 1920x1080 con leve sesgo hacia la esquina del panel
+      const originX = Math.min(100, Math.max(0, ((box.x + box.width * 0.62) / 1920) * 100));
+      const originY = Math.min(100, Math.max(0, ((box.y + box.height * 0.56) / 1080) * 100));
+
+      await this.page.evaluate(
+        ({ ox, oy, sc, dur }) => {
+          document.documentElement.style.overflow = 'hidden';
+          document.body.style.transition = `transform ${dur}ms cubic-bezier(.22,1,.36,1)`;
+          document.body.style.transformOrigin = `${ox.toFixed(1)}% ${oy.toFixed(1)}%`;
+          document.body.style.transform = `scale(${sc})`;
+        },
+        { ox: originX, oy: originY, sc: scale, dur: durationMs }
+      );
+      await this.page.waitForTimeout(durationMs + 80);
+      if (holdMs > 0) await this.page.waitForTimeout(holdMs);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async resetZoom(durationMs = 650) {
+    await this.page
+      .evaluate((dur) => {
+        document.body.style.transition = `transform ${dur}ms cubic-bezier(.22,1,.36,1)`;
+        document.body.style.transform = 'scale(1)';
+      }, durationMs)
+      .catch(() => {});
+    await this.page.waitForTimeout(durationMs + 60);
+  }
+
   async clickLocator(locator, pauseAfterMs = 450) {
     const target = locator.first();
     await target.waitFor({ state: 'visible', timeout: 10000 });

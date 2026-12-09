@@ -1,6 +1,6 @@
 {
-  "project": "ESD Control — Presentación Comercial Ejecutiva (v3 AgenteESD · ANSI/ESD S20.20)",
-  "version": "3.0.0",
+  "project": "ESD Control — Presentación Comercial Ejecutiva (v4 Storytelling + AgenteESD + Zoom)",
+  "version": "4.0.0",
   "voice": {
     "provider": "msedge",
     "edgeVoice": "es-MX-JorgeNeural",
@@ -25,15 +25,15 @@
       "scenes": [
         {
           "id": "cap00_s01",
-          "text": "Un defecto invisible debe controlarse con soluciones medibles y visibles. Una descarga electrostática de cien voltios no se siente al tacto, pero atraviesa tu línea de ensamble y provoca fallas latentes en manos del cliente final."
+          "text": "Un defecto invisible debe controlarse con soluciones medibles y visibles. Imagina una descarga electrostática de apenas cien voltios en tu línea de ensamble: nadie la siente, pasa la prueba eléctrica de fábrica, pero viaja oculta hasta fallar en manos de tu cliente final."
         },
         {
           "id": "cap00_s02",
-          "text": "Sin control medible en tus Áreas Protegidas ESD, defender una auditoría ANSI ESD S20.20 con bitácoras en papel y hojas de Excel se vuelve un riesgo crítico: firmas perdidas, lecturas sin trazabilidad y contratos estratégicos en juego."
+          "text": "Y ahora imagina recibir aviso de auditoría ANSI ESD S20.20 en setenta y dos horas. Con carpetas en papel, hojas de Excel rotas y equipos vencidos sin alertas, defender tus Áreas Protegidas ESD se vuelve una carrera contra el reloj que pone en riesgo contratos estratégicos."
         },
         {
           "id": "cap00_s03",
-          "text": "Por eso existe ESD Control: la plataforma empresarial en la nube que vuelve visible, medible y auditable cada punto de control electrostático, desde el piso de planta hasta la dirección."
+          "text": "Pero aquí es donde cambia la historia. A continuación te presentamos ESD Control en acción: la plataforma en la nube que vuelve visible, medible y auditable cada punto de control de tu planta, en tiempo real."
         }
       ]
     },
@@ -45,39 +45,39 @@
       "scenes": [
         {
           "id": "cap01_s01",
-          "text": "En Planta Guadalajara de ElectroTech Manufactura, Ana Ruiz inicia la verificación de cumplimiento en su Área Protegida ESD sin papel ni captura doble."
+          "text": "Entremos directo al piso de producción de ElectroTech Manufactura en Planta Guadalajara. Observa cómo Ana Ruiz inicia su ronda en el Área Protegida ESD completamente sin papel."
         },
         {
           "id": "cap01_s02",
-          "text": "Escribe su número de empleado y su PIN secreto; sin necesitar correo corporativo, el sistema valida su identidad y libera al instante toda la pantalla operativa."
+          "text": "Fíjate qué sencillo: escribe su número de empleado y su PIN secreto; sin necesitar correo corporativo, el sistema valida su identidad y despeja al instante toda la zona operativa."
         },
         {
           "id": "cap01_s03",
-          "text": "Primer escenario: operación en norma. Ana escribe el folio de la estación ESD cero cero cero uno y selecciona Auditoría Completa."
+          "text": "Veamos primero el escenario ideal en norma. Ana escribe el folio de la estación ESD cero cero cero uno y elige Auditoría Completa."
         },
         {
           "id": "cap01_s04",
-          "text": "Captura la resistencia a tierra Rtg del tapete en uno punto cuatro por diez a la siete ohms; el motor ANSI ESD S20.20 valida al instante en verde Cumple Norma."
+          "text": "Observa cómo en segundos captura la resistencia a tierra Rtg del tapete en uno punto cuatro por diez a la siete ohms, y el motor ANSI ESD S20.20 valida al instante en verde Cumple Norma."
         },
         {
           "id": "cap01_s05",
-          "text": "Verifica la muñequera y la inspección visual del área EPA, registra la auditoría y el sistema actualiza automáticamente la vigencia y su siguiente ciclo."
+          "text": "Completa la verificación de muñequera y la inspección visual del área EPA, guarda la auditoría y automáticamente queda actualizada su vigencia y programado el siguiente ciclo."
         },
         {
           "id": "cap01_s06",
-          "text": "Segundo escenario: prevención proactiva. Ana filtra directamente los próximos artículos de control a vencer, identificando en ámbar tapetes e ionizadores cuya verificación o calibración está próxima a caducar para atenderlos antes de caer en incumplimiento."
+          "text": "Ahora mira el segundo escenario: prevención proactiva. Con un clic, Ana filtra los próximos artículos de control a vencer, destacando en ámbar tapetes e ionizadores cuya verificación o calibración está próxima a caducar para atenderlos antes de incumplir."
         },
         {
           "id": "cap01_s07",
-          "text": "Tercer escenario: contención inmediata de falla. Al auditar el ionizador SIMCO cero tres, captura un balance de ionización de cincuenta y ocho voltios, fuera del límite normativo de más menos treinta y cinco voltios."
+          "text": "Y mira lo que sucede en el tercer escenario cuando aparece una falla real. Al revisar el ionizador SIMCO cero tres, captura un balance de ionización de cincuenta y ocho voltios, fuera del rango normativo de más menos treinta y cinco voltios."
         },
         {
           "id": "cap01_s08",
-          "text": "De inmediato, ESD Control marca la desviación en rojo, exige fotografía de evidencia desde piso para respaldar el hallazgo y dispara la acción correctiva."
+          "text": "De inmediato, ESD Control enciende la alerta en rojo, impide maquillar el dato, exige fotografía de evidencia desde piso y dispara automáticamente la acción correctiva."
         },
         {
           "id": "cap01_s09",
-          "text": "En Acciones Correctivas, mantenimiento y calidad reciben el ticket con trazabilidad completa, causa raíz y bloqueo de cierre hasta comprobar la nueva medición dentro de norma."
+          "text": "Al instante, en Acciones Correctivas, mantenimiento y calidad reciben el hallazgo con causa raíz, prioridad crítica y bloqueo de cierre hasta certificar la nueva lectura dentro de norma."
         }
       ]
     },
@@ -89,35 +89,35 @@
       "scenes": [
         {
           "id": "cap02_s01",
-          "text": "En tiempo real, Javier Morales supervisa desde el Centro de Control el cumplimiento de cada Área Protegida EPA, las tendencias de resistencia Rtg y Rpp y el mapa interactivo de planta."
+          "text": "Mientras eso ocurre en piso, pasemos al escritorio de Calidad. En el Centro de Control, Javier Morales visualiza en vivo el cumplimiento de cada Área Protegida EPA, las tendencias de resistencia Rtg y Rpp y el mapa interactivo de planta."
         },
         {
           "id": "cap02_s02",
-          "text": "Desde Reportes e Inteligencia construye tableros ejecutivos, consulta registros filtrados y genera expedientes certificados de auditoría listos para cualquier cliente."
+          "text": "Desde Reportes e Inteligencia construye tableros ejecutivos, consulta registros filtrados y genera expedientes certificados de auditoría en minutos."
         },
         {
           "id": "cap02_s03",
-          "text": "Aquí destaca el doble poder de AgenteESD, nuestro copiloto normativo y operativo. Primero, Javier le consulta datos vivos sobre las acciones correctivas abiertas hoy en planta."
+          "text": "Ahora conoce el doble poder de AgenteESD, nuestro copiloto normativo y operativo. Primero, observa cómo Javier le pregunta por datos vivos sobre las acciones correctivas abiertas hoy en planta."
         },
         {
           "id": "cap02_s04",
-          "text": "AgenteESD consulta directamente los registros reales del sistema y responde en segundos con los folios activos, estaciones críticas y prioridades de atención."
+          "text": "Mira de cerca la respuesta: AgenteESD consulta directamente los registros reales del sistema y entrega en segundos los folios activos, estaciones críticas y prioridades exactas de atención."
         },
         {
           "id": "cap02_s05",
-          "text": "En su segundo frente, Javier pregunta por el límite de balance de ionización; AgenteESD combina el procedimiento SOP aprobado de la planta con la norma ANSI ESD S20.20 y ofrece un acceso directo al módulo."
+          "text": "En su segundo frente, Javier consulta el límite de balance de ionización; observa cómo AgenteESD combina el SOP interno aprobado de la planta con la norma ANSI ESD S20.20 y entrega un botón directo al módulo."
         },
         {
           "id": "cap02_s06",
-          "text": "Ahora veamos una pieza clave frente a auditores externos: el Historial Diff, la trazabilidad forense de cada activo y protocolo. Javier abre el historial del ionizador SIMCO cero tres."
+          "text": "Y ahora, la herramienta favorita en auditorías externas: el Historial Diff, la trazabilidad forense de cada activo y protocolo. Veamos el historial del ionizador SIMCO cero tres."
         },
         {
           "id": "cap02_s07",
-          "text": "El Historial Diff compara automáticamente la revisión anterior contra la versión vigente: resalta exactamente qué parámetro, límite o frecuencia cambió, quién lo autorizó, la fecha y el motivo normativo, garantizando integridad total de datos."
+          "text": "El Historial Diff compara automáticamente la revisión anterior contra la versión vigente: resalta exactamente qué parámetro, límite o frecuencia cambió, quién lo autorizó, la fecha y el motivo normativo, asegurando integridad total de datos."
         },
         {
           "id": "cap02_s08",
-          "text": "Y exactamente el mismo comparativo Diff Revisión A contra Revisión B protege los Protocolos y Checklists: cada ajuste de tolerancia o regla de calibración queda auditable y listo para exportar."
+          "text": "Y exactamente el mismo comparativo Diff Revisión A contra Revisión B blinda tus Protocolos y Checklists: cada ajuste de tolerancia o calibración queda auditable y listo para exportar."
         }
       ]
     },
@@ -129,15 +129,15 @@
       "scenes": [
         {
           "id": "cap03_s01",
-          "text": "Escalar a múltiples plantas toma minutos. En Configuración Organizacional, Fernando Cruz define estructuras de dos hasta diez niveles y horarios de turno únicos por sede sin duplicados."
+          "text": "Ahora bien, ¿cuánto toma escalar esto a toda tu operación? Con Fernando Cruz en Configuración Organizacional, observa cómo defines de dos hasta diez niveles de planta y turnos únicos por sede sin duplicados."
         },
         {
           "id": "cap03_s02",
-          "text": "Para migrar sus artículos de control desde Excel, abre Carga Masiva en Inventario de Activos y selecciona la plantilla de la nueva línea SMT."
+          "text": "Para migrar tus artículos de control desde Excel, basta abrir Carga Masiva en Inventario de Activos y subir la plantilla de tu nueva línea SMT."
         },
         {
           "id": "cap03_s03",
-          "text": "Antes de guardar, el sistema valida cada fila y muestra el comparativo previo: cuatro estaciones válidas, cero errores y vinculación automática a los planes activos de verificación."
+          "text": "Mira la validación automática antes de guardar: cuatro estaciones válidas, cero errores y vinculación inmediata a los planes activos de verificación."
         },
         {
           "id": "cap03_s04",
@@ -145,7 +145,7 @@
         },
         {
           "id": "cap03_s05",
-          "text": "Finalmente, en el Calendario de Programación Recurrente, Fernando automatiza rondas por turno y hora fija de corte para asegurar cumplimiento continuo."
+          "text": "Y en el Calendario de Programación Recurrente, Fernando deja automatizadas las rondas por turno y hora fija de corte para sostener el cumplimiento todos los días."
         }
       ]
     },
@@ -157,27 +157,27 @@
       "scenes": [
         {
           "id": "cap04_s01",
-          "text": "En el Centro Corporativo, Altas y Accesos centraliza la cartera de empresas cliente, planes activos, pruebas vigentes y el avance de puesta en marcha de cada planta."
+          "text": "Para cerrar el círculo completo, entremos al Centro Corporativo. En Altas y Accesos se gobierna toda la cartera de empresas cliente, planes activos, pruebas vigentes y avance de puesta en marcha."
         },
         {
           "id": "cap04_s02",
-          "text": "En el Radar de Oportunidades IA, las necesidades detectadas por AgenteESD en planta —como trazabilidad de calibración NIST o suministros EPA— llegan como señales estructuradas con privacidad Zero-PII verificada."
+          "text": "Observa el Radar de Oportunidades IA: las necesidades reales detectadas por AgenteESD —como trazabilidad de calibración NIST o suministros EPA— llegan como señales estructuradas con privacidad Zero-PII verificada."
         },
         {
           "id": "cap04_s03",
-          "text": "Con un solo clic, el equipo comercial convierte cualquier señal en una cotización formal vinculada al cliente y al catálogo aprobado."
+          "text": "Con un solo clic, el equipo comercial transforma esa señal en una cotización formal vinculada al cliente y al catálogo aprobado."
         },
         {
           "id": "cap04_s04",
-          "text": "En Pedidos y Cotizaciones se conserva la trazabilidad completa desde la señal original hasta el cierre comercial, permitiendo enviar la orden directo a soporte."
+          "text": "En Pedidos y Cotizaciones se conserva toda la trazabilidad desde la señal original hasta el cierre comercial, enviando la orden de activación directo a soporte."
         },
         {
           "id": "cap04_s05",
-          "text": "Y en la Mesa de Soporte con control de SLA, los especialistas aprueban y aplican la activación en un clic, sincronizando la capacidad de AgenteESD con notificación automática a ventas y al cliente."
+          "text": "Finalmente, en Mesa de Soporte con control de SLA, los especialistas aprueban y aplican la activación en un clic, sincronizando la capacidad de AgenteESD con aviso inmediato a ventas y al cliente."
         },
         {
           "id": "cap04_s06",
-          "text": "ESD Control: un defecto invisible controlado con soluciones medibles, visibles y auditables bajo ANSI ESD S20.20. Agenda hoy una demostración personalizada con tu propia planta."
+          "text": "ESD Control: un defecto invisible controlado con soluciones medibles, visibles y auditables bajo ANSI ESD S20.20. Agenda hoy tu demostración personalizada y protege tu planta desde el primer turno."
         }
       ]
     }
