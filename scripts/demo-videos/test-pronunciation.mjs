@@ -11,7 +11,7 @@ const sampleScene = {
   subtitleText:
     'Y aquí es donde cambia la historia: te presentamos ESD Control Suite en acción, diseñado para tu norma ANSI/ESD S20.20.',
   voiceText:
-    'Y aquí es donde cambia la historia.<break time="300ms"/>A continuación te presentamos <emphasis level="moderate">E S D Control Suite</emphasis> en acción, diseñado para tu norma ANSI, E S D, ese veinte veinte.',
+    'Y aquí es donde cambia la historia.<break time="300ms"/>A continuación te presentamos <emphasis level="moderate">i-es-di Control Suite</emphasis> en acción, diseñado para tu norma ANSI, i-es-di, ese veinte veinte.',
 };
 
 const res = await generateSceneAudio({

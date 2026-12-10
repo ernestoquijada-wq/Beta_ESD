@@ -31,12 +31,12 @@
         {
           "id": "cap00_s02",
           "subtitleText": "Y ahora imagina recibir aviso de auditoría ANSI/ESD S20.20 en 72 horas. Con carpetas en papel, hojas de Excel rotas y equipos vencidos sin alertas, defender tus Áreas Protegidas ESD se vuelve una carrera contra el reloj que pone en riesgo contratos estratégicos.",
-          "voiceText": "Y ahora imagina recibir aviso de auditoría <emphasis level=\"moderate\">ANSI, E S D, ese veinte veinte</emphasis> en setenta y dos horas.<break time=\"340ms\"/>Con carpetas en papel, hojas de Excel rotas y equipos vencidos sin alertas, defender tus Áreas Protegidas E-P-A se vuelve una carrera contra el reloj que pone en riesgo contratos estratégicos."
+          "voiceText": "Y ahora imagina recibir aviso de auditoría <emphasis level=\"moderate\">ANSI, i-es-di, ese veinte veinte</emphasis> en setenta y dos horas.<break time=\"340ms\"/>Con carpetas en papel, hojas de Excel rotas y equipos vencidos sin alertas, defender tus Áreas Protegidas E-P-A se vuelve una carrera contra el reloj que pone en riesgo contratos estratégicos."
         },
         {
           "id": "cap00_s03",
           "subtitleText": "Y aquí es donde cambia la historia: a continuación te presentamos ESD Control Suite en acción, la plataforma en la nube que vuelve visible, medible y auditable cada punto de control de tu planta, en tiempo real.",
-          "voiceText": "Y aquí es donde cambia la historia.<break time=\"300ms\"/>A continuación te presentamos <emphasis level=\"moderate\">E S D Control Suite</emphasis> en acción: la plataforma en la nube que vuelve visible, medible y auditable cada punto de control de tu planta, en tiempo real."
+          "voiceText": "Y aquí es donde cambia la historia.<break time=\"300ms\"/>A continuación te presentamos <emphasis level=\"moderate\">i-es-di Control Suite</emphasis> en acción: la plataforma en la nube que vuelve visible, medible y auditable cada punto de control de tu planta, en tiempo real."
         }
       ]
     },
@@ -49,22 +49,22 @@
         {
           "id": "cap01_s01",
           "subtitleText": "Entremos directo al piso de producción de ElectroTech Manufactura en Planta Guadalajara. Observa cómo Ana Ruiz inicia su ronda en el Área Protegida ESD (EPA) completamente sin papel.",
-          "voiceText": "Entremos directo al piso de producción de ElectroTech Manufactura en Planta Guadalajara.<break time=\"280ms\"/>Observa cómo Ana Ruiz inicia su ronda en el Área Protegida E S D completamente sin papel."
+          "voiceText": "Entremos directo al piso de producción de ElectroTech Manufactura en Planta Guadalajara.<break time=\"280ms\"/>Observa cómo Ana Ruiz inicia su ronda en el Área Protegida i-es-di completamente sin papel."
         },
         {
           "id": "cap01_s02",
           "subtitleText": "Fíjate qué sencillo: escribe su número de empleado y su PIN secreto; sin necesitar correo corporativo, ESD Control Suite valida su identidad y despeja al instante toda la zona operativa.",
-          "voiceText": "Fíjate qué sencillo: escribe su número de empleado y su PIN secreto.<break time=\"240ms\"/>Sin necesitar correo corporativo, E S D Control Suite valida su identidad y despeja al instante toda la zona operativa."
+          "voiceText": "Fíjate qué sencillo: escribe su número de empleado y su PIN secreto.<break time=\"240ms\"/>Sin necesitar correo corporativo, i-es-di Control Suite valida su identidad y despeja al instante toda la zona operativa."
         },
         {
           "id": "cap01_s03",
           "subtitleText": "Veamos primero el escenario ideal en norma. Ana escribe el folio de la estación ESD-0001 y elige Auditoría Completa.",
-          "voiceText": "Veamos primero el escenario ideal en norma.<break time=\"260ms\"/>Ana escribe el folio de la estación E S D cero cero cero uno y elige Auditoría Completa."
+          "voiceText": "Veamos primero el escenario ideal en norma.<break time=\"260ms\"/>Ana escribe el folio de la estación i-es-di cero cero cero uno y elige Auditoría Completa."
         },
         {
           "id": "cap01_s04",
           "subtitleText": "Observa cómo en segundos captura la resistencia a tierra Rtg del tapete en 1.4 × 10⁷ Ω, y el motor ANSI/ESD S20.20 valida al instante en verde Cumple Norma.",
-          "voiceText": "Observa cómo en segundos captura la resistencia a tierra R-T-G del tapete en uno punto cuatro por diez a la siete ohms.<break time=\"240ms\"/>Al instante, el motor ANSI, E S D, ese veinte veinte valida en verde: Cumple Norma."
+          "voiceText": "Observa cómo en segundos captura la resistencia a tierra R-T-G del tapete en uno punto cuatro por diez a la siete ohms.<break time=\"240ms\"/>Al instante, el motor ANSI, i-es-di, ese veinte veinte valida en verde: Cumple Norma."
         },
         {
           "id": "cap01_s05",
@@ -84,7 +84,7 @@
         {
           "id": "cap01_s08",
           "subtitleText": "De inmediato, ESD Control Suite enciende la alerta en rojo, impide maquillar el dato, exige fotografía de evidencia desde piso y dispara automáticamente la acción correctiva.",
-          "voiceText": "De inmediato, E S D Control Suite enciende la alerta en rojo, impide maquillar el dato, exige fotografía de evidencia desde piso y dispara automáticamente la acción correctiva."
+          "voiceText": "De inmediato, i-es-di Control Suite enciende la alerta en rojo, impide maquillar el dato, exige fotografía de evidencia desde piso y dispara automáticamente la acción correctiva."
         },
         {
           "id": "cap01_s09",
@@ -112,17 +112,17 @@
         {
           "id": "cap02_s03",
           "subtitleText": "Ahora conoce el doble poder de AgenteESD ⚡, el copiloto normativo y operativo de ESD Control Suite. Primero, observa cómo Javier le pregunta por datos vivos sobre las acciones correctivas abiertas hoy en planta.",
-          "voiceText": "Ahora conoce el doble poder de <emphasis level=\"moderate\">Agente E S D</emphasis>, el copiloto normativo y operativo de E S D Control Suite.<break time=\"280ms\"/>Primero, observa cómo Javier le pregunta por datos vivos sobre las acciones correctivas abiertas hoy en planta."
+          "voiceText": "Ahora conoce el doble poder de <emphasis level=\"moderate\">Agente i-es-di</emphasis>, el copiloto normativo y operativo de i-es-di Control Suite.<break time=\"280ms\"/>Primero, observa cómo Javier le pregunta por datos vivos sobre las acciones correctivas abiertas hoy en planta."
         },
         {
           "id": "cap02_s04",
           "subtitleText": "Mira de cerca la respuesta: AgenteESD ⚡ consulta directamente los registros reales del sistema y entrega en segundos los folios activos, estaciones críticas y prioridades exactas de atención.",
-          "voiceText": "Mira de cerca la respuesta.<break time=\"260ms\"/>Agente E S D consulta directamente los registros reales del sistema y entrega en segundos los folios activos, estaciones críticas y prioridades exactas de atención."
+          "voiceText": "Mira de cerca la respuesta.<break time=\"260ms\"/>Agente i-es-di consulta directamente los registros reales del sistema y entrega en segundos los folios activos, estaciones críticas y prioridades exactas de atención."
         },
         {
           "id": "cap02_s05",
           "subtitleText": "En su segundo frente, Javier consulta el límite de balance de ionización; observa cómo AgenteESD ⚡ combina el SOP interno aprobado de la planta con la norma ANSI/ESD S20.20 y entrega un botón directo al módulo.",
-          "voiceText": "En su segundo frente, Javier consulta el límite de balance de ionización.<break time=\"260ms\"/>Observa cómo Agente E S D combina el procedimiento interno aprobado de la planta con la norma ANSI, E S D, ese veinte veinte, y entrega un botón directo al módulo."
+          "voiceText": "En su segundo frente, Javier consulta el límite de balance de ionización.<break time=\"260ms\"/>Observa cómo Agente i-es-di combina el procedimiento interno aprobado de la planta con la norma ANSI, i-es-di, ese veinte veinte, y entrega un botón directo al módulo."
         },
         {
           "id": "cap02_s06",
@@ -150,7 +150,7 @@
         {
           "id": "cap03_s01",
           "subtitleText": "Ahora bien, ¿cuánto toma escalar ESD Control Suite a toda tu operación? Con Fernando Cruz en Configuración Organizacional, observa cómo defines de 2 hasta 10 niveles de planta y turnos únicos por sede sin duplicados.",
-          "voiceText": "Ahora bien, ¿cuánto toma escalar E S D Control Suite a toda tu operación?<break time=\"280ms\"/>Con Fernando Cruz en Configuración Organizacional, observa cómo defines de dos hasta diez niveles de planta y turnos únicos por sede sin duplicados."
+          "voiceText": "Ahora bien, ¿cuánto toma escalar i-es-di Control Suite a toda tu operación?<break time=\"280ms\"/>Con Fernando Cruz en Configuración Organizacional, observa cómo defines de dos hasta diez niveles de planta y turnos únicos por sede sin duplicados."
         },
         {
           "id": "cap03_s02",
@@ -188,7 +188,7 @@
         {
           "id": "cap04_s02",
           "subtitleText": "Observa el Radar de Oportunidades IA: las necesidades reales detectadas por AgenteESD ⚡ —como trazabilidad de calibración NIST o suministros EPA— llegan como señales estructuradas con privacidad Zero-PII verificada.",
-          "voiceText": "Observa el Radar de Oportunidades de Inteligencia Artificial: las necesidades reales detectadas por Agente E S D, como trazabilidad de calibración NIST o suministros E-P-A, llegan como señales estructuradas con privacidad cero datos personales verificada."
+          "voiceText": "Observa el Radar de Oportunidades de Inteligencia Artificial: las necesidades reales detectadas por Agente i-es-di, como trazabilidad de calibración NIST o suministros E-P-A, llegan como señales estructuradas con privacidad cero datos personales verificada."
         },
         {
           "id": "cap04_s03",
@@ -203,12 +203,12 @@
         {
           "id": "cap04_s05",
           "subtitleText": "Finalmente, en Mesa de Soporte con control de SLA, los especialistas aprueban y aplican la activación en 1 clic, sincronizando la capacidad de AgenteESD ⚡ con aviso inmediato a ventas y al cliente.",
-          "voiceText": "Finalmente, en Mesa de Soporte con control de tiempos de respuesta, los especialistas aprueban y aplican la activación en un clic, sincronizando la capacidad de Agente E S D con aviso inmediato a ventas y al cliente."
+          "voiceText": "Finalmente, en Mesa de Soporte con control de tiempos de respuesta, los especialistas aprueban y aplican la activación en un clic, sincronizando la capacidad de Agente i-es-di con aviso inmediato a ventas y al cliente."
         },
         {
           "id": "cap04_s06",
           "subtitleText": "ESD Control Suite: protección ESD confiable para tu producción. Un defecto invisible controlado con soluciones medibles, visibles y auditables bajo ANSI/ESD S20.20. Más innovación. Más soluciones. Más valor para ti. Agenda hoy tu demo en www.esdsmexico.com.",
-          "voiceText": "<emphasis level=\"moderate\">E S D Control Suite</emphasis>: protección E S D confiable para tu producción.<break time=\"320ms\"/>Un defecto invisible controlado con soluciones medibles, visibles y auditables bajo la norma ANSI, E S D, ese veinte veinte.<break time=\"340ms\"/>Más innovación. Más soluciones. Más valor para ti.<break time=\"280ms\"/>Agenda hoy tu demostración personalizada en e s d s mexico punto com."
+          "voiceText": "<emphasis level=\"moderate\">i-es-di Control Suite</emphasis>: protección i-es-di confiable para tu producción.<break time=\"320ms\"/>Un defecto invisible controlado con soluciones medibles, visibles y auditables bajo la norma ANSI, i-es-di, ese veinte veinte.<break time=\"340ms\"/>Más innovación. Más soluciones. Más valor para ti.<break time=\"280ms\"/>Agenda hoy tu demostración personalizada en i-es-di-es mexico punto com."
         }
       ]
     }
