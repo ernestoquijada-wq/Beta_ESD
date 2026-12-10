@@ -22,6 +22,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const STORYBOARD_PATH = path.join(__dirname, 'config', 'storyboard.json');
+const VOICES_PATH = path.join(__dirname, 'config', 'voices.json');
 const TMP_DIR = path.join(__dirname, '.tmp');
 const AUDIO_CACHE_DIR = path.join(TMP_DIR, 'audio');
 const TIMELINE_DIR = path.join(TMP_DIR, 'timelines');
@@ -42,14 +43,19 @@ async function runFfmpeg(args, cwd) {
 
 async function main() {
   const storyboard = JSON.parse(fs.readFileSync(STORYBOARD_PATH, 'utf8'));
+  const voicesCatalog = fs.existsSync(VOICES_PATH)
+    ? JSON.parse(fs.readFileSync(VOICES_PATH, 'utf8'))
+    : null;
+  const activeVoiceId = process.env.DEMO_VOICE_ID || voicesCatalog?.defaultVoiceId;
+  const voiceConfig = (activeVoiceId && voicesCatalog?.voices?.[activeVoiceId]) || storyboard.voice;
 
-  console.log('\n🎙️  [1/3] Regenerando solo pistas de voz modificadas (pronunciación i-es-di)...');
+  console.log(`\n🎙️  [1/3] Regenerando solo pistas de voz modificadas (${voiceConfig.edgeVoice})...`);
   const sceneAudioMap = new Map();
   for (const ch of storyboard.chapters) {
     for (const sc of ch.scenes) {
       const meta = await generateSceneAudio({
         scene: sc,
-        voiceConfig: storyboard.voice,
+        voiceConfig,
         cacheDir: AUDIO_CACHE_DIR,
       });
       sceneAudioMap.set(sc.id, meta);

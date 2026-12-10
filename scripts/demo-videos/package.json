@@ -12,7 +12,8 @@
     "produce:cap3": "node run-demo-production.mjs --chapter=cap03",
     "produce:cap4": "node run-demo-production.mjs --chapter=cap04",
     "assemble": "node run-demo-production.mjs --assemble-only",
-    "remux:voice": "node remux-voice-only.mjs"
+    "remux:voice": "node remux-voice-only.mjs",
+    "verify": "node run-demo-production.mjs --chapter=all --dry-run"
   },
   "dependencies": {
     "edge-tts-universal": "^1.4.0",

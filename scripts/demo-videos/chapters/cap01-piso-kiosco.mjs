@@ -1,29 +1,28 @@
 /**
- * Capítulo 1 · Operación Guiada en Piso: 3 Escenarios Reales (Cumple, Por Vencer y Falla)
+ * Capítulo 1 · Operación Guiada en Piso (Cumple, Por Vencer, Falla) + Resolución CAPA con IA en 1 Clic
  * Protagonista: Ana Ruiz · Auditora e Inspectora de Piso (ElectroTech Manufactura)
  */
 import { buildChapterBannerHtml } from '../lib/assetsBuilder.mjs';
 
 export async function recordChapter01({ director, assets }) {
-  // Placa de entrada de capítulo
   await director.page.setContent(
     buildChapterBannerHtml({
-      chapterNum: 'CAPÍTULO 01 · OPERACIÓN EN PISO',
-      title: 'Flujo guiado en piso: Cumple, Por Vencer y Falla',
+      chapterNum: 'CAPÍTULO 01 · OPERACIÓN EN PISO Y CAPA IA',
+      title: 'Cumple, Por Vencer, Falla y resolución CAPA asistida por IA',
       roleTag: 'Ana Ruiz · Auditora e Inspectora de Piso',
       bullets: [
-        'Escenario 1: Validación en norma (Cumple)',
-        'Escenario 2: Alerta preventiva (Por Vencer)',
-        'Escenario 3: Falla con foto obligatoria y CAPA',
+        '3 estados reales en piso: Cumple, Por Vencer y Falla',
+        'Evidencia fotográfica obligatoria y disparo CAPA',
+        'Asistente CAPA con IA por capas y redacción en 1 clic',
       ],
     }),
     { waitUntil: 'load' }
   );
-  await director.markContentReady(260);
+  await director.markContentReady(550);
 
   // s01: Introducción y entrada al módulo Verificaciones y Auditorías
   await director.runScene('cap01_s01', async (d) => {
-    await d.page.waitForTimeout(1600);
+    await d.page.waitForTimeout(1500);
     await d.switchPersonaSession({
       email: 'carlos.mendoza@electrotech-ems.com',
       tenantId: 'TNT-ELECTRO-01',
@@ -68,7 +67,6 @@ export async function recordChapter01({ director, assets }) {
 
   // s05: Escenario 1 (CUMPLE) — Completar muñequera + visual y finalizar registro
   await director.runScene('cap01_s05', async (d) => {
-    // Paso 2: Muñequera (2.2 x 10^6 Ω)
     const inputs = d.page.locator('input[type="number"], input[inputmode="decimal"]');
     if ((await inputs.count()) >= 2) {
       await d.typeHuman(inputs.nth(0), '2.2', 70);
@@ -77,15 +75,12 @@ export async function recordChapter01({ director, assets }) {
     const nextBtn = d.page.getByRole('button', { name: /Siguiente Parámetro/i }).first();
     await d.safeClick(nextBtn, 500);
 
-    // Paso 3: Visual booleana (Cumple / Pasa)
     const passBtn = d.page.getByRole('button', { name: /Cumple \/ Pasa|Cumple/i }).first();
     await d.safeClick(passBtn, 450);
 
-    // Finalizar y Registrar Auditoría
     const finishBtn = d.page.getByRole('button', { name: /Finalizar y Registrar|Finalizar/i }).first();
     await d.safeClick(finishBtn, 900);
 
-    // Volver al escáner principal para ver actualización en el feed
     const backBtn = d.page.getByRole('button', { name: /Auditar otra estación|Nueva|Escanear otra|Volver/i }).first();
     await d.safeClick(backBtn, 600);
   });
@@ -100,9 +95,8 @@ export async function recordChapter01({ director, assets }) {
     await d.smoothScrollTop(400);
   });
 
-  // s07: Escenario 3 (FALLA) — Re-validar PIN tras cierre de seguridad, entrar a ESD-0003 y capturar +58 V
+  // s07: Escenario 3 (FALLA) — Re-validar PIN, entrar a ESD-0003 y capturar +58 V
   await director.runScene('cap01_s07', async (d) => {
-    // Si el Kiosco cerró sesión automáticamente tras concluir ESD-0001 (seguridad), re-validar PIN rápido
     const pinInput = d.page.locator('input[placeholder*="PIN"], input[type="password"]').first();
     if (await pinInput.count()) {
       await pinInput.fill('2468');
@@ -117,7 +111,6 @@ export async function recordChapter01({ director, assets }) {
     const quickModeBtn = d.page.getByRole('button', { name: /Verificación Rápida/i }).first();
     await d.safeClick(quickModeBtn, 550);
 
-    // Paso 1 de FRM-S2020-MENSUAL (PRG-01 Tapete): lectura rápida válida para llegar a PRG-04 Ionizador
     const sciInputs = d.page.locator('input[type="number"], input[inputmode="decimal"]');
     if ((await sciInputs.count()) >= 2) {
       await d.typeHuman(sciInputs.nth(0), '2.1', 45);
@@ -126,7 +119,6 @@ export async function recordChapter01({ director, assets }) {
       await d.safeClick(nextBtn, 450);
     }
 
-    // Paso 2 (PRG-04 Voltaje Residual Ionizador): capturar +58 V (FALLA)
     const voltInput = d.page.locator('input[type="number"], input[inputmode="decimal"]').first();
     await d.typeHuman(voltInput, '58', 85);
     const failBadge = d.page.locator('div, span').filter({ hasText: /FUERA DE TOLERANCIA|FALLA/i }).first();
@@ -147,11 +139,52 @@ export async function recordChapter01({ director, assets }) {
     await d.safeClick(finishBtn, 850);
   });
 
-  // s09: Mostrar Acción Correctiva (CAPA) disparada en el módulo Acciones Correctivas
+  // s09: Acciones Correctivas -> abrir TKT-101, revisar hallazgo y capas de decisión (Historial RCA + SOP/Norma)
   await director.runScene('cap01_s09', async (d) => {
-    await d.clickSidebar('Acciones Correctivas', 800);
-    const tktRow = d.page.locator('button, tr, div').filter({ hasText: /TKT-101|Ionizador de Banco/i }).first();
-    await d.safeClick(tktRow, 750);
-    await d.moveTo(1180, 480, 450);
+    await d.clickSidebar('Acciones Correctivas', 850);
+    // Clic directo sobre el <button> de la fila que contiene TKT-101 (CapaTicketsView.tsx L332)
+    const tktRowBtn = d.page.locator('button').filter({ hasText: /TKT-101/ }).first();
+    await d.assertVisible(tktRowBtn, 'Fila TKT-101 en Acciones Correctivas');
+    await d.clickLocator(tktRowBtn, 1050);
+
+    // Verificar que realmente se abrió la vista detallada CapaWorkItemView
+    const aiDraftBtn = d.page.getByRole('button', { name: /Redactar con IA/i }).first();
+    await d.assertVisible(aiDraftBtn, 'Botón Redactar con IA dentro de TKT-101');
+
+    // Resaltar Capa 1 (Correlación Histórica RCA) si existe y Capa 2 (SOP Interno / ANSI S20.20)
+    const rcaPanel = d.page.locator('div').filter({ hasText: /Correlación Histórica RCA/i }).last();
+    if (await rcaPanel.count()) {
+      await d.highlightLocator(rcaPanel, 1200);
+    }
+    const sopCard = d.page.locator('div').filter({ hasText: /N1 · SOP Interno|Norma Aplicable/i }).last();
+    await d.assertVisible(sopCard, 'Tarjeta de referencia normativa S20.20 / SOP en TKT-101');
+    await d.highlightLocator(sopCard, 1100);
+  });
+
+  // s10: Asistente de IA dentro de CAPA -> Redactar solución autónoma en 1 clic tras revisión humana
+  await director.runScene('cap01_s10', async (d) => {
+    await d.smoothScroll(260, 500);
+
+    // Clic real en Redactar con IA y confirmar que ambos textareas se rellenan con contenido técnico
+    const aiDraftBtn = d.page.getByRole('button', { name: /Redactar con IA/i }).first();
+    await d.assertVisible(aiDraftBtn, 'Botón Redactar con IA visible');
+    await d.clickLocator(aiDraftBtn, 1000);
+
+    const rcaTextarea = d.page.locator('textarea').nth(0);
+    const actionTextarea = d.page.locator('textarea').nth(1);
+    const rcaVal = await rcaTextarea.inputValue().catch(() => '');
+    const actVal = await actionTextarea.inputValue().catch(() => '');
+    if (rcaVal.trim().length < 15 || actVal.trim().length < 15) {
+      throw new Error(`[VERIFY FAIL] Redactar con IA no rellenó causa raíz (${rcaVal.length} chars) o acciones (${actVal.length} chars).`);
+    }
+    d.assertions.push({ label: 'Causa raíz y acciones autocompletadas por IA en 1 clic', ok: true });
+
+    await d.highlightLocator(rcaTextarea, 1050);
+    await d.highlightLocator(actionTextarea, 1050);
+
+    await d.smoothScrollTop(500);
+    const certifyBtn = d.page.getByRole('button', { name: /Certificar Cierre CAPA/i }).first();
+    await d.assertVisible(certifyBtn, 'Botón Certificar Cierre CAPA visible');
+    await d.highlightLocator(certifyBtn, 1200);
   });
 }

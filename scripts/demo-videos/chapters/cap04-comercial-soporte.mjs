@@ -18,7 +18,7 @@ export async function recordChapter04({ director }) {
     }),
     { waitUntil: 'load' }
   );
-  await director.markContentReady(260);
+  await director.markContentReady(550);
 
   // s01: Centro Corporativo -> Altas y Accesos (4 empresas reales consistentes)
   await director.runScene('cap04_s01', async (d) => {
@@ -47,14 +47,16 @@ export async function recordChapter04({ director }) {
     const radarTab = d.page.getByRole('button', { name: /Radar de Oportunidades IA/i }).first();
     await d.safeClick(radarTab, 600);
     const zeroPiiBadge = d.page.locator('span').filter({ hasText: /Privacidad Zero-PII verificada/i }).first();
-    await d.highlightLocator(zeroPiiBadge, 1000);
+    await d.assertVisible(zeroPiiBadge, 'Insignia Privacidad Zero-PII verificada');
+    await d.highlightLocator(zeroPiiBadge, 900);
   });
 
   // s03: Cotizar en 1 clic desde una señal real del Radar IA
   await director.runScene('cap04_s03', async (d) => {
     const quoteBtn = d.page.getByRole('button', { name: /Crear Cotización|Cotizar/i }).first();
-    await d.safeClick(quoteBtn, 1000);
-    await d.moveTo(1080, 440, 500);
+    await d.assertVisible(quoteBtn, 'Botón Crear Cotización en Radar IA');
+    await d.clickLocator(quoteBtn, 950);
+    await d.moveTo(1080, 440, 450);
   });
 
   // s04: Pedidos y Cotizaciones (chip Señal IA -> Cotización -> Soporte + Enviar a Soporte)
@@ -62,24 +64,35 @@ export async function recordChapter04({ director }) {
     await d.clickSidebar('Pedidos y Cotizaciones', 850);
     await d.smoothScroll(340, 600);
     const traceChip = d.page.locator('span').filter({ hasText: /Señal IA/i }).first();
+    await d.assertVisible(traceChip, 'Chip de trazabilidad Señal IA en Pedidos');
     await d.highlightLocator(traceChip, 850);
     const sendBtn = d.page.getByRole('button', { name: /Enviar a Soporte/i }).first();
-    await d.safeClick(sendBtn, 850);
+    await d.assertVisible(sendBtn, 'Botón Enviar a Soporte');
+    await d.clickLocator(sendBtn, 850);
   });
 
   // s05: Mesa de Soporte (SLA + Órdenes de Activación IA en 1 clic)
   await director.runScene('cap04_s05', async (d) => {
     await d.clickSidebar('Bandeja por Región', 850);
     const aiOrdersTab = d.page.getByRole('button', { name: /Órdenes de Activación|Activaciones IA/i }).first();
-    await d.safeClick(aiOrdersTab, 900);
-    const approveBtn = d.page.getByRole('button', { name: /Aprobar y Aplicar|Activar en 1 clic/i }).first();
-    await d.safeClick(approveBtn, 950);
-    await d.moveTo(960, 450, 500);
+    await d.assertVisible(aiOrdersTab, 'Pestaña Órdenes de Activación IA en Soporte');
+    await d.clickLocator(aiOrdersTab, 900);
+    const approveBtn = d.page.getByRole('button', { name: /Autorizar y Aplicar|Aplicar Activación|Aprobar y Aplicar/i }).first();
+    await d.assertVisible(approveBtn, 'Botón Autorizar / Aplicar Activación (1 clic) en Soporte');
+    await d.clickLocator(approveBtn, 950);
+    await d.moveTo(960, 450, 450);
   });
 
-  // s06: Cierre ejecutivo con CTA
+  // s06: Cierre ejecutivo con CTA (reseteando scroll a 0,0 y verificando 0 menciones a esdmexico/esdsmexico)
   await director.runScene('cap04_s06', async (d) => {
+    await d.page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
     await d.page.setContent(buildOutroSlideHtml(), { waitUntil: 'load' });
-    await d.page.waitForTimeout(800);
+    await d.page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+    const bodyText = await d.page.locator('body').innerText();
+    if (/esd[s]?mexico/i.test(bodyText)) {
+      throw new Error('[VERIFY FAIL] El cierre CTA todavía menciona esdmexico/esdsmexico.');
+    }
+    d.assertions.push({ label: 'Placa de cierre CTA limpia (0 menciones a esdmexico.com)', ok: true });
+    await d.page.waitForTimeout(500);
   });
 }

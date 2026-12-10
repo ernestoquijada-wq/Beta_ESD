@@ -28,6 +28,7 @@ const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
 
 const STORYBOARD_PATH = path.join(__dirname, 'config', 'storyboard.json');
+const VOICES_PATH = path.join(__dirname, 'config', 'voices.json');
 const ASSETS_DIR = path.join(__dirname, 'assets');
 const TMP_DIR = path.join(__dirname, '.tmp');
 const AUDIO_CACHE_DIR = path.join(TMP_DIR, 'audio');
@@ -48,11 +49,13 @@ function parseArgs() {
   const args = process.argv.slice(2);
   let chapter = 'all';
   let assembleOnly = false;
+  let dryRun = false;
   for (const a of args) {
     if (a.startsWith('--chapter=')) chapter = a.split('=')[1].trim();
     if (a === '--assemble-only') assembleOnly = true;
+    if (a === '--dry-run') dryRun = true;
   }
-  return { chapter, assembleOnly };
+  return { chapter, assembleOnly, dryRun };
 }
 
 async function waitForUrl(url, timeoutMs = 45000) {
@@ -122,8 +125,13 @@ function startLocalServers() {
 }
 
 async function main() {
-  const { chapter, assembleOnly } = parseArgs();
+  const { chapter, assembleOnly, dryRun } = parseArgs();
   const storyboard = JSON.parse(fs.readFileSync(STORYBOARD_PATH, 'utf8'));
+  const voicesCatalog = fs.existsSync(VOICES_PATH)
+    ? JSON.parse(fs.readFileSync(VOICES_PATH, 'utf8'))
+    : null;
+  const activeVoiceId = process.env.DEMO_VOICE_ID || voicesCatalog?.defaultVoiceId;
+  const voiceConfig = (activeVoiceId && voicesCatalog?.voices?.[activeVoiceId]) || storyboard.voice;
 
   fs.mkdirSync(AUDIO_CACHE_DIR, { recursive: true });
   fs.mkdirSync(RAW_VIDEO_DIR, { recursive: true });
@@ -139,19 +147,23 @@ async function main() {
     throw new Error(`Capítulo no encontrado: ${chapter}`);
   }
 
-  // 1) Pre-generar toda la locución neuronal (es-MX-JorgeNeural o ElevenLabs) y medir duraciones reales
-  console.log(`\n🎙️  [1/5] Generando voz en off (${storyboard.voice.edgeVoice}) para ${targetChapters.length} capítulo(s)...`);
+  // 1) Pre-generar toda la locución neuronal (omitida en --dry-run para verificación ultrarrápida)
   const sceneAudioMap = new Map();
-  for (const ch of targetChapters) {
-    for (const sc of ch.scenes) {
-      const audioMeta = await generateSceneAudio({
-        scene: sc,
-        voiceConfig: storyboard.voice,
-        cacheDir: AUDIO_CACHE_DIR,
-      });
-      sceneAudioMap.set(sc.id, audioMeta);
-      console.log(`   ✓ ${sc.id} (${(audioMeta.durationMs / 1000).toFixed(2)}s · ${audioMeta.provider})`);
+  if (!dryRun) {
+    console.log(`\n🎙️  [1/5] Generando voz en off (${voiceConfig.edgeVoice}) para ${targetChapters.length} capítulo(s)...`);
+    for (const ch of targetChapters) {
+      for (const sc of ch.scenes) {
+        const audioMeta = await generateSceneAudio({
+          scene: sc,
+          voiceConfig,
+          cacheDir: AUDIO_CACHE_DIR,
+        });
+        sceneAudioMap.set(sc.id, audioMeta);
+        console.log(`   ✓ ${sc.id} (${(audioMeta.durationMs / 1000).toFixed(2)}s · ${audioMeta.provider})`);
+      }
     }
+  } else {
+    console.log(`\n🧪 [DRY-RUN] Modo verificación de coreografía y aserciones UI (${targetChapters.length} capítulo(s), sin render .mp4)...`);
   }
 
   let chapterResults = [];
@@ -175,33 +187,62 @@ async function main() {
       const evidencePhotoPath = await ensureEvidencePhotoAsset(browser, ASSETS_DIR);
       const assets = { bulkExcelPath, evidencePhotoPath };
 
-      // 4) Grabar cada capítulo y ensamblar .mp4 + .srt + _subtitled.mp4
-      console.log('\n📹 [4/5] Grabando capítulos en 1920x1080 HD y sincronizando audio/subtítulos...');
+      // 4) Grabar o verificar cada capítulo en 1920x1080 HD
+      const dryRunShotsDir = path.join(TMP_DIR, 'dry-run');
+      if (dryRun) {
+        fs.rmSync(dryRunShotsDir, { recursive: true, force: true });
+        fs.mkdirSync(dryRunShotsDir, { recursive: true });
+      }
+      console.log(
+        dryRun
+          ? '\n🧪 [4/4] Ejecutando verificación real de clics, modales y capturas de control...'
+          : '\n📹 [4/5] Grabando capítulos en 1920x1080 HD y sincronizando audio/subtítulos...'
+      );
+      let totalAssertions = 0;
       for (const ch of targetChapters) {
         const handler = CHAPTER_HANDLERS[ch.id];
         if (!handler) throw new Error(`Falta handler para capítulo ${ch.id}`);
 
-        console.log(`\n   ▶ Grabando ${ch.slug} — ${ch.title}`);
+        console.log(`\n   ▶ ${dryRun ? 'Verificando' : 'Grabando'} ${ch.slug} — ${ch.title}`);
         const rawDir = path.join(RAW_VIDEO_DIR, ch.id);
-        fs.rmSync(rawDir, { recursive: true, force: true });
-        fs.mkdirSync(rawDir, { recursive: true });
+        if (!dryRun) {
+          fs.rmSync(rawDir, { recursive: true, force: true });
+          fs.mkdirSync(rawDir, { recursive: true });
+        }
 
         const context = await browser.newContext({
           viewport: { width: 1920, height: 1080 },
           deviceScaleFactor: 1,
           locale: 'es-MX',
-          recordVideo: {
-            dir: rawDir,
-            size: { width: 1920, height: 1080 },
-          },
+          ...(dryRun
+            ? {}
+            : {
+                recordVideo: {
+                  dir: rawDir,
+                  size: { width: 1920, height: 1080 },
+                },
+              }),
         });
         const page = await context.newPage();
         const startEpochMs = Date.now();
-        const director = new StageDirector({ page, sceneAudioMap, startEpochMs });
+        const director = new StageDirector({
+          page,
+          sceneAudioMap,
+          startEpochMs,
+          dryRun,
+          dryRunShotsDir,
+        });
 
         await handler({ director, assets, chapterMeta: ch });
-        await page.waitForTimeout(500);
+        totalAssertions += director.assertions.length;
 
+        if (dryRun) {
+          await context.close();
+          console.log(`   ✅ ${ch.slug} VERIFICADO (${director.assertions.length} aserciones en verde)`);
+          continue;
+        }
+
+        await page.waitForTimeout(500);
         const videoObj = page.video();
         await context.close();
         const rawWebmPath = await videoObj.path();
@@ -230,6 +271,13 @@ async function main() {
         console.log(
           `   ✓ ${ch.slug} listo (${(assembled.durationMs / 1000).toFixed(1)}s) → .mp4 + .srt + _subtitled.mp4`
         );
+      }
+      if (dryRun) {
+        console.log('\n====================================================================');
+        console.log(`✅ DRY-RUN 100% VERIFICADO (${targetChapters.length} capítulos · ${totalAssertions} aserciones UI en verde)`);
+        console.log(`   Capturas de control: ${dryRunShotsDir}`);
+        console.log('====================================================================\n');
+        return;
       }
     } finally {
       if (browser) await browser.close().catch(() => {});

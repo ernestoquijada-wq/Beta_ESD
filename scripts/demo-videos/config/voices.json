@@ -1,0 +1,35 @@
+{
+  "defaultVoiceId": "dalia-mx",
+  "voices": {
+    "dalia-mx": {
+      "label": "Dalia (México · Calidez Comercial Ejecutiva — Recomendada)",
+      "provider": "msedge",
+      "edgeVoice": "es-MX-DaliaNeural",
+      "rate": "-4%",
+      "pitch": "+0Hz",
+      "elevenLabsVoiceIdEnv": "ELEVENLABS_VOICE_ID",
+      "elevenLabsApiKeyEnv": "ELEVENLABS_API_KEY",
+      "elevenLabsModelId": "eleven_multilingual_v2"
+    },
+    "gonzalo-co": {
+      "label": "Gonzalo (Colombia · Masculina Ejecutiva Natural)",
+      "provider": "msedge",
+      "edgeVoice": "es-CO-GonzaloNeural",
+      "rate": "-4%",
+      "pitch": "+0Hz",
+      "elevenLabsVoiceIdEnv": "ELEVENLABS_VOICE_ID",
+      "elevenLabsApiKeyEnv": "ELEVENLABS_API_KEY",
+      "elevenLabsModelId": "eleven_multilingual_v2"
+    },
+    "jorge-mx": {
+      "label": "Jorge (México · Masculina Técnica Clásica)",
+      "provider": "msedge",
+      "edgeVoice": "es-MX-JorgeNeural",
+      "rate": "-4%",
+      "pitch": "+0Hz",
+      "elevenLabsVoiceIdEnv": "ELEVENLABS_VOICE_ID",
+      "elevenLabsApiKeyEnv": "ELEVENLABS_API_KEY",
+      "elevenLabsModelId": "eleven_multilingual_v2"
+    }
+  }
+}

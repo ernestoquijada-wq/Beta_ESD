@@ -1,9 +1,10 @@
 {
-  "project": "ESD Control Suite — Presentación Comercial Ejecutiva (v4.1 Storytelling + SSML + ESD&S LATAM + Zoom AgenteESD)",
-  "version": "4.1.0",
+  "project": "ESD Control Suite — Presentación Comercial Ejecutiva (v5.0 DaliaNeural + Coreografía Secuencial + CAPA IA + Spotlight AgenteESD)",
+  "version": "5.0.0",
   "voice": {
+    "voiceId": "dalia-mx",
     "provider": "msedge",
-    "edgeVoice": "es-MX-JorgeNeural",
+    "edgeVoice": "es-MX-DaliaNeural",
     "rate": "-4%",
     "pitch": "+0Hz",
     "elevenLabsVoiceIdEnv": "ELEVENLABS_VOICE_ID",
@@ -25,25 +26,25 @@
       "scenes": [
         {
           "id": "cap00_s01",
-          "subtitleText": "Un defecto invisible debe controlarse con soluciones medibles y visibles. Imagina una descarga electrostática de apenas 100 V en tu línea de ensamble: nadie la siente, pasa la prueba eléctrica de fábrica, pero viaja oculta hasta fallar en manos de tu cliente final.",
-          "voiceText": "<emphasis level=\"moderate\">Un defecto invisible debe controlarse con soluciones medibles y visibles.</emphasis><break time=\"360ms\"/>Imagina una descarga electrostática de apenas cien voltios en tu línea de ensamble: nadie la siente, pasa la prueba eléctrica de fábrica, pero viaja oculta hasta fallar en manos de tu cliente final."
+          "subtitleText": "Un defecto invisible debe controlarse con soluciones medibles y visibles. Imagina una descarga electrostática de apenas 100 V en tu línea de ensamble: nadie la siente, pasa la prueba eléctrica de fábrica, pero viaja oculta hasta detonar como falla latente en manos de tu cliente final.",
+          "voiceText": "<emphasis level=\"moderate\">Un defecto invisible debe controlarse con soluciones medibles y visibles.</emphasis><break time=\"360ms\"/>Imagina una descarga electrostática de apenas cien voltios en tu línea de ensamble: nadie la siente, pasa la prueba eléctrica de fábrica, pero viaja oculta hasta detonar como falla latente en manos de tu cliente final."
         },
         {
           "id": "cap00_s02",
-          "subtitleText": "Y ahora imagina recibir aviso de auditoría ANSI/ESD S20.20 en 72 horas. Con carpetas en papel, hojas de Excel rotas y equipos vencidos sin alertas, defender tus Áreas Protegidas ESD se vuelve una carrera contra el reloj que pone en riesgo contratos estratégicos.",
-          "voiceText": "Y ahora imagina recibir aviso de auditoría <emphasis level=\"moderate\">ANSI, i-es-di, ese veinte veinte</emphasis> en setenta y dos horas.<break time=\"340ms\"/>Con carpetas en papel, hojas de Excel rotas y equipos vencidos sin alertas, defender tus Áreas Protegidas E-P-A se vuelve una carrera contra el reloj que pone en riesgo contratos estratégicos."
+          "subtitleText": "Y ahora imagina recibir aviso de auditoría ANSI/ESD S20.20 en 72 horas. Con carpetas físicas sin firma, hojas de Excel rotas y equipos vencidos sin alertas, defender tus Áreas Protegidas ESD se vuelve una carrera contra el reloj que pone en riesgo contratos estratégicos.",
+          "voiceText": "Y ahora imagina recibir aviso de auditoría <emphasis level=\"moderate\">ANSI, i-es-di, ese veinte veinte</emphasis> en setenta y dos horas.<break time=\"340ms\"/>Con carpetas físicas sin firma, hojas de Excel rotas y equipos vencidos sin alertas, defender tus Áreas Protegidas E-P-A se vuelve una carrera contra el reloj que pone en riesgo contratos estratégicos."
         },
         {
           "id": "cap00_s03",
-          "subtitleText": "Y aquí es donde cambia la historia: a continuación te presentamos ESD Control Suite en acción, la plataforma en la nube que vuelve visible, medible y auditable cada punto de control de tu planta, en tiempo real.",
-          "voiceText": "Y aquí es donde cambia la historia.<break time=\"300ms\"/>A continuación te presentamos <emphasis level=\"moderate\">i-es-di Control Suite</emphasis> en acción: la plataforma en la nube que vuelve visible, medible y auditable cada punto de control de tu planta, en tiempo real."
+          "subtitleText": "Y aquí es donde cambia la historia: a continuación te presentamos ESD Control Suite en acción, la plataforma en la nube que apaga el caos en papel y vuelve visible, medible y auditable cada punto de control de tu planta, en tiempo real.",
+          "voiceText": "Y aquí es donde cambia la historia.<break time=\"300ms\"/>A continuación te presentamos <emphasis level=\"moderate\">i-es-di Control Suít</emphasis> en acción: la plataforma en la nube que apaga el caos en papel y vuelve visible, medible y auditáble cada punto de control de tu planta, en tiempo real."
         }
       ]
     },
     {
       "id": "cap01",
       "slug": "01-operacion-en-piso-kiosco",
-      "title": "Capítulo 1 · Verificación de Cumplimiento en Piso: Cumple, Por Vencer y Falla",
+      "title": "Capítulo 1 · Piso sin Papel (Cumple, Por Vencer, Falla) y Resolución CAPA con IA",
       "roleTag": "Ana Ruiz · Auditora e Inspectora de Piso",
       "scenes": [
         {
@@ -54,7 +55,7 @@
         {
           "id": "cap01_s02",
           "subtitleText": "Fíjate qué sencillo: escribe su número de empleado y su PIN secreto; sin necesitar correo corporativo, ESD Control Suite valida su identidad y despeja al instante toda la zona operativa.",
-          "voiceText": "Fíjate qué sencillo: escribe su número de empleado y su PIN secreto.<break time=\"240ms\"/>Sin necesitar correo corporativo, i-es-di Control Suite valida su identidad y despeja al instante toda la zona operativa."
+          "voiceText": "Fíjate qué sencillo: escribe su número de empleado y su PIN secreto.<break time=\"240ms\"/>Sin necesitar correo corporativo, i-es-di Control Suít valida su identidad y despeja al instante toda la zona operativa."
         },
         {
           "id": "cap01_s03",
@@ -84,19 +85,24 @@
         {
           "id": "cap01_s08",
           "subtitleText": "De inmediato, ESD Control Suite enciende la alerta en rojo, impide maquillar el dato, exige fotografía de evidencia desde piso y dispara automáticamente la acción correctiva.",
-          "voiceText": "De inmediato, i-es-di Control Suite enciende la alerta en rojo, impide maquillar el dato, exige fotografía de evidencia desde piso y dispara automáticamente la acción correctiva."
+          "voiceText": "De inmediato, i-es-di Control Suít enciende la alerta en rojo, impide maquillar el dato, exige fotografía de evidencia desde piso y dispara automáticamente la acción correctiva."
         },
         {
           "id": "cap01_s09",
-          "subtitleText": "Al instante, en Acciones Correctivas (CAPA), mantenimiento y calidad reciben el hallazgo con causa raíz, prioridad crítica y bloqueo de cierre hasta certificar la nueva lectura dentro de norma.",
-          "voiceText": "Al instante, en Acciones Correctivas, mantenimiento y calidad reciben el hallazgo con causa raíz, prioridad crítica y bloqueo de cierre hasta certificar la nueva lectura dentro de norma."
+          "subtitleText": "Al abrir el folio TKT-101 en Acciones Correctivas, el responsable revisa el hallazgo y cuenta con un asistente de IA por capas: Capa 1 consulta soluciones previas exitosas en activos similares de la planta, y Capa 2 vincula el SOP aprobado y la norma ANSI/ESD S20.20.",
+          "voiceText": "Al abrir el ticket ciento uno en Acciones Correctivas, el responsable revisa el hallazgo y cuenta con un asistente de Inteligencia Artificial por capas.<break time=\"280ms\"/>La Capa uno consulta soluciones previas exitosas en activos similares de tu propia planta, y la Capa dos vincula el procedimiento interno aprobado junto con la norma ANSI, i-es-di, ese veinte veinte."
+        },
+        {
+          "id": "cap01_s10",
+          "subtitleText": "Tras validar la lectura post-reparación en piso, un solo clic en Redactar con IA autocompleta el diagnóstico de causa raíz y las acciones correctivas auditables, dejando el folio listo para certificar su cierre verificado.",
+          "voiceText": "Tras validar la lectura post-reparación en piso, un solo clic en Redactar con IA autocompleta el diagnóstico de causa raíz y las acciones correctivas auditábles.<break time=\"260ms\"/>Así, el folio queda listo para certificar su cierre verificado con rigor normativo."
         }
       ]
     },
     {
       "id": "cap02",
       "slug": "02-calidad-agenteesd-historial-diff",
-      "title": "Capítulo 2 · Calidad, AgenteESD y Trazabilidad Forense con Historial Diff",
+      "title": "Capítulo 2 · Calidad, AgenteESD, Ciclo de Vida, Historial Diff y Exportación",
       "roleTag": "Javier Morales · Responsable de Calidad S20.20",
       "scenes": [
         {
@@ -106,18 +112,18 @@
         },
         {
           "id": "cap02_s02",
-          "subtitleText": "Desde Reportes e Inteligencia construye tableros ejecutivos, consulta registros filtrados y genera expedientes certificados de auditoría en minutos.",
-          "voiceText": "Desde Reportes e Inteligencia construye tableros ejecutivos, consulta registros filtrados y genera expedientes certificados de auditoría en minutos."
+          "subtitleText": "En Reportes e Inteligencia construye tableros ejecutivos y exporta análisis certificados en segundos en todos los formatos corporativos: PDF, Excel, PowerPoint, Word y directo a Google Sheets, Docs o Slides.",
+          "voiceText": "En Reportes e Inteligencia construye tableros ejecutivos y exporta análisis certificados en segundos en todos los formatos corporativos.<break time=\"260ms\"/>Descarga en P-D-F, Excel, Páuer Point y Word, o publica directamente en Hojas de Cálculo, Documentos y Presentaciones de Google."
         },
         {
           "id": "cap02_s03",
           "subtitleText": "Ahora conoce el doble poder de AgenteESD ⚡, el copiloto normativo y operativo de ESD Control Suite. Primero, observa cómo Javier le pregunta por datos vivos sobre las acciones correctivas abiertas hoy en planta.",
-          "voiceText": "Ahora conoce el doble poder de <emphasis level=\"moderate\">Agente i-es-di</emphasis>, el copiloto normativo y operativo de i-es-di Control Suite.<break time=\"280ms\"/>Primero, observa cómo Javier le pregunta por datos vivos sobre las acciones correctivas abiertas hoy en planta."
+          "voiceText": "Ahora conoce el doble poder de <emphasis level=\"moderate\">Agente i-es-di</emphasis>, el copiloto normativo y operativo de i-es-di Control Suít.<break time=\"280ms\"/>Primero, observa cómo Javier le pregunta por datos vivos sobre las acciones correctivas abiertas hoy en planta."
         },
         {
           "id": "cap02_s04",
-          "subtitleText": "Mira de cerca la respuesta: AgenteESD ⚡ consulta directamente los registros reales del sistema y entrega en segundos los folios activos, estaciones críticas y prioridades exactas de atención.",
-          "voiceText": "Mira de cerca la respuesta.<break time=\"260ms\"/>Agente i-es-di consulta directamente los registros reales del sistema y entrega en segundos los folios activos, estaciones críticas y prioridades exactas de atención."
+          "subtitleText": "Mira en primer plano la respuesta: AgenteESD ⚡ consulta directamente los registros reales del sistema y entrega en segundos los folios activos, estaciones críticas y prioridades exactas de atención.",
+          "voiceText": "Mira en primer plano la respuesta.<break time=\"260ms\"/>Agente i-es-di consulta directamente los registros reales del sistema y entrega en segundos los folios activos, estaciones críticas y prioridades exactas de atención."
         },
         {
           "id": "cap02_s05",
@@ -126,51 +132,51 @@
         },
         {
           "id": "cap02_s06",
-          "subtitleText": "Y ahora, la herramienta favorita en auditorías externas: el Historial Diff, la trazabilidad forense de cada activo y protocolo. Veamos el historial del ionizador SIMCO-03.",
-          "voiceText": "Y ahora, la herramienta favorita en auditorías externas: el Historial Diff, la trazabilidad forense de cada activo y protocolo.<break time=\"260ms\"/>Veamos el historial del ionizador SIMCO cero tres."
+          "subtitleText": "Ahora pasemos al Inventario de Activos para explorar la Hoja de Vida del ionizador ESD-0003. Aquí recorremos su línea de tiempo completa: alta inicial, auditorías, calibraciones, fallas CAPA y sello de historial íntegro.",
+          "voiceText": "Ahora pasemos al Inventario de Activos para explorar la Hoja de Vida del ionizador i-es-di cero cero cero tres.<break time=\"280ms\"/>Aquí recorremos con calma su línea de tiempo completa: alta inicial, auditorías, calibraciones, eventos CAPA y sello de historial íntegro."
         },
         {
           "id": "cap02_s07",
-          "subtitleText": "El Historial Diff compara automáticamente la revisión anterior contra la versión vigente: resalta exactamente qué parámetro, límite o frecuencia cambió, quién lo autorizó, la fecha y el motivo normativo, asegurando integridad total de datos.",
-          "voiceText": "El Historial Diff compara automáticamente la revisión anterior contra la versión vigente: resalta exactamente qué parámetro, límite o frecuencia cambió, quién lo autorizó, la fecha y el motivo normativo, asegurando integridad total de datos."
+          "subtitleText": "Al entrar a Comparar Cambios, el Historial Diff muestra Antes y Después de cada ajuste de tolerancia o frecuencia, quién lo autorizó y el motivo; además puedes exportar el expediente al instante en PDF, Excel, PowerPoint o Google Workspace.",
+          "voiceText": "Al entrar a Comparar Cambios, el Historial Dif muestra el Antes y Después de cada ajuste de tolerancia o frecuencia, quién lo autorizó y el motivo normativo.<break time=\"280ms\"/>Y desde el mismo expediente puedes exportar al instante en P-D-F certificado, Excel, Páuer Point o Hojas de Cálculo de Google."
         },
         {
           "id": "cap02_s08",
-          "subtitleText": "Y exactamente el mismo comparativo Diff Rev A → Rev B blinda tus Protocolos y Checklists: cada ajuste de tolerancia o calibración queda auditable y listo para exportar.",
-          "voiceText": "Y exactamente el mismo comparativo Diff, Revisión A contra Revisión B, blinda tus Protocolos y Checklists.<break time=\"240ms\"/>Cada ajuste de tolerancia o calibración queda auditable y listo para exportar."
+          "subtitleText": "Y con la misma trazabilidad, al pasar a Protocolos y Criterios abrimos el Historial Diff de cada Checklist y sus preguntas: toda modificación de límites o criterios de inspección queda auditable en Rev A contra Rev B.",
+          "voiceText": "Y con la misma trazabilidad, al pasar a Protocolos y Criterios abrimos el Historial Dif de cada lista de verificación y sus preguntas.<break time=\"260ms\"/>Toda modificación de límites o criterios de inspección queda auditáble en Revisión A contra Revisión B."
         }
       ]
     },
     {
       "id": "cap03",
       "slug": "03-configuracion-escalabilidad-excel-qr",
-      "title": "Capítulo 3 · Escalabilidad Multinivel, Excel Masivo y Etiquetas QR",
+      "title": "Capítulo 3 · Escalabilidad Multinivel, Excel Masivo, QR y Calendario",
       "roleTag": "Fernando Cruz · Operaciones y Administración de Planta",
       "scenes": [
         {
           "id": "cap03_s01",
-          "subtitleText": "Ahora bien, ¿cuánto toma escalar ESD Control Suite a toda tu operación? Con Fernando Cruz en Configuración Organizacional, observa cómo defines de 2 hasta 10 niveles de planta y turnos únicos por sede sin duplicados.",
-          "voiceText": "Ahora bien, ¿cuánto toma escalar i-es-di Control Suite a toda tu operación?<break time=\"280ms\"/>Con Fernando Cruz en Configuración Organizacional, observa cómo defines de dos hasta diez niveles de planta y turnos únicos por sede sin duplicados."
+          "subtitleText": "Ahora bien, ¿cuánto toma escalar ESD Control Suite a toda tu operación? Con Fernando Cruz en Configuración Organizacional defines primero tu árbol flexible de 2 a 10 niveles de planta y después los horarios de turno únicos por sede sin duplicados.",
+          "voiceText": "Ahora bien, ¿cuánto toma escalar i-es-di Control Suít a toda tu operación?<break time=\"280ms\"/>Con Fernando Cruz en Configuración Organizacional defines primero tu árbol flexible de dos a diez niveles de planta, y después los horarios de turno únicos por sede sin duplicados."
         },
         {
           "id": "cap03_s02",
           "subtitleText": "Para migrar tus artículos de control desde Excel, basta abrir Carga Masiva en Inventario de Activos y subir la plantilla de tu nueva línea SMT.",
-          "voiceText": "Para migrar tus artículos de control desde Excel, basta abrir Carga Masiva en Inventario de Activos y subir la plantilla de tu nueva línea S-M-T."
+          "voiceText": "Para migrar tus artículos de control desde Excel, basta abrir Carga Masiva en Inventario de Activos y subir la plantilla de tu nueva línea ese eme te."
         },
         {
           "id": "cap03_s03",
-          "subtitleText": "Mira la validación automática antes de guardar: 4 estaciones válidas, 0 errores y vinculación inmediata a los planes activos de verificación.",
-          "voiceText": "Mira la validación automática antes de guardar: cuatro estaciones válidas, cero errores y vinculación inmediata a los planes activos de verificación."
+          "subtitleText": "Mira la validación automática fila por fila antes de guardar: cuatro estaciones válidas, cero errores y vinculación inmediata a los planes activos de verificación.",
+          "voiceText": "Mira la validación automática fila por fila antes de guardar.<break time=\"240ms\"/>Cuatro estaciones válidas, cero errores y vinculación inmediata a los planes activos de verificación."
         },
         {
           "id": "cap03_s04",
-          "subtitleText": "Al confirmar, el estudio genera etiquetas con código QR y de barras listas para imprimir en lote e identificar cada estación y equipo calibrado en piso.",
-          "voiceText": "Al confirmar, el estudio genera etiquetas con código Q-R y de barras listas para imprimir en lote e identificar cada estación y equipo calibrado en piso."
+          "subtitleText": "Al confirmar la importación, el estudio genera al instante tus etiquetas QR y Code 128 listas para imprimir en lote o descargar en PDF e identificar cada estación en piso.",
+          "voiceText": "Al confirmar la importación, el estudio genera al instante tus etiquetas cú erre y código ciento veintiocho, listas para imprimir en lote o descargar en P-D-F e identificar cada estación en piso."
         },
         {
           "id": "cap03_s05",
-          "subtitleText": "Y en el Calendario de Programación Recurrente, Fernando deja automatizadas las rondas por turno y hora fija de corte para sostener el cumplimiento todos los días.",
-          "voiceText": "Y en el Calendario de Programación Recurrente, Fernando deja automatizadas las rondas por turno y hora fija de corte para sostener el cumplimiento todos los días."
+          "subtitleText": "Finalmente, al entrar a Protocolos y Criterios en Calendario y Programación, Fernando visualiza y automatiza las rondas recurrentes por turno y hora fija de corte para sostener el cumplimiento todos los días.",
+          "voiceText": "Finalmente, al entrar a Protocolos y Criterios en Calendario y Programación, Fernando visualiza y automatiza las rondas recurrentes por turno y hora fija de corte para sostener el cumplimiento todos los días."
         }
       ]
     },
@@ -207,8 +213,8 @@
         },
         {
           "id": "cap04_s06",
-          "subtitleText": "ESD Control Suite: protección ESD confiable para tu producción. Un defecto invisible controlado con soluciones medibles, visibles y auditables bajo ANSI/ESD S20.20. Más innovación. Más soluciones. Más valor para ti. Agenda hoy tu demo en www.esdsmexico.com.",
-          "voiceText": "<emphasis level=\"moderate\">i-es-di Control Suite</emphasis>: protección i-es-di confiable para tu producción.<break time=\"320ms\"/>Un defecto invisible controlado con soluciones medibles, visibles y auditables bajo la norma ANSI, i-es-di, ese veinte veinte.<break time=\"340ms\"/>Más innovación. Más soluciones. Más valor para ti.<break time=\"280ms\"/>Agenda hoy tu demostración personalizada en i-es-di-es mexico punto com."
+          "subtitleText": "ESD Control Suite: protección ESD confiable para tu producción. Un defecto invisible controlado con soluciones medibles, visibles y auditables bajo ANSI/ESD S20.20. Más innovación. Más soluciones. Más valor para ti. Agenda hoy tu demostración personalizada.",
+          "voiceText": "<emphasis level=\"moderate\">i-es-di Control Suít</emphasis>: protección i-es-di confiable para tu producción.<break time=\"320ms\"/>Un defecto invisible controlado con soluciones medibles, visibles y auditábles bajo la norma ANSI, i-es-di, ese veinte veinte.<break time=\"340ms\"/>Más innovación. Más soluciones. Más valor para ti.<break time=\"280ms\"/>Agenda hoy tu demostración personalizada y protege tu planta desde el primer turno."
         }
       ]
     }

@@ -43,13 +43,40 @@ export async function launchDemoBrowser() {
 }
 
 export class StageDirector {
-  constructor({ page, sceneAudioMap, startEpochMs }) {
+  constructor({ page, sceneAudioMap, startEpochMs, dryRun = false, dryRunShotsDir = null }) {
     this.page = page;
     this.sceneAudioMap = sceneAudioMap;
     this.startEpochMs = startEpochMs;
+    this.dryRun = Boolean(dryRun);
+    this.dryRunShotsDir = dryRunShotsDir;
     this.trimStartMs = 0;
     this.timeline = [];
+    this.assertions = [];
     this.cursorPos = { x: 960, y: 540 };
+  }
+
+  async assertVisible(locator, label, timeoutMs = 6000) {
+    const target = locator.first();
+    try {
+      await target.waitFor({ state: 'visible', timeout: timeoutMs });
+      this.assertions.push({ label, ok: true });
+      return true;
+    } catch (err) {
+      this.assertions.push({ label, ok: false, error: err?.message || String(err) });
+      throw new Error(`[VERIFY FAIL] Se esperaba visible "${label}" pero no apareció en ${timeoutMs}ms.`);
+    }
+  }
+
+  async assertHidden(locator, label, timeoutMs = 4000) {
+    const target = locator.first();
+    try {
+      await target.waitFor({ state: 'hidden', timeout: timeoutMs });
+      this.assertions.push({ label, ok: true });
+      return true;
+    } catch (err) {
+      this.assertions.push({ label, ok: false, error: err?.message || String(err) });
+      throw new Error(`[VERIFY FAIL] Se esperaba oculto/cerrado "${label}" pero sigue visible.`);
+    }
   }
 
   /**
@@ -177,9 +204,105 @@ export class StageDirector {
   }
 
   /**
-   * Zoom cinematográfico suave enfocado sobre un panel o bloque (ej. respuestas de AgenteESD ⚡)
-   * usando transform-origin calculado sobre el viewport 1920x1080.
+   * Encuadre exclusivo tipo estudio sobre el panel de AgenteESD ⚡:
+   * atenúa el tablero de fondo con desenfoque oscuro limpio y centra únicamente
+   * la tarjeta de AgenteESD ⚡ a escala nítida (sin gráficas cortadas a los lados).
    */
+  async spotlightAgentPanel(locator, { scale = 1.38, durationMs = 650 } = {}) {
+    try {
+      const target = locator.first();
+      if ((await target.count()) === 0) return false;
+      const handle = await target.elementHandle();
+      if (!handle) return false;
+
+      await this.page.evaluate(
+        ({ el, sc, dur }) => {
+          let backdrop = document.getElementById('esd-agent-spotlight-backdrop');
+          if (!backdrop) {
+            backdrop = document.createElement('div');
+            backdrop.id = 'esd-agent-spotlight-backdrop';
+            backdrop.style.cssText = [
+              'position: fixed',
+              'inset: 0',
+              'background: rgba(5, 16, 36, 0.86)',
+              'z-index: 99980',
+              'opacity: 0',
+              `transition: opacity ${dur}ms cubic-bezier(.22,1,.36,1)`,
+              'pointer-events: none',
+            ].join(';');
+            document.body.appendChild(backdrop);
+          }
+
+          if (!el.dataset.esdOrigStyle) {
+            el.dataset.esdOrigStyle = el.getAttribute('style') || '';
+          }
+          // Elevar cualquier contenedor padre con stacking context (ej. div.fixed.z-40) por encima del backdrop (99980)
+          const wrapper = el.parentElement;
+          if (wrapper && wrapper !== document.body) {
+            if (wrapper.dataset.esdOrigZ === undefined) {
+              wrapper.dataset.esdOrigZ = wrapper.style.zIndex || '';
+            }
+            wrapper.dataset.esdSpotlightWrapper = '1';
+            wrapper.style.zIndex = '99990';
+          }
+          el.dataset.esdSpotlightActive = '1';
+          el.style.transition = `all ${dur}ms cubic-bezier(.22,1,.36,1)`;
+          el.style.position = 'fixed';
+          el.style.left = '50%';
+          el.style.top = '50%';
+          el.style.right = 'auto';
+          el.style.bottom = 'auto';
+          el.style.width = '560px';
+          el.style.maxHeight = '700px';
+          el.style.zIndex = '99992';
+          el.style.transformOrigin = 'center center';
+          el.style.transform = `translate(-50%, -50%) scale(${sc})`;
+          el.style.boxShadow = '0 36px 96px rgba(0, 147, 233, 0.42), 0 0 0 2px rgba(56, 189, 248, 0.65)';
+
+          requestAnimationFrame(() => {
+            if (backdrop) backdrop.style.opacity = '1';
+          });
+        },
+        { el: handle, sc: scale, dur: durationMs }
+      );
+      await this.page.waitForTimeout(durationMs + 100);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async releaseSpotlightAgentPanel(durationMs = 550) {
+    await this.page
+      .evaluate((dur) => {
+        const backdrop = document.getElementById('esd-agent-spotlight-backdrop');
+        if (backdrop) {
+          backdrop.style.opacity = '0';
+          setTimeout(() => backdrop.remove(), dur + 60);
+        }
+        const wrapper = document.querySelector('[data-esd-spotlight-wrapper="1"]');
+        const el = document.querySelector('[data-esd-spotlight-active="1"]');
+        if (el) {
+          el.style.transition = `all ${dur}ms cubic-bezier(.22,1,.36,1)`;
+          el.style.transform = 'none';
+          const orig = el.dataset.esdOrigStyle || '';
+          setTimeout(() => {
+            if (orig) el.setAttribute('style', orig);
+            else el.removeAttribute('style');
+            delete el.dataset.esdSpotlightActive;
+            delete el.dataset.esdOrigStyle;
+            if (wrapper) {
+              wrapper.style.zIndex = wrapper.dataset.esdOrigZ || '';
+              delete wrapper.dataset.esdSpotlightWrapper;
+              delete wrapper.dataset.esdOrigZ;
+            }
+          }, dur + 40);
+        }
+      }, durationMs)
+      .catch(() => {});
+    await this.page.waitForTimeout(durationMs + 90);
+  }
+
   async zoomToLocator(locator, { scale = 1.52, durationMs = 700, holdMs = 0 } = {}) {
     try {
       const target = locator.first();
@@ -331,13 +454,25 @@ export class StageDirector {
    */
   async runScene(sceneId, actionFn) {
     const audio = this.sceneAudioMap.get(sceneId);
-    if (!audio) throw new Error(`No existe audio pre-generado para escena ${sceneId}`);
+    if (!audio && !this.dryRun) {
+      throw new Error(`No existe audio pre-generado para escena ${sceneId}`);
+    }
 
+    const plannedDurMs = audio ? audio.durationMs : 4500;
     const startMs = Math.max(0, this.nowOffsetMs() - this.trimStartMs);
-    const targetEndMs = this.nowOffsetMs() + audio.durationMs + 260;
+    const targetEndMs = this.nowOffsetMs() + plannedDurMs + 260;
 
     if (typeof actionFn === 'function') {
-      await actionFn(this, audio.durationMs);
+      await actionFn(this, this.dryRun ? Math.min(2600, plannedDurMs) : plannedDurMs);
+    }
+
+    if (this.dryRun) {
+      if (this.dryRunShotsDir) {
+        fs.mkdirSync(this.dryRunShotsDir, { recursive: true });
+        await this.page.screenshot({ path: `${this.dryRunShotsDir}/${sceneId}.png` });
+      }
+      console.log(`      ✓ [DRY-RUN] ${sceneId} verificado`);
+      return;
     }
 
     const remainingMs = targetEndMs - this.nowOffsetMs();

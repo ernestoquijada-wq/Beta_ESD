@@ -47,12 +47,12 @@ export async function assembleChapterVideo({
   const srtContent = buildSrtFromTimeline(timeline);
   fs.writeFileSync(srtFile, srtContent, 'utf8');
 
-  // Recortar exactamente el pre-roll inicial de about:blank (cero pantalla blanca)
-  const trimSec = Math.max(0, trimStartMs / 1000);
+  // Recortar con margen de seguridad (+120ms) el pre-roll inicial de about:blank -> cero flash blanco
+  const trimSec = Math.max(0, (trimStartMs + 120) / 1000);
   const lastEndMs = timeline.length > 0 ? timeline[timeline.length - 1].sceneEndMs : 3000;
   const rawDurMs = await probeDurationMs(rawWebmPath).catch(() => lastEndMs + trimStartMs + 500);
-  const effectiveDurMs = Math.max(1500, Math.min(rawDurMs - trimStartMs, lastEndMs + 500));
-  const fadeOutStartSec = Math.max(0.5, (effectiveDurMs - 380) / 1000).toFixed(3);
+  const effectiveDurMs = Math.max(1500, Math.min(rawDurMs - trimStartMs - 120, lastEndMs + 500));
+  const fadeOutStartSec = Math.max(0.5, (effectiveDurMs - 400) / 1000).toFixed(3);
 
   // 2) Construir pista de audio sincronizada con adelay por cada micro-escena
   const args = ['-y'];
@@ -81,9 +81,9 @@ export async function assembleChapterVideo({
     );
   }
 
-  // Video 1920x1080 30fps con fade-in y fade-out suaves
+  // Video 1920x1080 30fps con fade-in oscuro suave (0.4s) y fade-out limpio (sin flash blanco)
   filterParts.push(
-    `[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=${fadeOutStartSec}:d=0.35[vout]`
+    `[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p,fade=t=in:st=0:d=0.40:color=0x030916,fade=t=out:st=${fadeOutStartSec}:d=0.40:color=0x030916[vout]`
   );
 
   args.push(

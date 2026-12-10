@@ -4,28 +4,22 @@ import { fileURLToPath } from 'node:url';
 import { generateSceneAudio } from './lib/ttsGenerator.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const sb = JSON.parse(fs.readFileSync(path.join(__dirname, 'config', 'storyboard.json'), 'utf8'));
+const voicesCatalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'config', 'voices.json'), 'utf8'));
+const activeVoice = voicesCatalog.voices[process.env.DEMO_VOICE_ID || voicesCatalog.defaultVoiceId];
 
-const sampleScene = {
-  id: 'prueba_pronunciacion_10s',
-  subtitleText:
-    'Y aquí es donde cambia la historia: te presentamos ESD Control Suite en acción, diseñado para tu norma ANSI/ESD S20.20.',
+const sc = {
+  id: 'chk_dalia_words_v51',
+  subtitleText: 'Verificación de palabras clave v5.1',
   voiceText:
-    'Y aquí es donde cambia la historia.<break time="300ms"/>A continuación te presentamos <emphasis level="moderate">i-es-di Control Suite</emphasis> en acción, diseñado para tu norma ANSI, i-es-di, ese veinte veinte.',
+    'Primer escenario: Cumple Norma en i-es-di Control Suít bajo ANSI, i-es-di, ese veinte veinte.<break time="240ms"/>Al abrir el ticket ciento uno, genera etiquetas cú erre y código ciento veintiocho en tu línea ese eme te.<break time="240ms"/>Exporta en P-D-F, Excel, Páuer Point, Word y Hojas de Cálculo o Presentaciones de Google, totalmente auditáble en el Historial Dif.',
 };
 
 const res = await generateSceneAudio({
-  scene: sampleScene,
-  voiceConfig: sb.voice,
+  scene: sc,
+  voiceConfig: activeVoice,
   cacheDir: path.join(__dirname, '.tmp', 'audio'),
 });
-
-const outDir = path.join(__dirname, 'output');
-fs.mkdirSync(outDir, { recursive: true });
-const outFile = path.join(outDir, 'prueba_pronunciacion_10s.mp3');
+const outFile = path.join(__dirname, 'output', 'prueba_pronunciacion_10s.mp3');
+fs.mkdirSync(path.dirname(outFile), { recursive: true });
 fs.copyFileSync(res.audioPath, outFile);
-
-console.log(`TEST_10S_OK durSec=${(res.durationMs / 1000).toFixed(2)}s provider=${res.provider}`);
-console.log(`SUBTITLE: ${res.subtitleText}`);
-console.log(`SSML: ${res.ssml}`);
-console.log(`FILE: ${outFile}`);
+console.log(`WORDS_CHECK_OK dur=${(res.durationMs / 1000).toFixed(2)}s -> ${outFile}`);
