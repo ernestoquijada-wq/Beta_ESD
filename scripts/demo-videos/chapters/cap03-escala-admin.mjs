@@ -5,7 +5,13 @@
 import { buildChapterBannerHtml } from '../lib/assetsBuilder.mjs';
 
 export async function recordChapter03({ director, assets }) {
-  await director.page.setContent(
+  // Pre-cargar Configuración Organizacional antes de mostrar el overlay de título -> 0 flash blanco
+  await director.switchPersonaSession({
+    email: 'carlos.mendoza@electrotech-ems.com',
+    tenantId: 'TNT-ELECTRO-01',
+  });
+  await director.clickSidebar('Configuración Organizacional', 550);
+  await director.showChapterBannerOverlay(
     buildChapterBannerHtml({
       chapterNum: 'CAPÍTULO 03 · ESCALABILIDAD Y OPERACIONES',
       title: 'Estructura multinivel, Excel masivo, QR y rondas recurrentes',
@@ -15,19 +21,14 @@ export async function recordChapter03({ director, assets }) {
         'Carga masiva Excel con validación fila por fila',
         'Etiquetas QR / Code 128 en lote y calendario con hora de corte',
       ],
-    }),
-    { waitUntil: 'load' }
+    })
   );
   await director.markContentReady(550);
 
-  // s01: Configuración Organizacional -> 1. Estructura (2 a 10 niveles) y clic explícito en 2. Horarios de Turno
+  // s01: Transición oscura suave (0.4s) a 1. Estructura (2 a 10 niveles) y luego clic explícito en 2. Horarios de Turno
   await director.runScene('cap03_s01', async (d, durMs) => {
-    await d.page.waitForTimeout(d.dryRun ? 300 : 1400);
-    await d.switchPersonaSession({
-      email: 'carlos.mendoza@electrotech-ems.com',
-      tenantId: 'TNT-ELECTRO-01',
-    });
-    await d.clickSidebar('Configuración Organizacional', 800);
+    await d.page.waitForTimeout(d.dryRun ? 300 : 1900);
+    await d.dismissChapterBannerOverlay(400);
 
     const structureTab = d.page.locator('button[role="tab"], button').filter({ hasText: /1\. Estructura y Ubicaciones/i }).first();
     await d.assertVisible(structureTab, 'Pestaña 1. Estructura y Ubicaciones');

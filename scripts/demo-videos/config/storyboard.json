@@ -60,12 +60,12 @@
         {
           "id": "cap01_s03",
           "subtitleText": "Veamos primero el escenario ideal en norma. Ana escribe el folio de la estación ESD-0001 y elige Auditoría Completa.",
-          "voiceText": "Veamos primero el escenario ideal en norma.<break time=\"260ms\"/>Ana escribe el folio de la estación i-es-di cero cero cero uno y elige Auditoría Completa."
+          "voiceText": "Veamos el primer escenario ideal en norma.<break time=\"260ms\"/>Ana escribe el folio de la estación i-es-di cero cero cero uno y elige Auditoría Completa."
         },
         {
           "id": "cap01_s04",
           "subtitleText": "Observa cómo en segundos captura la resistencia a tierra Rtg del tapete en 1.4 × 10⁷ Ω, y el motor ANSI/ESD S20.20 valida al instante en verde Cumple Norma.",
-          "voiceText": "Observa cómo en segundos captura la resistencia a tierra R-T-G del tapete en uno punto cuatro por diez a la siete ohms.<break time=\"240ms\"/>Al instante, el motor ANSI, i-es-di, ese veinte veinte valida en verde: Cumple Norma."
+          "voiceText": "Observa cómo en segundos captura la resistencia a tierra erre te ge del tapete en uno punto cuatro por diez a la siete ohms.<break time=\"240ms\"/>Al instante, el motor ANSI, i-es-di, ese veinte veinte valida en verde: cumple norma."
         },
         {
           "id": "cap01_s05",
@@ -108,7 +108,7 @@
         {
           "id": "cap02_s01",
           "subtitleText": "Mientras eso ocurre en piso, pasemos al escritorio de Calidad. En el Centro de Control, Javier Morales visualiza en vivo el cumplimiento de cada Área Protegida EPA, las tendencias de Rtg y Rpp y el mapa interactivo de planta.",
-          "voiceText": "Mientras eso ocurre en piso, pasemos al escritorio de Calidad.<break time=\"260ms\"/>En el Centro de Control, Javier Morales visualiza en vivo el cumplimiento de cada Área Protegida E-P-A, las tendencias de resistencia R-T-G y R-P-P, y el mapa interactivo de planta."
+          "voiceText": "Mientras eso ocurre en piso, pasemos al escritorio de Calidad.<break time=\"260ms\"/>En el Centro de Control, Javier Morales visualiza en vivo el cumplimiento de cada Área Protegida E-P-A, las tendencias de resistencia erre te ge y erre pe pe, y el mapa interactivo de planta."
         },
         {
           "id": "cap02_s02",

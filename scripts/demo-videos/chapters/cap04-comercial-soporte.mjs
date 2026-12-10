@@ -5,7 +5,20 @@
 import { buildChapterBannerHtml, buildOutroSlideHtml } from '../lib/assetsBuilder.mjs';
 
 export async function recordChapter04({ director }) {
-  await director.page.setContent(
+  // Pre-cargar Centro Corporativo -> Altas y Accesos antes del overlay de título -> 0 flash blanco
+  await director.switchPersonaSession({
+    email: 'ernesto.quijada@electrotech-ems.com',
+    tenantId: 'TNT-ELECTRO-01',
+  });
+  const altasVisible = await director.page.locator('aside button').filter({ hasText: 'Altas y Accesos' }).count();
+  if (altasVisible === 0) {
+    const switcherBtn = director.page.locator('aside button').filter({ hasText: /Planta|Centro Corporativo/i }).first();
+    await director.safeClick(switcherBtn, 450);
+    const corpOption = director.page.locator('aside button').filter({ hasText: /Centro Corporativo SaaS/i }).first();
+    await director.safeClick(corpOption, 800);
+  }
+  await director.clickSidebar('Altas y Accesos', 550);
+  await director.showChapterBannerOverlay(
     buildChapterBannerHtml({
       chapterNum: 'CAPÍTULO 04 · COMERCIAL, RADAR IA Y SOPORTE',
       title: 'Trazabilidad comercial, señales Zero-PII y soporte en 1 clic',
@@ -15,28 +28,14 @@ export async function recordChapter04({ director }) {
         'Radar de Oportunidades IA con privacidad Zero-PII',
         'Pedidos trazables y activación en 1 clic en Soporte',
       ],
-    }),
-    { waitUntil: 'load' }
+    })
   );
   await director.markContentReady(550);
 
-  // s01: Centro Corporativo -> Altas y Accesos (4 empresas reales consistentes)
+  // s01: Transición oscura suave (0.4s) a Altas y Accesos ya cargado
   await director.runScene('cap04_s01', async (d) => {
-    await d.page.waitForTimeout(1600);
-    await d.switchPersonaSession({
-      email: 'ernesto.quijada@electrotech-ems.com',
-      tenantId: 'TNT-ELECTRO-01',
-    });
-
-    const altasVisible = await d.page.locator('aside button').filter({ hasText: 'Altas y Accesos' }).count();
-    if (altasVisible === 0) {
-      const switcherBtn = d.page.locator('aside button').filter({ hasText: /Planta|Centro Corporativo/i }).first();
-      await d.safeClick(switcherBtn, 450);
-      const corpOption = d.page.locator('aside button').filter({ hasText: /Centro Corporativo SaaS/i }).first();
-      await d.safeClick(corpOption, 800);
-    }
-
-    await d.clickSidebar('Altas y Accesos', 800);
+    await d.page.waitForTimeout(d.dryRun ? 300 : 1900);
+    await d.dismissChapterBannerOverlay(400);
     await d.smoothScroll(220, 650);
     await d.smoothScrollTop(450);
   });
@@ -83,16 +82,14 @@ export async function recordChapter04({ director }) {
     await d.moveTo(960, 450, 450);
   });
 
-  // s06: Cierre ejecutivo con CTA (reseteando scroll a 0,0 y verificando 0 menciones a esdmexico/esdsmexico)
+  // s06: Cierre ejecutivo con CTA (fade-in suave en overlay iframe 1920x1080 -> cero flash y cero esdmexico)
   await director.runScene('cap04_s06', async (d) => {
-    await d.page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
-    await d.page.setContent(buildOutroSlideHtml(), { waitUntil: 'load' });
-    await d.page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
-    const bodyText = await d.page.locator('body').innerText();
-    if (/esd[s]?mexico/i.test(bodyText)) {
+    const outroHtml = buildOutroSlideHtml();
+    if (/esd[s]?mexico/i.test(outroHtml)) {
       throw new Error('[VERIFY FAIL] El cierre CTA todavía menciona esdmexico/esdsmexico.');
     }
-    d.assertions.push({ label: 'Placa de cierre CTA limpia (0 menciones a esdmexico.com)', ok: true });
-    await d.page.waitForTimeout(500);
+    await d.showChapterBannerOverlay(outroHtml, { fadeInMs: 450 });
+    d.assertions.push({ label: 'Placa de cierre CTA limpia y centrada (0 menciones a esdmexico.com)', ok: true });
+    await d.page.waitForTimeout(400);
   });
 }

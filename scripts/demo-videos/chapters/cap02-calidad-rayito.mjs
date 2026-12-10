@@ -5,7 +5,13 @@
 import { buildChapterBannerHtml } from '../lib/assetsBuilder.mjs';
 
 export async function recordChapter02({ director }) {
-  await director.page.setContent(
+  // Pre-cargar Centro de Control antes de mostrar el overlay de título -> 0 flash blanco
+  await director.switchPersonaSession({
+    email: 'carlos.mendoza@electrotech-ems.com',
+    tenantId: 'TNT-ELECTRO-01',
+  });
+  await director.clickSidebar('Centro de Control', 550);
+  await director.showChapterBannerOverlay(
     buildChapterBannerHtml({
       chapterNum: 'CAPÍTULO 02 · CALIDAD E INTELIGENCIA',
       title: 'AgenteESD ⚡, Ciclo de Vida, Diff Dual y Exportación Multiformato',
@@ -15,19 +21,14 @@ export async function recordChapter02({ director }) {
         'Ciclo de vida e Historial Diff en Activos y Checklists',
         'Exportación certificada: PDF, Excel, PowerPoint y Google Workspace',
       ],
-    }),
-    { waitUntil: 'load' }
+    })
   );
   await director.markContentReady(550);
 
-  // s01: Centro de Control (indicadores, tendencias y mapa interactivo)
+  // s01: Transición oscura suave (0.4s) al Centro de Control ya cargado
   await director.runScene('cap02_s01', async (d) => {
-    await d.page.waitForTimeout(1500);
-    await d.switchPersonaSession({
-      email: 'carlos.mendoza@electrotech-ems.com',
-      tenantId: 'TNT-ELECTRO-01',
-    });
-    await d.clickSidebar('Centro de Control', 750);
+    await d.page.waitForTimeout(d.dryRun ? 300 : 2000);
+    await d.dismissChapterBannerOverlay(400);
     await d.smoothScroll(360, 800);
     await d.smoothScrollTop(550);
   });

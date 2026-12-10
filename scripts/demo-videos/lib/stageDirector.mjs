@@ -88,6 +88,59 @@ export class StageDirector {
     this.trimStartMs = this.nowOffsetMs();
   }
 
+  /**
+   * Monta la placa de título de capítulo como overlay iframe 1920x1080 (z-index máximo)
+   * sobre la app React ya cargada y autenticada, eliminando por completo el flash blanco
+   * al pasar del slide de título al tablero real (00:02 - 00:04).
+   */
+  async showChapterBannerOverlay(bannerHtml, { fadeInMs = 0 } = {}) {
+    await this.page.evaluate(
+      ({ html, fade }) => {
+        const existing = document.getElementById('esd-chapter-banner-overlay');
+        if (existing) existing.remove();
+        const iframe = document.createElement('iframe');
+        iframe.id = 'esd-chapter-banner-overlay';
+        iframe.setAttribute('aria-hidden', 'true');
+        iframe.style.cssText = [
+          'position: fixed',
+          'inset: 0',
+          'width: 1920px',
+          'height: 1080px',
+          'border: 0',
+          'margin: 0',
+          'padding: 0',
+          'background: #071730',
+          'z-index: 2147483640',
+          `opacity: ${fade > 0 ? '0' : '1'}`,
+          `transition: opacity ${fade > 0 ? fade : 400}ms cubic-bezier(.22,1,.36,1)`,
+          'pointer-events: none',
+        ].join(';');
+        iframe.srcdoc = html;
+        document.body.appendChild(iframe);
+        if (fade > 0) {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              iframe.style.opacity = '1';
+            });
+          });
+        }
+      },
+      { html: bannerHtml, fade: fadeInMs }
+    );
+    await this.page.waitForTimeout(Math.max(350, fadeInMs + 100));
+  }
+
+  async dismissChapterBannerOverlay(fadeMs = 400) {
+    await this.page.evaluate((ms) => {
+      const el = document.getElementById('esd-chapter-banner-overlay');
+      if (!el) return;
+      el.style.transition = `opacity ${ms}ms cubic-bezier(.22,1,.36,1)`;
+      el.style.opacity = '0';
+      setTimeout(() => el.remove(), ms + 80);
+    }, fadeMs);
+    await this.page.waitForTimeout(fadeMs + 90);
+  }
+
   nowOffsetMs() {
     return Math.max(0, Date.now() - this.startEpochMs);
   }

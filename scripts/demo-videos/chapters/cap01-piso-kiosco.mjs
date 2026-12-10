@@ -5,7 +5,13 @@
 import { buildChapterBannerHtml } from '../lib/assetsBuilder.mjs';
 
 export async function recordChapter01({ director, assets }) {
-  await director.page.setContent(
+  // Pre-cargar y autenticar la app en el módulo inicial ANTES de markContentReady -> 0 flash blanco (00:02 - 00:04)
+  await director.switchPersonaSession({
+    email: 'carlos.mendoza@electrotech-ems.com',
+    tenantId: 'TNT-ELECTRO-01',
+  });
+  await director.clickSidebar('Verificaciones y Auditorías', 500);
+  await director.showChapterBannerOverlay(
     buildChapterBannerHtml({
       chapterNum: 'CAPÍTULO 01 · OPERACIÓN EN PISO Y CAPA IA',
       title: 'Cumple, Por Vencer, Falla y resolución CAPA asistida por IA',
@@ -15,19 +21,15 @@ export async function recordChapter01({ director, assets }) {
         'Evidencia fotográfica obligatoria y disparo CAPA',
         'Asistente CAPA con IA por capas y redacción en 1 clic',
       ],
-    }),
-    { waitUntil: 'load' }
+    })
   );
   await director.markContentReady(550);
 
-  // s01: Introducción y entrada al módulo Verificaciones y Auditorías
+  // s01: Transición oscura suave (0.4s) del título al módulo Verificaciones y Auditorías ya montado
   await director.runScene('cap01_s01', async (d) => {
-    await d.page.waitForTimeout(1500);
-    await d.switchPersonaSession({
-      email: 'carlos.mendoza@electrotech-ems.com',
-      tenantId: 'TNT-ELECTRO-01',
-    });
-    await d.clickSidebar('Verificaciones y Auditorías', 600);
+    await d.page.waitForTimeout(d.dryRun ? 300 : 2100);
+    await d.dismissChapterBannerOverlay(400);
+    await d.moveTo(860, 380, 500);
   });
 
   // s02: Escritura paso a paso de EMP-9001 + PIN 2468 y colapso a píldora verde
