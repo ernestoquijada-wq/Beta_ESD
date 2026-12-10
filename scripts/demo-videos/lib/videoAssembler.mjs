@@ -127,9 +127,9 @@ export async function assembleChapterVideo({
 
 export async function assembleMasterMovie({ chapterResults, outputDir, crossfadeSec = 0.6 }) {
   fs.mkdirSync(outputDir, { recursive: true });
-  const masterMp4 = path.join(outputDir, 'ESD_Control_Master_1080p.mp4');
-  const masterSrt = path.join(outputDir, 'ESD_Control_Master_1080p.srt');
-  const masterBurnedMp4 = path.join(outputDir, 'ESD_Control_Master_1080p_subtitled.mp4');
+  const masterMp4 = path.join(outputDir, 'ESD_Control_Suite_Master_1080p.mp4');
+  const masterSrt = path.join(outputDir, 'ESD_Control_Suite_Master_1080p.srt');
+  const masterBurnedMp4 = path.join(outputDir, 'ESD_Control_Suite_Master_1080p_subtitled.mp4');
 
   const fadeMs = chapterResults.length > 1 ? Math.round(crossfadeSec * 1000) : 0;
 

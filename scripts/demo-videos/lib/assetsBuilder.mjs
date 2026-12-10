@@ -125,7 +125,7 @@ export async function ensureEvidencePhotoAsset(browser, assetsDir) {
       <div style="display:flex;justify-content:space-between;font-size:12px;color:#94a3b8;font-family:Consolas,monospace;border-top:1px solid #334155;padding-top:12px;">
         <span>INSPECTOR: EMP-9001 (Ana Ruiz)</span>
         <span>SELLO: ${nowStr}</span>
-        <span>VERIFICADO EN KIOSCO ESD CONTROL</span>
+        <span>VERIFICADO EN KIOSCO ESD CONTROL SUITE</span>
       </div>
     </div>
   </body></html>`);
@@ -480,7 +480,7 @@ export function buildIntroSlideHtml() {
       </div>
 
       <div class="footer">
-        <div class="logo"><div class="logo-mark">⚡</div>ESD Control · Protección ESD confiable para tu producción</div>
+        <div class="logo"><div class="logo-mark">⚡</div>ESD Control Suite · Protección ESD confiable para tu producción</div>
         <span class="tagline">Más innovación. Más soluciones. Más valor para ti.</span>
       </div>
     </section>
@@ -565,7 +565,7 @@ export function buildIntroSlideHtml() {
       </div>
 
       <div class="footer">
-        <div class="logo"><div class="logo-mark">⚡</div>ESD Control · Plataforma ANSI/ESD S20.20</div>
+        <div class="logo"><div class="logo-mark">⚡</div>ESD Control Suite · Plataforma ANSI/ESD S20.20</div>
         <span class="tagline">Más innovación. Más soluciones. Más valor para ti.</span>
       </div>
     </section>
@@ -574,7 +574,7 @@ export function buildIntroSlideHtml() {
     <section id="s3" class="stage">
       <div>
         <div class="top-bar">
-          <span class="pill pill-brand">✓ AQUÍ CAMBIA LA HISTORIA · ESD CONTROL EN ACCIÓN</span>
+          <span class="pill pill-brand">✓ AQUÍ CAMBIA LA HISTORIA · ESD CONTROL SUITE EN ACCIÓN</span>
           ${brandLockup}
         </div>
         <h1>Protección ESD <span class="accent-sky">confiable, medible y auditable</span> para tu producción.</h1>
@@ -615,7 +615,7 @@ export function buildIntroSlideHtml() {
           <g transform="translate(580, 36)">
             <rect x="0" y="0" width="1084" height="426" rx="24" fill="rgba(11,34,73,0.9)" stroke="#0093E9" stroke-width="2.5"/>
             <rect x="0" y="0" width="1084" height="58" rx="24" fill="url(#esdBarGrad)" opacity="0.88"/>
-            <text x="32" y="37" fill="#ffffff" font-size="19" font-weight="900">⚡ ESD CONTROL by ESD&amp;S® LATAM · PLATAFORMA ANSI/ESD S20.20</text>
+            <text x="32" y="37" fill="#ffffff" font-size="19" font-weight="900">⚡ ESD CONTROL SUITE by ESD&amp;S® LATAM · PLATAFORMA ANSI/ESD S20.20</text>
             <rect x="844" y="13" width="214" height="32" rx="999" fill="rgba(16,185,129,0.25)" stroke="#34d399"/>
             <text x="951" y="34" fill="#6ee7b7" font-size="14" font-weight="800" text-anchor="middle">● EN VIVO · 100% REAL</text>
 
@@ -736,7 +736,7 @@ export function buildChapterBannerHtml({ chapterNum, title, roleTag, bullets }) 
       <div class="shield-box">${holoShield}</div>
     </div>
     <div class="foot">
-      <strong>ESD Control · Plataforma ANSI/ESD S20.20 · ElectroTech Manufactura</strong>
+      <strong>ESD Control Suite · Plataforma ANSI/ESD S20.20 · ElectroTech Manufactura</strong>
       <span class="tagline">Más innovación. Más soluciones. Más valor para ti.</span>
     </div>
   </body></html>`;
@@ -809,12 +809,12 @@ export function buildOutroSlideHtml() {
       </div>
 
       <div class="cta-row">
-        <div class="cta">⚡ Agenda tu demostración personalizada · ESD Control</div>
+        <div class="cta">⚡ Agenda tu demostración personalizada · ESD Control Suite</div>
         <div class="cta-note">Respaldo técnico y comercial en México, Rep. Dominicana, Costa Rica y Puerto Rico</div>
       </div>
     </div>
     <div class="foot">
-      <strong style="color:#ffffff;">ESD Control · Plataforma Empresarial ANSI/ESD S20.20</strong>
+      <strong style="color:#ffffff;">ESD Control Suite · Plataforma Empresarial ANSI/ESD S20.20</strong>
       <span class="tagline">Más innovación. Más soluciones. Más valor para ti.</span>
     </div>
   </body></html>`;

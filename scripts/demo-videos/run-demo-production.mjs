@@ -246,7 +246,7 @@ async function main() {
 
   // 5) Ensamblar Película Maestra Continua si se produjeron todos los capítulos
   if (chapter === 'all' || assembleOnly) {
-    console.log('\n🎞️  [5/5] Ensamblando Película Maestra Continua con transiciones xfade (ESD_Control_Master_1080p.mp4 + .srt + burned-in)...');
+    console.log('\n🎞️  [5/5] Ensamblando Película Maestra Continua con transiciones xfade (ESD_Control_Suite_Master_1080p.mp4 + .srt + burned-in)...');
     const master = await assembleMasterMovie({
       chapterResults,
       outputDir: OUTPUT_DIR,

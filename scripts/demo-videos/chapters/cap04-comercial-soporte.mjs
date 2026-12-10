@@ -9,7 +9,7 @@ export async function recordChapter04({ director }) {
     buildChapterBannerHtml({
       chapterNum: 'CAPÍTULO 04 · COMERCIAL, RADAR IA Y SOPORTE',
       title: 'Trazabilidad comercial, señales Zero-PII y soporte en 1 clic',
-      roleTag: 'Comercial y Ventas · Mesa de Soporte ESD Control',
+      roleTag: 'Comercial y Ventas · Mesa de Soporte ESD Control Suite',
       bullets: [
         'Cartera multi-empresa con avance de puesta en marcha',
         'Radar de Oportunidades IA con privacidad Zero-PII',
